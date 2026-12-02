@@ -12,13 +12,15 @@ fork from [mindfold-ai/Trellis](https://github.com/mindfold-ai/Trellis.git) v0.6
 - [ ] my designs
     - [ ] impl `trellis todo` to quick append/show some ideas while a task is in progress.
     - [ ] impl `trellis plus` [procedure](https://github.com/sparkuru/genshin/tree/main/tsuki/21-agent-skills/share/trellis-plus) into `trellis init`
+    - [ ] better `trellis init` UX
     - [ ] MCPs
+    - [ ] IAC (Inter-Agent Communication), for example, some works codex wont do, then request codex design the handoff, another agent will continue.
 - [ ] impl `workflow mode`: learning, discussion, and creative work. each with its own process and completion criteria.
 
 ## refers
 
-1. upstream, https://github.com/mindfold-ai/Trellis.git, see trellis v0.6.17 license see [0.6.17-readme](./0.6.17-readme.md)
+1. upstream, https://github.com/mindfold-ai/Trellis.git, see trellis v0.6.17 [license](./0.6.17-readme.md).
 
 ## license
 
-[AGPL-3.0](./LICENSE), same as upstream.
+[AGPL-3.0](./LICENSE) and [COPYRIGHT](./COPYRIGHT), same as upstream.

@@ -29,3 +29,10 @@ I have already:
 - mv original `readme.md` into `0.6.17-readme.md`
 - some PRs from upstream were merge/review-modify-and-merge
 
+## how to verify our 'trellis'(heap)
+
+1. create dir in `/tmp`
+2. according to the fix, design a prd.md
+3. run `trellis init` in the workspace
+4. use opencode/codex/claude code on demand.
+5. verify the fix, then regression tests.
