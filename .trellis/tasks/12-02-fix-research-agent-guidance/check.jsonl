@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/cli/backend/index.md", "reason": "CLI development and quality entry point"}
+{"file": ".trellis/spec/cli/backend/filesystem-safety.md", "reason": "User data safety and runtime/template consistency"}
+{"file": ".trellis/spec/cli/unit-test/conventions.md", "reason": "Regression testing conventions"}
+{"file": ".trellis/tasks/12-02-upstream-issue-pr-triage/research/task-inheritance.md", "reason": "Prior work and compatibility boundaries"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Task-specific contract and compatibility guidance"}

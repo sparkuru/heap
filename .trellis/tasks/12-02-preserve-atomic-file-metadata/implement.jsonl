@@ -1,0 +1,8 @@
+{"file": ".trellis/spec/cli/backend/index.md", "reason": "CLI backend development entry point"}
+{"file": ".trellis/spec/cli/backend/filesystem-safety.md", "reason": "Existing atomic-write and user-data safety contract"}
+{"file": ".trellis/spec/cli/backend/migrations.md", "reason": "Receipt and init ownership constraints"}
+{"file": ".trellis/spec/cli/unit-test/conventions.md", "reason": "Meaningful filesystem regression conventions"}
+{"file": ".trellis/spec/cli/unit-test/integration-patterns.md", "reason": "Isolated temporary-project test patterns"}
+{"file": ".trellis/tasks/12-02-preserve-init-hash-baselines/design.md", "reason": "Compatibility boundary found during init baseline work"}
+{"file": ".trellis/tasks/12-02-upstream-issue-pr-triage/research/task-inheritance.md", "reason": "Historical work and task ownership"}
+{"file": ".trellis/tasks/12-02-upstream-issue-pr-triage/handoff-upstream-work.md", "reason": "Cross-session portfolio state and inherited decisions"}

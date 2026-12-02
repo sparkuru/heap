@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/cli/backend/index.md", "reason": "CLI backend quality gate"}
+{"file": ".trellis/spec/cli/backend/migrations.md", "reason": "Ownership and receipt regression contracts"}
+{"file": ".trellis/spec/cli/backend/filesystem-safety.md", "reason": "Protect user files and atomic manifest writes"}
+{"file": ".trellis/spec/cli/unit-test/conventions.md", "reason": "Meaningful regression coverage"}
+{"file": ".trellis/tasks/12-02-upstream-issue-pr-triage/research/task-inheritance.md", "reason": "Prior behavior that must remain intact"}
+{"file": ".trellis/tasks/12-02-preserve-init-hash-baselines/research/baseline-reproduction.md", "reason": "Observed baseline data loss and permission regression"}

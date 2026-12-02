@@ -1,0 +1,11 @@
+# Implementation plan
+
+1. Reproduce the add-platform case and the full-init `--skip-existing` case against this checkout in isolated temporary projects; capture before/after receipt entries and update classification. Do not use `--force` for the protection reproduction.
+2. Add regression tests in `packages/cli/test/utils/template-hash.test.ts` and `packages/cli/test/commands/init.integration.test.ts`; exercise recorded writes, untouched tracked and untracked workflow files, exclusions, empty/legacy receipt, custom workflow and existing platform paths.
+3. Adapt merge-mode path selection in `packages/cli/src/utils/template-hash.ts`, and make the full-init call in `packages/cli/src/commands/init.ts` merge when `.trellis/` existed at invocation start. For fresh init, preserve ordinary file coverage but record the config template baseline before project-specific package/registry augmentation.
+4. Fix the confirmed remote-spec append receipt path without rebaselining untouched pre-existing specs; add regression coverage for monorepo config augmentation, non-destructive writes, per-package behavior and explicit overwrite/skip paths. Do not infer ownership from mere file existence.
+5. Update the workflow-walk exception in `.trellis/spec/cli/backend/migrations.md` after the behavior is verified. Keep the original uninstall ownership lessons and reference the upstream work.
+6. Build the local checkout with the project's pinned pnpm version, run focused hash/init/update and uninstall ownership tests, then lint/typecheck and the relevant broader regression suite. Run the real built CLI from a temporary workspace using a PRD as requested by this repository's AGENTS.md.
+7. Inspect the complete diff, record actual test results and any already-poisoned-receipt limitation. Do not use a global `trellis` binary as evidence for this checkout.
+
+Implemented in `packages/cli/src/utils/template-hash.ts`, `packages/cli/src/commands/init.ts`, their focused tests, and the owning specs. The original monorepo configuration writer remains in place pending `12-02-preserve-atomic-file-metadata`. The task does not alter the manifest schema, implement recovery of old bad baselines, or change update's normal conflict policy. Results and limitations are recorded in `verification.md`.

@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/cli/backend/index.md", "reason": "CLI backend development entry point"}
+{"file": ".trellis/spec/cli/backend/migrations.md", "reason": "Template hash ownership and workflow update contracts"}
+{"file": ".trellis/spec/cli/backend/filesystem-safety.md", "reason": "Atomic and safe writes to user projects"}
+{"file": ".trellis/spec/cli/unit-test/conventions.md", "reason": "Regression and integration test conventions"}
+{"file": ".trellis/spec/cli/unit-test/integration-patterns.md", "reason": "Real temporary-project integration patterns"}
+{"file": ".trellis/tasks/12-02-upstream-issue-pr-triage/research/task-inheritance.md", "reason": "Prior manifest ownership and historical task decisions"}
