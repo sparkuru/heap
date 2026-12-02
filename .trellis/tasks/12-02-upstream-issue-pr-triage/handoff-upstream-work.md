@@ -4,12 +4,12 @@
 
 - 目标与完成判据：根据上游 issue/PR 和本地历史，维护可追踪的优先级队列，并逐项实现、用本地构建的 heap 在隔离项目验证。
 - 范围与权限：用户授权继承旧任务、设计和开始实现；保留历史任务，提交和归档按项目工作流及实际权限处理。
-- 当前状态：已建父任务和 13 个子任务；P0 哈希基线修复、P1 原子写元数据和 #630 归档提交范围均已实现、验证并提交（`a716e51a`、`deafc45d`、`c5f174c5`），任务元数据仍为 `in_progress`，下一步安全归档这三项。
-- 已完成：上游筛查、历史任务对照、排序；P0 的代码、测试、规范、真实 CLI 验证和独立复核；P1 的代码、测试、规范、隔离 CLI 验证、兼容性评估和提交；#630 的代码、回归测试、规范、真实 CLI 冒烟和提交。
-- 未完成：P0/P1/#630 的安全归档；其余后续子任务尚未实现，下一项按父任务优先级为 P1 生命周期 hook 信任边界。
-- 下一步：归档已完成的 P0/P1/#630，然后继续父任务优先级队列。
-- 阻塞与停止条件：归档时核对分支元数据；若 `branch == base_branch` 导致归档拒绝，按任务文档使用 `--skip-branch-validation`，并在归档后确认提交只含指定任务。
-- 工作状态：`/home/wkyuu/cargo/repo/40-heap`，`main`；P0 代码和规范提交为 `a716e51a`，P1 为 `deafc45d`，#630 为 `c5f174c5`。开始新工作前重新运行 `git status --short`，不要覆盖其他修改。
+- 当前状态：已建父任务和 13 个子任务；P0 哈希基线修复、P1 原子写元数据和 #630 归档提交范围均已实现、验证、提交并安全归档（`b2c32746`、`f82a8b2b`、`eb7216d0`）。归档提交只包含各自任务路径，工作树中无关平台 hook / `.trellis` 自身更新保持原状。
+- 已完成：上游筛查、历史任务对照、排序；P0 的代码、测试、规范、真实 CLI 验证和独立复核；P1 的代码、测试、规范、隔离 CLI 验证、兼容性评估和提交；#630 的代码、回归测试、规范、真实 CLI 冒烟、提交和归档。
+- 未完成：其余后续子任务尚未实现，下一项按父任务优先级为 P1 生命周期 hook 信任边界。
+- 下一步：开始父任务优先级队列中的下一项 P1（`12-02-assess-lifecycle-hook-trust`），按独立 PRD/设计实施和验证。
+- 阻塞与停止条件：不得把未验证平台或未修复的独立 Python atomic writer 写成已解决；归档新任务时继续依赖已修复的范围限定提交。
+- 工作状态：`/home/wkyuu/cargo/repo/40-heap`，`main`；P0 提交 `a716e51a`、归档 `b2c32746`；P1 提交 `deafc45d`、归档 `f82a8b2b`；#630 提交 `c5f174c5`、归档 `eb7216d0`。开始新工作前重新运行 `git status --short`，不要覆盖其他修改。
 - 环境：源码树已安装依赖；marketplace 子模块已按仓库锁定提交 `7d5298d16e07c328c09493eed1f0652571744b17` 初始化。临时目录可能被清理，不能当作持久依赖。
 - 最近更新：2026-12-02。
 - 最后验证：P1 最终 core 399 通过、1 跳过；CLI 2007 通过（`LC_ALL=C`，含锁定 marketplace）；#630 的 task-archive 8 项、相关 add-session/regression 546 项通过；真实 CLI init/archive 冒烟与证据见各任务 `verification.md`。
@@ -21,9 +21,9 @@
 | 任务队列 | 父任务和 13 个子任务，含优先级与执行顺序 | 确认 | [prd.md](prd.md)、`task.json` |
 | 历史任务 | 保留旧目录和状态，按现有提交及证据继承 | 确认 | [research/task-inheritance.md](research/task-inheritance.md) |
 | 上游筛查 | 2026-12-02 的开放 issue、PR 与排除理由 | 确认 | [research/upstream-inventory.md](research/upstream-inventory.md)；外部状态之后可能变化 |
-| P0 基线修复 | 初始化、重新初始化及 registry append 的所有权 | 确认 | [子任务验证记录](../12-02-preserve-init-hash-baselines/verification.md) |
-| 原子写元数据 | 替换保留 mode/ACL/owner/xattr；临时目录竞争已修复；替换仍限已验证平台 | 确认，提交 `deafc45d` | [P1 验证记录](../12-02-preserve-atomic-file-metadata/verification.md) |
-| 归档提交范围 | 归档只提交实际目的地、源删除和子任务元数据，保留其他已归档任务改动 | 确认，提交 `c5f174c5` | [验证记录](../12-02-scope-task-archive-commits/verification.md) |
+| P0 基线修复 | 初始化、重新初始化及 registry append 的所有权 | 已归档，提交 `a716e51a` / 归档 `b2c32746` | [子任务验证记录](../archive/2026-12/12-02-preserve-init-hash-baselines/verification.md) |
+| 原子写元数据 | 替换保留 mode/ACL/owner/xattr；临时目录竞争已修复；替换仍限已验证平台 | 已归档，提交 `deafc45d` / 归档 `f82a8b2b` | [P1 验证记录](../archive/2026-12/12-02-preserve-atomic-file-metadata/verification.md) |
+| 归档提交范围 | 归档只提交实际目的地、源删除和子任务元数据，保留其他已归档任务改动 | 已归档，提交 `c5f174c5` / 归档 `eb7216d0` | [验证记录](../archive/2026-12/12-02-scope-task-archive-commits/verification.md) |
 
 ## 关键事实与发现
 
@@ -70,20 +70,20 @@
 
 ## 当前焦点
 
-- P0/P1/#630：功能、测试、规范、真实 CLI 验证和提交完成（`a716e51a`、`deafc45d`、`c5f174c5`）；状态仍为 `in_progress`，下一步安全归档。
-- 归档条件：#630 已修复并提交，可以用 `task.py archive` 整理这三项；归档提交现在只包含指定任务的实际目的地、源删除和必要子任务元数据。
-- 归档后：继续父任务优先级队列，下一项为 P1 生命周期 hook 信任边界。
+- P0/P1/#630：功能、测试、规范、真实 CLI 验证、提交和归档完成。归档提交只包含各自任务路径；无关工作树改动保留。
+- 下一项：父任务优先级队列中的 P1 生命周期 hook 信任边界（`12-02-assess-lifecycle-hook-trust`）。
+- 已归档证据：`archive/2026-12/` 下三项任务的 `verification.md`；本文件保留跨会话状态。
 
 ## 下一步行动
 
-- **安全归档 P0/P1/#630** — 状态：进行中。
-  - 前置 / 触发：工作树已记录当前无关改动；三项任务均已提交；#630 的归档范围修复已通过真实 Git 回归。
-  - 位置和文件：[P0 task](../12-02-preserve-init-hash-baselines/prd.md)、[P1 task](../12-02-preserve-atomic-file-metadata/prd.md)、[#630 task](../12-02-scope-task-archive-commits/prd.md)。
-  - 预期 / 判据：逐项归档后核对每个自动提交只含该任务的实际目的地/源删除；无关工作树改动保持原状；分支元数据拒绝时使用 `--skip-branch-validation` 并记录原因。
-  - 停止条件：归档提交夹带其他任务或无关文件时立即停止并保留现场。
-- **继续父任务优先级队列** — 状态：未开始。
-  - 前置 / 触发：P0/P1/#630 安全归档后；读取父 `prd.md` 的下一个 P1 子任务（生命周期 hook 信任边界）。
-  - 预期 / 判据：按各子任务 PRD/设计独立实现和验证；未验证平台与限制如实记录。
+- **评估生命周期 hook 信任边界** — 状态：未开始。
+  - 前置 / 触发：P0/P1/#630 已归档；读取 [生命周期 hook 信任边界 task](../12-02-assess-lifecycle-hook-trust/prd.md) 及其 design/implement（如存在）。
+  - 位置和文件：`.trellis/config.yaml` 的 `hooks`、`templates/trellis/scripts/common/config.py`、`task_utils.py`/`task_store.py` 的 hook 执行点，以及各平台 hook 注入路径。
+  - 预期 / 判据：明确仓库配置的 shell hook 继承调用方环境的风险，评估与现有契约的取舍，形成可实施的安全边界；若无法安全解决，记录证据和选项。
+  - 停止条件：不能把未验证的信任边界或平台行为写成已解决。
+- **后续任务** — 状态：未开始。
+  - 按父 `prd.md` 顺序继续：防静默切换当前任务、任务树关联与过滤、hook 根目录解析、Pi 子代理生命周期等。
+  - 每项独立 PRD/设计、隔离验证、规范同步和提交；归档使用已修复的范围限定提交。
 
 ## 接管验证
 
@@ -104,4 +104,7 @@
   - 更新依据：该策略会让 macOS、Windows 和 overlay 上的 fresh init 整体失败。新文件创建没有既有元数据需要保留，因此已放行；既有文件替换仍拒绝。fresh init 在 overlay2 已实测成功，update 仍在改动前失败。
 - **旧状态：P0 尚未提交。**
   - 更新于：2026-12-02。
-  - 依据：代码及规范已提交为 `a716e51a`；当前任务文档随本交接提交。
+  - 依据：P0 代码及规范提交为 `a716e51a`，并已归档为 `b2c32746`；P1 提交 `deafc45d`、归档 `f82a8b2b`；#630 提交 `c5f174c5`、归档 `eb7216d0`。
+- **旧结论：归档自动提交只能通过整个 archive 子树限定范围。**
+  - 更新于：2026-12-02。
+  - 依据：`safe_archive_paths_to_add` 现在接收实际 `archived_task_dir`，只暂存该目的地、源删除和 `modified_children`；回归测试和真实归档验证了另一已归档任务的 staged/unstaged 修改不会进入提交。
