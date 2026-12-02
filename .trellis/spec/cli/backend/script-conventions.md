@@ -1455,6 +1455,13 @@ Consequences for implementers:
   that same liveness guarantee: a hook that calls `setsid` itself leaves the
   process group and survives the kill. That is accepted and out of scope —
   arbitrary code cannot be contained by the code that launches it.
+- `TRELLIS_HOOKS=0` and `TRELLIS_DISABLE_HOOKS=1` disable supported platform
+  context-injection hooks, not these lifecycle commands. Do not present either
+  as a lifecycle-hook opt-out or security boundary.
+- A hook command may invoke project scripts or executables found through
+  `PATH`; reviewing or fingerprinting only the literal command string does
+  not establish trust in the code it executes. A guard implemented solely in
+  project-local Python cannot constrain an actor able to modify that runner.
 
 ### Contracts
 
