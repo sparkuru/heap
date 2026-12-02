@@ -17,7 +17,7 @@
 | 1 | P0 | [重新初始化保护哈希基线](../12-02-preserve-init-hash-baselines/prd.md) | 可能导致自定义配置在 update 时遭覆盖；中 |
 | 2 | P1 | [原子写入时保留文件元数据](../12-02-preserve-atomic-file-metadata/prd.md) | 已有 helper 可能继承不同 ACL、改变访问范围；大，需明确跨平台语义 |
 | 3 | P1 | [限定归档自动提交范围](../12-02-scope-task-archive-commits/prd.md) | 其他已归档任务的改动可能被一起提交；中 |
-| 4 | P1 | [评估生命周期 hook 信任边界](../12-02-assess-lifecycle-hook-trust/prd.md) | 仓库配置的 shell hook 继承调用方环境；先评估与现有契约的取舍；中 |
+| 4 | P1 | [评估生命周期 hook 信任边界](../archive/2026-12/12-02-assess-lifecycle-hook-trust/prd.md) | 评估、验证及文档修正已完成；运行时保护仍需独立设计 |
 | 5 | P1 | [防止静默切换当前任务](../12-02-guard-active-task-switches/prd.md) | 错误会话指针可能使代理继续错误任务；中，涉及兼容性选择 |
 | 6 | P1 | [修复任务树关联与过滤](../12-02-fix-task-tree-consistency/prd.md) | 已复现关系损坏及过滤遗漏；小至中 |
 | 7 | P1 | [修复 hook 根目录解析](../12-02-fix-hook-root-resolution/prd.md) | Codex 子目录和 polyrepo 场景会丢失上下文；中 |
