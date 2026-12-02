@@ -91,71 +91,40 @@ The docs-site root path holds the current stable docs. Beta and RC content live 
 | Beta to RC | `docs-site/scripts/docs-beta-to-rc.sh` | Before the first `pnpm release:rc`, for example `0.6.0-rc.0`. |
 | RC to GA | `docs-site/scripts/docs-promote.sh` | Before `pnpm release:promote`. |
 
-Per-patch beta, RC, or GA releases do not run these lifecycle scripts. They add changelog MDX files, update `docs-site/docs.json`, commit the docs-site submodule first, then bump the submodule pointer in the main repo.
+Per-patch beta, RC, or GA releases do not run these lifecycle scripts. They add changelog MDX files, update `docs-site/docs.json`, and commit those files in the heap repository before the release.
 
 Full docs details live in `.trellis/spec/docs-site/docs/release-lifecycle.md`.
 
 ---
 
-## Submodule commit ordering
+## Repository ownership and pre-release commit scope
 
-When a release touches `docs-site` or `marketplace`, commit and push the submodule first, then commit the submodule pointer in the main repo.
+`docs-site/` and `marketplace/` are ordinary tracked directories in heap. Their changes are reviewed and committed in the main repository; no independent submodule push or pointer bump is needed. The CLI's default remote marketplace registry is a separate product behavior and is unchanged by repository ownership.
 
-Correct order:
+### Contract: preserve unrelated work when preparing a release
 
-```bash
-cd docs-site
-git add . && git commit -m "docs: changelog v<version>" && git push origin main
+`stageAndCommitPreRelease(cwd)` in `packages/cli/scripts/pre-release-stage.js` stages eligible repository changes and creates the pre-release commit only when eligible staged changes exist. It uses root-anchored Git exclusions for `docs-site/`, `marketplace/`, and `.trellis/` both when adding files and when checking and committing them. This also preserves already-staged changes in the excluded paths. `commitVersionFiles(cwd, version)` scopes the later version commit to the CLI and core `package.json` files, so it cannot sweep those staged changes afterward. Both helpers run with `cwd=packages/cli`; unanchored `:!docs-site` patterns apply relative to that directory and do not protect the root path.
 
-cd ..
-git add docs-site
-git commit -m "chore: bump docs-site for v<version>"
-git push origin <branch>
+| Condition | Required result |
+| --- | --- |
+| Eligible CLI/core change plus dirty or staged excluded files | Commit only eligible changes; preserve excluded index and worktree changes. |
+| Only excluded paths are dirty or staged | Create no pre-release commit. |
+| Unrelated files remain staged during the version bump | Commit only the two package version files and leave unrelated staged changes intact. |
+| Beta/RC/promotion changelog or navigation is missing, not a regular file, untracked, staged or modified | `check-docs-changelog.js` refuses release until the exact files are committed in heap. It checks regular blob modes in `HEAD` and compares the working content's Git-normalized blob ID, even when `assume-unchanged` or `skip-worktree` hides a modification from status. |
+| Required changelog files and navigation are present and match `HEAD` | The docs guard accepts them. |
+
+Use `test/scripts/pre-release-stage.integration.test.ts` and `test/scripts/check-docs-changelog.integration.test.ts` with real temporary Git repositories. Cover the CLI subdirectory cwd, prior staged and unstaged excluded changes, untracked files, no-op behavior, and required docs already in `HEAD`.
+
+```sh
+# Wrong when called from packages/cli: exclusions are relative to that directory.
+git add -A -- ':!docs-site' ':!marketplace' ':!.trellis'
+
+# Correct: anchor exclusions at the Git worktree root and scope the commit too.
+git add -A -- ':(top,exclude)docs-site' ':(top,exclude)marketplace' ':(top,exclude).trellis'
+git commit -m 'chore: pre-release updates' -- ':(top,exclude)docs-site' ':(top,exclude)marketplace' ':(top,exclude).trellis'
 ```
 
-`packages/cli/scripts/release.js` excludes `docs-site` and `marketplace` from its automatic pre-release staging so submodule pointer changes cannot be hidden inside a generic release commit.
-
-### Contract: every modified submodule must be pushed before the version tag
-
-The tag-triggered `publish.yml` CI runs `git submodule update --init --recursive` against the tagged commit. If **any** submodule pointer references a SHA that doesn't exist on the submodule's remote, CI fails at checkout with:
-
-```
-fatal: remote error: upload-pack: not our ref <SHA>
-fatal: Fetched in submodule path '<name>', but it did not contain <SHA>. Direct fetching of that commit failed.
-```
-
-This is per-submodule. Pushing `docs-site` but forgetting `marketplace` (or vice versa) still fails. Verify all submodules before `pnpm release`:
-
-```bash
-git submodule foreach 'git fetch origin -q; sha=$(git rev-parse HEAD); \
-  git merge-base --is-ancestor $sha origin/main \
-    && echo "ok $name" || echo "FAIL $name $sha not on remote"'
-```
-
-### Don't: test submodule reachability with `ls-remote`
-
-**Problem**:
-
-```bash
-git submodule foreach 'sha=$(git rev-parse HEAD); git ls-remote origin $sha | grep -q $sha && ...'
-```
-
-**Why it's bad**: `ls-remote` matches **ref names**, not commits. It finds a SHA
-only when that SHA is itself a branch or tag tip. A submodule pointer at any
-earlier commit on `main` — which is the normal case, since pointers are bumped
-after the submodule moves on — reports `FAIL` while CI fetches it without
-trouble. Observed 2026-08-06 while preparing v0.6.13: both submodules reported
-`FAIL`, both were reachable.
-
-A check that fails on healthy input is worse than no check. It trains you to
-ignore it, which is how the v0.6.4 incident below happens a second time.
-
-**Instead**: fetch, then ask whether the SHA is an ancestor of the remote branch
-— that is the same question CI answers when it materialises the pointer.
-
-Any `FAIL` line means: `cd <submodule> && git checkout -B main && git push origin main` before tagging. If the tag was already pushed when you discover the miss, recover by pushing the submodule then re-running the failed CI jobs (`gh run rerun <id> --failed`) — no new tag is needed.
-
-> **Incident note (2026-06, v0.6.4).** `marketplace/workflows/native/workflow.md` was touched as a parity mirror for a bundled template edit, committed in-submodule, and pointer-bumped in the main repo — but the submodule itself was never pushed to its `origin/main`. `pnpm release` happily tagged `v0.6.4`; CI fetched the new tag, tried to materialise the marketplace pointer `680bcbb`, and died at checkout. Fix took two commands (`git -C marketplace push origin main` + `gh run rerun --failed`) but the failure mode is invisible from main-repo `git status` (the submodule is "clean" locally), which is exactly why the verify step above is mandatory and not advisory.
+Before the 2026-12 migration these paths were submodules; historical commits can still contain their old Git links and may require the original submodule objects when checking out those commits. The current tree does not. A v0.6.4 release previously failed because its marketplace gitlink referred to an unpushed submodule commit.
 
 ### Contract: the pre-release sweep MUST exclude `.trellis/`
 
@@ -164,7 +133,7 @@ commit) **must** exclude `.trellis/` from its pathspec, alongside `docs-site`
 and `marketplace`:
 
 ```js
-run("git add -A -- ':!docs-site' ':!marketplace' ':!.trellis'");
+stageAndCommitPreRelease(CLI_DIR);
 ```
 
 `.trellis/tasks/` is not gitignored, so a blanket `git add -A` sweeps in any
@@ -276,7 +245,7 @@ workflow, hook, script, or generated platform asset:
 
 This gate is required when docs are updated before or separately from the code
 branch that actually adds the distributable files. A source file existing on
-another branch, in `marketplace/`, or in a docs submodule is not evidence that
+another branch, in `marketplace/`, or in `docs-site/` is not evidence that
 the npm package contains it.
 
 Example for a built-in multi-file skill:
@@ -310,7 +279,7 @@ git -C "$tmpdir" init -q
 - [ ] Manifest exists for the target version.
 - [ ] English and Chinese docs-site changelogs exist and match 1:1.
 - [ ] `docs-site/docs.json` points to the new changelog.
-- [ ] Submodule commits are pushed before main repo pointer commits.
+- [ ] Required docs-site changelogs and navigation are committed in heap.
 - [ ] `node packages/cli/scripts/release-preflight.js check-versions` passes.
 - [ ] `node packages/cli/scripts/release-preflight.js verify-packed-cli` passes.
 - [ ] Release-claimed bundled assets are verified in `npm pack --dry-run --json` and a fresh temp-directory `trellis init` / `trellis update --dry-run` smoke test.

@@ -10,6 +10,10 @@
 import { execSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  commitVersionFiles,
+  stageAndCommitPreRelease,
+} from "./pre-release-stage.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLI_DIR = path.resolve(__dirname, "..");
@@ -44,18 +48,6 @@ function output(command, options = {}) {
     stdio: ["pipe", "pipe", "pipe"],
     encoding: "utf-8",
   }).trim();
-}
-
-function hasGitDiff() {
-  try {
-    execSync("git diff-index --quiet HEAD", {
-      cwd: CLI_DIR,
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-    return false;
-  } catch {
-    return true;
-  }
 }
 
 function docsGuard(type) {
@@ -138,19 +130,11 @@ function main() {
   run("pnpm --filter @mindfoldhq/trellis-core test");
   run("pnpm test");
 
-  // Exclude .trellis/ from the pre-release sweep: dirty task/workspace files
-  // (parallel in-progress work, runtime artifacts) must never be swept into
-  // "chore: pre-release updates" (#303). Staging .trellis/ only ever goes
-  // through safe_commit.py's precise allowlist, never a blanket `git add -A`.
-  run("git add -A -- ':!docs-site' ':!marketplace' ':!.trellis'");
-  if (hasGitDiff()) {
-    run("git commit -m 'chore: pre-release updates'");
-  }
+  stageAndCommitPreRelease(CLI_DIR);
 
   const version = output(`node scripts/bump-versions.js ${type}`);
   run("node scripts/release-preflight.js check-versions");
-  run("git add package.json ../core/package.json");
-  run(`git commit -m "${version}"`);
+  commitVersionFiles(CLI_DIR, version);
   run(`git tag "v${version}"`);
   // Push HEAD to the branch we are actually on, by name. `HEAD` alone relies
   // on the remote having a same-named branch, and a bare `main` pushes the

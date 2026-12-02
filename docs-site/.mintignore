@@ -1,0 +1,6 @@
+.trellis/
+.trellis-history/
+.claude-plugin/
+marketplace/
+plugins/
+AGENTS.md

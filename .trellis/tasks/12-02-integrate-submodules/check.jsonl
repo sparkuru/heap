@@ -1,0 +1,8 @@
+{"file":".trellis/spec/cli/backend/index.md","reason":"CLI quality checklist"}
+{"file":".trellis/spec/cli/backend/release-process.md","reason":"Review changed release and documentation ownership contracts"}
+{"file":".trellis/spec/cli/backend/filesystem-safety.md","reason":"Review conversion and rollback safety"}
+{"file":".trellis/spec/cli/unit-test/conventions.md","reason":"Review regression coverage"}
+{"file":".trellis/spec/docs-site/docs/index.md","reason":"Review docs-site guidance"}
+{"file":".trellis/spec/tech/repo/index.md","reason":"Review repository ownership documentation"}
+{"file":".trellis/spec/guides/cross-platform-thinking-guide.md","reason":"Review cross-platform Git and CI assumptions"}
+{"file":".trellis/tasks/12-02-integrate-submodules/research/sources.md","reason":"Verify exact source revisions and release-scope behavior"}

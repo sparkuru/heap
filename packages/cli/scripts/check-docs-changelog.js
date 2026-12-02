@@ -22,6 +22,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { computeNext } from "./bump-versions.js";
 
@@ -36,6 +37,14 @@ function readPackageVersion() {
   return pkg.version;
 }
 
+function isRegularFile(file) {
+  try {
+    return fs.lstatSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
 function main() {
   const args = process.argv.slice(2);
   const typeIdx = args.indexOf("--type");
@@ -45,7 +54,9 @@ function main() {
   }
   const type = args[typeIdx + 1];
   if (!["beta", "rc", "promote"].includes(type)) {
-    console.error(`Error: --type must be one of beta/rc/promote (got "${type}")`);
+    console.error(
+      `Error: --type must be one of beta/rc/promote (got "${type}")`,
+    );
     process.exit(2);
   }
 
@@ -55,20 +66,26 @@ function main() {
   const missing = [];
   const enPath = path.join(DOCS_SITE, "changelog", `v${target}.mdx`);
   const zhPath = path.join(DOCS_SITE, "zh", "changelog", `v${target}.mdx`);
-  if (!fs.existsSync(enPath)) missing.push(path.relative(REPO_ROOT, enPath));
-  if (!fs.existsSync(zhPath)) missing.push(path.relative(REPO_ROOT, zhPath));
+  if (!isRegularFile(enPath)) missing.push(path.relative(REPO_ROOT, enPath));
+  if (!isRegularFile(zhPath)) missing.push(path.relative(REPO_ROOT, zhPath));
 
   // docs.json should list both as pages. We check by string presence —
   // good enough to catch "forgot to wire the nav" without reimplementing
   // Mintlify's schema.
   const docsJsonPath = path.join(DOCS_SITE, "docs.json");
-  if (fs.existsSync(docsJsonPath)) {
+  if (!isRegularFile(docsJsonPath)) {
+    missing.push("docs-site/docs.json");
+  } else {
     const docsJson = fs.readFileSync(docsJsonPath, "utf-8");
     if (!docsJson.includes(`"changelog/v${target}"`)) {
-      missing.push(`docs-site/docs.json (missing "changelog/v${target}" page entry)`);
+      missing.push(
+        `docs-site/docs.json (missing "changelog/v${target}" page entry)`,
+      );
     }
     if (!docsJson.includes(`"zh/changelog/v${target}"`)) {
-      missing.push(`docs-site/docs.json (missing "zh/changelog/v${target}" page entry)`);
+      missing.push(
+        `docs-site/docs.json (missing "zh/changelog/v${target}" page entry)`,
+      );
     }
   }
 
@@ -80,9 +97,55 @@ function main() {
     for (const m of missing) console.error(`  - ${m}`);
     console.error(
       "\nRun /trellis:create-manifest Step 7 (docs-site changelogs) before\n" +
-      "retrying the release. The MDX files must be authored + committed on\n" +
-      "the docs-site submodule's main branch, then the submodule pointer\n" +
-      "bumped in the main repo.\n",
+        "retrying the release. Commit the MDX files and docs.json in the\n" +
+        "heap repository before running the release.\n",
+    );
+    process.exit(1);
+  }
+
+  const releasePaths = [enPath, zhPath, docsJsonPath].map((file) =>
+    path.relative(REPO_ROOT, file).split(path.sep).join("/"),
+  );
+  const missingFromHead = releasePaths.filter((file) => {
+    try {
+      const entry = execFileSync("git", ["ls-tree", "-z", "HEAD", "--", file], {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+      }).replace(/\0$/, "");
+      const [metadata, recordedPath] = entry.split("\t", 2);
+      if (
+        recordedPath !== file ||
+        !/^(100644|100755) blob [0-9a-f]+$/.test(metadata)
+      ) {
+        return true;
+      }
+      const headOid = metadata.split(" ")[2];
+      const currentOid = execFileSync(
+        "git",
+        ["hash-object", `--path=${file}`, "--", file],
+        { cwd: REPO_ROOT, encoding: "utf8" },
+      ).trim();
+      return currentOid !== headOid;
+    } catch {
+      return true;
+    }
+  });
+  const dirty = execFileSync(
+    "git",
+    [
+      "status",
+      "--porcelain=v1",
+      "-z",
+      "--untracked-files=all",
+      "--",
+      ...releasePaths,
+    ],
+    { cwd: REPO_ROOT },
+  );
+  if (missingFromHead.length > 0 || dirty.length > 0) {
+    console.error(
+      `❌ Cannot release v${target}: its changelog files and docs.json must ` +
+        "be committed in heap before releasing.",
     );
     process.exit(1);
   }

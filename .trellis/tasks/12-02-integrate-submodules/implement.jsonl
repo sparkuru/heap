@@ -1,0 +1,8 @@
+{"file":".trellis/spec/cli/backend/index.md","reason":"CLI and release guidance entry point"}
+{"file":".trellis/spec/cli/backend/release-process.md","reason":"Existing release, staging and repository ownership contract"}
+{"file":".trellis/spec/cli/backend/filesystem-safety.md","reason":"Preserve user data when transforming tracked directories"}
+{"file":".trellis/spec/cli/unit-test/conventions.md","reason":"Meaningful real-Git release and conversion regression tests"}
+{"file":".trellis/spec/docs-site/docs/index.md","reason":"Documentation conventions and release lifecycle guidance"}
+{"file":".trellis/spec/tech/repo/index.md","reason":"Repository ownership and workspace package map"}
+{"file":".trellis/spec/guides/cross-platform-thinking-guide.md","reason":"Git, shell, CI and path portability"}
+{"file":".trellis/tasks/12-02-integrate-submodules/research/sources.md","reason":"Exact source commits, preservation scope and release-scope reproduction"}

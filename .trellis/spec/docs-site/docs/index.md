@@ -57,8 +57,8 @@ mintlify dev --port 3333
 
 ## Deployment
 
-- **Preview**: Automatic on PR creation
-- **Production**: Push to `main` branch triggers deploy
+- The docs source now lives in heap under `docs-site/`. The external Mintlify project's repository, branch, and documentation directory have not been verified after this move.
+- Before relying on preview or production deployment, confirm the configured GitHub integration points to the intended heap repository, branch, and `docs-site/` directory. This repository change does not configure or publish the external site.
 
 ---
 

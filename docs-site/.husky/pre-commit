@@ -1,0 +1,2 @@
+# Format staged files
+npx lint-staged

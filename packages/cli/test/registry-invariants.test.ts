@@ -207,20 +207,20 @@ describe("UserPromptSubmit hook wiring", () => {
 // `trellis init --help` was correct that whole time because it is generated
 // from AI_TOOLS — only the prose drifted, and nothing failed when it did.
 //
-// docs-site is a submodule, so these skip when it is not checked out. CI clones
-// with `submodules: recursive`, so they always run there.
+// docs-site is tracked in the repository; an absent or empty tree is a broken
+// checkout and must not silently disable these checks.
 //
 // Changelogs are excluded deliberately: they record what was true at a past
 // release, and rewriting them to match today's registry would be false.
 
 describe("docs-site matches the platform registry", () => {
-  async function docsPages(): Promise<{ root: string; files: string[] } | null> {
+  async function docsPages(): Promise<{ root: string; files: string[] }> {
     const fs = await import("node:fs");
     const { dirname, join } = await import("node:path");
     const { fileURLToPath } = await import("node:url");
     const __filename = fileURLToPath(import.meta.url);
     const root = join(dirname(__filename), "..", "..", "..", "docs-site");
-    if (!fs.existsSync(root)) return null;
+    if (!fs.existsSync(root)) throw new Error("docs-site is missing from the repository");
 
     const files: string[] = [];
     const walk = (dir: string) => {
@@ -234,6 +234,7 @@ describe("docs-site matches the platform registry", () => {
       }
     };
     walk(root);
+    if (files.length === 0) throw new Error("docs-site contains no documentation pages");
     return { root, files };
   }
 
@@ -241,8 +242,6 @@ describe("docs-site matches the platform registry", () => {
     const fs = await import("node:fs");
     const { relative } = await import("node:path");
     const docs = await docsPages();
-    if (docs === null) return;
-
     const flags = PLATFORM_IDS.map((id) => `--${AI_TOOLS[id].cliFlag}`);
     for (const file of docs.files) {
       const content = fs.readFileSync(file, "utf-8");
@@ -260,8 +259,6 @@ describe("docs-site matches the platform registry", () => {
     const fs = await import("node:fs");
     const { relative } = await import("node:path");
     const docs = await docsPages();
-    if (docs === null) return;
-
     // Only two-digit numbers are read as a claim about how many platforms are
     // supported. Prose legitimately says "on both platforms" or walks through
     // three in an example; a real support count has never been below ten.

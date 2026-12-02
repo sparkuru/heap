@@ -1,0 +1,121 @@
+---
+title: 'Slash commands'
+description: 'Common workflows as commands'
+---
+
+## What slash commands do
+
+Slash commands are shortcuts. Instead of explaining what you want, you type `/command` and the AI knows the workflow.
+
+Trellis ships a small command surface for session boundaries. Most workflow actions are now auto-trigger skills or sub-agents. You can add your own commands for project-specific entry points.
+
+## Built-in commands
+
+### Session boundaries
+
+| Command                   | What it does                                             |
+| ------------------------- | -------------------------------------------------------- |
+| `/trellis:start`          | Manual start workflow for platforms without automatic session injection. Hook / extension platforms load context automatically. |
+| `/trellis:continue`       | Continue the current session task at the next workflow step. |
+| `/trellis:finish-work`    | End a session. Run final checks, update journal, archive completed tasks. |
+
+### Development workflow
+
+| Skill / sub-agent        | What it does                                     |
+| ------------------------ | ------------------------------------------------ |
+| `trellis-brainstorm`     | Discover and clarify requirements interactively. |
+| `trellis-before-dev`     | Load relevant specs before coding.               |
+| `trellis-implement`      | Implement the task in an isolated sub-agent where supported. |
+| `trellis-check`          | Review code against specs and self-fix issues.   |
+
+### Maintenance
+
+| Skill                  | What it does                              |
+| ---------------------- | ----------------------------------------- |
+| `trellis-update-spec`  | Capture learnings into specs.             |
+| `trellis-break-loop`   | Debug when stuck in a loop.               |
+
+Phase commands such as `/trellis:before-backend-dev`, `/trellis:check-backend`, `/trellis:record-session`, and `/trellis:parallel` were removed in Trellis 0.5. The current flow is task-based: create/plan the task, `continue` through the next step, and finish with `finish-work`.
+
+## Using commands
+
+Type the command in Claude Code:
+
+```
+/trellis:continue
+```
+
+The command expands into a full prompt that tells the AI what to do. You don't see this prompt, but the AI follows it.
+
+## Creating custom commands
+
+Commands are markdown files in `.claude/commands/`. Create a new command:
+
+```bash
+mkdir -p .claude/commands/my-project
+```
+
+Create `.claude/commands/my-project/deploy-check.md`:
+
+```markdown
+Before deploying, check:
+
+1. All tests pass: `npm test`
+2. No TypeScript errors: `npm run typecheck`
+3. Lint clean: `npm run lint`
+4. Build succeeds: `npm run build`
+
+Run each check and report results. If any fail, explain what's wrong.
+```
+
+Now `/my-project:deploy-check` is available.
+
+## Command structure
+
+A command file is just a prompt. When you invoke the command, the file contents become instructions for the AI.
+
+Good commands:
+
+- Have clear steps
+- Include actual commands to run
+- Specify what output to expect
+- Tell the AI what to do if something fails
+
+Bad commands:
+
+- Are vague ("check the code")
+- Don't specify how to check
+- Leave the AI guessing
+
+## Namespacing
+
+Commands use the folder name as a namespace:
+
+```
+.claude/commands/
+├── trellis/           # /trellis:* commands
+│   ├── finish-work.md
+│   └── continue.md
+└── my-project/        # /my-project:* commands
+    └── deploy-check.md
+```
+
+Keep your project commands in a separate folder from Trellis commands. This avoids conflicts when Trellis updates.
+
+## Arguments
+
+Commands can accept arguments. Reference them with `$ARGUMENTS` in the command file:
+
+```markdown
+Review the file at $ARGUMENTS.
+
+Check for:
+
+- Type safety
+- Error handling
+- Test coverage
+```
+
+Usage: `/my-project:review src/api/users.ts`
+
+The AI receives the prompt with `$ARGUMENTS` replaced by `src/api/users.ts`.

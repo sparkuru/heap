@@ -1,18 +1,20 @@
 ---
 name: contribute
-description: "Guide for contributing to Trellis documentation and marketplace. Covers adding spec templates, marketplace skills, documentation pages, and submitting PRs across both the Trellis main repo and docs repo. Use when someone wants to add a new spec template, add a new skill to the marketplace, add or update documentation pages, or submit a PR to this project."
+description: "Guide for contributing to Trellis documentation and marketplace. Covers adding spec templates, marketplace skills, documentation pages, and preparing contributions in the heap repository. Use when someone wants to add a new spec template, add a new skill to the marketplace, add or update documentation pages, or submit a PR to this project."
 ---
 
 # Contributing to Trellis
 
-Contributions are split across two repos:
+In heap, documentation and marketplace content are tracked in the same Git repository:
 
-| What | Repo | Purpose |
+| What | Directory | Purpose |
 |------|------|---------|
-| Documentation pages | [mindfold-ai/docs](https://github.com/mindfold-ai/docs) | Mintlify doc site |
-| Skills + Spec templates | [mindfold-ai/Trellis](https://github.com/mindfold-ai/Trellis) | `marketplace/` directory |
+| Documentation pages | `docs-site/` | Mintlify doc site |
+| Skills + spec templates | `marketplace/` | Marketplace content |
 
-## Docs Repo Structure
+Documentation paths below are relative to `docs-site/` unless stated otherwise.
+
+## Docs-Site Structure
 
 ```
 docs/
@@ -45,7 +47,7 @@ docs/
 └── zh/showcase/           # Chinese showcase
 ```
 
-## Trellis Main Repo Marketplace Structure
+## Heap Marketplace Structure
 
 ```
 marketplace/
@@ -120,7 +122,7 @@ The navigation uses a **language-based structure**:
 
 ## Contributing a Spec Template
 
-Spec templates live in the **Trellis main repo** at `marketplace/specs/`.
+Spec templates live in the **heap repository** at `marketplace/specs/`.
 
 ### 1. Create template directory
 
@@ -143,7 +145,7 @@ Structure varies by stack. Include directories relevant to your template.
 
 ### 2. Register in index.json
 
-Add your template to `marketplace/index.json` in the Trellis repo:
+Add your template to `marketplace/index.json` in the heap repository:
 
 ```json
 {
@@ -156,7 +158,7 @@ Add your template to `marketplace/index.json` in the Trellis repo:
 }
 ```
 
-### 3. Create documentation pages (both languages, in docs repo)
+### 3. Create documentation pages (both languages, in docs-site)
 
 **English**: `templates/specs-your-template.mdx`
 **Chinese**: `zh/templates/specs-your-template.mdx`
@@ -205,7 +207,7 @@ Add your template to the table in:
 
 ## Contributing a Skill
 
-Skills live in the **Trellis main repo** at `marketplace/skills/`.
+Skills live in the **heap repository** at `marketplace/skills/`.
 
 ### 1. Create skill directory
 
@@ -219,7 +221,7 @@ See [Codex Skills documentation](https://code.Codex.com/docs/en/skills) for SKIL
 
 ### 2. Register in index.json
 
-Add your skill to `marketplace/index.json` in the Trellis repo:
+Add your skill to `marketplace/index.json` in the heap repository:
 
 ```json
 {
@@ -232,7 +234,7 @@ Add your skill to `marketplace/index.json` in the Trellis repo:
 }
 ```
 
-### 3. Create documentation pages (in docs repo)
+### 3. Create documentation pages (in docs-site)
 
 **English**: `skills-market/your-skill.mdx`
 **Chinese**: `zh/skills-market/your-skill.mdx`
@@ -387,9 +389,9 @@ Mintlify supports MDX components. Common ones:
 
 Inline HTML is allowed (MDX). See [Mintlify docs](https://mintlify.com/docs/components) for all components.
 
-## Submitting a PR
+## Submitting an Upstream PR
 
-**For documentation changes** (docs repo):
+**For explicitly requested upstream documentation changes** (upstream docs repo):
 
 1. Fork: `https://github.com/mindfold-ai/docs`
 2. Clone: `git clone https://github.com/YOUR_USERNAME/docs.git`
@@ -400,7 +402,7 @@ Inline HTML is allowed (MDX). See [Mintlify docs](https://mintlify.com/docs/comp
 7. Commit with conventional message (e.g., `docs: add xxx template`)
 8. Push and create PR
 
-**For skills/spec templates** (Trellis repo):
+**For explicitly requested upstream skills/spec templates** (upstream Trellis repo):
 
 1. Fork: `https://github.com/mindfold-ai/Trellis`
 2. Clone: `git clone https://github.com/YOUR_USERNAME/Trellis.git`
