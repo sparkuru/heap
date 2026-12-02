@@ -39,3 +39,37 @@ Assessed lifecycle hook execution and corrected configuration and trust document
 ### Next Steps
 
 - Start the active task switch protection task.
+
+
+## Session 2: Integrate marketplace and docs-site into heap
+<!-- trellis-session: v=2 fp=3e03beb3d90f7a85 -->
+
+**Date**: 2026-12-02
+**Task**: Integrate marketplace and docs-site into heap
+**Branch**: `main`
+
+### Summary
+
+Converted both submodules into ordinary tracked directories and aligned CI, release safety and project guidance.
+
+### Main Changes
+
+- Preserved source snapshots, moved 13 historical docs task files to a non-runtime directory, and added a separate docs pnpm workspace.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6ecafcd7` | refactor: integrate submodules into heap |
+
+### Testing
+
+- [OK] Fresh local clone, build, lint, typecheck and full tests passed; core 399 passed and 1 skipped, CLI 2020 passed; docs lint passed.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Verify external Mintlify integration and marketplace licensing before redistribution; resume active-task switch protection.
