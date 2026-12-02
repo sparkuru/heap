@@ -36,3 +36,13 @@ I have already:
 3. run `trellis init` in the workspace
 4. use opencode/codex/claude code on demand.
 5. verify the fix, then regression tests.
+
+## Current upstream issue and PR workstream
+
+Until this backlog is complete or the user changes direction, use the following context and execution flow for sessions continuing this work:
+
+1. Read `.trellis/tasks/12-02-upstream-issue-pr-triage/handoff-upstream-work.md` and its `prd.md` for the current state, decisions, and priority order.
+2. Check `git status --short` and `python3 ./.trellis/scripts/task.py current --source`. Select the highest-priority unfinished item from the task documents and current evidence; do not assume an `in_progress` status means implementation remains. The P0 init-baseline fix has already been implemented and committed, but awaits safe archival. The next planned item is `.trellis/tasks/12-02-preserve-atomic-file-metadata/`.
+3. Start the selected Trellis task for the current session as appropriate. Before implementation, load the files listed in its `implement.jsonl`, then read its `prd.md`, `design.md`, and `implement.md` when present. For review, also load its `check.jsonl` and referenced files.
+4. Investigate the selected item, implement it, and verify it using the heap workflow above and relevant regression tests. Record decisions, results, remaining limitations, and the next action in the task and handoff documents. Continue through the backlog in priority order as authorized by the user.
+5. Preserve inherited task history. Until the archive commit-scope issue (#630) has been fixed and verified, do not use task archival to clean up the backlog: it can include unrelated archived-task changes in a commit.
