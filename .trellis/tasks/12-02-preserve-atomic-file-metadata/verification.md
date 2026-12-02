@@ -1,5 +1,7 @@
 # Verification record
 
+Commit: `deafc45d` (P1 implementation, tests, specs and task records).
+
 ## Before the change
 
 The original helper was reconstituted from `git show HEAD:packages/cli/src/utils/atomic-write.ts` and exercised on tmpfs. `/tmp/heap-p1-baseline-dWv8L8/results.log` records the `0600` to `0664` change, an added named ACL inherited from the parent, symlink replacement, hard-link splitting, read-only overwrite, and corruption through the predictable temporary-file symlink. The caller inventory and platform limitations are in `research/caller-inventory.md`.
