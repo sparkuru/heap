@@ -16,12 +16,12 @@ Move both `marketplace` and `docs-site` into the heap Git repository as ordinary
 
 ## Acceptance criteria
 
-- [ ] Both directories are tracked as normal heap files rather than mode `160000` gitlinks, `.gitmodules` no longer registers either path, and no nested `.git` metadata becomes part of the committed tree.
+- [x] Both directories are tracked as normal heap files rather than mode `160000` gitlinks, `.gitmodules` no longer registers either path, and no nested `.git` metadata becomes part of the committed tree.
 - [x] Installing the docs-site package continues to use its own lockfile and dependencies after it is placed under the root pnpm workspace.
 - [x] The root pre-commit hook does not run the nested docs package's auto-formatters implicitly; docs-site retains its own independently runnable lint check in CI.
 - [x] Contents and executable/symlink metadata match both exact source snapshots, apart from deliberate, reviewed edits needed to make the merged repository's workflows function.
 - [x] Running the main Trellis context and task commands from `docs-site` resolves the heap task; all 13 historic docs-site Trellis files remain available under the recorded history path.
-- [ ] A fresh clone of the resulting commit has both directories without `git submodule update`, and CI, hooks, release checks and docs do not require publishing either old submodule first.
+- [x] A fresh clone of the resulting commit has both directories without `git submodule update`, and CI, hooks, release checks and docs do not require publishing either old submodule first.
 - [x] Automatic pre-release staging and commits do not sweep unrelated changes under the now-ordinary `docs-site`, `marketplace` or `.trellis` paths, including changes staged before the release command.
 - [x] Beta/RC/promotion release checks reject target changelogs or navigation that are absent from, or differ from, the commit being tagged; the later version commit leaves unrelated staged work intact.
 - [x] Marketplace template parity and relevant docs, build, lint, typecheck and test checks pass; limitations and any unavailable validations are recorded.

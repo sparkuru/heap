@@ -10,7 +10,7 @@
 - 下一步：开始父任务优先级队列中的 `12-02-guard-active-task-switches`，先读取其任务文档并核实当前行为。
 - 阻塞与停止条件：不得把未验证平台、独立 Python atomic writer 或生命周期 hook 风险写成已解决；归档新任务时继续依赖已修复的范围限定提交。
 - 工作状态：`/home/wkyuu/cargo/repo/40-heap`，`main`；P0 提交 `a716e51a`、归档 `b2c32746`；原子写 P1 提交 `deafc45d`、归档 `f82a8b2b`；#630 提交 `c5f174c5`、归档 `eb7216d0`；hook 评估和文档修正提交 `8c037b05`。开始新工作前重新运行 `git status --short`，不要覆盖其他修改。
-- 环境：源码树已安装依赖；`marketplace/` 和 `docs-site/` 已作为普通目录并入 heap，当前树不再需要子模块初始化或独立推送。旧提交仍可能包含历史 gitlink；具体来源和限制见 `12-02-integrate-submodules` 任务。临时目录可能被清理，不能当作持久依赖。
+- 环境：源码树已安装依赖；`marketplace/` 和 `docs-site/` 已作为普通目录并入 heap，当前树不再需要子模块初始化或独立推送。旧提交仍可能包含历史 gitlink；具体来源和限制见[迁移任务](../archive/2026-12/12-02-integrate-submodules/prd.md)。临时目录可能被清理，不能当作持久依赖。
 - 最近更新：2026-12-02。
 - 最后验证：hook 评估完成后 core 399 通过、1 跳过，CLI 2007 通过；sandbox 内 Node 捕获 Python 子进程输出会报 `EPERM`，全量测试以空环境和临时 HOME 在 sandbox 外通过。构建、lint、typecheck、真实 CLI 初始化和 canary 通过；证据见各任务 `verification.md`。
 
