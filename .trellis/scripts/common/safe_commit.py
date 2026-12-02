@@ -145,26 +145,32 @@ def safe_archive_paths_to_add(
     repo_root: Path,
     task_name: str | None = None,
     modified_children: list[str] | None = None,
+    archived_task_dir: Path | None = None,
 ) -> list[str]:
     """Return paths to stage after `task.py archive`.
 
     Scoped to ONLY the paths the archive operation actually touched:
 
-      - the archive subtree (where the freshly-moved task lives)
+      - the actual archive destination produced by the move (when supplied)
       - the source task directory (for source-side deletes; caller pairs
         this with `git rm --cached` since `git add` won't stage deletes
         for a path that no longer exists in the working tree)
       - any child task directories whose `task.json` was edited to drop
         the archived parent (parent-children relationship update)
 
+    Passing ``archived_task_dir`` is required for narrow scoping: falling back to
+    the whole ``archive/`` subtree stages edits from unrelated archived tasks
+    (#630). A scoped call with no destination stages only explicitly modified
+    child task dirs; the legacy no-``task_name`` mode retains the wider scope.
+
     This narrow scope avoids "scope creep" — dirty changes in OTHER
-    active task dirs (parallel-window edits) are NOT bundled into the
-    archive commit. Callers handle each kind of change in its own
+    active or archived task dirs (parallel-window edits) are NOT bundled into
+    the archive commit. Callers handle each kind of change in its own
     commit boundary.
 
     Backwards-compat: with no arguments, the function walks the whole
     `.trellis/tasks/` subtree the old way (active tasks + archive). New
-    callers should always pass `task_name`.
+    callers should always pass `task_name` and `archived_task_dir`.
     """
     paths: list[str] = []
     tasks_dir = repo_root / DIR_WORKFLOW / DIR_TASKS
@@ -178,10 +184,23 @@ def safe_archive_paths_to_add(
         # `git add` doesn't choke on the moved-away source). The caller
         # handles the source-side deletes via `git rm --cached`
         # explicitly.
-        if archive_dir.is_dir():
-            paths.append(
-                f"{DIR_WORKFLOW}/{DIR_TASKS}/{DIR_ARCHIVE}"
-            )
+        archive_path: str | None = None
+        if archived_task_dir is not None:
+            try:
+                resolved_root = repo_root.resolve()
+                resolved_archive = archive_dir.resolve()
+                resolved_dest = archived_task_dir.resolve()
+                if (
+                    resolved_dest.is_dir()
+                    and resolved_dest.is_relative_to(resolved_archive)
+                ):
+                    archive_path = resolved_dest.relative_to(
+                        resolved_root
+                    ).as_posix()
+            except (OSError, ValueError):
+                archive_path = None
+        if archive_path is not None:
+            paths.append(archive_path)
         for child_name in modified_children or []:
             paths.append(f"{DIR_WORKFLOW}/{DIR_TASKS}/{child_name}")
         return paths

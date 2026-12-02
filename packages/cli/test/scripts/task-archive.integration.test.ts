@@ -148,6 +148,168 @@ describe.skipIf(!hasPython())(
       expect(status).toMatch(/M\s+\.trellis\/tasks\/task-b\/prd\.md/);
     });
 
+    it("does not bundle changes from another archived task (#630)", () => {
+      makeTask(tmp, "task-a", "task A prd\n");
+      const previousDir = path.join(
+        tmp,
+        ".trellis",
+        "tasks",
+        "archive",
+        "2025-01",
+        "previous",
+      );
+      fs.mkdirSync(previousDir, { recursive: true });
+      fs.writeFileSync(path.join(previousDir, "staged.md"), "staged v1\n");
+      fs.writeFileSync(
+        path.join(previousDir, "unstaged.md"),
+        "unstaged v1\n",
+      );
+      fs.writeFileSync(
+        path.join(previousDir, "task.json"),
+        JSON.stringify({
+          id: "previous",
+          name: "previous",
+          title: "previous",
+          status: "completed",
+          priority: "P2",
+          createdAt: "2025-01-01",
+          assignee: "test",
+          creator: "test",
+          subtasks: [],
+          children: [],
+          relatedFiles: [],
+          meta: {},
+        }) + "\n",
+      );
+      git(tmp, "add", "-A");
+      git(tmp, "commit", "-q", "-m", "initial");
+
+      const stagedPath = path.join(previousDir, "staged.md");
+      const unstagedPath = path.join(previousDir, "unstaged.md");
+      fs.appendFileSync(stagedPath, "staged dirty\n");
+      git(
+        tmp,
+        "add",
+        ".trellis/tasks/archive/2025-01/previous/staged.md",
+      );
+      fs.appendFileSync(unstagedPath, "unstaged dirty\n");
+
+      runArchive(tmp, "task-a");
+
+      const lastFiles = git(
+        tmp,
+        "show",
+        "HEAD",
+        "--name-only",
+        "--pretty=format:",
+      )
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      expect(
+        lastFiles.filter((f) => f.includes("/archive/2025-01/previous/")),
+      ).toEqual([]);
+      expect(
+        lastFiles.some(
+          (f) =>
+            f.startsWith(".trellis/tasks/archive/") && f.includes("/task-a/"),
+        ),
+      ).toBe(true);
+      expect(
+        lastFiles.some((f) => f.startsWith(".trellis/tasks/task-a/")),
+      ).toBe(true);
+
+      const status = git(tmp, "status", "--porcelain");
+      expect(status).toMatch(
+        /^M {2}\.trellis\/tasks\/archive\/2025-01\/previous\/staged\.md/m,
+      );
+      expect(status).toMatch(
+        /^ M \.trellis\/tasks\/archive\/2025-01\/previous\/unstaged\.md/m,
+      );
+    });
+
+    it("commits child metadata when archiving a parent", () => {
+      makeTask(tmp, "parent", "parent prd\n");
+      makeTask(tmp, "child", "child prd\n");
+      const parentJsonPath = path.join(
+        tmp,
+        ".trellis",
+        "tasks",
+        "parent",
+        "task.json",
+      );
+      const childJsonPath = path.join(
+        tmp,
+        ".trellis",
+        "tasks",
+        "child",
+        "task.json",
+      );
+      const parentJson = JSON.parse(
+        fs.readFileSync(parentJsonPath, "utf-8"),
+      ) as Record<string, unknown>;
+      parentJson.children = ["child"];
+      fs.writeFileSync(parentJsonPath, JSON.stringify(parentJson) + "\n");
+      const childJson = JSON.parse(
+        fs.readFileSync(childJsonPath, "utf-8"),
+      ) as Record<string, unknown>;
+      childJson.parent = "parent";
+      fs.writeFileSync(childJsonPath, JSON.stringify(childJson) + "\n");
+      git(tmp, "add", "-A");
+      git(tmp, "commit", "-q", "-m", "initial");
+
+      runArchive(tmp, "parent");
+
+      const lastFiles = git(
+        tmp,
+        "show",
+        "HEAD",
+        "--name-only",
+        "--pretty=format:",
+      )
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      expect(lastFiles).toContain(".trellis/tasks/child/task.json");
+      expect(
+        lastFiles.some(
+          (f) =>
+            f.startsWith(".trellis/tasks/archive/") &&
+            f.includes("/parent/"),
+        ),
+      ).toBe(true);
+      const updatedChild = JSON.parse(
+        fs.readFileSync(childJsonPath, "utf-8"),
+      ) as Record<string, unknown>;
+      expect(updatedChild.parent).toBeNull();
+    });
+
+    it("auto-commits a task that was never tracked (#629)", () => {
+      makeTask(tmp, "untracked", "# untracked task\n");
+      // Commit something else so HEAD exists; the task dir stays untracked.
+      fs.writeFileSync(path.join(tmp, "README.md"), "readme\n");
+      git(tmp, "add", "README.md");
+      git(tmp, "commit", "-q", "-m", "initial");
+
+      runArchive(tmp, "untracked");
+
+      const lastFiles = git(
+        tmp,
+        "show",
+        "HEAD",
+        "--name-only",
+        "--pretty=format:",
+      )
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      expect(lastFiles.some((f) => f.includes("/untracked/"))).toBe(true);
+      expect(
+        lastFiles.every((f) => !f.startsWith(".trellis/tasks/untracked/")),
+      ).toBe(true);
+    });
+
     it("does not sweep pre-staged unrelated files into the archive commit (#579)", () => {
       makeTask(tmp, "task-a", "task A prd\n");
       git(tmp, "add", "-A");

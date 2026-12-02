@@ -4,15 +4,15 @@
 
 - 目标与完成判据：根据上游 issue/PR 和本地历史，维护可追踪的优先级队列，并逐项实现、用本地构建的 heap 在隔离项目验证。
 - 范围与权限：用户授权继承旧任务、设计和开始实现；保留历史任务，提交和归档按项目工作流及实际权限处理。
-- 当前状态：已建父任务和 13 个子任务；P0 哈希基线修复、验证和代码提交完成，任务元数据仍为 `in_progress`，待安全归档。P1 原子写元数据实现、临时目录替换竞争修复、兼容性降级、完整测试、真实 CLI 验证和提交均已完成（`deafc45d`），任务元数据同样待 #630 后安全归档。
-- 已完成：上游筛查、历史任务对照、排序；P0 的代码、测试、规范、真实 CLI 验证和独立复核；P1 的代码、测试、规范、隔离 CLI 验证、兼容性评估和提交。
-- 未完成：P0/P1 的安全归档；12 个后续子任务尚未实现，下一项是 #630 归档提交范围。
-- 下一步：实现并验证 #630，然后安全归档已完成的 P0/P1。
-- 阻塞与停止条件：任务归档先等待 #630 修复，避免归档自动提交夹带其他任务；不得把旧任务均视为未实现。
+- 当前状态：已建父任务和 13 个子任务；P0 哈希基线修复和 P1 原子写元数据均已实现、验证并提交（`a716e51a`、`deafc45d`），任务元数据仍为 `in_progress`，待安全归档。#630 归档提交范围已实现和验证，待提交；提交后即可开始安全归档 P0/P1/#630。
+- 已完成：上游筛查、历史任务对照、排序；P0 的代码、测试、规范、真实 CLI 验证和独立复核；P1 的代码、测试、规范、隔离 CLI 验证、兼容性评估和提交；#630 的代码、回归测试、规范、真实 CLI 冒烟和验证记录。
+- 未完成：#630 的提交；P0/P1/#630 的安全归档；其余后续子任务尚未实现，下一项按父任务优先级为 P1 生命周期 hook 信任边界。
+- 下一步：提交 #630，安全归档已完成的 P0/P1/#630，然后继续父任务优先级队列。
+- 阻塞与停止条件：任务归档先等待 #630 修复并提交；归档时核对分支元数据，避免归档自动提交夹带其他任务。
 - 工作状态：`/home/wkyuu/cargo/repo/40-heap`，`main`；P0 代码和规范提交为 `a716e51a`，P1 为 `deafc45d`。开始新工作前重新运行 `git status --short`，不要覆盖其他修改。
 - 环境：源码树已安装依赖；marketplace 子模块已按仓库锁定提交 `7d5298d16e07c328c09493eed1f0652571744b17` 初始化。临时目录可能被清理，不能当作持久依赖。
 - 最近更新：2026-12-02。
-- 最后验证：P1 最终修改后 core 399 通过、1 跳过；CLI 2004 通过（`LC_ALL=C`，含锁定 marketplace）；P1 聚焦测试 277 通过；真实 CLI init/reinit/update/ablate/restore、fresh monorepo init 与 overlay2 探针见 P1 `verification.md`。
+- 最后验证：P1 最终 core 399 通过、1 跳过；CLI 2007 通过（`LC_ALL=C`，含锁定 marketplace）；#630 的 task-archive 8 项、相关 add-session/regression 546 项通过；真实 CLI init/archive 冒烟与证据见各任务 `verification.md`。
 
 ## 目标 / 资产清单
 
@@ -23,6 +23,7 @@
 | 上游筛查 | 2026-12-02 的开放 issue、PR 与排除理由 | 确认 | [research/upstream-inventory.md](research/upstream-inventory.md)；外部状态之后可能变化 |
 | P0 基线修复 | 初始化、重新初始化及 registry append 的所有权 | 确认 | [子任务验证记录](../12-02-preserve-init-hash-baselines/verification.md) |
 | 原子写元数据 | 替换保留 mode/ACL/owner/xattr；临时目录竞争已修复；替换仍限已验证平台 | 确认，提交 `deafc45d` | [P1 验证记录](../12-02-preserve-atomic-file-metadata/verification.md) |
+| 归档提交范围 | 归档只提交实际目的地、源删除和子任务元数据，保留其他已归档任务改动 | 确认，待提交 | [验证记录](../12-02-scope-task-archive-commits/verification.md) |
 
 ## 关键事实与发现
 
@@ -42,8 +43,9 @@
   - 证据：Docker overlay2 中 fresh `trellis init` 和 fresh monorepo init 成功，`trellis update --force` 在改动前失败；绕过 allowlist 的探针显示 overlay2 可保留 mode/ACL/uid/gid/xattr，但未启用。fresh monorepo init 将 packages 写入首次 config 创建并以模板 body 作为哈希基线；macOS/Windows 未实际运行。
   - 影响：基础 fresh init（含 monorepo）不再被整体阻断；update、完整 re-init、workflow 替换、既有 monorepo config 追加，以及 fresh init 中创建后再次更新 receipt/config 的远程模板/registry 路径，在 macOS、Windows、overlay/网络文件系统上仍可能 fail-closed。
   - 最后验证：2026-12-02。
-- **归档自动提交会夹带其他已归档任务的修改** — 状态：确认。
-  - 证据：在 `/tmp/heap-630-before-8EOCfJ` 用本仓库构建的 CLI 初始化项目，归档新建测试任务后，另一个合成归档任务的已暂存和未暂存文件均进入提交；没有在本仓库归档旧任务。日志 `/tmp/heap-630-before-results.log`。
+- **归档自动提交会夹带其他已归档任务的修改** — 状态：确认，已修复。
+  - 证据（修复前）：在 `/tmp/heap-630-before-8EOCfJ` 用本仓库构建的 CLI 初始化项目，归档新建测试任务后，另一个合成归档任务的已暂存和未暂存文件均进入提交；日志 `/tmp/heap-630-before-results.log`。
+  - 证据（修复后）：`safe_archive_paths_to_add` 接收实际 `archived_task_dir`，只暂存该目的地、源删除和 `modified_children`；新增集成测试覆盖另一归档任务的 staged/unstaged 状态保留，真实 CLI `/tmp/opencode/heap-630-e2e-L952K4` 冒烟通过。见 [verification.md](../12-02-scope-task-archive-commits/verification.md)。
   - 最后验证：2026-12-02。
 - **Python 原子写入是另一套有类似局限的实现** — 状态：确认，尚未修复。
   - 证据：运行 `common.io.write_text_atomic` 曾将 `0640` 文件变为 `0600` 并拆分硬链接；原临时目录被执行环境重置清理，记录见 P1 的 `research/caller-inventory.md`。TypeScript helper 修复不能自动覆盖这些调用方。
@@ -68,22 +70,20 @@
 
 ## 当前焦点
 
-- P0：功能、测试和代码提交完成；状态仍为 `in_progress`，待修复归档提交范围后安全归档。
-- P1 原子写元数据：实现、测试、规范、真实 CLI 验证、兼容性评估和提交（`deafc45d`）完成，见其 `verification.md`；任务状态待 #630 后安全归档。替换仍只支持 Linux ext/tmpfs，macOS、Windows、overlay/网络文件系统上的 update/re-init 会 fail-closed；fresh init（含 monorepo）的新文件创建已放行。
-- P1 归档提交范围：#630 是下一项；修复前不依靠 archive 命令整理历史任务。
+- P0/P1：功能、测试、规范、真实 CLI 验证和提交完成（`a716e51a`、`deafc45d`）；状态仍为 `in_progress`，待 #630 提交后安全归档。
+- #630 归档提交范围：实现、回归测试、规范、真实 CLI 冒烟和验证记录完成，待提交。归档只暂存实际目的地、源删除和子任务元数据，另一已归档任务的 staged/unstaged 改动保留。
+- 提交 #630 后：安全归档 P0/P1/#630，再按父任务优先级继续。
 
 ## 下一步行动
 
-- **实现 #630 归档提交范围** — 状态：进行中。
-  - 前置 / 触发：P1 已提交；读取 [归档提交范围 task](../12-02-scope-task-archive-commits/prd.md)、`design.md`、`implement.md`。
-  - 位置和文件：`packages/cli/src/templates/trellis/scripts/common/task_store.py`、其 dogfood twin、`safe_commit.py` 和相关集成测试。
-  - 预期 / 判据：归档指定任务时只提交其源路径、实际归档目的地及必要父子关系，保留其他已归档任务的暂存/未暂存修改和索引状态。
-  - 停止条件：无法隔离无关归档内容或 dogfood twin 不一致时，不执行真实归档。
-- **安全归档已完成的 P0/P1** — 状态：未开始。
-  - 前置 / 触发：归档提交范围 #630 已修复并经过隔离验证；核对当前分支与 Trellis 的归档条件。
-  - 位置和文件：[P0 task](../12-02-preserve-init-hash-baselines/prd.md)、[P1 task](../12-02-preserve-atomic-file-metadata/prd.md)、[归档提交范围 task](../12-02-scope-task-archive-commits/prd.md)。
-  - 预期 / 判据：归档仅涉及指定任务及必要关系，不夹带其他任务的索引或工作树修改。
+- **提交 #630 并安全归档已完成任务** — 状态：进行中。
+  - 前置 / 触发：#630 代码和验证记录已完成；运行最终 lint/typecheck/全量测试并复核 diff。
+  - 位置和文件：[#630 task](../12-02-scope-task-archive-commits/prd.md)、`verification.md`、`packages/cli/src/templates/trellis/scripts/common/{safe_commit,task_store}.py`、dogfood twins、`task-archive.integration.test.ts`、`script-conventions.md`。
+  - 预期 / 判据：提交后归档 P0/P1/#630；归档提交只涉及指定任务及必要关系，不夹带其他任务修改。核对分支元数据；需要时按任务文档使用 `--skip-branch-validation`。
   - 停止条件：归档命令会提交无关改动或分支条件未满足时，不执行。
+- **继续父任务优先级队列** — 状态：未开始。
+  - 前置 / 触发：P0/P1/#630 安全归档后；读取父 `prd.md` 的下一个 P1 子任务（生命周期 hook 信任边界）。
+  - 预期 / 判据：按各子任务 PRD/设计独立实现和验证；未验证平台与限制如实记录。
 
 ## 接管验证
 
