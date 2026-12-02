@@ -6,10 +6,7 @@ Sources:
 - `packages/cli/src/utils/ablation-store.ts`
 - `packages/cli/src/utils/managed-removal.ts`
 
-These commands temporarily subtract every supported project-owned Trellis
-activation surface and later restore the exact pre-ablation state. The first
-public scope is full-only: capability selection and release baselines are not
-supported.
+These commands temporarily subtract supported project-owned Trellis activation surfaces and later restore the recorded bytes, paths, link targets and modes. The v1 backup and fingerprints do not capture all filesystem access metadata, so ACLs, uid/gid and hard-link relationships are not guaranteed to return to their original state. The first public scope is full-only: capability selection and release baselines are not supported.
 
 ## Command contract
 
@@ -74,7 +71,10 @@ Tests and isolated validation may set `TRELLIS_ABLATION_STATE_ROOT` to a path
 outside the target project. A state root inside the project is rejected.
 Transaction directories/state use restrictive POSIX permissions; the outer
 `0700` directory protects exact backup objects whose original modes are kept
-for restoration.
+for restoration. State transitions use the metadata-aware atomic writer, so a
+transition that would replace an existing state file fails closed on platforms
+or filesystems where access metadata cannot be preserved; transaction creation
+with a new state file remains available.
 
 The strict v1 state records:
 
@@ -85,9 +85,7 @@ The strict v1 state records:
 - each affected relative path, exact pre-fingerprint, expected ablated
   fingerprint, and backup path.
 
-Fingerprints distinguish absent paths, files, directories, and symlinks. They
-include byte/tree hashes, sizes, link targets, and relevant modes. Unknown,
-malformed, cross-project, or unverifiable state fails closed.
+Fingerprints distinguish absent paths, files, directories, and symlinks. They include byte/tree hashes, sizes, link targets, and relevant modes; they do not include ACLs, uid/gid or hard-link topology. Unknown, malformed, cross-project, or unverifiable state fails closed.
 
 ## Recovery state validation contract
 
@@ -184,27 +182,21 @@ link rather than copying its target.
    every backup fingerprint.
 6. Write strict `preparing` state atomically, then rename the complete
    transaction into place before the first project mutation.
-7. Atomically rewrite mixed files, unlink opaque leaves, remove `.trellis`,
-   and prune predicted empty managed directories.
-8. Verify every expected ablated fingerprint, then atomically mark `applied`.
-9. On apply/verification failure, attempt exact rollback under the same
-   reservation. Delete recovery state
-   only after verified rollback; otherwise retain a `preparing`/`restoring`
-   status so a retry can safely accept paths already at either exact endpoint.
+7. For a plan with mixed files, exclusively create `mixed-file-recovery.guard` in the private transaction before mutating the project. Capture each mixed file's uid, gid, mode and enumerable-xattr fingerprint before its atomic scrub and bind the write to the captured file identity.
+8. Unlink opaque leaves, remove `.trellis`, and prune predicted empty managed directories. Verify every expected ablated fingerprint, atomically mark `applied`, and only then remove the guard. If guard removal fails, report that ablation succeeded but automatic restore is blocked.
+9. On apply/verification failure, attempt rollback under the same reservation. A scrubbed mixed file is rewritten only if its current contents and access fingerprint still match the expected values; otherwise retain the transaction and guard. Delete recovery state only after verified rollback.
 10. Release the reservation on every exit.
 
 The command never stages, commits, or hides Git changes.
 
 ## Restore transaction
 
-1. Strictly load state for the canonical current project.
+1. Strictly load state for the canonical current project. If `mixed-file-recovery.guard` is present, refuse before project writes and direct the user to the retained transaction and backup for manual recovery.
 2. Compare **all** affected paths before the first project write.
 3. Any mismatch reports `conflict` and restores zero paths. Preserve a
    `preparing`/`restoring` status when it supplies the endpoint relaxation;
    otherwise persist `conflict`.
-4. A `preparing` or `restoring` crash record accepts paths already matching
-   either pre-state or expected ablated state, enabling interrupted-operation
-   recovery without accepting unrelated content.
+4. A `preparing` or `restoring` crash record ordinarily accepts paths already matching either recorded endpoint. A `preparing` transaction whose mixed file remains scrubbed must refuse automatic restore even without a guard, because the original access fingerprint was never persisted.
 5. Mark `restoring`. For each regular file, prepare exact bytes and mode in a
    same-directory temporary file, re-fingerprint the target immediately before
    replacement, and atomically rename the prepared file into place. A changed
@@ -224,8 +216,9 @@ immediate per-path recheck detects changes before publication and final
 verification detects changes afterward; portable Node filesystems do not offer
 an atomic content-fingerprint compare-and-swap for an existing mixed file.
 
-PR 1 performs no three-way merge. Users resolve a conflict by returning the
-reported path to its expected ablated state and rerunning `trellis restore`.
+These checks do not provide metadata-complete backups: restoring deleted paths or a normal applied transaction can change ACLs, uid/gid, default ACLs or hard-link relationships, and the current fingerprints cannot detect ACL-only drift. A complete metadata-aware restore is separate follow-up work. The mixed-file guard protects interrupted/incomplete operations; it does not solve that general limitation. Recovery instructions must distinguish `preparing` and `applied` transactions because an applied-state conflict check does not accept a file manually returned to its original bytes.
+
+PR 1 performs no three-way merge. For ordinary content conflicts, users resolve a conflict by returning the reported path to its expected ablated state and rerunning `trellis restore`; this does not override a mixed-file recovery guard.
 
 ## Privacy and session boundary
 
@@ -249,5 +242,8 @@ session. Global Trellis CLI data remains installed and explicitly callable.
 - exact init → ablate → restore round trip with user neighbors;
 - dry-run, cancel, non-TTY, no-install/state, repeated commands;
 - interrupted `preparing` recovery and apply rollback;
+- real ACL preservation on immediate mixed-file rollback; refuse ACL-only drift,
+  missing targets and recovery while the mixed-file guard remains;
+- guard creation/removal failures and `preparing`/`applied` recovery guidance;
 - all-path restore conflict with zero project writes;
 - complete existing uninstall scrubber/integration/dirty/over-delete suites.

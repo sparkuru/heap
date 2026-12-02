@@ -19,7 +19,7 @@ import path from "node:path";
 
 import { DIR_NAMES, FILE_NAMES } from "../constants/paths.js";
 import type { TemplateHashes } from "../types/migration.js";
-import { writeFileAtomic } from "./atomic-write.js";
+import { canPreserveReplacementMetadata, preflightFileAtomic, writeFileAtomic } from "./atomic-write.js";
 import { toPosix } from "./posix.js";
 
 /** File name for storing template hashes */
@@ -50,6 +50,21 @@ export function computeHash(content: string): string {
  */
 function getHashesPath(cwd: string): string {
   return path.join(cwd, DIR_NAMES.WORKFLOW, HASHES_FILE);
+}
+
+/** Verify that the receipt can be created and updated before mutations. */
+export function preflightHashes(cwd: string): void {
+  preflightFileAtomic(getHashesPath(cwd), { verifyFutureReplacement: true });
+}
+
+/** Probe a fresh project's future receipt without creating its workflow directory. */
+export function preflightInitialHashes(cwd: string): void {
+  preflightFileAtomic(path.join(cwd, DIR_NAMES.WORKFLOW), {
+    // Fresh init may create the receipt only once on platforms where replacing
+    // it is unavailable; do not reject the initial project creation for a
+    // future update capability.
+    verifyFutureReplacement: canPreserveReplacementMetadata(cwd),
+  });
 }
 
 /**
@@ -336,6 +351,13 @@ export interface InitializeHashesOptions {
    * to false (replace).
    */
   merge?: boolean;
+  /**
+   * Content to hash for specific POSIX relative paths instead of reading the
+   * file. Fresh monorepo init writes project-specific packages into
+   * `config.yaml` at creation time, but the update baseline must remain the
+   * template body so later updates treat the packages as user content.
+   */
+  contentOverrides?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -370,7 +392,9 @@ export function initializeHashes(
       const fullPath = path.join(cwd, ...relativePath.split("/"));
       if (!fs.existsSync(fullPath)) continue;
       try {
-        const content = fs.readFileSync(fullPath, "utf-8");
+        const content =
+          options.contentOverrides?.get(toPosix(relativePath)) ??
+          fs.readFileSync(fullPath, "utf-8");
         hashes[toPosix(relativePath)] = computeHash(content);
       } catch {
         // Skip files that can't be read (binary, etc.)
@@ -390,7 +414,9 @@ export function initializeHashes(
   for (const relativePath of files) {
     const fullPath = path.join(cwd, relativePath);
     try {
-      const content = fs.readFileSync(fullPath, "utf-8");
+      const content =
+        options.contentOverrides?.get(toPosix(relativePath)) ??
+        fs.readFileSync(fullPath, "utf-8");
       hashes[relativePath] = computeHash(content);
     } catch {
       // Skip files that can't be read (binary, etc.)

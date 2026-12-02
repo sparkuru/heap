@@ -21,7 +21,8 @@ vi.mock("inquirer", () => ({
   default: { prompt: vi.fn().mockResolvedValue({ proceed: true }) },
 }));
 
-vi.mock("node:child_process", () => ({
+vi.mock("node:child_process", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:child_process")>()),
   execSync: vi.fn().mockImplementation((cmd: string) => {
     const py = process.platform === "win32" ? "python" : "python3";
     return cmd === `${py} --version` ? "Python 3.11.12" : "";
@@ -55,6 +56,7 @@ import {
   update,
   classifyMigrations,
   executeMigrations,
+  executeSafeFileDeletes,
 } from "../../src/commands/update.js";
 import { VERSION } from "../../src/constants/version.js";
 import { DIR_NAMES, FILE_NAMES, PATHS } from "../../src/constants/paths.js";
@@ -196,6 +198,7 @@ describe("update() integration", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
@@ -256,6 +259,208 @@ describe("update() integration", () => {
     // No backup directory created
     const entries = fs.readdirSync(path.join(tmpDir, DIR_NAMES.WORKFLOW));
     expect(entries.filter((e) => e.startsWith(".backup-")).length).toBe(0);
+  });
+
+  it.skipIf(process.platform !== "linux")("preflights receipt before changing update files", async () => {
+    await setupProject();
+    stageVersionedUpgradeProject({
+      fromVersion: VERSION,
+      pristineTemplates: { [MANAGED_FILE]: "# old pristine content\n" },
+    });
+    const receipt = hashFilePath();
+    const before = fs.readFileSync(receipt, "utf-8");
+    const version = fs.readFileSync(versionFilePath(), "utf-8");
+    fs.chmodSync(receipt, 0o444);
+    const attributes = path.join(tmpDir, ".gitattributes");
+    fs.unlinkSync(attributes);
+
+    await expect(update({ force: true })).rejects.toThrow(/read-only/i);
+    expect(readProjectFile(MANAGED_FILE)).toBe("# old pristine content\n");
+    expect(fs.readFileSync(receipt, "utf-8")).toBe(before);
+    expect(fs.readFileSync(versionFilePath(), "utf-8")).toBe(version);
+    expect(fs.existsSync(attributes)).toBe(false);
+    expect(fs.readdirSync(path.dirname(receipt)).some((name) => name.startsWith(".backup-"))).toBe(false);
+  });
+
+  it.skipIf(process.platform !== "linux")("dry-run and a receipt-free no-op do not preflight", async () => {
+    await setupProject();
+    const receipt = hashFilePath();
+    fs.chmodSync(receipt, 0o444);
+    const before = fs.readFileSync(receipt, "utf-8");
+    await expect(update({})).resolves.toBeUndefined();
+    vi.stubEnv("PATH", path.join(tmpDir, "empty-bin"));
+    await expect(update({ dryRun: true, migrate: true })).resolves.toBeUndefined();
+    expect(fs.readFileSync(receipt, "utf-8")).toBe(before);
+  });
+
+  it("dry-run does not persist orphan receipt pruning", async () => {
+    await setupProject();
+    const receipt = hashFilePath();
+    const hashes = readHashesV2(receipt);
+    hashes[".codex/sessions/user-owned.jsonl"] = "abc";
+    writeHashesV2(receipt, hashes);
+    const before = fs.readFileSync(receipt, "utf-8");
+
+    await update({ dryRun: true });
+
+    expect(fs.readFileSync(receipt, "utf-8")).toBe(before);
+  });
+
+  it.each(["rename", "delete"] as const)("standalone %s refuses before mutation if Python is missing", async (kind) => {
+    await setupProject();
+    const source = path.join(tmpDir, "old.txt");
+    const destination = path.join(tmpDir, "new.txt");
+    fs.writeFileSync(source, "old");
+    const receipt = hashFilePath();
+    const before = fs.readFileSync(receipt, "utf-8");
+    vi.stubEnv("PATH", path.join(tmpDir, "empty-bin"));
+    const item = kind === "rename"
+      ? { type: "rename" as const, from: "old.txt", to: "new.txt" }
+      : { type: "delete" as const, from: "old.txt" };
+
+    await expect(executeMigrations({ auto: [item], confirm: [], conflict: [], skip: [] }, tmpDir, { force: true }, new Map())).rejects.toThrow(/Python/i);
+    expect(fs.readFileSync(source, "utf-8")).toBe("old");
+    expect(fs.existsSync(destination)).toBe(false);
+    expect(fs.readFileSync(receipt, "utf-8")).toBe(before);
+  });
+
+  it("preflights repeated receipt writes when the receipt is initially missing", async () => {
+    await setupProject();
+    const receipt = hashFilePath();
+    fs.unlinkSync(receipt);
+    const first = path.join(tmpDir, "old-one.txt");
+    const second = path.join(tmpDir, "old-two.txt");
+    fs.writeFileSync(first, "first");
+    fs.writeFileSync(second, "second");
+    vi.stubEnv("PATH", path.join(tmpDir, "empty-bin"));
+
+    await expect(executeMigrations({
+      auto: [
+        { type: "delete", from: "old-one.txt" },
+        { type: "delete", from: "old-two.txt" },
+      ],
+      confirm: [], conflict: [], skip: [],
+    }, tmpDir, { force: true }, new Map())).rejects.toThrow(/Python/i);
+    expect(fs.readFileSync(first, "utf-8")).toBe("first");
+    expect(fs.readFileSync(second, "utf-8")).toBe("second");
+    expect(fs.existsSync(receipt)).toBe(false);
+  });
+
+  it("preflights repeated receipt writes on an unsupported replacement filesystem", async () => {
+    await setupProject();
+    const receipt = hashFilePath();
+    fs.unlinkSync(receipt);
+    const first = path.join(tmpDir, "old-one.txt");
+    const second = path.join(tmpDir, "old-two.txt");
+    fs.writeFileSync(first, "first");
+    fs.writeFileSync(second, "second");
+    const actual = fs.statfsSync(tmpDir);
+    vi.spyOn(fs, "statfsSync").mockReturnValue({
+      ...actual,
+      type: 0xdeadbeef,
+    });
+
+    await expect(executeMigrations({
+      auto: [
+        { type: "delete", from: "old-one.txt" },
+        { type: "delete", from: "old-two.txt" },
+      ],
+      confirm: [], conflict: [], skip: [],
+    }, tmpDir, { force: true }, new Map())).rejects.toThrow(/filesystem|verified/i);
+    expect(fs.readFileSync(first, "utf-8")).toBe("first");
+    expect(fs.readFileSync(second, "utf-8")).toBe("second");
+    expect(fs.existsSync(receipt)).toBe(false);
+  });
+
+  it("creates and then updates a missing receipt during successive migrations", async () => {
+    await setupProject();
+    const receipt = hashFilePath();
+    fs.unlinkSync(receipt);
+    fs.writeFileSync(path.join(tmpDir, "old-one.txt"), "first");
+    fs.writeFileSync(path.join(tmpDir, "old-two.txt"), "second");
+
+    const result = await executeMigrations({
+      auto: [
+        { type: "delete", from: "old-one.txt" },
+        { type: "delete", from: "old-two.txt" },
+      ],
+      confirm: [], conflict: [], skip: [],
+    }, tmpDir, { force: true }, new Map());
+    expect(result.deleted).toBe(2);
+    expect(fs.existsSync(path.join(tmpDir, "old-one.txt"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir, "old-two.txt"))).toBe(false);
+    expect(readHashesV2(receipt)).toEqual({});
+  });
+
+  it("standalone migration skips preflight when every action is skipped", async () => {
+    await setupProject();
+    vi.stubEnv("PATH", path.join(tmpDir, "empty-bin"));
+    const item = { type: "delete" as const, from: "old.txt" };
+    const result = await executeMigrations(
+      { auto: [], confirm: [item], conflict: [], skip: [] },
+      tmpDir,
+      { skipAll: true },
+      new Map(),
+    );
+    expect(result.skipped).toBe(1);
+  });
+
+  it.each(["readonly", "symlink", "hardlink"] as const)("standalone migration rejects a %s receipt before rename", async (kind) => {
+    await setupProject();
+    const source = path.join(tmpDir, "old.txt");
+    const destination = path.join(tmpDir, "new.txt");
+    const receipt = hashFilePath();
+    fs.writeFileSync(source, "old");
+    const before = fs.readFileSync(receipt, "utf-8");
+    if (kind === "readonly") fs.chmodSync(receipt, 0o444);
+    else if (kind === "symlink") {
+      fs.renameSync(receipt, receipt + ".original");
+      fs.symlinkSync(path.basename(receipt) + ".original", receipt);
+    } else fs.linkSync(receipt, receipt + ".hardlink");
+
+    const item = { type: "rename" as const, from: "old.txt", to: "new.txt" };
+    await expect(executeMigrations({ auto: [item], confirm: [], conflict: [], skip: [] }, tmpDir, { force: true }, new Map())).rejects.toThrow();
+    expect(fs.readFileSync(source, "utf-8")).toBe("old");
+    expect(fs.existsSync(destination)).toBe(false);
+    expect(fs.readFileSync(receipt, "utf-8")).toBe(before);
+  });
+
+  it("safe-delete propagates receipt failure after a successful unlink", async () => {
+    await setupProject();
+    const source = path.join(tmpDir, "old.txt");
+    fs.writeFileSync(source, "old");
+    const receipt = hashFilePath();
+    const before = fs.readFileSync(receipt, "utf-8");
+    const unlink = fs.unlinkSync.bind(fs);
+    vi.spyOn(fs, "unlinkSync").mockImplementation((file) => {
+      unlink(file);
+      if (file.toString() === source) vi.stubEnv("PATH", path.join(tmpDir, "empty-bin"));
+    });
+    const classified = [{ item: { type: "safe-file-delete" as const, from: "old.txt" }, action: "delete" as const }];
+
+    expect(() => executeSafeFileDeletes(classified, tmpDir)).toThrow(/Python/i);
+    expect(fs.existsSync(source)).toBe(false);
+    expect(fs.readFileSync(receipt, "utf-8")).toBe(before);
+  });
+
+  it("safe-delete skips only ENOENT and propagates other unlink errors", async () => {
+    await setupProject();
+    const source = path.join(tmpDir, "old.txt");
+    fs.writeFileSync(source, "old");
+    const classified = [{ item: { type: "safe-file-delete" as const, from: "old.txt" }, action: "delete" as const }];
+    const unlink = fs.unlinkSync.bind(fs);
+    const spy = vi.spyOn(fs, "unlinkSync").mockImplementation((file) => {
+      if (file.toString() === source) throw Object.assign(new Error("access denied"), { code: "EACCES" });
+      unlink(file);
+    });
+    expect(() => executeSafeFileDeletes(classified, tmpDir)).toThrow(/access denied/);
+    expect(fs.readFileSync(source, "utf-8")).toBe("old");
+    spy.mockImplementation((file) => {
+      if (file.toString() === source) throw Object.assign(new Error("missing"), { code: "ENOENT" });
+      unlink(file);
+    });
+    expect(executeSafeFileDeletes(classified, tmpDir)).toBe(0);
+    expect(fs.readFileSync(source, "utf-8")).toBe("old");
   });
 
   it("#1b current OpenCode templates are not classified as deprecated", async () => {
@@ -1265,6 +1470,20 @@ describe("update() integration", () => {
 
     // File should be DELETED (hash matched allowed_hashes, no update.skip protection)
     expect(fs.existsSync(deprecatedFile)).toBe(false);
+  });
+
+  it("preflights the receipt before a hash-approved safe delete", async () => {
+    await setupProject();
+    const deprecated = path.join(tmpDir, ".claude", "commands", "trellis", "check-backend.md");
+    fs.mkdirSync(path.dirname(deprecated), { recursive: true });
+    fs.writeFileSync(deprecated, ORIGINAL_CHECK_BACKEND_CONTENT);
+    const receipt = hashFilePath();
+    const before = fs.readFileSync(receipt, "utf-8");
+    fs.chmodSync(receipt, 0o444);
+
+    await expect(update({ force: true })).rejects.toThrow(/read-only/i);
+    expect(fs.readFileSync(deprecated, "utf-8")).toBe(ORIGINAL_CHECK_BACKEND_CONTENT);
+    expect(fs.readFileSync(receipt, "utf-8")).toBe(before);
   });
 
   it("#22 preserves existing Claude statusLine config and hook file on update", async () => {

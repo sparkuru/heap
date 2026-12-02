@@ -119,6 +119,30 @@ describe("writeFile", () => {
     expect(fs.readFileSync(filePath, "utf-8")).toBe("new content");
   });
 
+  it.skipIf(process.platform !== "linux")(
+    "keeps an existing executable template's access mode during overwrite and append",
+    async () => {
+      const filePath = path.join(tmpDir, "script.py");
+      fs.writeFileSync(filePath, "old", { mode: 0o600 });
+
+      await writeFile(filePath, "new", { executable: true });
+      expect(fs.statSync(filePath).mode & 0o777).toBe(0o600);
+
+      setWriteMode("append");
+      await writeFile(filePath, "more", { executable: true });
+      expect(fs.statSync(filePath).mode & 0o777).toBe(0o600);
+    },
+  );
+
+  it.skipIf(process.platform !== "linux")(
+    "makes newly created executable templates executable",
+    async () => {
+      const filePath = path.join(tmpDir, "script.py");
+      await writeFile(filePath, "new", { executable: true });
+      expect(fs.statSync(filePath).mode & 0o777).toBe(0o755);
+    },
+  );
+
   it("skips in skip mode", async () => {
     const filePath = path.join(tmpDir, "skip.txt");
     fs.writeFileSync(filePath, "original");

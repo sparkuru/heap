@@ -29,6 +29,7 @@ import { replacePythonCommandLiterals } from "../configurators/shared.js";
 import {
   computeHash,
   loadHashes,
+  preflightHashes,
   removeHash,
   updateHashes,
 } from "../utils/template-hash.js";
@@ -218,6 +219,7 @@ async function writeWorkflow(
     // fall through to overwrite
   }
 
+  preflightHashes(cwd);
   fs.writeFileSync(filePath, finalContent, "utf-8");
   console.log(
     chalk.green(

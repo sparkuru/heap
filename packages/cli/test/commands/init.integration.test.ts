@@ -6,6 +6,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -20,7 +21,8 @@ vi.mock("inquirer", () => ({
   default: { prompt: vi.fn().mockResolvedValue({}) },
 }));
 
-vi.mock("node:child_process", () => ({
+vi.mock("node:child_process", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:child_process")>()),
   execSync: vi.fn().mockReturnValue(""),
 }));
 
@@ -62,6 +64,7 @@ import {
   COPILOT_INSTRUCTIONS_PATH,
   getCopilotInstructions,
 } from "../../src/templates/copilot/index.js";
+import { configYamlTemplate } from "../../src/templates/trellis/index.js";
 import { execSync } from "node:child_process";
 
 // eslint-disable-next-line @typescript-eslint/no-empty-function
@@ -90,6 +93,7 @@ describe("init() integration", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
@@ -152,6 +156,13 @@ describe("init() integration", () => {
         ),
       ),
     ).toBe(true);
+  });
+
+  it("fresh init with Python checks skipped fails before project creation if metadata helper is unavailable", async () => {
+    vi.stubEnv("TRELLIS_SKIP_PYTHON_CHECK", "1");
+    vi.stubEnv("PATH", path.join(tmpDir, "empty-bin"));
+    await expect(init({ yes: true, workflow: "native" })).rejects.toThrow(/Python/i);
+    expect(fs.readdirSync(tmpDir)).toEqual([]);
   });
 
   it("#1a writes .gitattributes with the journal merge=union rule (#415)", async () => {
@@ -1147,6 +1158,169 @@ describe("init() integration", () => {
     expect(configContent).toContain("default_package:");
   });
 
+  function projectSnapshot(): string {
+    const entries: Record<string, string> = {};
+    const walk = (dir: string): void => {
+      for (const name of fs.readdirSync(dir).sort()) {
+        const item = path.join(dir, name);
+        const relative = path.relative(tmpDir, item);
+        const stat = fs.lstatSync(item);
+        const metadata = `${stat.mode}:${stat.uid}:${stat.gid}:${stat.ino}:${stat.nlink}`;
+        if (stat.isSymbolicLink()) entries[relative] = `${metadata}:link:${fs.readlinkSync(item)}`;
+        else if (stat.isDirectory()) {
+          entries[relative] = `${metadata}:directory`;
+          walk(item);
+        } else entries[relative] = `${metadata}:file:${fs.readFileSync(item).toString("base64")}`;
+      }
+    };
+    walk(tmpDir);
+    return createHash("sha256").update(JSON.stringify(entries)).digest("hex");
+  }
+
+  it.each([
+    ["hardlink", "explicit"], ["hardlink", "auto"],
+    ["symlink", "explicit"], ["symlink", "auto"],
+  ] as const)("rejects a %s monorepo config before any project write (%s detection)", async (kind, detection) => {
+    await init({ yes: true, cursor: true, user: "alice", monorepo: false });
+    const config = path.join(tmpDir, ".trellis", "config.yaml");
+    if (kind === "hardlink") fs.linkSync(config, path.join(tmpDir, "shared-config.yaml"));
+    else {
+      fs.renameSync(config, path.join(tmpDir, "shared-config.yaml"));
+      fs.symlinkSync(path.relative(path.dirname(config), path.join(tmpDir, "shared-config.yaml")), config);
+    }
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/cli", name: "@trellis/cli" },
+      { rel: "packages/docs", name: "@trellis/docs" },
+    ]);
+    const before = projectSnapshot();
+
+    await expect(init({ yes: true, skipExisting: true, codex: true, user: "alice", ...(detection === "explicit" ? { monorepo: true } : {}) })).rejects.toThrow(kind === "hardlink" ? /hard.?link/i : /symlink/i);
+    expect(projectSnapshot()).toEqual(before);
+    expect(fs.existsSync(path.join(tmpDir, ".codex"))).toBe(false);
+  });
+
+  it.each(["hardlink", "symlink"] as const)("does not preflight a %s config when monorepo packages already exist and config is skipped", async (kind) => {
+    await init({ yes: true, cursor: true, user: "alice", monorepo: false });
+    const config = path.join(tmpDir, ".trellis", "config.yaml");
+    fs.appendFileSync(config, "\npackages:\n  cli:\n    path: packages/cli\n");
+    const before = fs.readFileSync(config, "utf-8");
+    if (kind === "hardlink") fs.linkSync(config, path.join(tmpDir, "shared-config.yaml"));
+    else {
+      fs.renameSync(config, path.join(tmpDir, "shared-config.yaml"));
+      fs.symlinkSync(path.relative(path.dirname(config), path.join(tmpDir, "shared-config.yaml")), config);
+    }
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/cli", name: "@trellis/cli" },
+      { rel: "packages/docs", name: "@trellis/docs" },
+    ]);
+
+    await expect(init({ yes: true, skipExisting: true, codex: true, user: "alice", monorepo: true })).resolves.toBeUndefined();
+    expect(fs.readFileSync(config, "utf-8")).toBe(before);
+    expect(fs.existsSync(path.join(tmpDir, ".codex"))).toBe(true);
+  });
+
+  it.each(["hardlink", "symlink"] as const)("preflights a %s config with packages during an interactive reinit", async (kind) => {
+    await init({ yes: true, cursor: true, user: "alice", monorepo: false });
+    const config = path.join(tmpDir, ".trellis", "config.yaml");
+    fs.appendFileSync(config, "\npackages:\n  cli:\n    path: packages/cli\n");
+    if (kind === "hardlink") fs.linkSync(config, path.join(tmpDir, "shared-config.yaml"));
+    else {
+      fs.renameSync(config, path.join(tmpDir, "shared-config.yaml"));
+      fs.symlinkSync(path.relative(path.dirname(config), path.join(tmpDir, "shared-config.yaml")), config);
+    }
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/cli", name: "@trellis/cli" },
+      { rel: "packages/docs", name: "@trellis/docs" },
+    ]);
+    const before = projectSnapshot();
+
+    // `template` skips the re-init fast path; write mode remains interactive
+    // ("ask"), where a later overwrite prompt could otherwise replace files
+    // before the linked config is rejected.
+    await expect(init({
+      cursor: true,
+      user: "alice",
+      monorepo: true,
+      template: "blank",
+    })).rejects.toThrow(kind === "hardlink" ? /hard.?link/i : /symlink/i);
+    expect(projectSnapshot()).toBe(before);
+  });
+
+  it("fresh monorepo init writes config once and keeps the template hash baseline on unverified filesystems", async () => {
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/cli", name: "@trellis/cli" },
+      { rel: "packages/docs", name: "@trellis/docs" },
+    ]);
+    const actual = fs.statfsSync(tmpDir);
+    const statfs = vi.spyOn(fs, "statfsSync").mockReturnValue({
+      ...actual,
+      type: 0xdeadbeef,
+    });
+
+    try {
+      await expect(
+        init({ yes: true, cursor: true, user: "alice", monorepo: true }),
+      ).resolves.toBeUndefined();
+    } finally {
+      statfs.mockRestore();
+    }
+
+    const configPath = path.join(tmpDir, DIR_NAMES.WORKFLOW, "config.yaml");
+    const config = fs.readFileSync(configPath, "utf-8");
+    expect(config).toContain("packages:");
+    expect(config).toContain("path: packages/cli");
+    // The project-specific section must not become the update baseline.
+    expect(loadHashes(tmpDir)[".trellis/config.yaml"]).toBe(
+      computeHash(configYamlTemplate),
+    );
+    expect(loadHashes(tmpDir)[".trellis/config.yaml"]).not.toBe(
+      computeHash(config),
+    );
+  });
+
+  it("preflights a linked config with packages when forced reinit will overwrite it", async () => {
+    await init({ yes: true, cursor: true, user: "alice", monorepo: false });
+    const config = path.join(tmpDir, ".trellis", "config.yaml");
+    fs.appendFileSync(config, "\npackages:\n  cli:\n    path: packages/cli\n");
+    fs.linkSync(config, path.join(tmpDir, "shared-config.yaml"));
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/cli", name: "@trellis/cli" },
+      { rel: "packages/docs", name: "@trellis/docs" },
+    ]);
+    const before = projectSnapshot();
+
+    await expect(init({ yes: true, force: true, codex: true, user: "alice", monorepo: true })).rejects.toThrow(/hard.?link/i);
+    expect(projectSnapshot()).toBe(before);
+  });
+
+  it("does not require monorepo config preflight when monorepo mode is disabled", async () => {
+    await init({ yes: true, cursor: true, user: "alice", monorepo: false });
+    const config = path.join(tmpDir, ".trellis", "config.yaml");
+    const before = fs.readFileSync(config, "utf-8");
+    fs.linkSync(config, path.join(tmpDir, "shared-config.yaml"));
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/cli", name: "@trellis/cli" },
+      { rel: "packages/docs", name: "@trellis/docs" },
+    ]);
+
+    await expect(init({ yes: true, skipExisting: true, codex: true, user: "alice", monorepo: false })).resolves.toBeUndefined();
+    expect(fs.readFileSync(config, "utf-8")).toBe(before);
+    expect(fs.existsSync(path.join(tmpDir, ".codex"))).toBe(true);
+  });
+
+  it("allows a missing existing-project config to be created for monorepo mode", async () => {
+    await init({ yes: true, cursor: true, user: "alice", monorepo: false });
+    const config = path.join(tmpDir, ".trellis", "config.yaml");
+    fs.unlinkSync(config);
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/cli", name: "@trellis/cli" },
+      { rel: "packages/docs", name: "@trellis/docs" },
+    ]);
+
+    await expect(init({ yes: true, skipExisting: true, codex: true, user: "alice", monorepo: true })).resolves.toBeUndefined();
+    expect(fs.readFileSync(config, "utf-8")).toContain("path: packages/cli");
+  });
+
   it.skipIf(process.platform === "win32")(
     "#620 monorepo augmentation preserves existing config permissions",
     async () => {
@@ -1168,12 +1342,13 @@ describe("init() integration", () => {
   );
 
   it.skipIf(process.platform === "win32").each(["relative", "absolute"])(
-    "#620 monorepo augmentation preserves a %s config symlink and updates its target",
+    "#620 monorepo augmentation refuses a %s config symlink without modifying it",
     async (linkType) => {
       await init({ yes: true, cursor: true, user: "alice" });
       const configPath = path.join(tmpDir, DIR_NAMES.WORKFLOW, "config.yaml");
       const targetPath = path.join(tmpDir, "shared-config.yaml");
       fs.renameSync(configPath, targetPath);
+      const original = fs.readFileSync(targetPath, "utf-8");
       const linkTarget =
         linkType === "relative"
           ? path.relative(path.dirname(configPath), targetPath)
@@ -1184,12 +1359,12 @@ describe("init() integration", () => {
         { rel: "packages/docs", name: "@trellis/docs" },
       ]);
 
-      await init({ yes: true, cursor: true, user: "alice", skipExisting: true });
+      await expect(
+        init({ yes: true, cursor: true, user: "alice", skipExisting: true }),
+      ).rejects.toThrow(/symlink/i);
 
       expect(fs.lstatSync(configPath).isSymbolicLink()).toBe(true);
-      expect(fs.readFileSync(targetPath, "utf-8")).toContain(
-        "# Auto-detected monorepo packages",
-      );
+      expect(fs.readFileSync(targetPath, "utf-8")).toBe(original);
     },
   );
 
@@ -1207,7 +1382,7 @@ describe("init() integration", () => {
 
       await expect(
         init({ yes: true, cursor: true, user: "alice", skipExisting: true }),
-      ).rejects.toMatchObject({ code: "EACCES" });
+      ).rejects.toThrow(/read-only/i);
 
       expect(fs.readFileSync(configPath, "utf-8")).toBe(original);
       expect(fs.statSync(configPath).mode & 0o777).toBe(0o400);
@@ -1215,23 +1390,24 @@ describe("init() integration", () => {
   );
 
   it.skipIf(process.platform === "win32")(
-    "#620 monorepo augmentation preserves existing hard links",
+    "#620 monorepo augmentation refuses existing hard links without splitting them",
     async () => {
       await init({ yes: true, cursor: true, user: "alice", monorepo: false });
       const configPath = path.join(tmpDir, DIR_NAMES.WORKFLOW, "config.yaml");
       const linkedPath = path.join(tmpDir, "linked-config.yaml");
       fs.linkSync(configPath, linkedPath);
+      const original = fs.readFileSync(configPath, "utf-8");
       setupPnpmWorkspace(tmpDir, [
         { rel: "packages/cli", name: "@trellis/cli" },
         { rel: "packages/docs", name: "@trellis/docs" },
       ]);
 
-      await init({ yes: true, cursor: true, user: "alice", skipExisting: true });
+      await expect(
+        init({ yes: true, cursor: true, user: "alice", skipExisting: true }),
+      ).rejects.toThrow(/hard.?link/i);
 
       expect(fs.statSync(configPath).ino).toBe(fs.statSync(linkedPath).ino);
-      expect(fs.readFileSync(linkedPath, "utf-8")).toContain(
-        "# Auto-detected monorepo packages",
-      );
+      expect(fs.readFileSync(linkedPath, "utf-8")).toBe(original);
     },
   );
 
@@ -1909,6 +2085,58 @@ describe("init() integration", () => {
       fs.readFileSync(path.join(tmpDir, ".claude", "settings.json"), "utf-8"),
     ) as Record<string, unknown>;
     expect(settings).toHaveProperty("statusLine");
+  });
+
+  it.each(["readonly", "symlink", "hardlink"] as const)("reinit rejects a %s receipt before adding a platform", async (kind) => {
+    await init({ yes: true, cursor: true, user: "alice" });
+    const receipt = path.join(tmpDir, ".trellis", ".template-hashes.json");
+    const before = fs.readFileSync(receipt, "utf-8");
+    if (kind === "readonly") fs.chmodSync(receipt, 0o444);
+    else if (kind === "symlink") {
+      fs.renameSync(receipt, receipt + ".original");
+      fs.symlinkSync(path.basename(receipt) + ".original", receipt);
+    } else fs.linkSync(receipt, receipt + ".hardlink");
+
+    await expect(init({ yes: true, opencode: true })).rejects.toThrow();
+    expect(fs.existsSync(path.join(tmpDir, ".opencode"))).toBe(false);
+    expect(fs.readFileSync(receipt, "utf-8")).toBe(before);
+  });
+
+  it("full reinit checks the receipt before touching files", async () => {
+    await init({ yes: true, cursor: true, user: "alice" });
+    const receipt = path.join(tmpDir, ".trellis", ".template-hashes.json");
+    const before = fs.readFileSync(receipt, "utf-8");
+    const script = path.join(tmpDir, PATHS.SCRIPTS, "task.py");
+    fs.writeFileSync(script, "# local content\n");
+    fs.chmodSync(receipt, 0o444);
+
+    await expect(init({ yes: true, force: true, opencode: true })).rejects.toThrow(/read-only/i);
+    expect(fs.readFileSync(script, "utf-8")).toBe("# local content\n");
+    expect(fs.readFileSync(receipt, "utf-8")).toBe(before);
+    expect(fs.existsSync(path.join(tmpDir, ".opencode"))).toBe(false);
+  });
+
+  it.each(["add-platform", "full"] as const)("%s reinit checks future writes when the receipt is missing", async (scenario) => {
+    await init({ yes: true, cursor: true, user: "alice" });
+    const receipt = path.join(tmpDir, ".trellis", ".template-hashes.json");
+    fs.unlinkSync(receipt);
+    const before = fs.readFileSync(path.join(tmpDir, ".trellis", "workflow.md"), "utf-8");
+    vi.stubEnv("TRELLIS_SKIP_PYTHON_CHECK", "1");
+    vi.stubEnv("PATH", path.join(tmpDir, "empty-bin"));
+
+    await expect(init({ yes: true, opencode: true, force: scenario === "full" })).rejects.toThrow(/Python/i);
+    expect(fs.existsSync(receipt)).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir, ".opencode"))).toBe(false);
+    expect(fs.readFileSync(path.join(tmpDir, ".trellis", "workflow.md"), "utf-8")).toBe(before);
+  });
+
+  it("already-configured reinit does not rewrite or preflight a read-only receipt", async () => {
+    await init({ yes: true, cursor: true, user: "alice" });
+    const receipt = path.join(tmpDir, ".trellis", ".template-hashes.json");
+    const before = fs.statSync(receipt);
+    fs.chmodSync(receipt, 0o444);
+    await expect(init({ yes: true, cursor: true })).resolves.toBeUndefined();
+    expect(fs.statSync(receipt).ino).toBe(before.ino);
   });
 
   it("#28a issue #500: reinit configures Claude when native .claude settings already exist", async () => {

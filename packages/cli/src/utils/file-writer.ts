@@ -87,19 +87,12 @@ function getRelativePath(filePath: string): string {
 /**
  * Append content to file
  */
-function appendToFile(
-  filePath: string,
-  content: string,
-  options?: { executable?: boolean },
-): void {
+function appendToFile(filePath: string, content: string): void {
   const existingContent = fs.readFileSync(filePath, "utf-8");
   const newContent = existingContent.endsWith("\n")
     ? existingContent + content
     : existingContent + "\n" + content;
   writeFileAtomic(filePath, newContent);
-  if (options?.executable) {
-    fs.chmodSync(filePath, "755");
-  }
 }
 
 /**
@@ -149,9 +142,6 @@ export async function writeFile(
 
   if (mode === "force") {
     writeFileAtomic(filePath, content);
-    if (options?.executable) {
-      fs.chmodSync(filePath, "755");
-    }
     console.log(chalk.yellow(`  ↻ Overwritten: ${displayPath}`));
     recordWrite(filePath);
     return true;
@@ -165,7 +155,7 @@ export async function writeFile(
   }
 
   if (mode === "append") {
-    appendToFile(filePath, content, options);
+    appendToFile(filePath, content);
     console.log(chalk.blue(`  + Appended: ${displayPath}`));
     // Append: trellis added trellis content to a user-owned file. Tracking
     // is risky here (uninstall would unlink the whole file), so we do NOT
@@ -198,16 +188,13 @@ export async function writeFile(
 
   if (action === "overwrite") {
     writeFileAtomic(filePath, content);
-    if (options?.executable) {
-      fs.chmodSync(filePath, "755");
-    }
     console.log(chalk.yellow(`  ↻ Overwritten: ${displayPath}`));
     recordWrite(filePath);
     return true;
   }
 
   if (action === "append") {
-    appendToFile(filePath, content, options);
+    appendToFile(filePath, content);
     console.log(chalk.blue(`  + Appended: ${displayPath}`));
     return true;
   }
@@ -221,9 +208,6 @@ export async function writeFile(
   if (action === "overwrite-all") {
     globalWriteMode = "force";
     writeFileAtomic(filePath, content);
-    if (options?.executable) {
-      fs.chmodSync(filePath, "755");
-    }
     console.log(chalk.yellow(`  ↻ Overwritten: ${displayPath}`));
     recordWrite(filePath);
     return true;
@@ -231,7 +215,7 @@ export async function writeFile(
 
   if (action === "append-all") {
     globalWriteMode = "append";
-    appendToFile(filePath, content, options);
+    appendToFile(filePath, content);
     console.log(chalk.blue(`  + Appended: ${displayPath}`));
     return true;
   }

@@ -22,19 +22,13 @@ truncated `.template-hashes.json` heals to `{}` (every managed file then looks
 user-modified); a truncated `task.json` reads back as `None` (the task vanishes
 from `task.py list`).
 
-**Existing compatibility exception:** `writeMonorepoConfig` in `init.ts` still
-updates an existing config in place. Switching it to the current atomic helper
-would change ACLs, ownership or link behavior; this retains an interruption and
-truncation risk. Resolve the metadata contract in task
-`12-02-preserve-atomic-file-metadata` before replacing that write.
-
 ### Signatures
 
 ```ts
 // packages/cli/src/utils/atomic-write.ts
-export function writeFileAtomic(filePath: string, data: string | Uint8Array): void
-// writes `<dir>/.<basename>.<pid>.tmp` then fs.renameSync over filePath;
-// removes the tmp and rethrows on failure. Same-dir tmp keeps rename atomic.
+export function writeFileAtomic(filePath: string, data: string | Uint8Array, options?: AtomicWriteOptions): void
+// Writes privately on the target filesystem, verifies access metadata for an
+// existing regular file, then installs it atomically or throws before replacement.
 ```
 
 ```python
@@ -52,6 +46,63 @@ Those two carry the session record that a retry classifies, so a half-written
 one is not a cosmetic defect — it is pending evidence nothing can resume from.
 The append is read-all + write-all rather than `open("a")` for exactly that
 reason.
+
+### Scenario: TypeScript atomic replacement and access metadata
+
+#### 1. Scope / Trigger
+
+This contract applies to `writeFileAtomic` and its CLI callers, including template writes, registry configuration, template hashes, ablation, and monorepo config augmentation. The independently implemented Python `write_text_atomic` does not yet provide this metadata contract: its replacement can alter mode, ownership, ACLs and hard-link identity.
+
+#### 2. Signatures
+
+`writeFileAtomic(filePath: string, data: string | Uint8Array, options?: AtomicWriteOptions): void` creates or replaces the destination and throws on unsupported or unsafe cases. `requireExisting` refuses creation, while an expected identity and access fingerprint bind the write to a prior `captureFileAccessSnapshot`. The bundled internal Linux helper copies attributes using inherited descriptors; its file path must be included in the built and packed CLI.
+
+#### 3. Contracts
+
+The replacement path accepts Linux tmpfs and the shared ext-family statfs magic; only ext4 and tmpfs were exercised. It rejects other operating systems and filesystem types before replacing an existing destination. This blocks update and full re-initialization on macOS, Windows and Linux overlay/network filesystems, and is a significant compatibility restriction. New-file creation has no prior metadata to preserve and remains available on those platforms, so fresh initialization is not blocked; its private-directory and inherited-ACL behavior is verified only on Linux. Fresh monorepo initialization must include detected packages in the initial `config.yaml` write and keep the template body as the hash baseline; creating the file and then replacing it would reintroduce the replacement requirement. Extend the replacement allowlist only with platform-specific evidence. A Docker overlay2 probe preserved mode, uid/gid, a named ACL and a user xattr through the full replacement path when the allowlist was bypassed, but overlay replacement stays disabled pending committed cross-configuration tests and hidden-metadata review.
+
+For an existing destination, require a readable and writable single-link regular file. Copy and verify the original POSIX mode, uid, gid and every Linux extended attribute visible to the process, including a visible POSIX access ACL. This requires Python 3 with the standard-library xattr functions: the helper tries `python3`, then `python` only when `python3` is absent. It does not invoke `getfacl` or `setfacl`. It also does not interpret the init-oriented `TRELLIS_PYTHON_CMD` as a shell command; a usable interpreter must be available under one of those names on `PATH`. Missing Python, inaccessible attributes, inability to retain ownership, or a metadata mismatch must fail without replacing the original. A mode-only copy does not preserve named ACLs.
+
+Write through an exclusive file in an unpredictable private `0700` directory on the destination filesystem. Confirm directory ownership and permissions before writing; inherited POSIX ACL entries are masked by the directory mode. On Linux, bind staging to an open directory descriptor and resolve the staged file through `/proc/self/fd`, then re-verify the directory and file identity before writing, so replacing the directory pathname with a symlink cannot redirect content; if `/proc/self/fd` is unavailable, use the pathname with the same identity checks and document the residual race. For a new target, retain ordinary creation mode and inherited default ACL and publish without replacing a concurrent new file (an exclusive hard link requires filesystem hard-link support). For an existing target, verify its identity and metadata again immediately before rename. File writers may set executable mode on newly created scripts; they must not chmod an existing replacement afterward because chmod can change the ACL mask.
+
+Use `preflightFileAtomic` / `preflightHashes` before a workflow switch, existing-project initialization or update path that will mutate files and then update the template-hash receipt. Preflight exercises staging and metadata checks without publishing a file, so a deterministic refusal happens before those mutations. It is not a transaction and cannot rule out later I/O errors or concurrent changes; dry-run and true no-op paths that do not update the receipt must not require the preflight.
+
+The xattr API may omit attributes inaccessible to the process, such as `trusted.*` without `CAP_SYS_ADMIN`; no guarantee is made about such hidden attributes, inode flags or creation time. Atomic replacement necessarily creates a new inode. There is no filesystem compare-and-swap around the final rename and no power-loss durability guarantee from `fsync`; hostile concurrent changes and storage failure remain separate concerns. A process killed after linking a new destination but before removing its private temporary name can leave a second hard link; a later write then refuses until the temporary link is identified and removed.
+
+When ablation scrubs mixed files, retain a pre-scrub access fingerprint in memory and use it to verify an immediate rollback before restoring bytes to the existing file. If the fingerprint no longer matches, the target disappeared, or the data changed, retain the transaction instead of writing. A persistent marker created before mixed-file mutations blocks automatic restore after interruption or incomplete rollback; remove it only after the transaction is fully applied, or with a successful rollback. Independently refuse a `preparing` transaction with scrubbed mixed files when no persisted pre-scrub access fingerprint is available. The existing full ablation backup/restore format does not preserve access metadata for removed trees or general applied transactions; it is not covered by the atomic-write guarantee.
+
+#### 4. Validation & Error Matrix
+
+| Condition | Required result |
+| --- | --- |
+| Existing readable/writable regular file with one link | Preserve mode, uid, gid and visible xattrs; replace bytes atomically. |
+| Symlink, hard link, non-regular or read-only target | Fail without changing bytes or link identity. |
+| Unsupported platform/filesystem, unavailable Python, denied xattr or owner preservation | Fail without replacing the existing target. |
+| New target on an unverified platform/filesystem | Create with normal creation semantics; do not require the replacement allowlist or Python. |
+| Private temporary directory replaced by a symlink or renamed | Fail closed or keep staging bound to the original directory; never write content into the replacement. |
+| New target appears concurrently | Fail without overwriting that target. |
+| Temporary cleanup fails after publishing a new file | Report that publication succeeded and identify the remaining temporary hard link. |
+| Pre-publication write, metadata or rename failure | Preserve the original and attempt cleanup without masking the original error. |
+
+#### 5. Good / Base / Bad Cases
+
+Base: updating a `0600` state file retains `0600`. Good: a directory default ACL has a named user, while the existing file does not; the replacement retains the file's original ACL rather than inheriting that entry. Bad: creating a default-permission temp file beside a `0600` target and renaming it into place, or applying `chmod` as a substitute for ACL preservation.
+
+#### 6. Tests Required
+
+Use real temporary files for mode, identity, hard-link and symlink checks; when ACL tools are available, compare actual named/default ACLs and the ACL-masked private directory. Exercise xattr copies and failures, missing Python, concurrent creation, private-directory replacement, rename failure, cleanup and caller behavior. Rebuild and test the installed CLI in an isolated project. Report unavailable cross-user, Windows, macOS, overlay/network and hidden-xattr coverage.
+
+#### 7. Wrong vs Correct
+
+```ts
+// Wrong: source ACL and uid/gid are not represented by the mode alone.
+fs.writeFileSync(tmp, data);
+fs.chmodSync(tmp, fs.statSync(target).mode);
+fs.renameSync(tmp, target);
+
+// Correct: use the shared helper and propagate its fail-closed errors.
+writeFileAtomic(target, data);
+```
 
 ### Wrong vs Correct
 

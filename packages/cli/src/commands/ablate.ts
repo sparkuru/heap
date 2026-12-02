@@ -15,10 +15,13 @@ import {
   ABLATION_STATE_ROOT_ENV,
   assertExternalStateRoot,
   canonicalProjectRoot,
+  clearMixedAblationGuard,
   expectedFileFingerprint,
   fingerprintPath,
+  fingerprintsEqual,
   getAblationStateRoot,
   getTransactionPaths,
+  guardMixedAblation,
   loadAblationTransaction,
   rollbackAblationTransaction,
   restoreAblationTransaction,
@@ -30,7 +33,10 @@ import {
   type LoadedAblationTransaction,
   type PathFingerprint,
 } from "../utils/ablation-store.js";
-import { writeFileAtomic } from "../utils/atomic-write.js";
+import {
+  captureFileAccessSnapshot,
+  writeFileAtomic,
+} from "../utils/atomic-write.js";
 import {
   homedirBypassEnabled,
   homedirGuardMessage,
@@ -292,16 +298,26 @@ function applyAblationPlan(
   plan: ManagedRemovalPlan,
   prunableDirectories: readonly string[],
   transaction: LoadedAblationTransaction,
+  accessFingerprints: Map<string, string>,
 ): void {
   const preByPath = new Map(
     transaction.state.entries.map((entry) => [entry.relativePath, entry.pre]),
   );
   for (const modification of plan.modifications) {
-    writeFileAtomic(modification.absPath, modification.result.content);
     const pre = preByPath.get(modification.posixPath);
-    if (process.platform !== "win32" && pre?.kind === "file") {
-      fs.chmodSync(modification.absPath, pre.mode);
+    if (!pre || !fingerprintsEqual(pre, fingerprintPath(modification.absPath))) {
+      throw new Error(`Project path changed before ablation: ${modification.posixPath}`);
     }
+    const access = captureFileAccessSnapshot(modification.absPath);
+    if (!fingerprintsEqual(pre, fingerprintPath(modification.absPath))) {
+      throw new Error(`Project path changed before ablation: ${modification.posixPath}`);
+    }
+    writeFileAtomic(modification.absPath, modification.result.content, {
+      requireExisting: true,
+      expectedIdentity: access.identity,
+      expectedAccessFingerprint: access.fingerprint,
+    });
+    accessFingerprints.set(modification.posixPath, access.fingerprint);
   }
 
   for (const deletion of plan.deletions) {
@@ -334,10 +350,11 @@ function applyAblationPlan(
 function rollbackFailedAblation(
   transaction: LoadedAblationTransaction,
   originalError: unknown,
+  accessFingerprints: ReadonlyMap<string, string>,
   lockHeld = false,
 ): never {
   try {
-    rollbackAblationTransaction(transaction, { lockHeld });
+    rollbackAblationTransaction(transaction, { lockHeld, accessFingerprints });
   } catch (rollbackError) {
     if (
       transaction.state.status !== "preparing" &&
@@ -438,12 +455,24 @@ export async function ablate(options: AblateOptions = {}): Promise<void> {
       },
       { lockHeld: true },
     );
+    const accessFingerprints = new Map<string, string>();
     try {
-      applyAblationPlan(projectRoot, plan, prunableDirectories, transaction);
+      if (plan.modifications.length > 0) guardMixedAblation(transaction);
+      applyAblationPlan(projectRoot, plan, prunableDirectories, transaction, accessFingerprints);
       verifyAblatedState(transaction);
       transitionAblationState(transaction, "applied");
     } catch (error) {
-      rollbackFailedAblation(transaction, error, true);
+      rollbackFailedAblation(transaction, error, accessFingerprints, true);
+    }
+    if (plan.modifications.length > 0) {
+      try {
+        clearMixedAblationGuard(transaction);
+      } catch (error) {
+        throw new Error(
+          `Ablation succeeded, but its mixed-file recovery guard could not be removed. Automatic restore is blocked; inspect the transaction at ${transaction.paths.transactionDir}.`,
+          { cause: error },
+        );
+      }
     }
   });
 

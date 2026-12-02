@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +13,8 @@ vi.mock("inquirer", () => ({
   default: { prompt: vi.fn() },
 }));
 
-vi.mock("node:child_process", () => ({
+vi.mock("node:child_process", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:child_process")>()),
   execSync: vi.fn().mockImplementation((cmd: string) => {
     const python = process.platform === "win32" ? "python" : "python3";
     return cmd === `${python} --version` ? "Python 3.11.12" : "";
@@ -31,6 +33,14 @@ import { loadHashes } from "../../src/utils/template-hash.js";
 
 // eslint-disable-next-line @typescript-eslint/no-empty-function
 const noop = () => {};
+
+function runAclTool(command: string, args: string[]): string | null {
+  const result = spawnSync(command, args, {
+    encoding: "utf-8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  return result.status === 0 && !result.error ? result.stdout : null;
+}
 
 describe("ablate()/restore() integration", () => {
   let projectDir: string;
@@ -286,6 +296,229 @@ describe("ablate()/restore() integration", () => {
       } finally {
         fs.chmodSync(blockedParent, 0o700);
       }
+    },
+  );
+
+  it.skipIf(process.platform !== "linux")(
+    "#15 rollback preserves a mixed file's ACL after a later hard-link refusal",
+    async ({ skip }) => {
+      const uid = process.getuid?.();
+      if (
+        uid === undefined ||
+        runAclTool("getfacl", ["--version"]) === null ||
+        runAclTool("setfacl", ["--version"]) === null
+      ) {
+        skip();
+        return;
+      }
+      await init({ yes: true, codex: true, force: true });
+      const config = path.join(projectDir, ".codex", "config.toml");
+      const agentFile = path.join(projectDir, "AGENTS.md");
+      const hardLink = path.join(projectDir, "user-hard-link");
+      fs.appendFileSync(config, "\n[user_section]\nkey = 1\n");
+      fs.appendFileSync(agentFile, "\nUser footer\n");
+      fs.linkSync(agentFile, hardLink);
+      if (
+        runAclTool("setfacl", [
+          "-m",
+          `d:u::rwx,d:u:${uid}:r--,d:g::---,d:m::r--,d:o::---`,
+          path.dirname(config),
+        ]) === null ||
+        runAclTool("setfacl", ["-b", config]) === null
+      ) {
+        skip();
+        return;
+      }
+      fs.chmodSync(config, 0o640);
+      const original = fs.readFileSync(config, "utf-8");
+      const acl = runAclTool("getfacl", ["-cpn", config]);
+      const before = fs.statSync(config);
+      const rename = fs.renameSync;
+      const installed: string[] = [];
+      vi.spyOn(fs, "renameSync").mockImplementation((source, destination) => {
+        if (destination.toString() === config) {
+          expect(
+            fs.existsSync(path.join(getTransactionPaths(projectDir).transactionDir, "mixed-file-recovery.guard")),
+          ).toBe(true);
+          installed.push(fs.readFileSync(source, "utf-8"));
+        }
+        rename(source, destination);
+      });
+
+      await expect(ablate({ yes: true })).rejects.toThrow(/hard links/i);
+
+      expect(installed).toHaveLength(2);
+      expect(installed[0]).not.toBe(original);
+      expect(installed[1]).toBe(original);
+      expect(fs.readFileSync(config, "utf-8")).toBe(original);
+      expect(runAclTool("getfacl", ["-cpn", config])).toBe(acl);
+      expect(fs.statSync(config).mode & 0o7777).toBe(before.mode & 0o7777);
+      expect(fs.statSync(config).uid).toBe(before.uid);
+      expect(fs.statSync(config).gid).toBe(before.gid);
+      expect(fs.statSync(agentFile).ino).toBe(fs.statSync(hardLink).ino);
+      expect(fs.existsSync(getTransactionPaths(projectDir).transactionDir)).toBe(false);
+    },
+  );
+
+  it.skipIf(process.platform !== "linux")(
+    "#16 ACL-only drift before rollback retains the scrubbed file and transaction",
+    async ({ skip }) => {
+      const uid = process.getuid?.();
+      if (
+        uid === undefined ||
+        runAclTool("getfacl", ["--version"]) === null ||
+        runAclTool("setfacl", ["--version"]) === null
+      ) {
+        skip();
+        return;
+      }
+      await init({ yes: true, codex: true, force: true });
+      const config = path.join(projectDir, ".codex", "config.toml");
+      const agentFile = path.join(projectDir, "AGENTS.md");
+      fs.appendFileSync(config, "\n[user_section]\nkey = 1\n");
+      fs.appendFileSync(agentFile, "\nUser footer\n");
+      fs.linkSync(agentFile, path.join(projectDir, "user-hard-link"));
+      if (runAclTool("setfacl", ["-b", config]) === null) {
+        skip();
+        return;
+      }
+      fs.chmodSync(config, 0o640);
+      const original = fs.readFileSync(config, "utf-8");
+      const originalMode = fs.statSync(config).mode & 0o7777;
+      const rename = fs.renameSync;
+      let driftedAcl: string | null = null;
+      vi.spyOn(fs, "renameSync").mockImplementation((source, destination) => {
+        rename(source, destination);
+        if (destination.toString() === config && driftedAcl === null) {
+          expect(runAclTool("setfacl", ["-m", `u:${uid}:r--`, config])).not.toBeNull();
+          driftedAcl = runAclTool("getfacl", ["-cpn", config]);
+        }
+      });
+
+      await expect(ablate({ yes: true })).rejects.toThrow(/rollback was incomplete/i);
+
+      expect(driftedAcl).not.toBeNull();
+      expect(fs.readFileSync(config, "utf-8")).not.toBe(original);
+      expect(fs.statSync(config).mode & 0o7777).toBe(originalMode);
+      expect(runAclTool("getfacl", ["-cpn", config])).toBe(driftedAcl);
+      expect(fs.existsSync(getTransactionPaths(projectDir).stateFile)).toBe(true);
+
+      const beforeRestore = projectFingerprint();
+      await expect(restore({ yes: true })).rejects.toThrow(/mixed-file recovery guard/i);
+      expect(projectFingerprint()).toEqual(beforeRestore);
+      expect(runAclTool("getfacl", ["-cpn", config])).toBe(driftedAcl);
+      expect(fs.existsSync(getTransactionPaths(projectDir).stateFile)).toBe(true);
+    },
+  );
+
+  it.skipIf(process.platform !== "linux")(
+    "#17 original bytes do not bypass the immediate rollback ACL check",
+    async ({ skip }) => {
+      const uid = process.getuid?.();
+      if (
+        uid === undefined ||
+        runAclTool("getfacl", ["--version"]) === null ||
+        runAclTool("setfacl", ["--version"]) === null
+      ) {
+        skip();
+        return;
+      }
+      await init({ yes: true, codex: true, force: true });
+      const config = path.join(projectDir, ".codex", "config.toml");
+      const agentFile = path.join(projectDir, "AGENTS.md");
+      fs.appendFileSync(config, "\n[user_section]\nkey = 1\n");
+      fs.appendFileSync(agentFile, "\nUser footer\n");
+      fs.linkSync(agentFile, path.join(projectDir, "user-hard-link"));
+      if (runAclTool("setfacl", ["-b", config]) === null) {
+        skip();
+        return;
+      }
+      fs.chmodSync(config, 0o640);
+      const original = fs.readFileSync(config, "utf-8");
+      const originalAcl = runAclTool("getfacl", ["-cpn", config]);
+      const rename = fs.renameSync;
+      let changed = false;
+      vi.spyOn(fs, "renameSync").mockImplementation((source, destination) => {
+        rename(source, destination);
+        if (destination.toString() === config && !changed) {
+          changed = true;
+          fs.writeFileSync(config, original);
+          expect(runAclTool("setfacl", ["-m", `u:${uid}:r--`, config])).not.toBeNull();
+        }
+      });
+
+      await expect(ablate({ yes: true })).rejects.toThrow(/rollback was incomplete/i);
+
+      expect(changed).toBe(true);
+      expect(fs.readFileSync(config, "utf-8")).toBe(original);
+      expect(runAclTool("getfacl", ["-cpn", config])).not.toBe(originalAcl);
+      expect(fs.existsSync(getTransactionPaths(projectDir).stateFile)).toBe(true);
+      await expect(restore({ yes: true })).rejects.toThrow(/mixed-file recovery guard/i);
+      expect(fs.existsSync(getTransactionPaths(projectDir).stateFile)).toBe(true);
+    },
+  );
+
+  it("#19 fails before project mutation if the mixed-file guard cannot be created", async () => {
+    await initialize();
+    fs.appendFileSync(path.join(projectDir, "AGENTS.md"), "\nUser footer\n");
+    const before = projectFingerprint();
+    const open = fs.openSync.bind(fs);
+    vi.spyOn(fs, "openSync").mockImplementation(((file: fs.PathLike, flags: string | number, mode?: fs.Mode) => {
+      if (file.toString().endsWith("mixed-file-recovery.guard")) {
+        throw new Error("injected guard creation failure");
+      }
+      return open(file, flags, mode);
+    }) as typeof fs.openSync);
+
+    await expect(ablate({ yes: true })).rejects.toThrow(/guard creation failure/);
+    expect(projectFingerprint()).toEqual(before);
+    expect(fs.existsSync(getTransactionPaths(projectDir).transactionDir)).toBe(false);
+  });
+
+  it("#20 reports successful ablation and blocks restore if its guard cannot be removed", async () => {
+    await initialize();
+    fs.appendFileSync(path.join(projectDir, "AGENTS.md"), "\nUser footer\n");
+    const unlink = fs.unlinkSync.bind(fs);
+    vi.spyOn(fs, "unlinkSync").mockImplementation((file) => {
+      if (file.toString().endsWith("mixed-file-recovery.guard")) {
+        throw new Error("injected guard removal failure");
+      }
+      unlink(file);
+    });
+
+    await expect(ablate({ yes: true })).rejects.toThrow(/Ablation succeeded.*guard could not be removed/);
+    const transaction = getTransactionPaths(projectDir);
+    const state = JSON.parse(fs.readFileSync(transaction.stateFile, "utf-8")) as { status: string };
+    expect(state.status).toBe("applied");
+    expect(fs.existsSync(path.join(projectDir, ".trellis"))).toBe(false);
+    expect(fs.existsSync(path.join(transaction.transactionDir, "mixed-file-recovery.guard"))).toBe(true);
+    await expect(restore({ yes: true })).rejects.toThrow(/applied.*ablated state.*complete recovery manually/i);
+    expect(fs.existsSync(transaction.stateFile)).toBe(true);
+  });
+
+  it.skipIf(process.platform !== "linux")(
+    "#18 does not overwrite an edit made between planning and access capture",
+    async () => {
+      await init({ yes: true, codex: true, force: true });
+      const config = path.join(projectDir, ".codex", "config.toml");
+      const configDir = path.dirname(config);
+      fs.appendFileSync(config, "\n[user_section]\nkey = 1\n");
+      const original = fs.readFileSync(config, "utf-8");
+      const statfs = fs.statfsSync.bind(fs);
+      let changed = false;
+      vi.spyOn(fs, "statfsSync").mockImplementation(((file: fs.PathLike) => {
+        if (!changed && file.toString() === configDir && fs.existsSync(getTransactionPaths(projectDir).stateFile)) {
+          changed = true;
+          fs.appendFileSync(config, "\n# concurrent edit\n");
+        }
+        return statfs(file);
+      }) as typeof fs.statfsSync);
+
+      await expect(ablate({ yes: true })).rejects.toThrow(/rollback was incomplete/i);
+
+      expect(changed).toBe(true);
+      expect(fs.readFileSync(config, "utf-8")).toBe(original + "\n# concurrent edit\n");
+      expect(fs.existsSync(getTransactionPaths(projectDir).stateFile)).toBe(true);
     },
   );
 

@@ -23,6 +23,7 @@ import type {
 } from "../types/migration.js";
 import {
   loadHashes,
+  preflightHashes,
   saveHashes,
   updateHashes,
   isTemplateModified,
@@ -450,23 +451,35 @@ function printSafeFileDeleteSummary(
 /**
  * Execute safe-file-delete items (delete files + clean up empty dirs)
  */
-function executeSafeFileDeletes(
+export function executeSafeFileDeletes(
   classified: SafeFileDeleteClassified[],
   cwd: string,
 ): number {
   const toDelete = classified.filter((c) => c.action === "delete");
   let deleted = 0;
+  let receiptPreflighted = false;
 
   for (const c of toDelete) {
     const fullPath = path.join(cwd, c.item.from);
     try {
-      fs.unlinkSync(fullPath);
-      removeHash(cwd, c.item.from);
-      cleanupEmptyDirs(cwd, path.dirname(c.item.from));
-      deleted++;
-    } catch {
-      // File may have been removed between classify and execute
+      fs.lstatSync(fullPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
     }
+    if (!receiptPreflighted) {
+      preflightHashes(cwd);
+      receiptPreflighted = true;
+    }
+    try {
+      fs.unlinkSync(fullPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
+    }
+    removeHash(cwd, c.item.from);
+    cleanupEmptyDirs(cwd, path.dirname(c.item.from));
+    deleted++;
   }
 
   return deleted;
@@ -1854,6 +1867,13 @@ export async function executeMigrations(
 
   // Sort migrations for safe execution order
   const sortedAuto = sortMigrationsForExecution(classified.auto);
+  let receiptPreflighted = false;
+  const preflightReceipt = (): void => {
+    if (!receiptPreflighted) {
+      preflightHashes(cwd);
+      receiptPreflighted = true;
+    }
+  };
 
   // 1. Execute auto migrations (unmodified files and directories)
   for (const item of sortedAuto) {
@@ -1861,6 +1881,7 @@ export async function executeMigrations(
       const oldPath = path.join(cwd, item.from);
       const newPath = path.join(cwd, item.to);
 
+      preflightReceipt();
       // Ensure target directory exists
       fs.mkdirSync(path.dirname(newPath), { recursive: true });
       fs.renameSync(oldPath, newPath);
@@ -1882,6 +1903,7 @@ export async function executeMigrations(
       const newPath = path.join(cwd, item.to);
       const oldPrefix = item.from.endsWith("/") ? item.from : item.from + "/";
       const newPrefix = item.to.endsWith("/") ? item.to : item.to + "/";
+      preflightReceipt();
 
       // Target already exists and already holds canonical, current-version
       // content (e.g. Codex/Gemini already wrote the shared `.agents/skills/`
@@ -1941,6 +1963,7 @@ export async function executeMigrations(
       result.renamed++;
     } else if (item.type === "delete") {
       const filePath = path.join(cwd, item.from);
+      preflightReceipt();
       fs.unlinkSync(filePath);
 
       // Remove from hash tracking
@@ -1972,6 +1995,10 @@ export async function executeMigrations(
     if (action === "skip") {
       result.skipped++;
       continue;
+    }
+
+    if (item.type === "delete" || (item.type === "rename" && item.to)) {
+      preflightReceipt();
     }
 
     // For `backup-rename`, leave an inline .backup copy of the user's modified
@@ -2169,6 +2196,7 @@ export async function update(options: UpdateOptions): Promise<void> {
 
   // Load template hashes for modification detection
   let hashes = loadHashes(cwd);
+  let prunedHashesPending = false;
   const zcodeConfigured = getConfiguredPlatforms(cwd).has("zcode");
   const isFirstHashTracking = Object.keys(hashes).length === 0;
 
@@ -2212,14 +2240,16 @@ export async function update(options: UpdateOptions): Promise<void> {
       cwd,
       [...configuredPlatforms],
       hashes,
+      { persist: false },
     );
     if (prune.pruned.length > 0) {
       console.log(
         chalk.gray(
-          `   Pruned ${prune.pruned.length} orphan manifest entries from .template-hashes.json`,
+          `   Detected ${prune.pruned.length} orphan manifest entries; receipt cleanup is pending.`,
         ),
       );
       hashes = prune.hashes;
+      prunedHashesPending = true;
     }
   }
 
@@ -2410,14 +2440,6 @@ export async function update(options: UpdateOptions): Promise<void> {
     );
   }
 
-  // Ensure project-root .gitattributes carries the journal merge=union rule.
-  // Additive-only (see ensureGitattributes) — runs regardless of whether
-  // other template files changed, so it must sit before the "nothing to do"
-  // early-return below. Never touches disk in --dry-run.
-  if (!options.dryRun) {
-    ensureGitattributes(cwd);
-  }
-
   // Check if there's anything to do
   const isUpgrade = cliVsProject > 0;
   const isDowngrade = cliVsProject < 0;
@@ -2437,6 +2459,11 @@ export async function update(options: UpdateOptions): Promise<void> {
     !hasPendingMigrations &&
     !hasSafeDeletes
   ) {
+    if (!options.dryRun) {
+      if (unchangedFileHashRepairs.size > 0 || prunedHashesPending) preflightHashes(cwd);
+      ensureGitattributes(cwd);
+      if (prunedHashesPending) saveHashes(cwd, hashes);
+    }
     // The "already up to date" exit still has to repair the receipt: this is
     // exactly the clean tree where every file is `unchanged`, so it is the run
     // where a wrong entry would otherwise be skipped again.
@@ -2448,7 +2475,7 @@ export async function update(options: UpdateOptions): Promise<void> {
       console.log(chalk.green("✓ Already up to date!"));
     } else {
       // Version changed but no file changes needed — still update the version stamp
-      updateVersionFile(cwd);
+      if (!options.dryRun) updateVersionFile(cwd);
       if (isUpgrade) {
         console.log(
           chalk.green(
@@ -2554,6 +2581,30 @@ export async function update(options: UpdateOptions): Promise<void> {
     }
   }
 
+  // The receipt writer may reject on platform, permissions or ACLs. Exercise
+  // its complete staging path before changing any project file.
+  const migrationMayWriteReceipt =
+    options.migrate === true &&
+    classifiedMigrations !== null &&
+    (classifiedMigrations.auto.length > 0 ||
+      (classifiedMigrations.confirm.length > 0 &&
+        (options.force === true || options.skipAll !== true)));
+  const changedFileMayWriteReceipt =
+    changes.changedFiles.length > 0 &&
+    (options.force === true || (!options.skipAll && !options.createNew));
+  if (
+    unchangedFileHashRepairs.size > 0 ||
+    prunedHashesPending ||
+    hasSafeDeletes ||
+    migrationMayWriteReceipt ||
+    changes.newFiles.length > 0 ||
+    changes.autoUpdateFiles.length > 0 ||
+    changedFileMayWriteReceipt
+  ) {
+    preflightHashes(cwd);
+  }
+  ensureGitattributes(cwd);
+
   // Create complete backup of all managed platform/workflow directories
   const backupDir = createFullBackup(cwd);
 
@@ -2562,6 +2613,8 @@ export async function update(options: UpdateOptions): Promise<void> {
       chalk.gray(`\nBackup created: ${path.relative(cwd, backupDir)}/`),
     );
   }
+
+  if (prunedHashesPending) saveHashes(cwd, hashes);
 
   // Execute migrations if --migrate flag is set
   if (options.migrate && classifiedMigrations) {

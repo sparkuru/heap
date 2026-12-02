@@ -14,9 +14,11 @@ import {
   fingerprintPath,
   fingerprintsEqual,
   getTransactionPaths,
+  guardMixedAblation,
   loadAblationTransaction,
   parseAblationState,
   projectKey,
+  rollbackAblationTransaction,
   restoreAblationTransaction,
   stageAblationTransaction,
   transitionAblationState,
@@ -25,6 +27,10 @@ import {
   type AblationEntry,
   type LoadedAblationTransaction,
 } from "../../src/utils/ablation-store.js";
+import {
+  captureFileAccessSnapshot,
+  writeFileAtomic,
+} from "../../src/utils/atomic-write.js";
 
 describe("ablation-store", () => {
   let tmpDir: string;
@@ -88,6 +94,38 @@ describe("ablation-store", () => {
       recursive: true,
       force: true,
     });
+  }
+
+  function stageMixed(withGuard = false): {
+    target: string;
+    transaction: LoadedAblationTransaction;
+    fingerprint: string;
+  } {
+    const target = path.join(projectDir, "mixed.txt");
+    fs.writeFileSync(target, "original\n", { mode: 0o600 });
+    const pre = fingerprintPath(target);
+    if (pre.kind !== "file") throw new Error("Expected a regular mixed file");
+    const transaction = stageAblationTransaction({
+      projectRoot: projectDir,
+      configuredPlatforms: ["codex"],
+      manifest: { "mixed.txt": "abc" },
+      entries: [
+        {
+          relativePath: "mixed.txt",
+          pre,
+          expectedAblated: expectedFileFingerprint("scrubbed\n", pre.mode),
+          backupPath: "backup/mixed.txt",
+        },
+      ],
+    });
+    if (withGuard) guardMixedAblation(transaction);
+    const access = captureFileAccessSnapshot(target);
+    writeFileAtomic(target, "scrubbed\n", {
+      requireExisting: true,
+      expectedIdentity: access.identity,
+      expectedAccessFingerprint: access.fingerprint,
+    });
+    return { target, transaction, fingerprint: access.fingerprint };
   }
 
   it("derives a stable full-width project identity", () => {
@@ -202,6 +240,32 @@ describe("ablation-store", () => {
     }
   });
 
+  it("refuses to publish a state transition if an existing state file is not private", () => {
+    const transaction = stage();
+    const before = fs.readFileSync(transaction.paths.stateFile, "utf-8");
+    fs.chmodSync(transaction.paths.stateFile, 0o644);
+
+    expect(() => transitionAblationState(transaction, "applied")).toThrow(/private/i);
+    expect(transaction.state.status).toBe("preparing");
+    expect(fs.readFileSync(transaction.paths.stateFile, "utf-8")).toBe(before);
+    expect(fs.statSync(transaction.paths.stateFile).mode & 0o777).toBe(0o644);
+  });
+
+  it("does not chmod an existing state after publishing its transition", () => {
+    const transaction = stage();
+    const chmod = fs.chmodSync.bind(fs);
+    vi.spyOn(fs, "chmodSync").mockImplementation((file, mode) => {
+      if (file.toString() === transaction.paths.stateFile) {
+        throw new Error("post-publish chmod is unsafe");
+      }
+      chmod(file, mode);
+    });
+
+    transitionAblationState(transaction, "applied");
+    expect(transaction.state.status).toBe("applied");
+    expect(fs.statSync(transaction.paths.stateFile).mode & 0o777).toBe(0o600);
+  });
+
   it("refuses a recovery root inside the project", () => {
     process.env[ABLATION_STATE_ROOT_ENV] = path.join(projectDir, "recovery");
     expect(() => stage()).toThrow(/must point outside the project/);
@@ -256,6 +320,99 @@ describe("ablation-store", () => {
     expect(fs.readFileSync(path.join(projectDir, "managed.txt"), "utf-8")).toBe(
       "managed\n",
     );
+  });
+
+  it("refuses a preparing mixed-file restore when access metadata is no longer available", () => {
+    const { target, transaction } = stageMixed();
+    const stateBefore = fs.readFileSync(transaction.paths.stateFile, "utf-8");
+
+    expect(() => restoreAblationTransaction(transaction)).toThrow(/partially scrubbed.*mixed\.txt/);
+    expect(fs.readFileSync(target, "utf-8")).toBe("scrubbed\n");
+    expect(fs.readFileSync(transaction.paths.stateFile, "utf-8")).toBe(stateBefore);
+    expect(fs.existsSync(transaction.paths.backupDir)).toBe(true);
+  });
+
+  it("blocks automatic restore of an interrupted mixed-file ablation even without in-memory snapshots", () => {
+    const { target, transaction } = stageMixed(true);
+    const before = fs.readFileSync(target, "utf-8");
+    const marker = path.join(transaction.paths.transactionDir, "mixed-file-recovery.guard");
+    expect(fs.statSync(marker).size).toBe(0);
+    expect(fs.statSync(marker).mode & 0o777).toBe(0o600);
+
+    expect(() => restoreAblationTransaction(transaction)).toThrow(/mixed-file recovery guard/i);
+    expect(fs.readFileSync(target, "utf-8")).toBe(before);
+    expect(fs.existsSync(transaction.paths.stateFile)).toBe(true);
+    expect(fs.existsSync(marker)).toBe(true);
+  });
+
+  it("leaves an untouched pre-state mixed file alone during immediate rollback", () => {
+    const { target, transaction } = stageMixed();
+    fs.writeFileSync(target, "original\n");
+    const inode = fs.statSync(target).ino;
+
+    rollbackAblationTransaction(transaction);
+
+    expect(fs.readFileSync(target, "utf-8")).toBe("original\n");
+    expect(fs.statSync(target).ino).toBe(inode);
+    expect(fs.existsSync(transaction.paths.transactionDir)).toBe(false);
+  });
+
+  it.each(["missing", "changed"])(
+    "retains a failed immediate rollback if a scrubbed mixed file is %s",
+    (condition) => {
+      const { target, transaction, fingerprint } = stageMixed();
+      if (condition === "missing") fs.unlinkSync(target);
+      else fs.writeFileSync(target, "unrelated edit\n");
+
+      expect(() => rollbackAblationTransaction(transaction, {
+        accessFingerprints: new Map([["mixed.txt", fingerprint]]),
+      })).toThrow(AblationConflictError);
+      expect(fs.existsSync(target)).toBe(condition !== "missing");
+      if (condition === "changed") {
+        expect(fs.readFileSync(target, "utf-8")).toBe("unrelated edit\n");
+      }
+      expect(fs.existsSync(transaction.paths.stateFile)).toBe(true);
+      expect(fs.readFileSync(path.join(transaction.paths.backupDir, "mixed.txt"), "utf-8")).toBe("original\n");
+    },
+  );
+
+  it("does not recreate a mixed file removed after preflight but before atomic write", () => {
+    const { target, transaction, fingerprint } = stageMixed();
+    const statfs = fs.statfsSync.bind(fs);
+    let removed = false;
+    vi.spyOn(fs, "statfsSync").mockImplementation(((file: fs.PathLike) => {
+      if (!removed && file.toString() === projectDir) {
+        removed = true;
+        fs.unlinkSync(target);
+      }
+      return statfs(file);
+    }) as typeof fs.statfsSync);
+
+    expect(() => rollbackAblationTransaction(transaction, {
+      accessFingerprints: new Map([["mixed.txt", fingerprint]]),
+    })).toThrow(AblationConflictError);
+    expect(removed).toBe(true);
+    expect(fs.existsSync(target)).toBe(false);
+    expect(fs.existsSync(transaction.paths.stateFile)).toBe(true);
+  });
+
+  it("does not overwrite a mixed file edited after rollback's final content check", () => {
+    const { target, transaction, fingerprint } = stageMixed();
+    const statfs = fs.statfsSync.bind(fs);
+    let metadataChecks = 0;
+    vi.spyOn(fs, "statfsSync").mockImplementation(((file: fs.PathLike) => {
+      if (file.toString() === projectDir && ++metadataChecks === 2) {
+        fs.writeFileSync(target, "concurrent edit\n");
+      }
+      return statfs(file);
+    }) as typeof fs.statfsSync);
+
+    expect(() => rollbackAblationTransaction(transaction, {
+      accessFingerprints: new Map([["mixed.txt", fingerprint]]),
+    })).toThrow(AblationConflictError);
+    expect(metadataChecks).toBe(2);
+    expect(fs.readFileSync(target, "utf-8")).toBe("concurrent edit\n");
+    expect(fs.existsSync(transaction.paths.stateFile)).toBe(true);
   });
 
   it("recovers after a preparing conflict is reverted to pre-state", () => {

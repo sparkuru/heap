@@ -70,6 +70,40 @@ export interface WorkflowOptions {
    * entry for non-native workflows so update.ts treats them as user-managed.
    */
   workflowMdOverride?: string;
+  /**
+   * Append detected monorepo packages while first creating `config.yaml`.
+   * Fresh initialization must not create the config and then replace it, which
+   * would require the metadata-preserving replacement contract on platforms
+   * where only new-file creation is available.
+   */
+  configIncludesMonorepo?: boolean;
+}
+
+/**
+ * Build the project-specific monorepo section appended to `config.yaml`.
+ * The leading blank line keeps the section separated from the template body.
+ */
+export function buildMonorepoConfigAppend(
+  packages: readonly DetectedPackage[],
+): string {
+  const lines = ["", "# Auto-detected monorepo packages", "packages:"];
+  for (const pkg of packages) {
+    lines.push(`  ${sanitizePkgName(pkg.name)}:`);
+    lines.push(`    path: ${pkg.path}`);
+    if (pkg.isSubmodule) {
+      lines.push("    type: submodule");
+    } else if (pkg.isGitRepo) {
+      lines.push("    git: true");
+    }
+  }
+
+  // Use first non-submodule package as default, fallback to first package
+  const defaultPkg =
+    packages.find((p) => !p.isSubmodule)?.name ?? packages[0]?.name;
+  if (defaultPkg) {
+    lines.push(`default_package: ${defaultPkg}`);
+  }
+  return lines.join("\n");
 }
 
 /**
@@ -152,10 +186,15 @@ export async function createWorkflowStructure(
     gitignoreTemplate,
   );
 
-  // Copy config.yaml from templates
+  // Copy config.yaml from templates. Fresh monorepo init includes packages in
+  // the initial write so it never has to replace the just-created file.
+  const configContent =
+    options?.configIncludesMonorepo && packages && packages.length > 0
+      ? `${configYamlTemplate.trimEnd()}\n${buildMonorepoConfigAppend(packages)}\n`
+      : configYamlTemplate;
   await writeFile(
     path.join(cwd, DIR_NAMES.WORKFLOW, "config.yaml"),
-    configYamlTemplate,
+    configContent,
   );
 
   // Ensure project-root .gitattributes carries the journal merge=union rule

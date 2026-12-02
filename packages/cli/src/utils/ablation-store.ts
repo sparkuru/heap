@@ -15,7 +15,7 @@ import path from "node:path";
 import { z } from "zod";
 
 import { VERSION } from "../constants/version.js";
-import { writeFileAtomic } from "./atomic-write.js";
+import { captureFileAccessSnapshot, writeFileAtomic } from "./atomic-write.js";
 import {
   assertSafeManagedPath,
   lstatIfPresent,
@@ -25,6 +25,7 @@ import {
 export const ABLATION_SCHEMA_VERSION = 1;
 export const FULL_ABLATION_CAPABILITY = "trellis.full" as const;
 export const ABLATION_STATE_ROOT_ENV = "TRELLIS_ABLATION_STATE_ROOT";
+const MIXED_ABLATION_GUARD = "mixed-file-recovery.guard";
 
 export type AblationStatus = "preparing" | "applied" | "restoring" | "conflict";
 
@@ -100,6 +101,21 @@ export interface StageAblationOptions {
 export interface LoadedAblationTransaction {
   paths: TransactionPaths;
   state: AblationStateV1;
+}
+
+function mixedAblationGuardPath(transaction: LoadedAblationTransaction): string {
+  return path.join(transaction.paths.transactionDir, MIXED_ABLATION_GUARD);
+}
+
+/** Persist a crash-visible guard before applying mixed-file modifications. */
+export function guardMixedAblation(transaction: LoadedAblationTransaction): void {
+  const fd = fs.openSync(mixedAblationGuardPath(transaction), "wx", 0o600);
+  fs.closeSync(fd);
+}
+
+/** Clear the guard only after the complete ablation is safely marked applied. */
+export function clearMixedAblationGuard(transaction: LoadedAblationTransaction): void {
+  fs.unlinkSync(mixedAblationGuardPath(transaction));
 }
 
 export interface RestoreAblationOptions {
@@ -313,8 +329,26 @@ function ensurePrivateDirectory(dir: string): void {
 }
 
 function writeState(paths: TransactionPaths, state: AblationStateV1): void {
-  writeFileAtomic(paths.stateFile, `${JSON.stringify(state, null, 2)}\n`);
-  if (process.platform !== "win32") fs.chmodSync(paths.stateFile, 0o600);
+  const content = `${JSON.stringify(state, null, 2)}\n`;
+  if (!lstatIfPresent(paths.stateFile)) {
+    writeFileAtomic(paths.stateFile, content);
+    if (process.platform !== "win32") fs.chmodSync(paths.stateFile, 0o600);
+    return;
+  }
+  const access = captureFileAccessSnapshot(paths.stateFile);
+  const checked = fs.lstatSync(paths.stateFile);
+  if (
+    !checked.isFile() ||
+    (checked.mode & 0o7777) !== 0o600 ||
+    checked.uid !== process.getuid?.()
+  ) {
+    throw new Error(`Ablation state file must be private (owner-only mode 0600): ${paths.stateFile}`);
+  }
+  writeFileAtomic(paths.stateFile, content, {
+    requireExisting: true,
+    expectedIdentity: access.identity,
+    expectedAccessFingerprint: access.fingerprint,
+  });
 }
 
 function projectedCanonicalPath(absPath: string): string {
@@ -702,14 +736,39 @@ function restoreEntry(
   transaction: LoadedAblationTransaction,
   entry: AblationEntry,
   verifyExpectedState: boolean,
+  rollbackAccessFingerprints: ReadonlyMap<string, string> | undefined,
 ): void {
   const destination = currentPathForEntry(transaction.state.projectRoot, entry);
   const current = fingerprintPath(destination);
-  if (fingerprintsEqual(current, entry.pre)) return;
-  if (
-    verifyExpectedState &&
-    !fingerprintsEqual(current, entry.expectedAblated)
-  ) {
+  if (fingerprintsEqual(current, entry.pre)) {
+    const expectedAccess = rollbackAccessFingerprints?.get(entry.relativePath);
+    if (expectedAccess !== undefined) {
+      const access = captureFileAccessSnapshot(destination);
+      const after = fingerprintPath(destination);
+      if (!fingerprintsEqual(after, entry.pre)) {
+        throw new AblationConflictError([
+          { relativePath: entry.relativePath, expected: entry.pre, actual: after },
+        ]);
+      }
+      const stat = fs.lstatSync(destination, { bigint: true });
+      if (
+        access.fingerprint !== expectedAccess ||
+        stat.dev !== access.identity.dev ||
+        stat.ino !== access.identity.ino ||
+        stat.size !== access.identity.size ||
+        stat.mtimeNs !== access.identity.mtimeNs ||
+        stat.ctimeNs !== access.identity.ctimeNs
+      ) {
+        throw new Error(`Cannot safely complete rollback: access metadata changed for ${entry.relativePath}.`);
+      }
+    }
+    return;
+  }
+  const isMixedRollback =
+    rollbackAccessFingerprints !== undefined &&
+    entry.pre.kind === "file" &&
+    entry.expectedAblated.kind === "file";
+  if ((verifyExpectedState || isMixedRollback) && !fingerprintsEqual(current, entry.expectedAblated)) {
     throw new AblationConflictError([
       {
         relativePath: entry.relativePath,
@@ -744,6 +803,38 @@ function restoreEntry(
 
   if (entry.pre.kind === "file") {
     const content = fs.readFileSync(source);
+    if (isMixedRollback) {
+      const expectedAccessFingerprint = rollbackAccessFingerprints.get(entry.relativePath);
+      if (expectedAccessFingerprint === undefined) {
+        throw new Error(`Cannot safely roll back ${entry.relativePath}: access metadata was not captured before scrubbing.`);
+      }
+      try {
+        const access = captureFileAccessSnapshot(destination);
+        if (access.fingerprint !== expectedAccessFingerprint) {
+          throw new Error(`Cannot safely complete rollback: access metadata changed for ${entry.relativePath}.`);
+        }
+        const beforeReplace = fingerprintPath(destination);
+        if (!fingerprintsEqual(beforeReplace, entry.expectedAblated)) {
+          throw new AblationConflictError([
+            { relativePath: entry.relativePath, expected: entry.expectedAblated, actual: beforeReplace },
+          ]);
+        }
+        writeFileAtomic(destination, content, {
+          requireExisting: true,
+          expectedIdentity: access.identity,
+          expectedAccessFingerprint,
+        });
+      } catch (error) {
+        const afterFailure = fingerprintPath(destination);
+        if (!fingerprintsEqual(afterFailure, entry.expectedAblated)) {
+          throw new AblationConflictError([
+            { relativePath: entry.relativePath, expected: entry.expectedAblated, actual: afterFailure },
+          ]);
+        }
+        throw error;
+      }
+      return;
+    }
     fs.mkdirSync(path.dirname(destination), { recursive: true });
     const tempPath = path.join(
       path.dirname(destination),
@@ -886,7 +977,10 @@ function restoreEntry(
 /** Restore exact backup bytes/link identity/modes without running preflight. */
 export function restoreTransactionFiles(
   transaction: LoadedAblationTransaction,
-  options: { verifyExpectedState?: boolean } = {},
+  options: {
+    verifyExpectedState?: boolean;
+    rollbackAccessFingerprints?: ReadonlyMap<string, string>;
+  } = {},
 ): void {
   const ordered = [...transaction.state.entries].sort(
     (left, right) =>
@@ -894,7 +988,12 @@ export function restoreTransactionFiles(
       right.relativePath.split("/").length,
   );
   for (const entry of ordered) {
-    restoreEntry(transaction, entry, options.verifyExpectedState ?? false);
+    restoreEntry(
+      transaction,
+      entry,
+      options.verifyExpectedState ?? false,
+      options.rollbackAccessFingerprints,
+    );
   }
 }
 
@@ -946,12 +1045,39 @@ export function restoreAblationTransaction(
     transaction.paths = reloaded.paths;
     transaction.state = reloaded.state;
 
+    const guardPath = mixedAblationGuardPath(transaction);
+    if (lstatIfPresent(guardPath)) {
+      const guidance = mayAlreadyBeRestored(transaction.state)
+        ? "Safely restore the affected files' original contents and access metadata, then remove the guard and retry."
+        : "This transaction is applied: automatic restore expects affected paths to remain in their ablated state. Inspect the backup and access metadata; if original contents were already restored, complete recovery manually instead of retrying automatic restore.";
+      throw new Error(
+        `Automatic restore is blocked by the mixed-file recovery guard at ${guardPath}. ` +
+          `Recovery bytes remain in ${transaction.paths.backupDir}. ${guidance}`,
+      );
+    }
+
     const conflicts = collectRestoreConflicts(transaction);
     if (conflicts.length > 0) {
       if (!options.dryRun && !mayAlreadyBeRestored(transaction.state)) {
         transitionAblationState(transaction, "conflict");
       }
       throw new AblationConflictError(conflicts);
+    }
+
+    if (transaction.state.status === "preparing") {
+      const unresolvedMixed = transaction.state.entries
+        .filter((entry) => {
+          if (entry.pre.kind !== "file" || entry.expectedAblated.kind !== "file") return false;
+          const current = fingerprintPath(currentPathForEntry(projectRoot, entry));
+          return fingerprintsEqual(current, entry.expectedAblated) && !fingerprintsEqual(current, entry.pre);
+        })
+        .map((entry) => entry.relativePath);
+      if (unresolvedMixed.length > 0) {
+        throw new Error(
+          `Cannot safely restore partially scrubbed files without their original access metadata: ${unresolvedMixed.join(", ")}. ` +
+            `Recovery bytes remain in ${transaction.paths.backupDir}. Safely restore each file's original content and access metadata before retrying.`,
+        );
+      }
     }
 
     if (options.dryRun) return;
@@ -968,7 +1094,7 @@ export function restoreAblationTransaction(
 /** Roll back this process's partial ablation while holding the project lock. */
 export function rollbackAblationTransaction(
   transaction: LoadedAblationTransaction,
-  options: { lockHeld?: boolean } = {},
+  options: { lockHeld?: boolean; accessFingerprints?: ReadonlyMap<string, string> } = {},
 ): void {
   const projectRoot = canonicalProjectRoot(transaction.state.projectRoot);
   const paths = getTransactionPaths(projectRoot, transaction.paths.stateRoot);
@@ -985,7 +1111,9 @@ export function rollbackAblationTransaction(
     // This process is unwinding its own partially applied plan. A parent
     // directory can temporarily match neither endpoint fingerprint, so normal
     // user-restore conflict preflight is intentionally not used here.
-    restoreTransactionFiles(transaction);
+    restoreTransactionFiles(transaction, {
+      rollbackAccessFingerprints: options.accessFingerprints ?? new Map(),
+    });
     verifyRestoredState(transaction);
     deleteAblationTransaction(transaction);
   };

@@ -111,6 +111,7 @@ Ownership contract:
 - Every non-native workflow is user-managed local content. After writing it,
   remove `.trellis/workflow.md` from `.trellis/.template-hashes.json` with
   `removeHash`.
+- Before replacing the active workflow, preflight the receipt writer without publishing a replacement. If access metadata or the interpreter cannot be validated, leave both workflow and receipt intact. Skip and `--create-new` do not update the receipt and do not require this preflight. A later write failure after successful preflight remains a multi-file transaction limitation.
 - Do not add `workflow.variant` or any other long-lived config field to make
   `trellis update` chase a selected variant. Switching is an explicit project
   action.

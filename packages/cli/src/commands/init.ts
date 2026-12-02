@@ -5,7 +5,10 @@ import readline from "node:readline";
 import chalk from "chalk";
 import figlet from "figlet";
 import inquirer from "inquirer";
-import { createWorkflowStructure } from "../configurators/workflow.js";
+import {
+  buildMonorepoConfigAppend,
+  createWorkflowStructure,
+} from "../configurators/workflow.js";
 import {
   getInitToolChoices,
   resolveCliFlag,
@@ -21,6 +24,7 @@ import { AI_TOOLS, type CliFlag } from "../types/ai-tools.js";
 import { DIR_NAMES, FILE_NAMES, PATHS } from "../constants/paths.js";
 import { VERSION } from "../constants/version.js";
 import { agentsMdContent } from "../templates/markdown/index.js";
+import { configYamlTemplate } from "../templates/trellis/index.js";
 import {
   setWriteMode,
   startRecordingWrites,
@@ -36,7 +40,12 @@ import {
   type ProjectType,
   type DetectedPackage,
 } from "../utils/project-detector.js";
-import { initializeHashes, removeHash } from "../utils/template-hash.js";
+import {
+  initializeHashes,
+  preflightHashes,
+  preflightInitialHashes,
+  removeHash,
+} from "../utils/template-hash.js";
 import {
   NATIVE_WORKFLOW_ID,
   resolveWorkflowTemplate,
@@ -66,6 +75,7 @@ import {
 import { setupProxy, maskProxyUrl } from "../utils/proxy.js";
 import { toPosix } from "../utils/posix.js";
 import { updateHashes } from "../utils/template-hash.js";
+import { preflightFileAtomic, writeFileAtomic } from "../utils/atomic-write.js";
 
 const MIN_PYTHON_MAJOR = 3;
 const MIN_PYTHON_MINOR = 9;
@@ -872,6 +882,12 @@ async function handleReinit(
       }),
     );
 
+    const willAddPlatform = platformsToAdd.some((tool) => {
+      const platformId = resolveCliFlag(tool as CliFlag);
+      return platformId !== undefined && !configuredPlatforms.has(platformId);
+    });
+    if (willAddPlatform) preflightHashes(cwd);
+
     const reinitWritten = startRecordingWrites(cwd);
     try {
       for (const tool of platformsToAdd) {
@@ -906,10 +922,9 @@ async function handleReinit(
 
     // Update template hashes. Merge mode: preserve previously-tracked
     // platforms' hashes, layer in the newly-added platform's writes.
-    const hashedCount = initializeHashes(cwd, {
-      trackedPaths: reinitWritten,
-      merge: true,
-    });
+    const hashedCount = reinitWritten.size > 0
+      ? initializeHashes(cwd, { trackedPaths: reinitWritten, merge: true })
+      : 0;
     if (hashedCount > 0) {
       console.log(
         chalk.gray(`📋 Tracking ${hashedCount} template files for updates`),
@@ -1050,6 +1065,31 @@ type _AssertCliFlagsInOptions = [CliFlag] extends [keyof InitOptions]
 const _cliFlagCheck: _AssertCliFlagsInOptions = true;
 
 /**
+ * Check an existing monorepo config before any project writes when its
+ * augmentation is certain. Fresh init has no config parent yet.
+ */
+function preflightMonorepoConfig(cwd: string, mode: WriteMode): void {
+  const configPath = path.join(cwd, DIR_NAMES.WORKFLOW, "config.yaml");
+  let content: string;
+  try {
+    content = fs.readFileSync(configPath, "utf-8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      preflightFileAtomic(configPath, { verifyFutureReplacement: true });
+      return;
+    }
+    throw error;
+  }
+  // Skip mode leaves an existing config untouched, so it needs no preflight.
+  // In ask mode the user can still choose to overwrite the template config
+  // later; reject an unsafe link before any project write rather than after
+  // the prompt has already allowed earlier files to be replaced.
+  if (mode !== "skip" || !/^packages\s*:/m.test(content)) {
+    preflightFileAtomic(configPath);
+  }
+}
+
+/**
  * Write monorepo package configuration to config.yaml (non-destructive patch).
  * Appends packages: and default_package: without disturbing existing config.
  */
@@ -1069,28 +1109,10 @@ function writeMonorepoConfig(cwd: string, packages: DetectedPackage[]): void {
     return;
   }
 
-  const lines = ["\n# Auto-detected monorepo packages", "packages:"];
-  for (const pkg of packages) {
-    lines.push(`  ${sanitizePkgName(pkg.name)}:`);
-    lines.push(`    path: ${pkg.path}`);
-    if (pkg.isSubmodule) {
-      lines.push("    type: submodule");
-    } else if (pkg.isGitRepo) {
-      lines.push("    git: true");
-    }
-  }
-
-  // Use first non-submodule package as default, fallback to first package
-  const defaultPkg =
-    packages.find((p) => !p.isSubmodule)?.name ?? packages[0]?.name;
-  if (defaultPkg) {
-    lines.push(`default_package: ${defaultPkg}`);
-  }
-
-  fs.writeFileSync(
+  const append = buildMonorepoConfigAppend(packages);
+  writeFileAtomic(
     configPath,
-    content.trimEnd() + "\n" + lines.join("\n") + "\n",
-    "utf-8",
+    content.trimEnd() + "\n" + append + "\n",
   );
 }
 
@@ -1209,6 +1231,11 @@ export async function init(options: InitOptions): Promise<void> {
     if (reinitDone) return;
     // reinitDone === false means user chose "full re-initialize" → fall through
   }
+
+  // Full reinitialization always refreshes the receipt. Check it before any
+  // registry download, template overwrite, or version-file mutation.
+  if (isFirstInit) preflightInitialHashes(cwd);
+  else preflightHashes(cwd);
 
   if (!developerName && !options.yes) {
     // Ask for developer name if not detected and not in yes mode
@@ -1348,6 +1375,7 @@ export async function init(options: InitOptions): Promise<void> {
       if (enableMonorepo) {
         monorepoPackages = detected;
         remoteSpecPackages = new Set<string>();
+        if (!isFirstInit) preflightMonorepoConfig(cwd, writeMode);
 
         // Per-package template selection (unless -y mode: all use blank spec)
         if (!options.yes && !options.template) {
@@ -1953,6 +1981,7 @@ export async function init(options: InitOptions): Promise<void> {
       packages: monorepoPackages,
       remoteSpecPackages,
       workflowMdOverride,
+      configIncludesMonorepo: isFirstInit && !!monorepoPackages?.length,
     });
 
     // Write version file for update tracking
@@ -1995,6 +2024,15 @@ export async function init(options: InitOptions): Promise<void> {
   const hashedCount = initializeHashes(cwd, {
     trackedPaths: writtenPaths,
     merge: !isFirstInit,
+    contentOverrides:
+      isFirstInit && monorepoPackages?.length
+        ? new Map([
+            [
+              toPosix(path.join(DIR_NAMES.WORKFLOW, "config.yaml")),
+              configYamlTemplate,
+            ],
+          ])
+        : undefined,
   });
 
   // Project-specific config is not part of the template baseline. Apply it

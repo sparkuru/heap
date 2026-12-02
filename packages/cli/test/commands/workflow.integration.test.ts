@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import inquirer from "inquirer";
 
 vi.mock("figlet", () => ({
   default: { textSync: vi.fn(() => "TRELLIS") },
@@ -24,7 +25,8 @@ vi.mock("inquirer", () => ({
   default: { prompt: vi.fn().mockResolvedValue({ proceed: true }) },
 }));
 
-vi.mock("node:child_process", () => ({
+vi.mock("node:child_process", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:child_process")>()),
   execSync: vi.fn().mockImplementation((cmd: string) => {
     const py = process.platform === "win32" ? "python" : "python3";
     return cmd === `${py} --version` ? "Python 3.11.12" : "";
@@ -96,6 +98,7 @@ describe("trellis workflow integration", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
@@ -190,6 +193,50 @@ describe("trellis workflow integration", () => {
     );
     // Switching back to native re-tracks the hash so update() can manage it.
     expect(loadHashes(tmpDir)[PATHS.WORKFLOW_GUIDE_FILE]).toBeTruthy();
+  });
+
+  it("checks receipt writability before replacing workflow.md", async () => {
+    stubMarketplaceFetch();
+    await init({ yes: true, workflow: "tdd" } as Record<string, unknown>);
+    const wfPath = path.join(tmpDir, PATHS.WORKFLOW_GUIDE_FILE);
+    const receipt = path.join(tmpDir, ".trellis", ".template-hashes.json");
+    const original = fs.readFileSync(wfPath, "utf-8");
+    const originalReceipt = fs.readFileSync(receipt, "utf-8");
+    vi.stubEnv("PATH", path.join(tmpDir, "missing-bin"));
+
+    await expect(runWorkflowCommand({ template: "native", force: true })).rejects.toThrow(/Python/i);
+    expect(fs.readFileSync(wfPath, "utf-8")).toBe(original);
+    expect(fs.readFileSync(receipt, "utf-8")).toBe(originalReceipt);
+  });
+
+  it("create-new does not require receipt preflight", async () => {
+    stubMarketplaceFetch();
+    await init({ yes: true });
+    const wfPath = path.join(tmpDir, PATHS.WORKFLOW_GUIDE_FILE);
+    const before = fs.readFileSync(wfPath, "utf-8");
+    vi.stubEnv("PATH", path.join(tmpDir, "missing-bin"));
+
+    await expect(runWorkflowCommand({ template: "tdd", createNew: true })).resolves.toBeUndefined();
+    expect(fs.readFileSync(wfPath, "utf-8")).toBe(before);
+    expect(fs.readFileSync(wfPath + ".new", "utf-8")).toContain("TDD Workflow");
+  });
+
+  it("an interactive skip does not require receipt preflight", async () => {
+    stubMarketplaceFetch();
+    await init({ yes: true });
+    const wfPath = path.join(tmpDir, PATHS.WORKFLOW_GUIDE_FILE);
+    fs.writeFileSync(wfPath, "# local changes\n");
+    const tty = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+    Object.defineProperty(process.stdin, "isTTY", { configurable: true, value: true });
+    vi.mocked(inquirer.prompt).mockResolvedValueOnce({ id: "native" }).mockResolvedValueOnce({ action: "skip" });
+    vi.stubEnv("PATH", path.join(tmpDir, "missing-bin"));
+    try {
+      await expect(runWorkflowCommand({})).resolves.toBeUndefined();
+      expect(fs.readFileSync(wfPath, "utf-8")).toBe("# local changes\n");
+    } finally {
+      if (tty) Object.defineProperty(process.stdin, "isTTY", tty);
+      else Reflect.deleteProperty(process.stdin, "isTTY");
+    }
   });
 
   it("trellis workflow --template tdd writes marketplace content and removes the hash", async () => {
