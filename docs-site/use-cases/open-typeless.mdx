@@ -1,0 +1,161 @@
+---
+title: 'open-typeless'
+description: 'Step-by-step guide: Building a macOS voice input app with Trellis'
+---
+
+# open-typeless
+
+A step-by-step tutorial showing how to use Trellis to build a macOS voice input app from scratch.
+
+<Info>
+  **Source Code**:
+  [github.com/mindfold-ai/open-typeless](https://github.com/mindfold-ai/open-typeless)
+</Info>
+
+## Project Initialization
+
+### Create Electron Project
+
+```bash
+npx create-electron-app@latest open-typeless --template=vite-typescript
+
+cd open-typeless
+
+# Remove npm generated files
+rm -rf node_modules package-lock.json
+
+# Create .npmrc (required for pnpm + Electron)
+cat > .npmrc << 'EOF'
+node-linker=hoisted
+shamefully-hoist=true
+EOF
+
+# Reinstall with pnpm
+pnpm install
+```
+
+### Initialize Trellis
+
+```bash
+trellis init
+```
+
+![trellis init](/images/use-cases/open-typeless/init.png)
+
+### Copy Specs from Existing Project
+
+If you have specs from a similar project, copy them over:
+
+```bash
+cp -r /path/to/old-project/.trellis/spec ./
+```
+
+### Ask AI to Fill in Specs
+
+**Prompt:**
+
+> Help me select useful specs from electron-doc/ and organize them into this project's .trellis/spec/
+
+AI will analyze and organize specs:
+
+![spec selection](/images/use-cases/open-typeless/step1.png)
+
+## Task Planning
+
+### Ask AI to Plan Tasks
+
+**Prompt:**
+
+> I want to use Volcengine ASR BigModel API to build this. Help me plan how to break down the tasks.
+
+AI creates a batch-based task plan:
+
+![task planning](/images/use-cases/open-typeless/step2-1.png)
+
+### Create Tasks
+
+AI creates tasks organized into batches:
+
+| Batch   | Tasks                                                                | Purpose                          |
+| ------- | -------------------------------------------------------------------- | -------------------------------- |
+| Batch 1 | `asr-infrastructure`                                                 | Foundation (must complete first) |
+| Batch 2 | `asr-audio-recorder`, `asr-volcengine-client`, `asr-floating-window` | Can run in parallel              |
+| Batch 3 | `asr-integration`                                                    | Integration (depends on Batch 2) |
+
+![tasks created](/images/use-cases/open-typeless/step2-2.png)
+
+### Complete Batch 1
+
+After Batch 1 completes, verify and update downstream task contexts:
+
+![batch 1 complete](/images/use-cases/open-typeless/step2-3.png)
+
+## Parallel Development
+
+### Start Parallel Sessions
+
+For current Trellis, create one Git worktree and one AI session for each Batch 2 task, then start the matching Trellis task inside that session.
+
+```bash
+git worktree add ../asr-audio-recorder -b feature/asr-audio-recorder
+git worktree add ../asr-volcengine-client -b feature/asr-volcengine-client
+git worktree add ../asr-floating-window -b feature/asr-floating-window
+```
+
+Each session has its own active-task pointer, so starting a task in one session does not affect the others.
+
+![parallel agents](/images/use-cases/open-typeless/step3-1.png)
+
+## Monitor Progress
+
+### Check Agent Status
+
+AI monitors agent status and task progress:
+
+![agent status](/images/use-cases/open-typeless/step4-1.png)
+
+### Record Session
+
+After parallel sessions complete, review and merge each branch through your normal Git process:
+
+![parallel PRs](/images/use-cases/open-typeless/step3-4.png)
+
+After merging and completing a batch, record the session:
+
+**Prompt:** `/trellis:finish-work`
+
+![record session](/images/use-cases/open-typeless/step2-4.png)
+
+## Continue Development
+
+### Check Remaining Tasks
+
+AI shows remaining tasks in the current project:
+
+![task list](/images/use-cases/open-typeless/step5-1.png)
+
+### Implement Next Feature
+
+Select the next task, AI uses trellis-implement sub-agent then trellis-check sub-agent:
+
+![implement and check](/images/use-cases/open-typeless/step5-2.png)
+
+### Configure and Test
+
+AI helps with remaining setup (environment config, permissions):
+
+![final setup](/images/use-cases/open-typeless/step5-3.png)
+
+## Summary
+
+Using Trellis to build open-typeless:
+
+| Step | What                 | Trellis Feature                                     |
+| ---- | -------------------- | --------------------------------------------------- |
+| 1    | Initialize project   | `trellis init`, spec organization                   |
+| 2    | Plan tasks           | AI task breakdown, batch planning                   |
+| 3    | Parallel development | Native Git worktrees + session-scoped Trellis tasks |
+| 4    | Monitor & record     | `/trellis:finish-work`                              |
+| 5    | Continue iterating   | Task hooks, implement/trellis-check sub-agents      |
+
+**Result:** Complete Electron app in 1 day, with structured specs and documented progress.

@@ -177,7 +177,7 @@ The docs-site root path is stable. Development cycles live under `beta/` or `rc/
 | Beta to RC | `docs-site/scripts/docs-beta-to-rc.sh` | Before the first rc, for example `0.6.0-rc.0`. |
 | RC to GA | `docs-site/scripts/docs-promote.sh` | Before `pnpm release:promote`. |
 
-Per-patch releases (`-beta.1`, `-rc.1`, `0.5.1`) do not run lifecycle scripts. Write changelog MDX, update `docs.json`, commit/push docs-site, then bump the main repo submodule pointer.
+Per-patch releases (`-beta.1`, `-rc.1`, `0.5.1`) do not run lifecycle scripts. Write changelog MDX, update `docs.json`, and commit these tracked `docs-site/` files in heap before releasing.
 
 Full reference: `.trellis/spec/docs-site/docs/release-lifecycle.md`.
 
@@ -204,7 +204,7 @@ Verify:
 1. `packages/cli/src/migrations/manifests/<version>.json` exists and has valid JSON.
 2. Manifest `changelog` renders as real newlines.
 3. Both docs-site changelog MDX files exist and match 1:1.
-4. **All** submodule commits are pushed before the main repo pointer commit (currently `docs-site/` + `marketplace/`). Verify with: `git submodule foreach 'sha=$(git rev-parse HEAD); git ls-remote origin $sha | grep -q $sha && echo "ok $name" || echo "FAIL $name $sha"'`. Tag-triggered CI does `git submodule update --init --recursive` and fails on the first unpushed pointer with `fatal: remote error: upload-pack: not our ref <SHA>`.
+4. The target English and Chinese changelog files and `docs-site/docs.json` are committed in heap and match `HEAD`; the release guard checks these paths before beta, RC and promotion releases.
 5. `@mindfoldhq/trellis` and `@mindfoldhq/trellis-core` versions still match.
 
 ## Step 11: Publish Through CI

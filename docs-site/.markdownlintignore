@@ -1,0 +1,7 @@
+node_modules/
+.trellis/
+.trellis-history/
+.claude/
+.cursor/
+.husky/
+.mintlify/

@@ -216,11 +216,14 @@ If you commit through `lint-staged` + prettier, expect re-indentation. Manually 
 If you're staging GA content (`changelog/v0.5.0.mdx`, scripts/, `release/` deletions) while still needing to ship one more rc.X:
 
 ```bash
-cd docs-site
-git stash push -u -m "GA promote prep"  # park GA changes
-# ... work on rc.X (changelog mdx + docs.json bump) ...
-git commit && git push
-git stash pop                            # restore GA prep; resolve docs.json conflict
+# Run from the heap repository root and inspect all staged changes first.
+git status --short
+git stash push --include-untracked -m "GA promote prep" -- docs-site
+git stash list
+# Identify the newly created entry before working on rc.X.
+# Review and commit only the intended rc.X docs-site paths.
+git stash apply --index 'stash@{N}'
+# After checking the restored files, drop that exact stash entry if appropriate.
 ```
 
-The `docs.json` conflict at pop is expected — the rc.X commit added `v0.5.0-rc.X` at the top of pages list, while the stash had `v0.5.0` at the top. Keep both, with `v0.5.0` first (GA), then `v0.5.0-rc.X`, then older entries.
+Replace `N` with the verified entry from `git stash list`; if no new stash was created, do not apply an older one. A `docs.json` conflict can occur when both RC and GA prep edit navigation. Keep both entries in the intended order. A bare `git stash` or `git commit` from `docs-site` operates on the whole heap repository, including unrelated staged work.

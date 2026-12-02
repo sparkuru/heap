@@ -1,0 +1,175 @@
+---
+title: '快速开始'
+description: '在你的项目中配置 Trellis'
+---
+
+## 前置要求
+
+| 要求        | 最低版本     | 用途                                                                 |
+| ----------- | ------------ | -------------------------------------------------------------------- |
+| **Node.js** | 18           | `trellis` CLI 运行时                                                 |
+| **Python**  | 3.9          | Hook 和自动化脚本（Windows 用 `python`，macOS / Linux 用 `python3`） |
+| **git**     | 任意较新版本 | 任务分支、worktree、提交元信息                                       |
+
+`trellis init` 会检查它将写入生成文件里的同一个 Python 命令：Windows 上是
+`python --version`，macOS / Linux 上是 `python3 --version`。如果该命令低于
+3.9，只会打印 warning，不会 block。
+
+## 安装 Trellis
+
+先全局安装 CLI：
+
+```bash
+npm install -g @mindfoldhq/trellis
+```
+
+然后在项目目录初始化：
+
+```bash
+trellis init
+```
+
+<Tip>
+Trellis 会用你的名字创建个人工作目录。如果不指定 `-u`，会自动从 `git config user.name` 获取。
+
+手动指定：`trellis init -u john`（把 `john` 换成你的名字）。
+
+</Tip>
+
+### 平台选择
+
+默认 `trellis init` 为 Claude Code 配置。要包含其他平台：
+
+```bash
+# 包含 Cursor 支持
+trellis init --cursor
+
+# 包含多个平台
+trellis init --cursor --pi
+
+# 所有可用的平台选项
+trellis init --claude       # Claude Code（默认）
+trellis init --cursor       # Cursor IDE
+trellis init --opencode     # OpenCode
+trellis init --codex        # Codex
+trellis init --kiro         # Kiro
+trellis init --gemini       # Gemini CLI
+trellis init --qoder        # Qoder
+trellis init --codebuddy    # CodeBuddy
+trellis init --copilot      # GitHub Copilot
+trellis init --droid        # Factory Droid
+trellis init --pi           # Pi Agent
+trellis init --kilo         # Kilo
+trellis init --antigravity  # Antigravity
+trellis init --devin        # Devin（原 Windsurf）
+```
+
+### 其他常用选项
+
+```bash
+trellis init -t electron-fullstack   # 使用规范模板
+trellis init --overwrite             # 使用模板时覆盖已有 spec
+trellis init --append                # 模板只补充缺失的文件
+```
+
+### 创建的目录结构
+
+这会创建一个 `.trellis/` 目录，结构如下：
+
+```
+.trellis/
+├── workflow.md          # 工作流说明
+├── spec/                # 你的编码规范
+│   ├── frontend/
+│   ├── backend/
+│   └── guides/
+├── workspace/           # 会话日志
+└── tasks/               # 任务跟踪
+```
+
+如果是 Claude Code 项目，还会配置 `.claude/` 目录，包含 hooks、skills、agents 和会话边界命令。其他平台会创建对应的配置目录（`.cursor/`、`.opencode/`、`.codex/`、`.pi/`、`.agents/` 等）。
+
+## 更新 Trellis
+
+新版本发布后：
+
+```bash
+npm install -g @mindfoldhq/trellis
+trellis update
+```
+
+常用更新选项：
+
+```bash
+trellis update --dry-run     # 预览变更，不实际应用
+trellis update --force       # 覆盖所有管理的文件
+trellis update --migrate     # 执行文件迁移（重命名、删除）
+```
+
+`trellis update` 只动没改过的文件，你的自定义不会丢。变更前会自动创建备份。
+
+## 卸载 Trellis
+
+要把 Trellis 在项目里写入的所有内容（`.trellis/` 目录 + 各平台 `.claude/`、`.cursor/`、`.codex/`、`.pi/` 等下的相关文件）一次清干净：
+
+```bash
+trellis uninstall              # 交互模式：列出待删除/待修改清单后询问 Continue?
+trellis uninstall --dry-run    # 只打印清单，不改任何文件
+trellis uninstall --yes        # 脚本场景跳过确认
+```
+
+只有 `.trellis/.template-hashes.json` 跟踪的文件会被删除。你自己加在管理目录下的文件（比如自己写在 `.claude/hooks/` 的脚本）永远不动。`.claude/settings.json` 这类混合配置文件会保留你的自定义字段，只剥离 trellis 写入的 hook 项。
+
+## 写第一个 Spec
+
+打开 `.trellis/spec/backend/index.md`（如果主要写前端就打开 `frontend/`），填写模板。
+
+一个真实的 spec 长这样：
+
+<CodeGroup>
+```markdown 后端规范示例
+# 后端开发规范
+
+## 错误处理
+
+所有 API 接口返回错误时用这个格式：
+
+{ "error": { "code": "VALIDATION_ERROR", "message": "邮箱不能为空" } }
+
+使用 src/lib/errors.ts 里的 AppError 类。不要直接 throw Error 对象。
+
+## 数据库
+
+- 表名：snake_case，复数形式（user_sessions 而不是 UserSession）
+- 必须包含 created_at 和 updated_at 时间戳
+- 外键格式：{表名}\_id
+
+```
+</CodeGroup>
+
+写具体一点。带上文件路径。放项目里的真实代码。含糊的规范没用。
+
+## 测试一下
+
+开一个新的 Claude Code 会话，让它写点代码。检查它是不是遵循了你的规范。
+
+如果没有，说明你的规范还不够具体。加更多例子进去。
+
+## 接下来
+
+<CardGroup cols={2}>
+
+<Card title="核心概念" icon="book" href="/zh/concepts/overview">
+  了解 Specs、Tasks 和 Workspace 是怎么配合工作的。
+</Card>
+
+<Card title="写好 Spec" icon="pencil" href="/zh/guides/specs">
+  让 AI 真正遵循规范的写作技巧。
+</Card>
+
+<Card title="命令参考" icon="terminal" href="/zh/guides/commands">
+  常用工作流的 Slash 命令。
+</Card>
+
+</CardGroup>
+```
