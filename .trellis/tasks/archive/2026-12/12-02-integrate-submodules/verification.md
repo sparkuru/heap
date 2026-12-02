@@ -22,7 +22,7 @@
 | Static and shell checks | `node --check` passed for modified release scripts, and Prettier passed for the changed JS/TS files; root hook passed `sh -n`, ShellCheck and shfmt. Three docs lifecycle scripts passed `bash -n`; ShellCheck reports the same two pre-existing findings in the unmodified source snapshot (SC2016 and SC2115). Both changed skill files passed `quick_validate.py`. |
 | Python syntax | `git ls-files -z '*.py'` compiled successfully with the available Python. Python 3.9 is not installed here, so the CI minimum-interpreter check was not reproduced locally. |
 | Diff whitespace | `git diff --check` for intentional unstaged edits passed. The source snapshot itself contains pre-existing trailing whitespace, including Markdown hard breaks, so an unqualified `git diff --cached --check` reports inherited lines from imported files; those bytes were retained rather than silently rewriting source content. |
-| Clean clone | Exported the complete staged index to a temporary Git repository and cloned it without any submodule operation. The resulting `/tmp/heap-integrated-clone-pwXnzIBZ/clone` had all 3482 index entries byte-for-byte identical to the staged source, no gitlinks, `.gitmodules`, or nested Git metadata, and successfully loaded Trellis phase context from `docs-site`. |
+| Clean clone | Exported the complete staged index to a temporary Git repository and cloned it without submodule operations. After work commit `6ecafcd7`, also cloned the actual heap repository to `/tmp/heap-committed-clone-9gclxePW/project`: all 3482 index entries matched, no gitlinks, `.gitmodules`, or nested Git metadata existed, and Trellis phase context loaded successfully from `docs-site`. |
 
 ## Remaining boundaries
 
