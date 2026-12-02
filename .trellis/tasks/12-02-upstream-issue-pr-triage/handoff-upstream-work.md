@@ -4,15 +4,15 @@
 
 - 目标与完成判据：根据上游 issue/PR 和本地历史，维护可追踪的优先级队列，并逐项实现、用本地构建的 heap 在隔离项目验证。
 - 范围与权限：用户授权继承旧任务、设计和开始实现；保留历史任务，提交和归档按项目工作流及实际权限处理。
-- 当前状态：已建父任务和 13 个子任务；P0 哈希基线修复、P1 原子写元数据和 #630 归档提交范围均已实现、验证、提交并安全归档（`b2c32746`、`f82a8b2b`、`eb7216d0`）。归档提交只包含各自任务路径，工作树中无关平台 hook / `.trellis` 自身更新保持原状。
-- 已完成：上游筛查、历史任务对照、排序；P0 的代码、测试、规范、真实 CLI 验证和独立复核；P1 的代码、测试、规范、隔离 CLI 验证、兼容性评估和提交；#630 的代码、回归测试、规范、真实 CLI 冒烟、提交和归档。
-- 未完成：其余后续子任务尚未实现，下一项按父任务优先级为 P1 生命周期 hook 信任边界。
-- 下一步：开始父任务优先级队列中的下一项 P1（`12-02-assess-lifecycle-hook-trust`），按独立 PRD/设计实施和验证。
-- 阻塞与停止条件：不得把未验证平台或未修复的独立 Python atomic writer 写成已解决；归档新任务时继续依赖已修复的范围限定提交。
-- 工作状态：`/home/wkyuu/cargo/repo/40-heap`，`main`；P0 提交 `a716e51a`、归档 `b2c32746`；P1 提交 `deafc45d`、归档 `f82a8b2b`；#630 提交 `c5f174c5`、归档 `eb7216d0`。开始新工作前重新运行 `git status --short`，不要覆盖其他修改。
-- 环境：源码树已安装依赖；marketplace 子模块已按仓库锁定提交 `7d5298d16e07c328c09493eed1f0652571744b17` 初始化。临时目录可能被清理，不能当作持久依赖。
+- 当前状态：已建父任务和 13 个子任务；P0 哈希基线修复、P1 原子写元数据和 #630 归档提交范围已实现、验证、提交并安全归档；P1 生命周期 hook 信任评估及文档修正也已完成并归档。hook 的运行时执行保护仍未实现。
+- 已完成：上游筛查、历史任务对照、排序；前三项的代码、回归、规范及隔离 CLI 验证；生命周期 hook 的四事件 canary、候选方案比较、工作流文档修正、回归和独立复核。
+- 未完成：其余后续子任务尚未实现，下一项按父任务优先级为 P1 防止静默切换当前任务。
+- 下一步：开始父任务优先级队列中的 `12-02-guard-active-task-switches`，先读取其任务文档并核实当前行为。
+- 阻塞与停止条件：不得把未验证平台、独立 Python atomic writer 或生命周期 hook 风险写成已解决；归档新任务时继续依赖已修复的范围限定提交。
+- 工作状态：`/home/wkyuu/cargo/repo/40-heap`，`main`；P0 提交 `a716e51a`、归档 `b2c32746`；原子写 P1 提交 `deafc45d`、归档 `f82a8b2b`；#630 提交 `c5f174c5`、归档 `eb7216d0`；hook 评估和文档修正提交 `8c037b05`。开始新工作前重新运行 `git status --short`，不要覆盖其他修改。
+- 环境：源码树已安装依赖；marketplace 子模块本次本地提交为 `06d61db`，主仓库已引用它，但尚未推送；在推送引用该提交的主仓库分支或发布前，须先让 marketplace 远端可获取这个提交。临时目录可能被清理，不能当作持久依赖。
 - 最近更新：2026-12-02。
-- 最后验证：P1 最终 core 399 通过、1 跳过；CLI 2007 通过（`LC_ALL=C`，含锁定 marketplace）；#630 的 task-archive 8 项、相关 add-session/regression 546 项通过；真实 CLI init/archive 冒烟与证据见各任务 `verification.md`。
+- 最后验证：hook 评估完成后 core 399 通过、1 跳过，CLI 2007 通过；sandbox 内 Node 捕获 Python 子进程输出会报 `EPERM`，全量测试以空环境和临时 HOME 在 sandbox 外通过。构建、lint、typecheck、真实 CLI 初始化和 canary 通过；证据见各任务 `verification.md`。
 
 ## 目标 / 资产清单
 
@@ -24,6 +24,7 @@
 | P0 基线修复 | 初始化、重新初始化及 registry append 的所有权 | 已归档，提交 `a716e51a` / 归档 `b2c32746` | [子任务验证记录](../archive/2026-12/12-02-preserve-init-hash-baselines/verification.md) |
 | 原子写元数据 | 替换保留 mode/ACL/owner/xattr；临时目录竞争已修复；替换仍限已验证平台 | 已归档，提交 `deafc45d` / 归档 `f82a8b2b` | [P1 验证记录](../archive/2026-12/12-02-preserve-atomic-file-metadata/verification.md) |
 | 归档提交范围 | 归档只提交实际目的地、源删除和子任务元数据，保留其他已归档任务改动 | 已归档，提交 `c5f174c5` / 归档 `eb7216d0` | [验证记录](../archive/2026-12/12-02-scope-task-archive-commits/verification.md) |
+| 生命周期 hook 信任 | 四事件会执行 shell 并继承环境；已修正文档，未添加运行时保护 | 评估完成并归档，提交 `8c037b05` | [风险模型](../archive/2026-12/12-02-assess-lifecycle-hook-trust/research/threat-model.md)、[验证记录](../archive/2026-12/12-02-assess-lifecycle-hook-trust/verification.md) |
 
 ## 关键事实与发现
 
@@ -50,6 +51,9 @@
 - **Python 原子写入是另一套有类似局限的实现** — 状态：确认，尚未修复。
   - 证据：运行 `common.io.write_text_atomic` 曾将 `0640` 文件变为 `0600` 并拆分硬链接；原临时目录被执行环境重置清理，记录见 P1 的 `research/caller-inventory.md`。TypeScript helper 修复不能自动覆盖这些调用方。
   - 最后验证：2026-12-02。
+- **生命周期 hook 的现有信任边界不隔离不可信配置** — 状态：已复现，未修复。
+  - 证据：真实初始化项目中四个生命周期事件均执行仓库配置的 shell 并继承合成变量；只读命令未触发，`TRELLIS_HOOKS=0` 不关闭这些命令。[canary](../archive/2026-12/12-02-assess-lifecycle-hook-trust/research/hook-canary.md) 不证明提示注入、真实凭据访问或网络利用。
+  - 后续保护需要独立于可修改仓库代码的执行边界，并先决定兼容性、审批及 CI 迁移；详见 [风险模型](../archive/2026-12/12-02-assess-lifecycle-hook-trust/research/threat-model.md)。
 - **仅 per-package 的远程 spec 下载可能缺少基线** — 状态：待验证。
   - 证据：[P2 任务](../12-02-track-monorepo-spec-baselines/prd.md) 中的控制流分析；需按其验收标准复现并区分来源语义。
   - 最后验证：代码复核于 2026-12-02，尚无真实 registry 端到端结果。
@@ -71,16 +75,15 @@
 ## 当前焦点
 
 - P0/P1/#630：功能、测试、规范、真实 CLI 验证、提交和归档完成。归档提交只包含各自任务路径；无关工作树改动保留。
-- 下一项：父任务优先级队列中的 P1 生命周期 hook 信任边界（`12-02-assess-lifecycle-hook-trust`）。
-- 已归档证据：`archive/2026-12/` 下三项任务的 `verification.md`；本文件保留跨会话状态。
+- 生命周期 hook：评估及文档修正完成，运行时信任风险保留，不能称为安全修复。
+- 下一项：父任务优先级队列中的 P1 当前任务切换保护（`12-02-guard-active-task-switches`）。
+- 已归档证据：`archive/2026-12/` 下四项任务的 `verification.md`；本文件保留跨会话状态。
 
 ## 下一步行动
 
-- **评估生命周期 hook 信任边界** — 状态：未开始。
-  - 前置 / 触发：P0/P1/#630 已归档；读取 [生命周期 hook 信任边界 task](../12-02-assess-lifecycle-hook-trust/prd.md) 及其 design/implement（如存在）。
-  - 位置和文件：`.trellis/config.yaml` 的 `hooks`、`templates/trellis/scripts/common/config.py`、`task_utils.py`/`task_store.py` 的 hook 执行点，以及各平台 hook 注入路径。
-  - 预期 / 判据：明确仓库配置的 shell hook 继承调用方环境的风险，评估与现有契约的取舍，形成可实施的安全边界；若无法安全解决，记录证据和选项。
-  - 停止条件：不能把未验证的信任边界或平台行为写成已解决。
+- **防止静默切换当前任务** — 状态：未开始。
+  - 前置 / 触发：读取 [当前任务切换保护](../12-02-guard-active-task-switches/prd.md) 及其设计、执行计划和 context 清单；先确认当前代码与用户会话隔离语义。
+  - 预期 / 判据：按该任务的验收标准，在隔离项目中复现并验证切换保护和兼容性，再执行回归。
 - **后续任务** — 状态：未开始。
   - 按父 `prd.md` 顺序继续：防静默切换当前任务、任务树关联与过滤、hook 根目录解析、Pi 子代理生命周期等。
   - 每项独立 PRD/设计、隔离验证、规范同步和提交；归档使用已修复的范围限定提交。
