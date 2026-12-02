@@ -695,23 +695,23 @@ your per-turn prompt text
 Constraints:
 - STATUS charset: `[A-Za-z0-9_-]+` (underscores and hyphens allowed, e.g. `in-review`, `blocked-by-team`)
 - A lifecycle hook must write `task.json.status` to your custom value, otherwise the tag is never read
-- Lifecycle hooks live in `task.json.hooks.after_*` and bind to one of `after_create / after_start / after_finish / after_archive`
+- Lifecycle hooks live in `.trellis/config.yaml` under `hooks` and bind to one of `after_create / after_start / after_finish / after_archive`
 
 ### Adding a lifecycle hook
 
-Add a `hooks` field to your `task.json`:
+Add a `hooks` mapping to `.trellis/config.yaml`:
 
-```json
-{
-  "hooks": {
-    "after_finish": [
-      "your-script-or-command-here"
-    ]
-  }
-}
+```yaml
+hooks:
+  after_finish:
+    - "echo 'Task finished'"
 ```
 
 Supported events: `after_create / after_start / after_finish / after_archive`. Note that `after_finish` ≠ a status change (it only clears the active-task pointer); use `after_archive` for "task is done" notifications.
+
+Hook commands run through a shell from the repository root, inherit the caller's full environment, and receive the absolute task JSON path in `TASK_JSON_PATH` (the archived path for `after_archive`). They run without a trust prompt or approval. Treat `.trellis/config.yaml` and any scripts referenced by its hooks as executable code and review them before running lifecycle commands. The hook timeout limits waiting; it does not isolate the command.
+
+`TRELLIS_HOOKS=0` and `TRELLIS_DISABLE_HOOKS=1` disable supported platform context-injection hooks; they do not disable the lifecycle hooks configured here.
 
 ### Full contract
 

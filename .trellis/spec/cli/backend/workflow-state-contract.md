@@ -321,7 +321,7 @@ Forks can define custom statuses. To do so:
 
 1. Add a `[workflow-state:my-status]...[/workflow-state:my-status]` block to
    `.trellis/workflow.md` (STATUS charset: `[A-Za-z0-9_-]+`).
-2. Add a lifecycle hook (`task.json.hooks.after_*`) that writes
+2. Add a lifecycle hook (`hooks.after_*` in `.trellis/config.yaml`) that writes
    `task.json.status = "my-status"` at the appropriate event. Without a
    writer, the tag is never read because no task ever carries that status.
 3. (Optional) Add the status to `.trellis/spec/cli/backend/workflow-state-contract.md`'s
