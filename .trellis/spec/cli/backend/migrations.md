@@ -225,9 +225,47 @@ And **does NOT record** when:
 
 Every configurator that wants its writes tracked must funnel through `writeFile()` — direct `fs.writeFileSync` bypasses the recorder.
 
-#### `.trellis/` walk exemption
+#### Scenario: preserve init baselines for existing projects (#620)
 
-`.trellis/` files are still hashed via recursive walk (existing `collectFiles` behavior + `EXCLUDE_FROM_HASH` filters). Rationale: `trellis uninstall` step 3 does `fs.rmSync('.trellis/', { recursive: true, force: true })` regardless of manifest content, so the walk's blast radius is contained. Over-hashing inside `.trellis/` only affects `trellis update` 3-way-merge accuracy, not uninstall safety.
+##### 1. Scope / Trigger
+
+Reinitializing an existing project must not recalculate an untouched user edit as its template baseline. Doing so makes the next `trellis update` classify that edit as an unmodified template and can silently overwrite user configuration.
+
+##### 2. Signatures
+
+`initializeHashes(cwd: string, options: { trackedPaths?: ReadonlySet<string>; merge?: boolean }): number` writes the v2 receipt. `trackedPaths` contains the POSIX paths recorded by the init file writer; `merge` preserves prior receipt entries.
+
+##### 3. Contracts
+
+- Fresh initialization keeps the existing recursive `.trellis/` scan with `EXCLUDE_FROM_HASH`. Record the template baseline before appending project-specific monorepo or registry configuration; apply those config writes before bootstrap/joiner tasks. Platform and root files remain governed by actual-write recording.
+- Every existing-project init path that initializes hashes uses merge semantics. In merge mode, hash only recorded, non-excluded `.trellis/` writes; leave all other previous entries and deliberate absences unchanged. Missing `trackedPaths` must not adopt an existing root `AGENTS.md`.
+- The recorder includes new and overwritten files; identical, skipped and append-mode files are not recorded. Do not infer ownership from the mere presence of a file.
+- Registry-spec downloads bypass the recorder. For a successful top-level append, preserve receipt entries or their absence for pre-existing spec paths, and record newly added paths. Snapshot before per-package append writes; if earlier per-package downloads used skip and created new directories, exclude those new directories from a later top-level append snapshot. Skip and overwrite must not perform an unnecessary pre-download walk.
+- Preserve the existing v2 schema, POSIX keys, LF-normalized hashes, excluded user-data paths, custom workflow handling and update-side repair of already-identical files.
+
+##### 4. Validation & Error Matrix
+
+| Condition | Required receipt behavior |
+| --- | --- |
+| Fresh project | Existing workflow scan and actual platform writes are tracked. |
+| Fresh or forced monorepo init adds package configuration | Track the clean config template before adding project-specific package data; a later non-forced update must retain the data. |
+| Add platform or full reinit; customized path not written | Preserve its prior hash or intentional lack of one. |
+| Existing project; file actually overwritten by explicit force | Track the newly written bytes. |
+| Missing or invalid old receipt | Leave untouched files untracked; update retains its existing conservative classification and known-pristine exceptions. |
+| Remote spec append | Do not bless pre-existing files that append did not write; track newly added files. |
+| Receipt already poisoned by an earlier init | This change cannot reconstruct a missing historical baseline; recovery requires separate evidence. |
+
+##### 5. Good / Base / Bad Cases
+
+Good: add a platform after editing `.trellis/config.yaml`; the old template hash remains and update still treats the file as modified. Base: fresh init records the files it creates. Bad: re-hash the edited config during reinit and allow a later non-forced update to replace it.
+
+##### 6. Tests Required
+
+Unit tests cover recorded and untouched paths, exclusions, missing/invalid receipts and POSIX normalization. Integration tests cover add-platform, full `--skip-existing`, interrupted-init recovery, explicit force, monorepo config augmentation, registry append/skip, unreadable directories under skip, and a per-package skip followed by interactive top-level append. A built CLI must reproduce init → edit → reinit → `update --dry-run` and verify that a non-forced update retains the edit and generated monorepo package configuration. Run existing update and uninstall ownership regressions.
+
+##### 7. Wrong vs Correct
+
+Wrong: during merge, walk `.trellis/` and hash every current file. Correct: retain the old receipt and update only files recorded as written in that invocation; handle registry append using its actual pre-download state.
 
 #### Self-heal contract: `pruneOrphanManifestKeys`
 

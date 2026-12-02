@@ -47,10 +47,17 @@ vi.mock("giget", async () => {
 // === Imports ===
 
 import { init } from "../../src/commands/init.js";
+import { update } from "../../src/commands/update.js";
 import { VERSION } from "../../src/constants/version.js";
 import { DIR_NAMES, FILE_NAMES, PATHS } from "../../src/constants/paths.js";
 import { collectPlatformTemplates } from "../../src/configurators/index.js";
-import { computeHash } from "../../src/utils/template-hash.js";
+import {
+  computeHash,
+  isTemplateModified,
+  loadHashes,
+  removeHash,
+  saveHashes,
+} from "../../src/utils/template-hash.js";
 import {
   COPILOT_INSTRUCTIONS_PATH,
   getCopilotInstructions,
@@ -1140,6 +1147,146 @@ describe("init() integration", () => {
     expect(configContent).toContain("default_package:");
   });
 
+  it.skipIf(process.platform === "win32")(
+    "#620 monorepo augmentation preserves existing config permissions",
+    async () => {
+      await init({ yes: true, cursor: true, user: "alice" });
+      const configPath = path.join(tmpDir, DIR_NAMES.WORKFLOW, "config.yaml");
+      fs.chmodSync(configPath, 0o600);
+      setupPnpmWorkspace(tmpDir, [
+        { rel: "packages/cli", name: "@trellis/cli" },
+        { rel: "packages/docs", name: "@trellis/docs" },
+      ]);
+
+      await init({ yes: true, cursor: true, user: "alice", skipExisting: true });
+
+      expect(fs.readFileSync(configPath, "utf-8")).toContain(
+        "# Auto-detected monorepo packages",
+      );
+      expect(fs.statSync(configPath).mode & 0o777).toBe(0o600);
+    },
+  );
+
+  it.skipIf(process.platform === "win32").each(["relative", "absolute"])(
+    "#620 monorepo augmentation preserves a %s config symlink and updates its target",
+    async (linkType) => {
+      await init({ yes: true, cursor: true, user: "alice" });
+      const configPath = path.join(tmpDir, DIR_NAMES.WORKFLOW, "config.yaml");
+      const targetPath = path.join(tmpDir, "shared-config.yaml");
+      fs.renameSync(configPath, targetPath);
+      const linkTarget =
+        linkType === "relative"
+          ? path.relative(path.dirname(configPath), targetPath)
+          : targetPath;
+      fs.symlinkSync(linkTarget, configPath);
+      setupPnpmWorkspace(tmpDir, [
+        { rel: "packages/cli", name: "@trellis/cli" },
+        { rel: "packages/docs", name: "@trellis/docs" },
+      ]);
+
+      await init({ yes: true, cursor: true, user: "alice", skipExisting: true });
+
+      expect(fs.lstatSync(configPath).isSymbolicLink()).toBe(true);
+      expect(fs.readFileSync(targetPath, "utf-8")).toContain(
+        "# Auto-detected monorepo packages",
+      );
+    },
+  );
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "#620 monorepo augmentation does not replace a read-only config",
+    async () => {
+      await init({ yes: true, cursor: true, user: "alice" });
+      const configPath = path.join(tmpDir, DIR_NAMES.WORKFLOW, "config.yaml");
+      const original = fs.readFileSync(configPath, "utf-8");
+      fs.chmodSync(configPath, 0o400);
+      setupPnpmWorkspace(tmpDir, [
+        { rel: "packages/cli", name: "@trellis/cli" },
+        { rel: "packages/docs", name: "@trellis/docs" },
+      ]);
+
+      await expect(
+        init({ yes: true, cursor: true, user: "alice", skipExisting: true }),
+      ).rejects.toMatchObject({ code: "EACCES" });
+
+      expect(fs.readFileSync(configPath, "utf-8")).toBe(original);
+      expect(fs.statSync(configPath).mode & 0o777).toBe(0o400);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "#620 monorepo augmentation preserves existing hard links",
+    async () => {
+      await init({ yes: true, cursor: true, user: "alice", monorepo: false });
+      const configPath = path.join(tmpDir, DIR_NAMES.WORKFLOW, "config.yaml");
+      const linkedPath = path.join(tmpDir, "linked-config.yaml");
+      fs.linkSync(configPath, linkedPath);
+      setupPnpmWorkspace(tmpDir, [
+        { rel: "packages/cli", name: "@trellis/cli" },
+        { rel: "packages/docs", name: "@trellis/docs" },
+      ]);
+
+      await init({ yes: true, cursor: true, user: "alice", skipExisting: true });
+
+      expect(fs.statSync(configPath).ino).toBe(fs.statSync(linkedPath).ino);
+      expect(fs.readFileSync(linkedPath, "utf-8")).toContain(
+        "# Auto-detected monorepo packages",
+      );
+    },
+  );
+
+  it.each(["fresh init", "forced reinit"])(
+    "#620 %s keeps generated monorepo configuration after update",
+    async (scenario) => {
+      setupPnpmWorkspace(tmpDir, [
+        { rel: "packages/cli", name: "@trellis/cli" },
+        { rel: "packages/docs", name: "@trellis/docs" },
+      ]);
+      await init({ yes: true, cursor: true, user: "alice" });
+      if (scenario === "forced reinit") {
+        await init({ yes: true, cursor: true, user: "alice", force: true });
+      }
+      const configPath = path.join(tmpDir, DIR_NAMES.WORKFLOW, "config.yaml");
+      const before = fs.readFileSync(configPath, "utf-8");
+      expect(before).toContain("path: packages/cli");
+      expect(before).toContain("path: packages/docs");
+      expect(before).toContain("default_package:");
+
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+      await update({ skipAll: true });
+
+      expect(fs.readFileSync(configPath, "utf-8")).toBe(before);
+    },
+  );
+
+  it("#620 monorepo registry metadata survives a non-forced update", async () => {
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/cli", name: "@trellis/cli" },
+      { rel: "packages/docs", name: "@trellis/docs" },
+    ]);
+    registryDownload.files.set("index.md", "# remote spec\n");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ status: 404, ok: false }),
+    );
+    await init({
+      yes: true,
+      cursor: true,
+      user: "alice",
+      registry: "gitlab:local/registry/spec",
+      append: true,
+    });
+    const configPath = path.join(tmpDir, DIR_NAMES.WORKFLOW, "config.yaml");
+    const before = fs.readFileSync(configPath, "utf-8");
+    expect(before).toContain("path: packages/cli");
+    expect(before).toContain("path: packages/docs");
+    expect(before).toContain("source: gitlab:local/registry/spec");
+
+    await update({ skipAll: true });
+
+    expect(fs.readFileSync(configPath, "utf-8")).toBe(before);
+  });
+
   it("#15 monorepo: bootstrap task references per-package spec paths", async () => {
     setupPnpmWorkspace(tmpDir, [
       { rel: "packages/core", name: "core" },
@@ -1383,6 +1530,209 @@ describe("init() integration", () => {
     );
   });
 
+  it("#620 registry append preserves existing spec baselines across repeated init", async () => {
+    await init({ yes: true, cursor: true, user: "alice" });
+
+    const specDir = path.join(tmpDir, PATHS.SPEC);
+    const trackedSpec = ".trellis/spec/existing.md";
+    const userSpec = ".trellis/spec/user-only.md";
+    const newSpec = ".trellis/spec/new.md";
+    fs.writeFileSync(path.join(specDir, "existing.md"), "# local edit\n");
+    fs.writeFileSync(path.join(specDir, "user-only.md"), "# user owned\n");
+    const before = loadHashes(tmpDir);
+    before[trackedSpec] = computeHash("# old remote template\n");
+    saveHashes(tmpDir, before);
+
+    registryDownload.files.set("existing.md", "# new remote template\n");
+    registryDownload.files.set("new.md", "# remote new\n");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ status: 404, ok: false }),
+    );
+    const options = {
+      yes: true,
+      cursor: true,
+      user: "alice",
+      registry: "gitlab:local/registry/spec",
+      append: true,
+    };
+    await init(options);
+
+    let hashes = loadHashes(tmpDir);
+    expect(hashes[trackedSpec]).toBe(computeHash("# old remote template\n"));
+    expect(hashes).not.toHaveProperty(userSpec);
+    expect(hashes[newSpec]).toBe(computeHash("# remote new\n"));
+    expect(fs.readFileSync(path.join(specDir, "existing.md"), "utf-8")).toBe(
+      "# local edit\n",
+    );
+
+    fs.writeFileSync(path.join(specDir, "new.md"), "# another local edit\n");
+    registryDownload.files.set("later.md", "# later addition\n");
+    await init(options);
+    hashes = loadHashes(tmpDir);
+    expect(hashes[trackedSpec]).toBe(computeHash("# old remote template\n"));
+    expect(hashes[newSpec]).toBe(computeHash("# remote new\n"));
+    expect(hashes[".trellis/spec/later.md"]).toBe(computeHash("# later addition\n"));
+    expect(isTemplateModified(tmpDir, newSpec, hashes)).toBe(true);
+  });
+
+  it("#620 registry skip leaves existing spec baselines unchanged", async () => {
+    await init({ yes: true, cursor: true, user: "alice" });
+    const spec = ".trellis/spec/existing.md";
+    fs.writeFileSync(path.join(tmpDir, spec), "# user edit\n");
+    const before = loadHashes(tmpDir);
+    before[spec] = computeHash("# original template\n");
+    saveHashes(tmpDir, before);
+    registryDownload.files.set("new.md", "# remote\n");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ status: 404, ok: false }),
+    );
+
+    await init({
+      yes: true,
+      cursor: true,
+      user: "alice",
+      registry: "gitlab:local/registry/spec",
+    });
+
+    expect(loadHashes(tmpDir)[spec]).toBe(computeHash("# original template\n"));
+    expect(fs.existsSync(path.join(tmpDir, PATHS.SPEC, "new.md"))).toBe(false);
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "#620 registry skip does not read an unrelated inaccessible spec directory",
+    async () => {
+      await init({ yes: true, cursor: true, user: "alice" });
+      const restricted = path.join(tmpDir, PATHS.SPEC, "restricted");
+      fs.mkdirSync(restricted);
+      fs.chmodSync(restricted, 0o000);
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue({ status: 404, ok: false }),
+      );
+
+      try {
+        await expect(
+          init({
+            yes: true,
+            cursor: true,
+            user: "alice",
+            registry: "gitlab:local/registry/spec",
+          }),
+        ).resolves.toBeUndefined();
+      } finally {
+        fs.chmodSync(restricted, 0o700);
+      }
+    },
+  );
+
+  it("#620 interactive append tracks packages created earlier with skip", async () => {
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/web", name: "@app/web" },
+      { rel: "packages/api", name: "@app/api" },
+    ]);
+    const existing = ".trellis/spec/api/user.md";
+    fs.mkdirSync(path.dirname(path.join(tmpDir, existing)), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, existing), "# local spec\n");
+    saveHashes(tmpDir, { [existing]: computeHash("# old template\n") });
+    registryDownload.files.set("index.md", "# downloaded spec\n");
+    const index = JSON.stringify({
+      version: 1,
+      templates: [
+        { id: "example", type: "spec", name: "Example", path: "backend" },
+      ],
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        text: () => Promise.resolve(index),
+        json: () => Promise.resolve(JSON.parse(index)),
+      }),
+    );
+    const inquirer = (await import("inquirer")).default;
+    vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
+      const question = (Array.isArray(questions) ? questions[0] : questions) as {
+        name?: string;
+        message?: string;
+      };
+      if (question.name === "specSource") {
+        return Promise.resolve({
+          specSource: question.message?.includes("web") ? "remote" : "blank",
+        });
+      }
+      if (question.name === "templateId") return Promise.resolve({ templateId: "example" });
+      if (question.name === "action") return Promise.resolve({ action: "append" });
+      throw new Error(`Unexpected prompt: ${question.name}`);
+    }) as never);
+
+    await init({
+      monorepo: true,
+      cursor: true,
+      user: "alice",
+      skipExisting: true,
+      registry: "gitlab:local/registry/spec",
+    });
+
+    const hashes = loadHashes(tmpDir);
+    expect(hashes[existing]).toBe(computeHash("# old template\n"));
+    expect(fs.readFileSync(path.join(tmpDir, existing), "utf-8")).toBe("# local spec\n");
+    expect(hashes[".trellis/spec/web/index.md"]).toBe(computeHash("# downloaded spec\n"));
+    expect(hashes[".trellis/spec/index.md"]).toBe(computeHash("# downloaded spec\n"));
+  });
+
+  it("#620 monorepo template append snapshots specs before per-package downloads", async () => {
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/web", name: "@app/web" },
+      { rel: "packages/api", name: "@app/api" },
+    ]);
+    await init({ yes: true, cursor: true, user: "alice" });
+    const existing = ".trellis/spec/web/index.md";
+    fs.writeFileSync(path.join(tmpDir, existing), "# local web spec\n");
+    const before = loadHashes(tmpDir);
+    before[existing] = computeHash("# previous web template\n");
+    saveHashes(tmpDir, before);
+
+    registryDownload.files.set("index.md", "# remote spec\n");
+    registryDownload.files.set("new.md", "# remote addition\n");
+    const index = JSON.stringify({
+      version: 1,
+      templates: [
+        { id: "golang-spec", type: "spec", name: "Golang", path: "backend" },
+      ],
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        text: () => Promise.resolve(index),
+      }),
+    );
+
+    await init({
+      yes: true,
+      cursor: true,
+      user: "alice",
+      registry: "gitlab:local/registry/marketplace",
+      template: "golang-spec",
+      append: true,
+    });
+
+    const hashes = loadHashes(tmpDir);
+    expect(hashes[existing]).toBe(computeHash("# previous web template\n"));
+    expect(fs.readFileSync(path.join(tmpDir, existing), "utf-8")).toBe(
+      "# local web spec\n",
+    );
+    expect(hashes[".trellis/spec/web/new.md"]).toBe(
+      computeHash("# remote addition\n"),
+    );
+    expect(hashes[".trellis/spec/api/index.md"]).toBe(
+      computeHash("# remote spec\n"),
+    );
+    expect(hashes[".trellis/spec/index.md"]).toBe(computeHash("# remote spec\n"));
+  });
+
   it("#19 polyrepo: writes git: true for sibling .git packages", async () => {
     // Two sibling .git directories — polyrepo fallback should pick them up
     fs.mkdirSync(path.join(tmpDir, "frontend", ".git"), { recursive: true });
@@ -1583,6 +1933,95 @@ describe("init() integration", () => {
     expect(fs.readFileSync(nativeSettingsPath, "utf-8")).toBe(
       '{"permissions":{"allow":[]}}\n',
     );
+  });
+
+  it("#620 adding a platform preserves customized and untracked workflow baselines", async () => {
+    await init({ yes: true, cursor: true, user: "alice" });
+    const before = loadHashes(tmpDir);
+    const config = ".trellis/config.yaml";
+    const workflow = ".trellis/workflow.md";
+    const script = ".trellis/scripts/task.py";
+    for (const relativePath of [config, script]) {
+      expect(before[relativePath]).toBeDefined();
+      fs.appendFileSync(path.join(tmpDir, relativePath), "\n# local edit\n");
+    }
+    removeHash(tmpDir, workflow);
+    fs.writeFileSync(path.join(tmpDir, workflow), "# user workflow\n");
+    fs.writeFileSync(
+      path.join(tmpDir, ".trellis", "hooks.local.json"),
+      '{"local":true}\n',
+    );
+
+    await init({ yes: true, dsh: true });
+
+    const hashes = loadHashes(tmpDir);
+    for (const relativePath of [config, script]) {
+      expect(hashes[relativePath]).toBe(before[relativePath]);
+      expect(isTemplateModified(tmpDir, relativePath, hashes)).toBe(true);
+      expect(fs.readFileSync(path.join(tmpDir, relativePath), "utf-8")).toContain(
+        "# local edit",
+      );
+    }
+    expect(hashes).not.toHaveProperty(workflow);
+    expect(hashes).not.toHaveProperty(".trellis/hooks.local.json");
+    expect(fs.readFileSync(path.join(tmpDir, workflow), "utf-8")).toBe(
+      "# user workflow\n",
+    );
+    const newPlatformPaths = Object.keys(hashes).filter((key) =>
+      key.startsWith(".dsh/"),
+    );
+    expect(newPlatformPaths.length).toBeGreaterThan(0);
+    expect(hashes[".cursor/hooks.json"]).toBe(before[".cursor/hooks.json"]);
+  });
+
+  it("#620 full init with --skip-existing preserves prior workflow and platform hashes", async () => {
+    await init({ yes: true, cursor: true, user: "alice" });
+    const before = loadHashes(tmpDir);
+    const config = ".trellis/config.yaml";
+    expect(before[config]).toBeDefined();
+    fs.appendFileSync(path.join(tmpDir, config), "\n# local edit\n");
+
+    await init({ yes: true, dsh: true, user: "alice", skipExisting: true });
+
+    const hashes = loadHashes(tmpDir);
+    expect(hashes[config]).toBe(before[config]);
+    expect(isTemplateModified(tmpDir, config, hashes)).toBe(true);
+    expect(hashes[".cursor/hooks.json"]).toBe(before[".cursor/hooks.json"]);
+    expect(Object.keys(hashes).some((key) => key.startsWith(".dsh/"))).toBe(
+      true,
+    );
+  });
+
+  it("#620 aborted-init recovery preserves existing workflow baselines", async () => {
+    await init({ yes: true, cursor: true, user: "alice" });
+    const before = loadHashes(tmpDir);
+    const config = ".trellis/config.yaml";
+    fs.appendFileSync(path.join(tmpDir, config), "\n# local edit\n");
+    fs.rmSync(path.join(tmpDir, PATHS.TASKS), { recursive: true, force: true });
+
+    await init({ yes: true, dsh: true, user: "alice" });
+
+    const hashes = loadHashes(tmpDir);
+    expect(hashes[config]).toBe(before[config]);
+    expect(isTemplateModified(tmpDir, config, hashes)).toBe(true);
+    expect(fs.readdirSync(path.join(tmpDir, PATHS.TASKS)).length).toBeGreaterThan(
+      0,
+    );
+  });
+
+  it("#620 force reinit records actual overwrites without discarding untouched platforms", async () => {
+    await init({ yes: true, cursor: true, user: "alice" });
+    const before = loadHashes(tmpDir);
+    const config = ".trellis/config.yaml";
+    fs.appendFileSync(path.join(tmpDir, config), "\n# local edit\n");
+
+    await init({ yes: true, dsh: true, user: "alice", force: true });
+
+    const hashes = loadHashes(tmpDir);
+    const content = fs.readFileSync(path.join(tmpDir, config), "utf-8");
+    expect(content).not.toContain("# local edit");
+    expect(hashes[config]).toBe(computeHash(content));
+    expect(hashes[".cursor/hooks.json"]).toBe(before[".cursor/hooks.json"]);
   });
 
   it("#29 reinit add-platform: no confirm when claude is already configured", async () => {

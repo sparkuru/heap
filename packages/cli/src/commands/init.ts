@@ -1255,6 +1255,21 @@ export async function init(options: InitOptions): Promise<void> {
     templateStrategy = "append";
   }
 
+  // Registry downloads bypass writeFile's recorder. For append, preserve the
+  // paths that existed before this invocation without reading spec trees when
+  // the eventual strategy is skip or overwrite.
+  let specPathsBeforeDownload: Set<string> | undefined;
+  const newPackageSpecDirs = new Set<string>();
+  const captureSpecPathsBeforeDownload = (): void => {
+    if (specPathsBeforeDownload) return;
+    specPathsBeforeDownload = collectSpecPaths(cwd);
+    for (const dir of newPackageSpecDirs) {
+      for (const file of specPathsBeforeDownload) {
+        if (file.startsWith(`${dir}/`)) specPathsBeforeDownload.delete(file);
+      }
+    }
+  };
+
   // ==========================================================================
   // Monorepo Detection
   // ==========================================================================
@@ -1381,6 +1396,11 @@ export async function init(options: InitOptions): Promise<void> {
                   },
                 ]);
 
+                const isNewDir =
+                  templateStrategy === "skip" && !fs.existsSync(destDir);
+                if (registry && templateStrategy === "append") {
+                  captureSpecPathsBeforeDownload();
+                }
                 const result = await downloadTemplateById(
                   cwd,
                   templateId,
@@ -1390,6 +1410,9 @@ export async function init(options: InitOptions): Promise<void> {
                   destDir,
                 );
 
+                if (isNewDir && result.success && !result.skipped) {
+                  newPackageSpecDirs.add(toPosix(path.relative(cwd, destDir)));
+                }
                 if (result.success) {
                   console.log(chalk.green(`   ${result.message}`));
                   remoteSpecPackages.add(sanitizePkgName(pkg.name));
@@ -1412,6 +1435,11 @@ export async function init(options: InitOptions): Promise<void> {
               PATHS.SPEC,
               sanitizePkgName(pkg.name),
             );
+            const isNewDir =
+              templateStrategy === "skip" && !fs.existsSync(destDir);
+            if (registry && templateStrategy === "append") {
+              captureSpecPathsBeforeDownload();
+            }
             const result = await downloadTemplateById(
               cwd,
               options.template,
@@ -1420,6 +1448,9 @@ export async function init(options: InitOptions): Promise<void> {
               registry,
               destDir,
             );
+            if (isNewDir && result.success && !result.skipped) {
+              newPackageSpecDirs.add(toPosix(path.relative(cwd, destDir)));
+            }
             if (result.success && !result.skipped) {
               remoteSpecPackages.add(sanitizePkgName(pkg.name));
             }
@@ -1789,6 +1820,7 @@ export async function init(options: InitOptions): Promise<void> {
     // Find pre-fetched SpecTemplate to avoid double-fetch
     const prefetched = fetchedTemplates.find((t) => t.id === selectedTemplate);
 
+    if (templateStrategy === "append") captureSpecPathsBeforeDownload();
     const result = await downloadTemplateById(
       cwd,
       selectedTemplate,
@@ -1850,6 +1882,7 @@ export async function init(options: InitOptions): Promise<void> {
       }
     }
 
+    if (templateStrategy === "append") captureSpecPathsBeforeDownload();
     const result = await downloadRegistryDirect(
       cwd,
       registry,
@@ -1922,12 +1955,6 @@ export async function init(options: InitOptions): Promise<void> {
       workflowMdOverride,
     });
 
-    // Write monorepo packages to config.yaml (non-destructive patch)
-    if (monorepoPackages) {
-      writeMonorepoConfig(cwd, monorepoPackages);
-      console.log(chalk.blue("📦 Monorepo packages written to config.yaml"));
-    }
-
     // Write version file for update tracking
     const versionPath = path.join(cwd, DIR_NAMES.WORKFLOW, ".version");
     fs.writeFileSync(versionPath, VERSION);
@@ -1964,15 +1991,31 @@ export async function init(options: InitOptions): Promise<void> {
     stopRecordingWrites();
   }
 
+  // Initialize template hashes for modification tracking
+  const hashedCount = initializeHashes(cwd, {
+    trackedPaths: writtenPaths,
+    merge: !isFirstInit,
+  });
+
+  // Project-specific config is not part of the template baseline. Apply it
+  // after hashing so an update never treats these settings as pristine bytes.
+  if (monorepoPackages) {
+    writeMonorepoConfig(cwd, monorepoPackages);
+    console.log(chalk.blue("📦 Monorepo packages written to config.yaml"));
+  }
   if (registrySpecConfigToPersist) {
     writeSpecRegistryConfig(cwd, registrySpecConfigToPersist);
   }
 
-  // Initialize template hashes for modification tracking
-  const hashedCount = initializeHashes(cwd, { trackedPaths: writtenPaths });
   if (useRemoteTemplate) {
     const specFilesToHash = new Map<string, string>();
     for (const relativePath of collectSpecPaths(cwd)) {
+      if (
+        templateStrategy === "append" &&
+        specPathsBeforeDownload?.has(relativePath)
+      ) {
+        continue;
+      }
       const content = fs.readFileSync(path.join(cwd, relativePath), "utf-8");
       specFilesToHash.set(relativePath, content);
     }

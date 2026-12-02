@@ -402,8 +402,8 @@ describe("initializeHashes", () => {
     expect(count).toBe(0);
   });
 
-  it("hashes files in .trellis/ and tracked platform paths", () => {
-    // .trellis/ is always walked recursively. Platform paths (.claude/, etc.)
+  it("hashes files in .trellis/ and tracked platform paths on fresh init", () => {
+    // Fresh init walks .trellis/ recursively. Platform paths (.claude/, etc.)
     // are hashed only when explicitly listed in `trackedPaths` — the source-
     // of-truth set captured by `startRecordingWrites` during init.
     fs.mkdirSync(path.join(tmpDir, ".trellis", "scripts"), { recursive: true });
@@ -426,6 +426,94 @@ describe("initializeHashes", () => {
     const hashes = loadHashes(tmpDir);
     expect(hashes).toHaveProperty(".trellis/scripts/task.py");
     expect(hashes).toHaveProperty(".claude/commands/start.md");
+  });
+
+  it("preserves untouched workflow baselines and tracks recorded writes when merging", () => {
+    const files = new Map([
+      [".trellis/config.yaml", "customized config\n"],
+      [".trellis/workflow.md", "# custom workflow\n"],
+      [".trellis/scripts/new.py", "print('new')\n"],
+      [".trellis/tasks/new/task.json", "{}"],
+      [".trellis/spec/index.md", "# user spec\n"],
+      [".codex/config.toml", "new platform\n"],
+    ]);
+    for (const [relativePath, content] of files) {
+      const fullPath = path.join(tmpDir, relativePath);
+      fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+      fs.writeFileSync(fullPath, content);
+    }
+    const oldConfigHash = computeHash("original config\n");
+    saveHashes(tmpDir, {
+      ".trellis/config.yaml": oldConfigHash,
+      ".claude/commands/start.md": "previous-platform-hash",
+    });
+
+    initializeHashes(tmpDir, {
+      merge: true,
+      trackedPaths: new Set([
+        ".trellis/scripts/new.py",
+        ".trellis/tasks/new/task.json",
+        ".trellis/spec/index.md",
+        ".trellis/scripts/missing.py",
+        ".codex/config.toml",
+      ]),
+    });
+
+    const hashes = loadHashes(tmpDir);
+    expect(hashes).toEqual({
+      ".trellis/config.yaml": oldConfigHash,
+      ".claude/commands/start.md": "previous-platform-hash",
+      ".trellis/scripts/new.py": computeHash("print('new')\n"),
+      ".codex/config.toml": computeHash("new platform\n"),
+    });
+    expect(isTemplateModified(tmpDir, ".trellis/config.yaml", hashes)).toBe(
+      true,
+    );
+    expect(isTemplateModified(tmpDir, ".trellis/workflow.md", hashes)).toBe(
+      true,
+    );
+  });
+
+  it("does not adopt workflow or root files when merging without recorded writes", () => {
+    fs.mkdirSync(path.join(tmpDir, ".trellis"), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, ".trellis", "config.yaml"), "custom\n");
+    fs.writeFileSync(path.join(tmpDir, "AGENTS.md"), "user owned\n");
+    saveHashes(tmpDir, { ".cursor/known.md": "previous-hash" });
+
+    initializeHashes(tmpDir, { merge: true });
+
+    expect(loadHashes(tmpDir)).toEqual({ ".cursor/known.md": "previous-hash" });
+  });
+
+  it("updates a workflow baseline when that path was actually written", () => {
+    fs.mkdirSync(path.join(tmpDir, ".trellis"), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, ".trellis", "config.yaml"), "new\n");
+    saveHashes(tmpDir, { ".trellis/config.yaml": computeHash("old\n") });
+
+    initializeHashes(tmpDir, {
+      merge: true,
+      trackedPaths: new Set([".trellis/config.yaml"]),
+    });
+
+    expect(loadHashes(tmpDir)[".trellis/config.yaml"]).toBe(computeHash("new\n"));
+  });
+
+  it("keeps untouched files untracked when merging an invalid legacy receipt", () => {
+    const workflow = path.join(tmpDir, ".trellis");
+    fs.mkdirSync(workflow, { recursive: true });
+    fs.writeFileSync(path.join(workflow, "workflow.md"), "# local workflow\n");
+    fs.writeFileSync(
+      path.join(workflow, ".template-hashes.json"),
+      JSON.stringify({ ".trellis/workflow.md": "legacy-hash" }),
+    );
+
+    initializeHashes(tmpDir, { merge: true, trackedPaths: new Set() });
+
+    const hashes = loadHashes(tmpDir);
+    expect(hashes).toEqual({});
+    expect(isTemplateModified(tmpDir, ".trellis/workflow.md", hashes)).toBe(
+      true,
+    );
   });
 
   it("does NOT hash platform-dir files that are not in trackedPaths", () => {

@@ -22,6 +22,12 @@ truncated `.template-hashes.json` heals to `{}` (every managed file then looks
 user-modified); a truncated `task.json` reads back as `None` (the task vanishes
 from `task.py list`).
 
+**Existing compatibility exception:** `writeMonorepoConfig` in `init.ts` still
+updates an existing config in place. Switching it to the current atomic helper
+would change ACLs, ownership or link behavior; this retains an interruption and
+truncation risk. Resolve the metadata contract in task
+`12-02-preserve-atomic-file-metadata` before replacing that write.
+
 ### Signatures
 
 ```ts

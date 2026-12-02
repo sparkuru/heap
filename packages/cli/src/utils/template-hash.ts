@@ -323,18 +323,17 @@ export interface InitializeHashesOptions {
   /**
    * POSIX-style relative paths trellis actually wrote during the init run
    * (captured via `startRecordingWrites` in `file-writer.ts`). Only these
-   * paths are hashed for the platform/root-level coverage; anything else
-   * under `.codex/` / `.claude/` / etc. is left alone, even if it exists
-   * on disk. Setting this to `undefined` or an empty set means "no
-   * platform/root coverage this run" — historical hashes from earlier
-   * runs are preserved via `merge`.
+   * paths are hashed for platform/root-level coverage and, in merge mode,
+   * workflow coverage. Other files are left alone, even if they exist on
+   * disk. An empty set records no writes; with merge, earlier hashes are
+   * preserved.
    */
   trackedPaths?: ReadonlySet<string>;
   /**
    * When true, merge `trackedPaths`-derived hashes into the EXISTING manifest
-   * instead of replacing it. Used by `handleReinit` "add platform" flow so
-   * previously-tracked platforms aren't wiped from the manifest when only
-   * a new platform's writes are recorded. Defaults to false (replace).
+   * instead of replacing it. Existing workflow and platform baselines remain
+   * intact unless the corresponding paths were written this run. Defaults
+   * to false (replace).
    */
   merge?: boolean;
 }
@@ -343,15 +342,14 @@ export interface InitializeHashesOptions {
  * Initialize template hashes after init
  *
  * The platform/root section of the manifest comes from `trackedPaths` —
- * the set of POSIX paths that `writeFile` actually wrote (or owned with
- * byte-identical content) during this init run. Avoids the historical bug
+ * the set of POSIX paths that `writeFile` actually wrote during this init
+ * run. Avoids the historical bug
  * where a blind directory walk of `.codex/` / `.claude/` swept up
  * user-owned runtime data (chat history, session JSONLs).
  *
- * `.trellis/` is still walked recursively (with `EXCLUDE_FROM_HASH`) because
- * uninstall removes `.trellis/` wholesale via `rm -rf` regardless of manifest
- * content — accuracy there doesn't affect data-loss, only `trellis update`
- * 3-way-merge fidelity (preserved by the existing walk).
+ * Fresh init walks `.trellis/` recursively with `EXCLUDE_FROM_HASH`. Merge
+ * mode hashes only recorded workflow writes so untouched local changes do not
+ * become the new baselines used by `trellis update`.
  *
  * @returns Number of files hashed in the final manifest.
  */
@@ -365,7 +363,7 @@ export function initializeHashes(
   // Platform + root files: hash only paths actually written this run.
   if (trackedPaths) {
     for (const relativePath of trackedPaths) {
-      // `.trellis/` paths are handled by the walk below — don't double-track.
+      // `.trellis/` paths are handled below — don't double-track.
       if (relativePath.startsWith(".trellis/") || relativePath === ".trellis") {
         continue;
       }
@@ -380,11 +378,15 @@ export function initializeHashes(
     }
   }
 
-  // .trellis/ workflow tree: still walked recursively. Accuracy here is for
-  // `trellis update`'s 3-way merge of workflow.md / config.yaml / scripts;
-  // uninstall removes .trellis/ wholesale so it does not matter for the
-  // data-loss bug this contract addresses.
-  const files = collectFiles(cwd, ".trellis");
+  // Re-hashing an untouched user edit during reinit makes it look pristine to
+  // update. Only the recorded workflow writes may replace an existing baseline.
+  const files = merge
+    ? [...(trackedPaths ?? [])].filter(
+        (relativePath) =>
+          relativePath.startsWith(".trellis/") &&
+          !shouldExcludeFromHash(relativePath),
+      )
+    : collectFiles(cwd, ".trellis");
   for (const relativePath of files) {
     const fullPath = path.join(cwd, relativePath);
     try {
@@ -399,7 +401,7 @@ export function initializeHashes(
   // haven't been updated yet), keep tracking root-level files that exist on
   // disk. This preserves the legacy behavior for tests / scripts that don't
   // go through the new recording flow.
-  if (!trackedPaths) {
+  if (!trackedPaths && !merge) {
     for (const relativePath of [FILE_NAMES.AGENTS]) {
       if (shouldExcludeFromHash(relativePath)) continue;
       const fullPath = path.join(cwd, relativePath);
