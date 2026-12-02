@@ -1,5 +1,7 @@
 # Verification record
 
+Commit: `c5f174c5` (#630 implementation, tests, spec and task records).
+
 ## Before the fix
 
 The pre-fix behavior was captured in `/tmp/heap-630-before-8EOCfJ/results.log`: a temporary initialized project had a synthetic archived task `archive/2025-01/test-previous` with one staged and one unstaged edit. Archiving `test-current` committed both unrelated files:
