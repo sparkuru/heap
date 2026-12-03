@@ -1,6 +1,6 @@
 ---
 name: create-manifest
-description: "Create a Trellis migration manifest and matching docs-site changelogs for a target release by analyzing commits since the previous release. Use when preparing a patch, beta, rc, or minor release manifest."
+description: "Create a Trellis migration manifest for a target release by analyzing commits since the previous release. Use when preparing a patch, beta, rc, or minor release manifest."
 ---
 
 # Create Migration Manifest
@@ -56,14 +56,13 @@ Drop pure spec edits, mechanical refactors, and internal-only cleanup unless the
 
 ## Step 4: Draft Changelog
 
-Voice: technical reference doc. Short, clear, plain. Not a story, not a sales pitch. Follow `.trellis/spec/docs-site/docs/style-guide.md` -> "Changelog / Release Notes Voice".
+Voice: technical reference doc. Short, clear, and plain.
 
 Do:
 
 - Lead each `###` section with one sentence stating what changed. Then table, code, or bullets. Done.
 - Use feature names as headings, for example `### Joiner onboarding task`.
 - Include grep-able identifiers: file paths, function names, flag names, migration entries.
-- Mirror English and Chinese 1:1 in docs-site changelogs: same sections, same tables, same code blocks; only prose translated.
 
 Do not:
 
@@ -88,7 +87,7 @@ Manifest `changelog` field:
 
 - Use one string with real `\n` separators.
 - Group with bold prefixes: `**Enhancements:**`, `**Bug Fixes:**`, `**Internal:**`.
-- Keep it shorter than the MDX changelog because it prints in terminal during `trellis update`.
+- Keep it concise because it prints in the terminal during `trellis update`.
 
 ## Step 5: Determine Manifest Fields
 
@@ -142,51 +141,11 @@ EOF
 
 For breaking releases with many rename entries, generate the entries with a small temporary Node script and pipe the final JSON into `create-manifest.js`.
 
-## Step 7: Create Docs-Site Changelogs
-
-This step is mandatory for every release.
-
-Create both files:
-
-1. `docs-site/changelog/v<version>.mdx`
-2. `docs-site/zh/changelog/v<version>.mdx`
-
-Use the format from recent changelog files. English and Chinese structure must match 1:1.
-
-Update `docs-site/docs.json`:
-
-- Add `"changelog/v<version>"` to the English changelog pages list at the top.
-- Add `"zh/changelog/v<version>"` to the Chinese changelog pages list at the top.
-- Update navbar changelog links to the new version.
-
-When a `<Note>` or `<Warning>` block contains a markdown list, the closing tag must start at column 0:
-
-```mdx
-<Note>
-- bullet
-</Note>
-```
-
-## Step 8: Docs Lifecycle
-
-The docs-site root path is stable. Development cycles live under `beta/` or `rc/`.
-
-| Transition | Script | When |
-|---|---|---|
-| Start a new beta | `docs-site/scripts/docs-beta-start.sh` | Before the first beta of a new minor/major, for example `0.6.0-beta.0`. |
-| Beta to RC | `docs-site/scripts/docs-beta-to-rc.sh` | Before the first rc, for example `0.6.0-rc.0`. |
-| RC to GA | `docs-site/scripts/docs-promote.sh` | Before `pnpm release:promote`. |
-
-Per-patch releases (`-beta.1`, `-rc.1`, `0.5.1`) do not run lifecycle scripts. Write changelog MDX, update `docs.json`, and commit these tracked `docs-site/` files in heap before releasing.
-
-Full reference: `.trellis/spec/docs-site/docs/release-lifecycle.md`.
-
-## Step 9: Preflight Before Release
+## Step 7: Preflight Before Release
 
 Run local verification only; do not publish locally.
 
 ```bash
-node packages/cli/scripts/check-docs-changelog.js --type <beta|rc|promote>
 node packages/cli/scripts/release-preflight.js check-versions
 node packages/cli/scripts/release-preflight.js verify-packed-cli
 node packages/cli/scripts/release-preflight.js publish-plan
@@ -195,19 +154,15 @@ pnpm typecheck
 pnpm test
 ```
 
-Skip `check-docs-changelog` only for stable patch releases where that command is not required by the release type.
-
-## Step 10: Review and Confirm
+## Step 8: Review and Confirm
 
 Verify:
 
 1. `packages/cli/src/migrations/manifests/<version>.json` exists and has valid JSON.
 2. Manifest `changelog` renders as real newlines.
-3. Both docs-site changelog MDX files exist and match 1:1.
-4. The target English and Chinese changelog files and `docs-site/docs.json` are committed in heap and match `HEAD`; the release guard checks these paths before beta, RC and promotion releases.
-5. `@mindfoldhq/trellis` and `@mindfoldhq/trellis-core` versions still match.
+3. `@mindfoldhq/trellis` and `@mindfoldhq/trellis-core` versions still match.
 
-## Step 11: Publish Through CI
+## Step 9: Publish Through CI
 
 Use the project release script so the tag starts CI:
 

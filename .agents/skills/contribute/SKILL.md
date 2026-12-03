@@ -5,6 +5,8 @@ description: "Guide for contributing to Trellis documentation and marketplace. C
 
 # Contributing to Trellis
 
+The `docs-site/` directory is a historical snapshot. Do not update or check it for marketplace changes or releases unless the user explicitly requests site work. The documentation-site instructions below apply only to such a request.
+
 In heap, documentation and marketplace content are tracked in the same Git repository:
 
 | What | Directory | Purpose |
@@ -158,7 +160,9 @@ Add your template to `marketplace/index.json` in the heap repository:
 }
 ```
 
-### 3. Create documentation pages (both languages, in docs-site)
+### Documentation pages (only when explicitly requested)
+
+Create both language versions:
 
 **English**: `templates/specs-your-template.mdx`
 **Chinese**: `zh/templates/specs-your-template.mdx`
@@ -172,7 +176,7 @@ description: 'Brief description'
 ---
 ```
 
-### 4. Update navigation in docs.json
+#### Update navigation in docs.json
 
 Find the `Spec Templates` nested group and add your page:
 
@@ -198,7 +202,7 @@ Do the same for Chinese under `"language": "zh"`:
 }
 ```
 
-### 5. Update the overview page
+#### Update the overview page
 
 Add your template to the table in:
 
@@ -234,16 +238,16 @@ Add your skill to `marketplace/index.json` in the heap repository:
 }
 ```
 
-### 3. Create documentation pages (in docs-site)
+### Documentation pages (only when explicitly requested)
 
 **English**: `skills-market/your-skill.mdx`
 **Chinese**: `zh/skills-market/your-skill.mdx`
 
-### 4. Update navigation in docs.json
+#### Update navigation in docs.json
 
 Find the `Skills` nested group and add your page to both languages.
 
-### 5. Update the overview page
+#### Update the overview page
 
 Add your skill to the table in:
 
@@ -328,9 +332,9 @@ Add a Card component to display your project:
 2. Make your changes
 3. Ensure both language versions stay in sync
 
-## Bilingual Requirements
+## Bilingual Reference for Explicit Site Updates
 
-**All user-facing content must have both English and Chinese versions.**
+When explicitly updating the docs-site snapshot, maintain English and Chinese versions of the affected pages.
 
 | Content Type | English Path          | Chinese Path             |
 | ------------ | --------------------- | ------------------------ |
@@ -361,10 +365,7 @@ pnpm verify
 pnpm format
 ```
 
-**Pre-commit hooks**: The project uses husky with lint-staged. On commit:
-
-- Markdown files are auto-linted and formatted
-- `verify-docs.py` checks docs.json and frontmatter
+Heap's pre-commit hook uses the root lint-staged configuration and runs the root test suite. It does not automatically run the snapshot's docs-only hooks.
 
 ## MDX Components
 
@@ -412,9 +413,12 @@ Inline HTML is allowed (MDX). See [Mintlify docs](https://mintlify.com/docs/comp
 
 ## Checklist Before PR
 
+- [ ] `marketplace/index.json` updated (for skills/templates)
+
+For explicitly requested docs-site contributions only:
+
 - [ ] Both EN and ZH versions created (for doc pages)
 - [ ] `docs.json` updated for both languages (for doc pages)
-- [ ] `marketplace/index.json` updated (for skills/templates)
 - [ ] Overview/index pages updated with new entries
 - [ ] Local preview tested (`pnpm dev`)
 - [ ] No broken links

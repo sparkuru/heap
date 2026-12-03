@@ -2,6 +2,8 @@
 
 > Best practices for writing and maintaining documentation in this Mintlify project.
 
+> Historical reference: `docs-site/` is a preserved snapshot, not a routine release or maintenance target. Use these guides only when site changes are explicitly requested.
+
 ---
 
 ## Overview

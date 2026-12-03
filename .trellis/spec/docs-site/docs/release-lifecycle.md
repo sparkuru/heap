@@ -2,6 +2,8 @@
 
 > How `docs-site/` is structured across `release-only`, `release+beta`, `release+rc` states, and the three scripts that drive transitions.
 
+> Historical reference: package releases no longer require these site transitions, scripts, or changelog updates. Consult this guide only for explicitly requested docs-site work.
+
 ---
 
 ## Convention: root = current stable

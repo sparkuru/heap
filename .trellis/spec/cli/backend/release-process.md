@@ -1,6 +1,6 @@
 # Release Process
 
-> Release, versioning, docs, and npm publishing rules for the Trellis monorepo.
+> Release, versioning, and npm publishing rules for the Trellis monorepo.
 
 ---
 
@@ -73,7 +73,7 @@ node packages/cli/scripts/release-preflight.js publish-plan
 | Stable | `main` | `X.Y.Z` | `latest` | Patch/minor/major GA releases. |
 | Beta | `feat/vX.Y.Z-beta` or equivalent long-lived beta branch | `X.Y.Z-beta.N` | `beta` | Feature incubation. CLI and core both publish beta versions. |
 | RC | release candidate branch or the stabilized beta branch | `X.Y.Z-rc.N` | `rc` | Pre-GA validation. CLI and core both publish rc versions. |
-| GA promotion | stable release branch / `main` | `X.Y.Z` | `latest` | Promote the release candidate into the stable docs and latest npm tag. |
+| GA promotion | stable release branch / `main` | `X.Y.Z` | `latest` | Promote the release candidate to the latest npm tag. |
 
 A new beta cycle starts from the current stable/release baseline and uses the next minor or major version, for example `0.6.0-beta.0` after `0.5.x`. It does not continue an older beta line after that line has moved to RC or GA.
 
@@ -81,19 +81,9 @@ Stable fixes normally flow from `main` to beta/rc by cherry-pick. Beta-only feat
 
 ---
 
-## Docs-site lifecycle
+## Docs-site snapshot
 
-The docs-site root path holds the current stable docs. Beta and RC content live under `beta/` and `rc/`.
-
-| Transition | Script | When |
-|---|---|---|
-| Start a new beta | `docs-site/scripts/docs-beta-start.sh` | Before the first `pnpm release:beta` for a new minor/major, for example `0.6.0-beta.0`. |
-| Beta to RC | `docs-site/scripts/docs-beta-to-rc.sh` | Before the first `pnpm release:rc`, for example `0.6.0-rc.0`. |
-| RC to GA | `docs-site/scripts/docs-promote.sh` | Before `pnpm release:promote`. |
-
-Per-patch beta, RC, or GA releases do not run these lifecycle scripts. They add changelog MDX files, update `docs-site/docs.json`, and commit those files in the heap repository before the release.
-
-Full docs details live in `.trellis/spec/docs-site/docs/release-lifecycle.md`.
+`docs-site/` is retained as a historical snapshot. Package releases do not require site lifecycle scripts, changelog pages, navigation updates, or site deployment. Only work on the site when explicitly requested.
 
 ---
 
@@ -110,10 +100,9 @@ Full docs details live in `.trellis/spec/docs-site/docs/release-lifecycle.md`.
 | Eligible CLI/core change plus dirty or staged excluded files | Commit only eligible changes; preserve excluded index and worktree changes. |
 | Only excluded paths are dirty or staged | Create no pre-release commit. |
 | Unrelated files remain staged during the version bump | Commit only the two package version files and leave unrelated staged changes intact. |
-| Beta/RC/promotion changelog or navigation is missing, not a regular file, untracked, staged or modified | `check-docs-changelog.js` refuses release until the exact files are committed in heap. It checks regular blob modes in `HEAD` and compares the working content's Git-normalized blob ID, even when `assume-unchanged` or `skip-worktree` hides a modification from status. |
-| Required changelog files and navigation are present and match `HEAD` | The docs guard accepts them. |
+| The docs-site snapshot or release-specific pages are missing or stale | Package release gates do not inspect or require docs-site content. |
 
-Use `test/scripts/pre-release-stage.integration.test.ts` and `test/scripts/check-docs-changelog.integration.test.ts` with real temporary Git repositories. Cover the CLI subdirectory cwd, prior staged and unstaged excluded changes, untracked files, no-op behavior, and required docs already in `HEAD`.
+Use `test/scripts/pre-release-stage.integration.test.ts` with temporary Git repositories to cover the CLI subdirectory cwd, prior staged and unstaged excluded changes, untracked files, and no-op behavior. `test/scripts/release-without-docs.integration.test.ts` exercises the release gates without a docs-site directory or external effects.
 
 ```sh
 # Wrong when called from packages/cli: exclusions are relative to that directory.
@@ -187,16 +176,15 @@ pnpm release:promote
 `packages/cli/scripts/release.js` runs:
 
 1. `check-manifest-continuity`
-2. `check-docs-changelog --type beta|rc|promote` for prerelease/promotion tracks
-3. core tests
-4. CLI tests
-5. pre-release commit excluding `docs-site`, `marketplace`, and `.trellis`
-6. `bump-versions.js <type>` to update both package versions together
-7. `release-preflight check-versions`
-8. version commit with the version string as the commit message
-9. git tag `v<version>`
-10. push branch and tags
-11. GitHub Actions publish workflow builds, tests, packs, publishes, and verifies both packages
+2. core tests
+3. CLI tests
+4. pre-release commit excluding `docs-site`, `marketplace`, and `.trellis`
+5. `bump-versions.js <type>` to update both package versions together
+6. `release-preflight check-versions`
+7. version commit with the version string as the commit message
+8. git tag `v<version>`
+9. push branch and tags
+10. GitHub Actions publish workflow builds, tests, packs, publishes, and verifies both packages
 
 The release script does not publish locally. The pushed tag is what starts official npm publication.
 
@@ -277,9 +265,6 @@ git -C "$tmpdir" init -q
 - [ ] Worktree is clean except intentional release changes.
 - [ ] Relevant coding specs have been read.
 - [ ] Manifest exists for the target version.
-- [ ] English and Chinese docs-site changelogs exist and match 1:1.
-- [ ] `docs-site/docs.json` points to the new changelog.
-- [ ] Required docs-site changelogs and navigation are committed in heap.
 - [ ] `node packages/cli/scripts/release-preflight.js check-versions` passes.
 - [ ] `node packages/cli/scripts/release-preflight.js verify-packed-cli` passes.
 - [ ] Release-claimed bundled assets are verified in `npm pack --dry-run --json` and a fresh temp-directory `trellis init` / `trellis update --dry-run` smoke test.
@@ -293,5 +278,4 @@ git -C "$tmpdir" init -q
 
 - Core/CLI code ownership and package boundaries: `trellis-core-sdk.md`
 - Manifest format and migration types: `migrations.md`
-- Docs lifecycle: `.trellis/spec/docs-site/docs/release-lifecycle.md`
 - Native dependency policy: `quality-guidelines.md`
