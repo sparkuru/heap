@@ -1,0 +1,5 @@
+{"file":".trellis/spec/cli/backend/index.md","reason":"CLI backend conventions"}
+{"file":".trellis/spec/cli/backend/filesystem-safety.md","reason":"Symlink and destructive-operation safety"}
+{"file":".trellis/spec/cli/backend/migrations.md","reason":"Template ownership and receipt contracts"}
+{"file":".trellis/spec/cli/unit-test/integration-patterns.md","reason":"Temporary project testing"}
+{"file":".trellis/tasks/12-03-guard-remote-spec-symlinks/prd.md","reason":"Reproduction and acceptance criteria"}

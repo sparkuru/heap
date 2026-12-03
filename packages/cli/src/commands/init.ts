@@ -45,6 +45,8 @@ import {
   preflightHashes,
   preflightInitialHashes,
   removeHash,
+  isValidPackageSpecRoot,
+  isPackageSpecPath,
 } from "../utils/template-hash.js";
 import {
   NATIVE_WORKFLOW_ID,
@@ -81,8 +83,7 @@ const MIN_PYTHON_MAJOR = 3;
 const MIN_PYTHON_MINOR = 9;
 const PYTHON_VERSION_RE = /Python (\d+)\.(\d+)/;
 
-function collectSpecPaths(cwd: string): Set<string> {
-  const specRoot = path.join(cwd, PATHS.SPEC);
+function collectSpecPaths(cwd: string, specRoot = path.join(cwd, PATHS.SPEC)): Set<string> {
   const paths = new Set<string>();
   if (!fs.existsSync(specRoot)) return paths;
 
@@ -1287,6 +1288,55 @@ export async function init(options: InitOptions): Promise<void> {
   // the eventual strategy is skip or overwrite.
   let specPathsBeforeDownload: Set<string> | undefined;
   const newPackageSpecDirs = new Set<string>();
+  const packageSpecFiles = new Map<string, string>();
+  const packageSpecRoots = new Set<string>();
+  let clearPackageSpecRoots = false;
+  const packageSpecRoot = (destDir: string): string => {
+    const root = toPosix(path.relative(cwd, destDir));
+    if (!isValidPackageSpecRoot(root)) throw new Error(`Invalid package spec path: ${root}`);
+    return root;
+  };
+  const packagePathsBeforeDownload = (destDir: string): Set<string> | undefined => {
+    if (templateStrategy !== "append" || !fs.existsSync(destDir)) return undefined;
+    // Do not introduce a pre-download recursive read through a package alias.
+    // The downloader's skip mode remains a no-op for an existing symlink.
+    if (fs.lstatSync(destDir).isSymbolicLink()) {
+      throw new Error(`Cannot append into a symlinked package spec directory: ${destDir}`);
+    }
+    return collectSpecPaths(cwd, destDir);
+  };
+  const recordPackageDownload = (
+    destDir: string,
+    root: string,
+    existed: boolean,
+    previous: Set<string> | undefined,
+    result: { success: boolean; skipped?: boolean },
+  ): void => {
+    if (!result.success || result.skipped) return;
+    if (templateStrategy === "overwrite") {
+      const overwrittenRoot = new Set([root]);
+      const realRoot = fs.existsSync(destDir) ? fs.realpathSync(destDir) : null;
+      for (const file of packageSpecFiles.keys()) {
+        if (!isPackageSpecPath(file, overwrittenRoot)) continue;
+        const filePath = path.join(cwd, file);
+        if (!fs.existsSync(filePath) || !realRoot) {
+          packageSpecFiles.delete(file);
+          continue;
+        }
+        const relative = path.relative(realRoot, fs.realpathSync(filePath));
+        if (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) {
+          packageSpecFiles.delete(file);
+        }
+      }
+    }
+    let written = false;
+    for (const relativePath of collectSpecPaths(cwd, destDir)) {
+      if (previous?.has(relativePath)) continue;
+      packageSpecFiles.set(relativePath, fs.readFileSync(path.join(cwd, relativePath), "utf-8"));
+      written = true;
+    }
+    if (written || !existed || templateStrategy === "overwrite") packageSpecRoots.add(root);
+  };
   const captureSpecPathsBeforeDownload = (): void => {
     if (specPathsBeforeDownload) return;
     specPathsBeforeDownload = collectSpecPaths(cwd);
@@ -1402,6 +1452,7 @@ export async function init(options: InitOptions): Promise<void> {
                 PATHS.SPEC,
                 sanitizePkgName(pkg.name),
               );
+              const root = packageSpecRoot(destDir);
               console.log(chalk.blue(`📦 Select template for ${pkg.name}...`));
               // Fetch templates if not already done
               const templates = await fetchTemplateIndex();
@@ -1424,8 +1475,9 @@ export async function init(options: InitOptions): Promise<void> {
                   },
                 ]);
 
-                const isNewDir =
-                  templateStrategy === "skip" && !fs.existsSync(destDir);
+                const existed = fs.existsSync(destDir);
+                const previous = packagePathsBeforeDownload(destDir);
+                const isNewDir = templateStrategy === "skip" && !existed;
                 if (registry && templateStrategy === "append") {
                   captureSpecPathsBeforeDownload();
                 }
@@ -1437,6 +1489,7 @@ export async function init(options: InitOptions): Promise<void> {
                   undefined,
                   destDir,
                 );
+                recordPackageDownload(destDir, root, existed, previous, result);
 
                 if (isNewDir && result.success && !result.skipped) {
                   newPackageSpecDirs.add(toPosix(path.relative(cwd, destDir)));
@@ -1463,8 +1516,10 @@ export async function init(options: InitOptions): Promise<void> {
               PATHS.SPEC,
               sanitizePkgName(pkg.name),
             );
-            const isNewDir =
-              templateStrategy === "skip" && !fs.existsSync(destDir);
+            const root = packageSpecRoot(destDir);
+            const existed = fs.existsSync(destDir);
+            const previous = packagePathsBeforeDownload(destDir);
+            const isNewDir = templateStrategy === "skip" && !existed;
             if (registry && templateStrategy === "append") {
               captureSpecPathsBeforeDownload();
             }
@@ -1476,10 +1531,11 @@ export async function init(options: InitOptions): Promise<void> {
               registry,
               destDir,
             );
+            recordPackageDownload(destDir, root, existed, previous, result);
             if (isNewDir && result.success && !result.skipped) {
               newPackageSpecDirs.add(toPosix(path.relative(cwd, destDir)));
             }
-            if (result.success && !result.skipped) {
+            if (result.success) {
               remoteSpecPackages.add(sanitizePkgName(pkg.name));
             }
           }
@@ -1848,6 +1904,7 @@ export async function init(options: InitOptions): Promise<void> {
     // Find pre-fetched SpecTemplate to avoid double-fetch
     const prefetched = fetchedTemplates.find((t) => t.id === selectedTemplate);
 
+    const specDirExisted = fs.existsSync(path.join(cwd, PATHS.SPEC));
     if (templateStrategy === "append") captureSpecPathsBeforeDownload();
     const result = await downloadTemplateById(
       cwd,
@@ -1865,6 +1922,11 @@ export async function init(options: InitOptions): Promise<void> {
       } else {
         console.log(chalk.green(`   ${result.message}`));
         useRemoteTemplate = true;
+        if (templateStrategy === "overwrite" || !specDirExisted) {
+          packageSpecFiles.clear();
+          packageSpecRoots.clear();
+          clearPackageSpecRoots = true;
+        }
         if (registry) {
           registrySpecConfigToPersist = {
             source: registrySourceForConfig ?? registry.gigetSource,
@@ -1910,6 +1972,7 @@ export async function init(options: InitOptions): Promise<void> {
       }
     }
 
+    const specDirExisted = fs.existsSync(path.join(cwd, PATHS.SPEC));
     if (templateStrategy === "append") captureSpecPathsBeforeDownload();
     const result = await downloadRegistryDirect(
       cwd,
@@ -1925,6 +1988,11 @@ export async function init(options: InitOptions): Promise<void> {
       } else {
         console.log(chalk.green(`   ${result.message}`));
         useRemoteTemplate = true;
+        if (templateStrategy === "overwrite" || !specDirExisted) {
+          packageSpecFiles.clear();
+          packageSpecRoots.clear();
+          clearPackageSpecRoots = true;
+        }
         registrySpecConfigToPersist = {
           source: registrySourceForConfig ?? registry.gigetSource,
         };
@@ -2045,8 +2113,8 @@ export async function init(options: InitOptions): Promise<void> {
     writeSpecRegistryConfig(cwd, registrySpecConfigToPersist);
   }
 
+  const specFilesToHash = new Map(packageSpecFiles);
   if (useRemoteTemplate) {
-    const specFilesToHash = new Map<string, string>();
     for (const relativePath of collectSpecPaths(cwd)) {
       if (
         templateStrategy === "append" &&
@@ -2054,12 +2122,13 @@ export async function init(options: InitOptions): Promise<void> {
       ) {
         continue;
       }
+      if (packageSpecFiles.has(relativePath)) continue;
       const content = fs.readFileSync(path.join(cwd, relativePath), "utf-8");
       specFilesToHash.set(relativePath, content);
     }
-    if (specFilesToHash.size > 0) {
-      updateHashes(cwd, specFilesToHash);
-    }
+  }
+  if (specFilesToHash.size > 0 || packageSpecRoots.size > 0 || clearPackageSpecRoots) {
+    updateHashes(cwd, specFilesToHash, { packageSpecRoots, clearPackageSpecRoots });
   }
   if (hashedCount > 0) {
     console.log(

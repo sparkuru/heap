@@ -8,7 +8,8 @@
  * - All hash dictionary keys are POSIX style (`/`), never `\`.
  * - Hashes are computed against LF-normalized content, so CRLF and LF
  *   versions of the same logical content produce the same hash.
- * - Persisted JSON uses schema `{ __version: 2, hashes: { ... } }`. Old
+ * - Persisted JSON uses schema `{ __version: 2, hashes: { ... } }`, with
+ *   optional `packageSpecRoots` for independently installed specs. Old
  *   flat-format files (no `__version`) are silently discarded; the hash
  *   set is regenerated on next init/update.
  */
@@ -32,6 +33,8 @@ const HASHES_SCHEMA_VERSION = 2;
 interface StoredHashesV2 {
   __version: number;
   hashes: TemplateHashes;
+  /** Spec directories installed from independently selected package templates. */
+  packageSpecRoots?: string[];
 }
 
 /**
@@ -55,6 +58,7 @@ function getHashesPath(cwd: string): string {
 /** Verify that the receipt can be created and updated before mutations. */
 export function preflightHashes(cwd: string): void {
   preflightFileAtomic(getHashesPath(cwd), { verifyFutureReplacement: true });
+  loadPackageSpecRoots(cwd);
 }
 
 /** Probe a fresh project's future receipt without creating its workflow directory. */
@@ -118,16 +122,67 @@ export function loadHashes(cwd: string): TemplateHashes {
   }
 }
 
-/**
- * Save template hashes.
- *
- * Always writes the v2 schema with POSIX-normalized keys.
- */
-export function saveHashes(cwd: string, hashes: TemplateHashes): void {
+/** Validate a package spec root before trusting it as an update boundary. */
+export function isValidPackageSpecRoot(root: string): boolean {
+  if (!root.startsWith(".trellis/spec/")) return false;
+  return !root.split("/").some(part =>
+    part === "" || part === "." || part === ".." || part.includes("\\") || part.includes("\0"),
+  );
+}
+
+export function isPackageSpecPath(
+  filePath: string,
+  roots: ReadonlySet<string>,
+): boolean {
+  // Conservative across case-insensitive and Unicode-normalizing filesystems.
+  const candidate = filePath.normalize("NFC").toLowerCase();
+  for (const root of roots) {
+    const prefix = root.normalize("NFC").toLowerCase();
+    if (candidate === prefix || candidate.startsWith(`${prefix}/`)) return true;
+  }
+  return false;
+}
+
+/** Load source boundaries, refusing malformed entries in a valid receipt. */
+export function loadPackageSpecRoots(cwd: string): Set<string> {
+  const hashesPath = getHashesPath(cwd);
+  if (!fs.existsSync(hashesPath)) return new Set();
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(hashesPath, "utf-8"));
+  } catch {
+    // An unreadable/invalid receipt also contributes no trusted hashes.
+    return new Set();
+  }
+  if (!parsed || typeof parsed !== "object" || !("__version" in parsed) ||
+      parsed.__version !== HASHES_SCHEMA_VERSION || !("packageSpecRoots" in parsed)) {
+    return new Set();
+  }
+
+  const roots = parsed.packageSpecRoots;
+  if (!Array.isArray(roots) || roots.some((root: unknown) =>
+    typeof root !== "string" || !isValidPackageSpecRoot(root),
+  )) {
+    throw new Error("Invalid packageSpecRoots in .trellis/.template-hashes.json");
+  }
+  return new Set(roots as string[]);
+}
+
+/** Save the v2 receipt with normalized hash keys and preserved source roots. */
+export function saveHashes(
+  cwd: string,
+  hashes: TemplateHashes,
+  packageSpecRoots = loadPackageSpecRoots(cwd),
+): void {
+  if ([...packageSpecRoots].some(root => !isValidPackageSpecRoot(root))) {
+    throw new Error("Invalid package spec root");
+  }
   const hashesPath = getHashesPath(cwd);
   const payload: StoredHashesV2 = {
     __version: HASHES_SCHEMA_VERSION,
     hashes: normalizeHashKeys(hashes),
+    ...(packageSpecRoots.size > 0 ? { packageSpecRoots: [...packageSpecRoots].sort() } : {}),
   };
   writeFileAtomic(hashesPath, JSON.stringify(payload, null, 2));
 }
@@ -138,14 +193,22 @@ export function saveHashes(cwd: string, hashes: TemplateHashes): void {
  * @param cwd - Working directory
  * @param files - Map of relative paths to file contents
  */
-export function updateHashes(cwd: string, files: Map<string, string>): void {
+export function updateHashes(
+  cwd: string,
+  files: Map<string, string>,
+  options: { packageSpecRoots?: ReadonlySet<string>; clearPackageSpecRoots?: boolean } = {},
+): void {
   const hashes = loadHashes(cwd);
+  const packageSpecRoots = options.clearPackageSpecRoots
+    ? new Set<string>()
+    : loadPackageSpecRoots(cwd);
 
   for (const [relativePath, content] of files) {
     hashes[toPosix(relativePath)] = computeHash(content);
   }
 
-  saveHashes(cwd, hashes);
+  for (const root of options.packageSpecRoots ?? []) packageSpecRoots.add(root);
+  saveHashes(cwd, hashes, packageSpecRoots);
 }
 
 /**

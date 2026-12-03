@@ -32,7 +32,8 @@
     "12-02-track-monorepo-spec-baselines",
     "12-02-init-without-generic-specs",
     "12-02-task-specific-workflows",
-    "12-03-support-opencode-v2-plugins"
+    "12-03-support-opencode-v2-plugins",
+    "12-03-guard-remote-spec-symlinks"
   ],
   "parent": null,
   "relatedFiles": [],

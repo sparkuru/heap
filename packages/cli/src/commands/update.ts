@@ -23,6 +23,8 @@ import type {
 } from "../types/migration.js";
 import {
   loadHashes,
+  loadPackageSpecRoots,
+  isPackageSpecPath,
   preflightHashes,
   saveHashes,
   updateHashes,
@@ -951,8 +953,17 @@ async function collectTemplateFiles(
 
   preserveExistingClaudeStatusLine(cwd, files);
 
+  const packageSpecRoots = loadPackageSpecRoots(cwd);
+  let excludedPackageSpecs = false;
   for (const [filePath, content] of await collectRegistrySpecTemplates(cwd)) {
-    files.set(filePath, content);
+    if (isPackageSpecPath(filePath, packageSpecRoots)) {
+      excludedPackageSpecs = true;
+    } else {
+      files.set(filePath, content);
+    }
+  }
+  if (excludedPackageSpecs) {
+    console.log(chalk.gray("Registry spec update skipped independently installed package specs."));
   }
 
   // Apply update.skip from config.yaml (unless bypassed for breaking release)

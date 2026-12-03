@@ -267,6 +267,16 @@ Unit tests cover recorded and untouched paths, exclusions, missing/invalid recei
 
 Wrong: during merge, walk `.trellis/` and hash every current file. Correct: retain the old receipt and update only files recorded as written in that invocation; handle registry append using its actual pre-download state.
 
+#### Scenario: per-package remote specs in a monorepo
+
+Per-package template downloads happen before ordinary init write recording and may use different sources. Record hashes only for files installed by each successful download: a newly created or overwritten destination supplies its installed files, append supplies only paths absent from that destination before the download, and a skipped or failed download supplies none. Do not inspect unrelated spec trees for package-only downloads or adopt untouched files during reinit. Refuse append to a directly symlinked package destination before scanning or downloading; skipping that existing destination stays a no-op. Nested destination symlinks remain a separate [download safety task](../../../tasks/12-03-guard-remote-spec-symlinks/prd.md). If a later top-level overwrite replaces the entire spec tree, only the final top-level writes own its paths.
+
+The v2 receipt may contain `packageSpecRoots`, an optional sorted list of independently installed POSIX directories below `.trellis/spec/`. This is a source boundary, not a per-package registry configuration. All receipt writers preserve the list; invalid entries fail closed before init overwrites or update planning. Explicit top-level replacement or recreation clears it. The global registry update excludes every candidate at or below each marked root, including new, deleted, unchanged and modified files; compare case-insensitively with Unicode normalization on all platforms and respect segment boundaries. This can conservatively skip distinct case-sensitive paths. Existing receipts with no markers retain their existing behavior because their sources cannot be reconstructed safely.
+
+Older CLI releases do not understand this optional field and may discard it while rewriting the receipt; running them can remove the protection. Package-specific remote refresh is not implemented, and a global registry is never assumed to represent each package's independently selected source. A top-level append inside a marked root remains conservatively excluded from later global refresh.
+
+Tests must cover fresh and existing monorepos; skip, append, overwrite and repeated init; mixed per-package and top-level download flows; malformed metadata; case and Unicode path comparison; preservation of markers across receipt rewrites; global source path collisions; and update/uninstall regressions. Validate a built CLI in an initialized temporary project using a controlled registry fixture and identify mocked remote I/O as such.
+
 #### Self-heal contract: `pruneOrphanManifestKeys`
 
 Existing users may have poisoned manifests from older trellis versions. `pruneOrphanManifestKeys(cwd, configuredPlatforms, hashes, opts)` runs at the top of both `trellis update` AND `trellis uninstall` (before plan classification) and prunes orphan keys.

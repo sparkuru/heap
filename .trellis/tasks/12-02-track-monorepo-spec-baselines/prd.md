@@ -12,11 +12,11 @@ First verify actual installed behavior and whether later update has sufficient p
 
 ## Acceptance Criteria
 
-- [ ] Reproduce a monorepo initialization using per-package remote templates without a successful top-level remote download and inspect the resulting files and receipt.
-- [ ] Record baselines only for files actually installed or overwritten by that invocation; preserve existing edits and absent baselines under skip and append, including repeated initialization.
-- [ ] Define and test update behavior for independently selected package templates without inventing unsupported per-package registry semantics.
-- [ ] Cover fresh and existing monorepos, default marketplace and configured registry cases, plus relevant ownership and uninstall regressions.
-- [ ] Verify the locally built heap CLI in a temporary project with a task-specific PRD; distinguish mocked remote-download tests from real registry verification.
+- [x] Reproduce a monorepo initialization using per-package remote templates without a successful top-level remote download and inspect the resulting files and receipt.
+- [x] Record baselines only for files actually installed or overwritten by that invocation; preserve existing edits and absent baselines under skip and append, including repeated initialization.
+- [x] Define and test update behavior for independently selected package templates without inventing unsupported per-package registry semantics.
+- [x] Cover fresh and existing monorepos, default marketplace and configured registry cases, plus relevant ownership and uninstall regressions.
+- [x] Verify the locally built heap CLI in a temporary project with a task-specific PRD; distinguish mocked remote-download tests from real registry verification.
 
 ## Out of scope
 
