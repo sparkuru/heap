@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 5
+- **Total Sessions**: 6
 - **Last Active**: 2026-12-03
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~169 | Active |
+| `journal-1.md` | ~205 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 6 | 2026-12-03 | Fix hook installation root resolution | `b883d92d`, `230d6ef1` | `main` |
 | 5 | 2026-12-03 | Repair task tree consistency | `fa26e9f9` | `main` |
 | 4 | 2026-12-03 | Guard active task switches | `914e08c7` | `main` |
 | 3 | 2026-12-03 | Retire docs-site maintenance | `fcf31cf0` | `main` |
