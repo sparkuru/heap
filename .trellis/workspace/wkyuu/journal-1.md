@@ -275,3 +275,39 @@ Ignore local hook configuration on init and preserve user Git choices during upd
 ### Next Steps
 
 - Align research agent output and available-tool guidance.
+
+
+## Session 9: Align research agent guidance
+<!-- trellis-session: v=2 fp=7ef0a5d627134156 -->
+
+**Date**: 2026-12-03
+**Task**: Align research agent guidance
+**Branch**: `main`
+
+### Summary
+
+Scope research output to validated task context and use configured search tools.
+
+### Main Changes
+
+- Prevent research destination inference from another session; preserve local OpenCode v2 adapter.
+- Removed stale Exa-specific instructions and permission entries without a blanket MCP grant.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `0728c072` | fix(agents): scope research output to active task |
+| `0182db65` | chore(task): archive 12-02-fix-research-agent-guidance |
+
+### Testing
+
+- [OK] Core 399 passed, 1 skipped; CLI 2100 passed; build, lint, typecheck and initialized hook-event acceptance passed.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Track and address generated OpenCode v2 plugin compatibility while preserving supported v1 behavior.
