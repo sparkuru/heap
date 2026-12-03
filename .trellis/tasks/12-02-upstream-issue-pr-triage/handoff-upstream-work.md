@@ -4,12 +4,12 @@
 
 - 目标与完成判据：根据上游 issue/PR 和本地历史，维护可追踪的优先级队列，并逐项实现、用本地构建的 heap 在隔离项目验证。
 - 范围与权限：用户授权继承旧任务、设计和实现，并于 2026-12-03 确认任务树修复及后续同类任务在完成验证后按相同流程分别提交、归档；保留历史任务，不推送远程。
-- 当前状态：原 13 个子任务中前十项已完成并归档；新发现的第 14 项 OpenCode v2 生成插件兼容修复及验证完成，待提交和归档。生命周期 hook 的运行时执行保护仍未实现。
+- 当前状态：原 13 个子任务中前十项及新发现的第 14 项 OpenCode v2 生成插件兼容修复均已完成并归档。生命周期 hook 的运行时执行保护仍未实现。
 - 已完成：上游筛查、历史任务对照、排序；前六项的代码或评估、回归、规范及隔离 CLI 验证；hook 根目录解析及真实初始化、更新、卸载验证。
-- 未完成：OpenCode v2 修复的提交、归档，以及其余后续子任务。
-- 下一步：提交并归档 `12-03-support-opencode-v2-plugins`，然后按优先级处理 monorepo 各包 spec 基线。
+- 未完成：原队列的 monorepo 各包 spec 基线、初始化选项及任务 workflow 等后续子任务。
+- 下一步：按优先级调查并实施 `12-02-track-monorepo-spec-baselines`。
 - 阻塞与停止条件：不得把未验证平台、独立 Python atomic writer 或生命周期 hook 风险写成已解决；归档新任务时继续依赖已修复的范围限定提交。
-- 工作状态：`/home/wkyuu/cargo/repo/40-heap`，`main`；P0 提交 `a716e51a`、归档 `b2c32746`；原子写 P1 提交 `deafc45d`、归档 `f82a8b2b`；#630 提交 `c5f174c5`、归档 `eb7216d0`；hook 评估和文档修正提交 `8c037b05`；当前任务切换保护提交 `914e08c7`、归档 `261ca819`；任务树修复提交 `fa26e9f9`、归档 `2b69d05f`；hook 根目录修复提交 `b883d92d`、归档 `230d6ef1`；Pi 修复提交 `074bce7b`、归档 `5d6015ea`；本地 hook 忽略提交 `b8f630c1`、归档 `ed3dd041`；研究代理指引提交 `0728c072`、归档 `0182db65`。开始新工作前重新运行 `git status --short`，不要覆盖其他修改。
+- 工作状态：`/home/wkyuu/cargo/repo/40-heap`，`main`；P0 提交 `a716e51a`、归档 `b2c32746`；原子写 P1 提交 `deafc45d`、归档 `f82a8b2b`；#630 提交 `c5f174c5`、归档 `eb7216d0`；hook 评估和文档修正提交 `8c037b05`；当前任务切换保护提交 `914e08c7`、归档 `261ca819`；任务树修复提交 `fa26e9f9`、归档 `2b69d05f`；hook 根目录修复提交 `b883d92d`、归档 `230d6ef1`；Pi 修复提交 `074bce7b`、归档 `5d6015ea`；本地 hook 忽略提交 `b8f630c1`、归档 `ed3dd041`；研究代理指引提交 `0728c072`、归档 `0182db65`；OpenCode v2 提交 `2c55db50`、归档 `769a4381`。开始新工作前重新运行 `git status --short`，不要覆盖其他修改。
 - 环境：源码树已安装依赖；`marketplace/` 和 `docs-site/` 已作为普通目录并入 heap，当前树不再需要子模块初始化或独立推送。`docs-site/` 作为历史快照保留，不再纳入日常维护、独立 CI 和发布检查；具体来源见[迁移任务](../archive/2026-12/12-02-integrate-submodules/prd.md)。旧提交仍可能包含历史 gitlink。临时目录可能被清理，不能当作持久依赖。
 - 最近更新：2026-12-03。
 - 最后验证：OpenCode v2 修复完整回归 core 399 通过、1 跳过，CLI 2111 通过；全量测试在无网络、隔离进程的 bubblewrap 临时副本中通过。构建、lint、typecheck、真实 CLI 初始化更新及本机 OpenCode 2.2.6 模拟模型验收通过；证据见各任务 `verification.md`。
@@ -31,7 +31,7 @@
 | Pi 子代理生命周期 | 区分终态、失败与重试，限制结果并有界清理子进程 | 已归档，提交 `074bce7b` / 归档 `5d6015ea` | [设计](../archive/2026-12/12-02-fix-pi-subagent-lifecycle/design.md)、[验证记录](../archive/2026-12/12-02-fix-pi-subagent-lifecycle/verification.md) |
 | 本地 hook 配置忽略 | 新项目默认忽略，升级时追加并保留 Git 反向规则及已跟踪文件 | 已归档，提交 `b8f630c1` / 归档 `ed3dd041` | [设计](../archive/2026-12/12-02-ignore-local-hook-config/design.md)、[验证记录](../archive/2026-12/12-02-ignore-local-hook-config/verification.md) |
 | 研究代理指引 | 仅对已验证任务提供研究写入位置，使用已配置检索工具 | 已归档，提交 `0728c072` / 归档 `0182db65` | [设计](../archive/2026-12/12-02-fix-research-agent-guidance/design.md)、[验证记录](../archive/2026-12/12-02-fix-research-agent-guidance/verification.md) |
-| OpenCode v2 生成插件 | 补齐 v2 入口并保持旧 v1 兼容 | 修复、验证完成，待提交归档 | [验证记录](../12-03-support-opencode-v2-plugins/verification.md) |
+| OpenCode v2 生成插件 | 补齐 v2 入口并保持旧 v1 兼容 | 已归档，提交 `2c55db50` / 归档 `769a4381` | [验证记录](../archive/2026-12/12-03-support-opencode-v2-plugins/verification.md) |
 
 ## 关键事实与发现
 
@@ -84,8 +84,8 @@
   - 修复前：真实初始化的 Git 项目会把 `.trellis/hooks.local.json` 显示为未跟踪文件。修复后新项目使用根目录锚定规则；升级只追加并保留有效反向规则、已跟踪文件和用户编辑，见[验证记录](../archive/2026-12/12-02-ignore-local-hook-config/verification.md)。无法查询 Git 的已有项目不会修改忽略文件；不支持的文件系统及原生 Windows/macOS 保持原子替换限制。
 - **研究代理写入指引冲突及 Exa 假设** — 状态：已修复、提交并归档。
   - 证据：[验证记录](../archive/2026-12/12-02-fix-research-agent-guidance/verification.md)。研究写入范围仅从当前会话、显式 context key 或 OpenCode 验证过的任务提示取得，不再借用另一个会话的唯一记录；提示不是实际文件系统隔离。OpenCode 工具权限仍服从用户策略。
-- **生成的 OpenCode 插件缺少 v2 入口** — 状态：已修复并验证，待提交归档。
-  - 证据：本机 OpenCode 2.2.6 实际加载三个生成插件；隔离本机模拟模型验证请求上下文、会话标识和子代理注入。旧 v1.2 loader 使用源码契约与真实生成导出模拟，未运行实机旧版；原生 Windows/macOS 未测。升级保留用户改过的旧插件，需用户合并。详见[验证记录](../12-03-support-opencode-v2-plugins/verification.md)。
+- **生成的 OpenCode 插件缺少 v2 入口** — 状态：已修复、提交并归档。
+  - 证据：本机 OpenCode 2.2.6 实际加载三个生成插件；隔离本机模拟模型验证请求上下文、会话标识和子代理注入。旧 v1.2 loader 使用源码契约与真实生成导出模拟，未运行实机旧版；原生 Windows/macOS 未测。升级保留用户改过的旧插件，需用户合并。详见[验证记录](../archive/2026-12/12-03-support-opencode-v2-plugins/verification.md)。
 
 ## 假设台账
 
@@ -105,7 +105,8 @@
 
 - P0/P1/#630：功能、测试、规范、真实 CLI 验证、提交和归档完成。归档提交只包含各自任务路径；无关工作树改动保留。
 - 生命周期 hook：评估及文档修正完成，运行时信任风险保留，不能称为安全修复。
-- 当前项：P1 OpenCode v2 生成插件兼容（`12-03-support-opencode-v2-plugins`）已验证，待提交归档。
+- 当前项：P2 monorepo 各包远程 spec 基线（`12-02-track-monorepo-spec-baselines`），尚待复现及实施。
+- 已完成：P1 OpenCode v2 生成插件兼容已提交并归档。
 - 已完成：P2 研究代理指引已提交并归档。
 - 已完成：P2 本地 hook 配置忽略已提交并归档。
 - 已完成：P1 Pi 子代理生命周期已提交并归档。
@@ -116,9 +117,9 @@
 
 ## 下一步行动
 
-- **OpenCode v2 生成插件兼容** — 状态：修复和验证完成，待提交归档。
-  - 证据：[验证记录](../12-03-support-opencode-v2-plugins/verification.md)；旧 v1 loader 要求可调用导出。
-  - 下一步：提交并使用范围限定归档，然后更新本文件的提交和归档记录。
+- **monorepo 各包远程 spec 基线** — 状态：未开始实施。
+  - 证据：[任务 PRD](../12-02-track-monorepo-spec-baselines/prd.md) 中的控制流分析；尚需真实初始化项目与 registry 模拟复现。
+  - 下一步：按任务上下文、PRD 和设计查明来源及更新语义，再完成修复和回归。
 - **后续任务** — 状态：未开始。
   - 按父 `prd.md` 顺序继续：monorepo 基线、初始化选项等。
   - 每项独立 PRD/设计、隔离验证、规范同步和提交；归档使用已修复的范围限定提交。
