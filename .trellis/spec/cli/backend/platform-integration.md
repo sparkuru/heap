@@ -659,7 +659,7 @@ Generated `.codex/hooks.json` registers `UserPromptSubmit` and `SubagentStart` c
 
 The Codex launcher walks the actual process cwd and its ancestors, chooses the nearest `.trellis` directory, and invokes the corresponding hook with the same Python interpreter. It does not use the JSON payload to select the executable. Without any `.trellis`, it falls back to cwd. The hook path remains the final argument so managed uninstall can recognize it. The child inherits stdin, stdout, and stderr and its exit status is returned. A nearer installation with a missing hook fails instead of silently selecting an outer one. `{{PYTHON_CMD}}` supports the configured host interpreter, including `python` or `py -3` on Windows.
 
-The shared subagent hook resolves its task root from the event cwd, regardless of nested `.git` directories or worktree `.git` files, and accepts a `.trellis` directory symlink. Native Codex still requires the exact parent session and never uses the single-session fallback. Non-Codex hooks retain their existing fallback policy.
+The shared subagent hook resolves its task root from the event cwd, regardless of nested `.git` directories or worktree `.git` files, and accepts a `.trellis` directory symlink. Native Codex still requires the exact parent session and never uses the single-session fallback. Non-Codex implement/check retain their compatibility fallback; research never uses it to select a write destination.
 
 Codex hashes the project hook command declaration, so changing it can require renewed `/hooks` approval. The host does not supply an authenticated source-config path to the command. A parent-approved launcher can execute a nearer nested hook, and the shared hook imports Python from the selected event root; the user explicitly chose nearest-installation behavior after this risk was reproduced. Trust the selected nested project and its Trellis runtime. This is not an execution isolation mechanism.
 
@@ -1142,7 +1142,36 @@ import { isTrellisSubagent } from "../lib/trellis-context.js"
 
 `buildPrompt()` for implement / check / finish / research **must** prepend `<!-- trellis-hook-injected -->` so generated agent definitions in `.opencode/agents/*.md` can detect a successful injection (Trellis-internal contract; OpenCode itself ignores the marker).
 
-`getActiveTask()` in `lib/trellis-context.js` itself includes the single-session fallback so any caller (`workflow-state` breadcrumb, `session-start` task status) sees the same resolved task as the prompt injector. The fallback only activates when the explicit context-key lookup misses, so multi-window setups remain isolated.
+`getActiveTask()` in `lib/trellis-context.js` retains a single-session fallback for compatibility consumers. A sole runtime record does not prove that an unmatched caller owns that task. The research prompt injector therefore does not use this fallback when selecting a write destination; other consumers retain their existing behavior.
+
+### Scenario: research output and available tools
+
+#### Scope and signatures
+
+The shared Python hook's `validated_research_task(repo_root, task_dir)` and OpenCode's `validatedResearchTask(ctx, taskRef)` validate a research output target before it enters an injected prompt. `get_research_context` / `getResearchContext` supplies the resulting scope to Claude-compatible, native Codex, and OpenCode research agents.
+
+#### Contracts
+
+- A valid active task must exist within the resolved `.trellis/tasks` tree. Support a symlinked `.trellis`, normalize supported task aliases, and reject outside/stale paths, control characters, backticks, and a `research` path that is a symlink or a non-directory.
+- Never use the sole-other-session fallback to select a research write destination, even when the caller has no identity. Exact session context and an explicit context-key override remain valid; OpenCode also accepts a validated `Active task:` dispatch hint. Implement/check compatibility fallback is unchanged.
+- If a target is valid, direct the researcher to persist findings only under that task's `research/`; forbid modifying code, specs, other task files, or other paths. If no valid target exists, instruct it to ask the caller to establish a task or explicitly authorize a location before writing. Native Codex emits no context when its strict parent session has no valid task, so the agent definition remains its fallback.
+- These are instructions, not filesystem authorization or protection against later symlink changes. A platform's sandbox and permissions remain responsible for enforcing actual writes.
+- Refer to available, configured search and documentation tools without assuming Exa. OpenCode agent templates must not contain obsolete `mcp__exa__*` permission entries or introduce a blanket MCP allow; retain other pre-existing permissions and respect user policy.
+- The shared hook and Claude/Cursor/Codex local copies must match. The repository's live OpenCode plugin has a pre-existing v2 adapter not present in the generated v1 template; synchronize the relevant guidance and validation regions without overwriting that adapter.
+
+#### Validation matrix
+
+| Condition | Required behavior |
+| --- | --- |
+| Exact session points to a valid task | Inject that task's research directory and forbid other writes. |
+| Missing/stale session with one foreign session | Do not infer the foreign task; ask for a destination. |
+| OpenCode explicit valid task hint | Use the validated hint, including with a symlinked workflow. |
+| Task or research path escapes or is unsafe | Do not present it as a write destination. |
+| Search provider absent or denied | Do not name it as required or override the user's permissions. |
+
+#### Good / bad and tests
+
+Good: a researcher writes a concise topic report under the selected task and returns its path. Bad: a prompt simultaneously requires persistence and forbids every file write, or borrows another session's sole task. Exercise generated hooks and OpenCode v1/v2 event adapters with exact, missing, stale, foreign, hinted, symlinked and escaping task paths; assert retained permissions and provider-neutral guidance. Validate built CLI output in an initialized project and record whether a live model/provider was available.
 
 ### Class-2 — Pull-based (7 platforms)
 
