@@ -38,6 +38,11 @@ import {
 } from "../templates/markdown/index.js";
 
 import { writeFile, ensureDir } from "../utils/file-writer.js";
+import {
+  localHookChoiceWarning,
+  localHookGitChoice,
+  withoutLocalHookIgnore,
+} from "../utils/local-hook-ignore.js";
 import { replacePythonCommandLiterals } from "./shared.js";
 import {
   sanitizePkgName,
@@ -180,11 +185,14 @@ export async function createWorkflowStructure(
     replacePythonCommandLiterals(workflowMd),
   );
 
-  // Copy .gitignore from templates
-  await writeFile(
-    path.join(cwd, DIR_NAMES.WORKFLOW, ".gitignore"),
-    gitignoreTemplate,
-  );
+  // A deeper ignore file would override an effective parent negation.
+  const ignorePath = path.join(cwd, DIR_NAMES.WORKFLOW, ".gitignore");
+  const hookChoice = localHookGitChoice(cwd);
+  const preserveChoice = hookChoice === "negated" || hookChoice === "tracked" || hookChoice === "unavailable";
+  if (preserveChoice) console.warn(`  ⚠ ${localHookChoiceWarning(hookChoice)}`);
+  if (!preserveChoice || !fs.existsSync(ignorePath)) {
+    await writeFile(ignorePath, preserveChoice ? withoutLocalHookIgnore(gitignoreTemplate) : gitignoreTemplate);
+  }
 
   // Copy config.yaml from templates. Fresh monorepo init includes packages in
   // the initial write so it never has to replace the just-created file.

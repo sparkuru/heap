@@ -2,9 +2,11 @@
 
 ## Boundary and design
 
-Add `hooks.local.json` to the generated `.trellis/.gitignore`. Existing projects need an idempotent update path that preserves customized ignore content instead of replacing the file wholesale; review [PR #648](https://github.com/mindfold-ai/Trellis/pull/648) and existing migration infrastructure.
+Add the anchored `/hooks.local.json` rule to the generated `.trellis/.gitignore`, so unrelated nested files with the same basename remain trackable. Before creating that file during init, respect a Git-effective negation or already-tracked local config and warn rather than overriding the choice.
 
-An explicit user negation and an already-tracked file have different Git semantics from an untracked file. Preserve explicit choices and report any case that cannot be automatically protected. The current repository already ignores the path at its root, so validate generated projects separately. Do not make the file a new source of executable shell hooks.
+Existing `.trellis/.gitignore` files are mixed user-owned content and deliberately excluded from the template hash receipt. Remove this path from generic whole-file update handling and use a dedicated idempotent append plan instead. Preserve the file's existing bytes and line endings; do not add it to the uninstall ownership receipt. Honor `update.skip` and dry-run. Before appending, ask Git about tracking and the effective ignore rule, including parent and global rules. If the effective match is a negation or the file is tracked, leave the ignore file unchanged and warn. If Git cannot establish repository state, avoid changing an existing project's rules and report the limitation. A positive existing rule can be strengthened with the canonical anchored rule.
+
+Use the metadata-preserving atomic writer, with preflight and a captured identity for existing files, instead of truncating the ignore file. A symlink, hard link, unsupported replacement filesystem or changed identity must fail without modifying it. Re-check the Git choice before publishing; no cross-file transaction can eliminate every concurrent change to a parent ignore file. Do not make the file a new source of executable shell hooks.
 
 ## Validation
 

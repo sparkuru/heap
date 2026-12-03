@@ -55,7 +55,7 @@ This contract applies to `writeFileAtomic` and its CLI callers, including templa
 
 #### 2. Signatures
 
-`writeFileAtomic(filePath: string, data: string | Uint8Array, options?: AtomicWriteOptions): void` creates or replaces the destination and throws on unsupported or unsafe cases. `requireExisting` refuses creation, while an expected identity and access fingerprint bind the write to a prior `captureFileAccessSnapshot`. The bundled internal Linux helper copies attributes using inherited descriptors; its file path must be included in the built and packed CLI.
+`writeFileAtomic(filePath: string, data: string | Uint8Array, options?: AtomicWriteOptions): void` creates or replaces the destination and throws on unsupported or unsafe cases. `requireExisting` refuses creation, `requireMissing` refuses replacement, and an expected identity and access fingerprint bind the write to a prior `captureFileAccessSnapshot`. The bundled internal Linux helper copies attributes using inherited descriptors; its file path must be included in the built and packed CLI.
 
 #### 3. Contracts
 
@@ -81,6 +81,7 @@ When ablation scrubs mixed files, retain a pre-scrub access fingerprint in memor
 | New target on an unverified platform/filesystem | Create with normal creation semantics; do not require the replacement allowlist or Python. |
 | Private temporary directory replaced by a symlink or renamed | Fail closed or keep staging bound to the original directory; never write content into the replacement. |
 | New target appears concurrently | Fail without overwriting that target. |
+| Caller requires a missing target but it already exists when the write begins | Fail without replacing it. |
 | Temporary cleanup fails after publishing a new file | Report that publication succeeded and identify the remaining temporary hard link. |
 | Pre-publication write, metadata or rename failure | Preserve the original and attempt cleanup without masking the original error. |
 
