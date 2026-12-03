@@ -4,4 +4,4 @@
 {"file": ".trellis/spec/cli/unit-test/conventions.md", "reason": "Regression and integration test conventions"}
 {"file": ".trellis/spec/cli/unit-test/integration-patterns.md", "reason": "Real temporary-project validation patterns"}
 {"file": ".trellis/tasks/12-02-upstream-issue-pr-triage/research/task-inheritance.md", "reason": "Historical task evidence and ownership decisions"}
-{"file": ".trellis/tasks/12-02-preserve-init-hash-baselines/verification.md", "reason": "Completed baseline fix and remaining per-package gap"}
+{"file": ".trellis/tasks/archive/2026-12/12-02-preserve-init-hash-baselines/verification.md", "reason": "Completed baseline fix and remaining per-package gap"}

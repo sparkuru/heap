@@ -5,6 +5,8 @@ import os from "node:os";
 import {
   computeHash,
   loadHashes,
+  loadPackageSpecRoots,
+  isPackageSpecPath,
   saveHashes,
   updateHashes,
   updateHashFromFile,
@@ -158,6 +160,32 @@ describe("updateHashes", () => {
     const loaded = loadHashes(tmpDir);
     expect(loaded["file.txt"]).toBe(computeHash("new content"));
     expect(loaded["file.txt"]).not.toBe("old-hash");
+  });
+
+  it("preserves package source boundaries across ordinary receipt writes and explicit hash removal", () => {
+    const file = ".trellis/spec/web/index.md";
+    updateHashes(tmpDir, new Map([[file, "package template"]]), {
+      packageSpecRoots: new Set([".trellis/spec/web"]),
+    });
+    saveHashes(tmpDir, { ...loadHashes(tmpDir), "another.md": "hash" });
+    removeHash(tmpDir, file);
+    expect(loadPackageSpecRoots(tmpDir)).toEqual(new Set([".trellis/spec/web"]));
+    updateHashes(tmpDir, new Map(), { clearPackageSpecRoots: true });
+    expect(loadPackageSpecRoots(tmpDir)).toEqual(new Set());
+  });
+
+  it("fails closed when package source metadata is malformed", () => {
+    const receiptPath = path.join(tmpDir, ".trellis/.template-hashes.json");
+    fs.writeFileSync(receiptPath, JSON.stringify({ __version: 2, hashes: {}, packageSpecRoots: [".trellis/spec/../outside"] }));
+    expect(() => loadPackageSpecRoots(tmpDir)).toThrow(/Invalid packageSpecRoots/);
+    expect(() => saveHashes(tmpDir, {})).toThrow(/Invalid packageSpecRoots/);
+  });
+
+  it("conservatively matches case and Unicode variants without matching siblings", () => {
+    const roots = new Set([".trellis/spec/Web"]);
+    expect(isPackageSpecPath(".trellis/spec/web/index.md", roots)).toBe(true);
+    expect(isPackageSpecPath(".trellis/spec/web-extra/index.md", roots)).toBe(false);
+    expect(isPackageSpecPath(".trellis/spec/cafe\u0301/index.md", new Set([".trellis/spec/café"]))).toBe(true);
   });
 });
 

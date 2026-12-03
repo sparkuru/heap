@@ -23,6 +23,7 @@
 | 7 | P1 | [修复 hook 根目录解析](../12-02-fix-hook-root-resolution/prd.md) | Codex 子目录和 polyrepo 场景会丢失上下文；中 |
 | 8 | P1 | [修复 Pi 子代理生命周期](../12-02-fix-pi-subagent-lifecycle/prd.md) | 失败误判、过量输出或长期等待；大，需协调终态和跨平台进程处理 |
 | 新发现 | P1 | [支持生成的 OpenCode v2 插件](../archive/2026-12/12-03-support-opencode-v2-plugins/prd.md) | 已修复并归档，保留旧版 loader 支持 |
+| 新发现 | P1 | [阻止远程规范追加穿越符号链接](../12-03-guard-remote-spec-symlinks/prd.md) | 已用真实 CLI 和模拟远程下载复现目录外写入；当前项完成后优先处理 |
 | 9 | P2 | [忽略本地 hook 配置](../12-02-ignore-local-hook-config/prd.md) | 保护新项目中的机器本地配置；小，需兼顾升级 |
 | 10 | P2 | [对齐研究代理指引](../12-02-fix-research-agent-guidance/prd.md) | 输出约束冲突及不可用的 Exa 引用；小至中 |
 | 11 | P2 | [跟踪 monorepo 各包远程 spec 基线](../12-02-track-monorepo-spec-baselines/prd.md) | 仅发生每包下载时可能缺少基线；中，需先核实来源和更新语义 |

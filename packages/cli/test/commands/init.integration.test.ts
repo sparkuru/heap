@@ -28,6 +28,7 @@ vi.mock("node:child_process", async (importOriginal) => ({
 
 const registryDownload = vi.hoisted(() => ({
   files: new Map<string, string>(),
+  filesBySource: new Map<string, Map<string, string>>(),
 }));
 
 vi.mock("giget", async () => {
@@ -35,8 +36,8 @@ vi.mock("giget", async () => {
   const path = await import("node:path");
   return {
     downloadTemplate: vi.fn(
-      async (_source: string, options: { dir: string }) => {
-        for (const [relativePath, content] of registryDownload.files) {
+      async (source: string, options: { dir: string }) => {
+        for (const [relativePath, content] of registryDownload.filesBySource.get(source) ?? registryDownload.files) {
           const targetPath = path.join(options.dir, relativePath);
           fs.mkdirSync(path.dirname(targetPath), { recursive: true });
           fs.writeFileSync(targetPath, content, "utf-8");
@@ -79,6 +80,7 @@ describe("init() integration", () => {
     vi.spyOn(console, "log").mockImplementation(noop);
     vi.spyOn(console, "error").mockImplementation(noop);
     registryDownload.files.clear();
+    registryDownload.filesBySource.clear();
     vi.mocked(execSync).mockClear();
     vi.mocked(execSync).mockImplementation(((cmd: string) => {
       const expectedPythonCmd =
@@ -1907,6 +1909,282 @@ describe("init() integration", () => {
       computeHash("# remote spec\n"),
     );
     expect(hashes[".trellis/spec/index.md"]).toBe(computeHash("# remote spec\n"));
+  });
+
+  it("tracks per-package remote specs without a top-level registry download", async () => {
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/web", name: "@app/web" },
+      { rel: "packages/api", name: "@app/api" },
+    ]);
+    registryDownload.files.set("index.md", "# per-package remote spec\n");
+    const index = JSON.stringify({
+      version: 1,
+      templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }],
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      text: () => Promise.resolve(index),
+      json: () => Promise.resolve(JSON.parse(index)),
+    }));
+
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true, template: "example" });
+
+    const hashes = loadHashes(tmpDir);
+    for (const pkg of ["web", "api"]) {
+      const file = `.trellis/spec/${pkg}/index.md`;
+      expect(fs.readFileSync(path.join(tmpDir, file), "utf-8")).toBe("# per-package remote spec\n");
+      expect(hashes[file]).toBe(computeHash("# per-package remote spec\n"));
+    }
+    const receipt = JSON.parse(fs.readFileSync(path.join(tmpDir, ".trellis/.template-hashes.json"), "utf-8")) as { packageSpecRoots: string[] };
+    expect(receipt.packageSpecRoots).toEqual([".trellis/spec/api", ".trellis/spec/web"]);
+  });
+
+  it("tracks independently selected package sources without inventing a global registry", async () => {
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/web", name: "@app/web" },
+      { rel: "packages/api", name: "@app/api" },
+    ]);
+    registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/specs/web", new Map([["index.md", "# web source\n"]]));
+    registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/specs/api", new Map([["index.md", "# api source\n"]]));
+    const index = JSON.stringify({ version: 1, templates: [
+      { id: "web-spec", type: "spec", name: "Web", path: "specs/web" },
+      { id: "api-spec", type: "spec", name: "API", path: "specs/api" },
+    ] });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(index), json: () => Promise.resolve(JSON.parse(index)) }));
+    const inquirer = (await import("inquirer")).default;
+    vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
+      const question = (Array.isArray(questions) ? questions[0] : questions) as { name?: string; message?: string };
+      if (question.name === "specSource") return Promise.resolve({ specSource: "remote" });
+      if (question.name === "templateId") return Promise.resolve({ templateId: question.message?.includes("web") ? "web-spec" : "api-spec" });
+      throw new Error(`Unexpected prompt: ${question.name}`);
+    }) as never);
+
+    await init({ cursor: true, user: "alice", monorepo: true });
+
+    const hashes = loadHashes(tmpDir);
+    expect(hashes[".trellis/spec/web/index.md"]).toBe(computeHash("# web source\n"));
+    expect(hashes[".trellis/spec/api/index.md"]).toBe(computeHash("# api source\n"));
+    expect(fs.readFileSync(path.join(tmpDir, ".trellis/config.yaml"), "utf-8")).not.toMatch(/^registry:\s*$/m);
+  });
+
+  it("tracks a configured-registry package when the separate top-level download is skipped", async () => {
+    setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
+    registryDownload.files.set("index.md", "# registry package\n");
+    const index = JSON.stringify({ version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(index), json: () => Promise.resolve(JSON.parse(index)) }));
+
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true, registry: "gitlab:local/registry/marketplace", template: "example" });
+
+    expect(loadHashes(tmpDir)[".trellis/spec/web/index.md"]).toBe(computeHash("# registry package\n"));
+    const receipt = JSON.parse(fs.readFileSync(path.join(tmpDir, ".trellis/.template-hashes.json"), "utf-8")) as { packageSpecRoots: string[] };
+    expect(receipt.packageSpecRoots).toEqual([".trellis/spec/web"]);
+    expect(fs.readFileSync(path.join(tmpDir, ".trellis/config.yaml"), "utf-8")).not.toMatch(/^registry:\s*$/m);
+  });
+
+  it("does not adopt an existing package directory skipped by the downloader", async () => {
+    setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
+    const dir = path.join(tmpDir, ".trellis/spec/web");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "index.md"), "# user spec\n");
+    registryDownload.files.set("remote.md", "# should not appear\n");
+    const index = JSON.stringify({ version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(JSON.parse(index)) }));
+
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true, template: "example" });
+
+    expect(loadHashes(tmpDir)).not.toHaveProperty(".trellis/spec/web/index.md");
+    expect(fs.existsSync(path.join(dir, "remote.md"))).toBe(false);
+    const receipt = JSON.parse(fs.readFileSync(path.join(tmpDir, ".trellis/.template-hashes.json"), "utf-8")) as { packageSpecRoots?: string[] };
+    expect(receipt.packageSpecRoots).toBeUndefined();
+  });
+
+  it.skipIf(process.platform === "win32")("refuses package append through a symlink before downloading", async () => {
+    setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
+    const spec = path.join(tmpDir, ".trellis/spec");
+    const outside = path.join(tmpDir, "outside");
+    fs.mkdirSync(spec, { recursive: true });
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(outside, "user.md"), "# preserve\n");
+    fs.symlinkSync(outside, path.join(spec, "web"), "dir");
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(init({ yes: true, cursor: true, user: "alice", monorepo: true, template: "example", append: true })).rejects.toThrow(/symlinked package spec/);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(fs.readFileSync(path.join(outside, "user.md"), "utf-8")).toBe("# preserve\n");
+    expect(fs.readdirSync(outside)).toEqual(["user.md"]);
+  });
+
+  it.skipIf(process.platform === "win32")("leaves a skipped symlinked package directory entirely untouched", async () => {
+    setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
+    const spec = path.join(tmpDir, ".trellis/spec");
+    const outside = path.join(tmpDir, "outside");
+    fs.mkdirSync(spec, { recursive: true });
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(outside, "user.md"), "# preserve\n");
+    fs.symlinkSync(outside, path.join(spec, "web"), "dir");
+    const index = { version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(index) }));
+
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true, template: "example" });
+
+    expect(fs.readdirSync(outside)).toEqual(["user.md"]);
+    expect(fs.readFileSync(path.join(outside, "user.md"), "utf-8")).toBe("# preserve\n");
+    expect(loadHashes(tmpDir)).not.toHaveProperty(".trellis/spec/web/user.md");
+  });
+
+  it("preserves untouched package baselines under append and repeated skip", async () => {
+    setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true });
+    const existing = ".trellis/spec/web/index.md";
+    const userOnly = ".trellis/spec/web/user-only.md";
+    const added = ".trellis/spec/web/remote.md";
+    fs.writeFileSync(path.join(tmpDir, existing), "# user edit\n");
+    fs.writeFileSync(path.join(tmpDir, userOnly), "# user only\n");
+    saveHashes(tmpDir, { ...loadHashes(tmpDir), [existing]: computeHash("# previous baseline\n") });
+    registryDownload.files.set("index.md", "# remote template\n");
+    registryDownload.files.set("remote.md", "# new remote\n");
+    const index = JSON.stringify({ version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(index), json: () => Promise.resolve(JSON.parse(index)) }));
+
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true, template: "example", append: true });
+    let hashes = loadHashes(tmpDir);
+    expect(hashes[existing]).toBe(computeHash("# previous baseline\n"));
+    expect(hashes).not.toHaveProperty(userOnly);
+    expect(hashes[added]).toBe(computeHash("# new remote\n"));
+    fs.writeFileSync(path.join(tmpDir, added), "# later edit\n");
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true, template: "example" });
+    hashes = loadHashes(tmpDir);
+    expect(hashes[added]).toBe(computeHash("# new remote\n"));
+    expect(fs.readFileSync(path.join(tmpDir, added), "utf-8")).toBe("# later edit\n");
+    registryDownload.files.set("later.md", "# later addition\n");
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true, template: "example", append: true });
+    hashes = loadHashes(tmpDir);
+    expect(hashes[added]).toBe(computeHash("# new remote\n"));
+    expect(hashes[".trellis/spec/web/later.md"]).toBe(computeHash("# later addition\n"));
+  });
+
+  it("records package-only overwrites without adopting unrelated spec files", async () => {
+    setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true });
+    const unrelated = ".trellis/spec/unrelated.md";
+    fs.writeFileSync(path.join(tmpDir, unrelated), "# user only\n");
+    fs.writeFileSync(path.join(tmpDir, ".trellis/spec/web/index.md"), "# old user edit\n");
+    registryDownload.files.set("index.md", "# explicitly replaced\n");
+    const index = JSON.stringify({ version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(JSON.parse(index)) }));
+
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true, template: "example", overwrite: true });
+
+    expect(loadHashes(tmpDir)[".trellis/spec/web/index.md"]).toBe(computeHash("# explicitly replaced\n"));
+    expect(loadHashes(tmpDir)).not.toHaveProperty(unrelated);
+    expect(fs.readFileSync(path.join(tmpDir, unrelated), "utf-8")).toBe("# user only\n");
+  });
+
+  it("records only the final files when package names share a destination and overwrite is explicit", async () => {
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/a", name: "@a/shared" },
+      { rel: "packages/b", name: "@b/shared" },
+    ]);
+    registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/specs/first", new Map([["old.md", "# first\n"]]));
+    registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/specs/second", new Map([["new.md", "# second\n"]]));
+    const index = { version: 1, templates: [
+      { id: "first", type: "spec", name: "First", path: "specs/first" },
+      { id: "second", type: "spec", name: "Second", path: "specs/second" },
+    ] };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(index) }));
+    const inquirer = (await import("inquirer")).default;
+    vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
+      const question = (Array.isArray(questions) ? questions[0] : questions) as { name?: string; message?: string };
+      if (question.name === "specSource") return Promise.resolve({ specSource: "remote" });
+      if (question.name === "templateId") return Promise.resolve({ templateId: question.message?.includes("@a/") ? "first" : "second" });
+      throw new Error(`Unexpected prompt: ${question.name}`);
+    }) as never);
+
+    await init({ cursor: true, user: "alice", monorepo: true, overwrite: true });
+
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec/shared/old.md"))).toBe(false);
+    expect(loadHashes(tmpDir)).not.toHaveProperty(".trellis/spec/shared/old.md");
+    expect(loadHashes(tmpDir)[".trellis/spec/shared/new.md"]).toBe(computeHash("# second\n"));
+  });
+
+  it.skipIf(process.platform === "win32" || process.platform === "darwin")("retains both baselines for case-distinct package directories on a case-sensitive filesystem", async () => {
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/a", name: "Web" },
+      { rel: "packages/b", name: "web" },
+    ]);
+    registryDownload.files.set("index.md", "# remote\n");
+    const index = { version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(index) }));
+
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true, template: "example", overwrite: true });
+
+    expect(loadHashes(tmpDir)[".trellis/spec/Web/index.md"]).toBe(computeHash("# remote\n"));
+    expect(loadHashes(tmpDir)[".trellis/spec/web/index.md"]).toBe(computeHash("# remote\n"));
+  });
+
+  it("rejects malformed package source metadata before an overwrite downloads anything", async () => {
+    setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true });
+    const file = path.join(tmpDir, ".trellis/spec/web/index.md");
+    fs.writeFileSync(file, "# preserved\n");
+    const receipt = path.join(tmpDir, ".trellis/.template-hashes.json");
+    fs.writeFileSync(receipt, JSON.stringify({ __version: 2, hashes: loadHashes(tmpDir), packageSpecRoots: ["../outside"] }));
+    registryDownload.files.set("index.md", "# would replace\n");
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(init({ yes: true, cursor: true, user: "alice", monorepo: true, template: "example", overwrite: true })).rejects.toThrow(/Invalid packageSpecRoots/);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(fs.readFileSync(file, "utf-8")).toBe("# preserved\n");
+  });
+
+  it("does not let a project registry update replace or add files inside independent package specs", async () => {
+    setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
+    registryDownload.files.set("index.md", "# package source\n");
+    const index = JSON.stringify({ version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] });
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => ({
+      ok: true,
+      text: () => Promise.resolve(index),
+      json: () => Promise.resolve(url.includes("registry.npmjs.org") ? { version: VERSION } : JSON.parse(index)),
+    })));
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true, template: "example" });
+    const config = path.join(tmpDir, ".trellis/config.yaml");
+    fs.appendFileSync(config, "\nregistry:\n  spec:\n    source: gitlab:local/registry/marketplace\n    template: example\n");
+    registryDownload.files.clear();
+    registryDownload.files.set("web/index.md", "# unrelated global source\n");
+    registryDownload.files.set("web/extra.md", "# unrelated new file\n");
+    registryDownload.files.set("WEB/variant.md", "# conservatively excluded\n");
+    registryDownload.files.set("shared.md", "# global file\n");
+
+    await update({ skipAll: true });
+
+    expect(fs.readFileSync(path.join(tmpDir, ".trellis/spec/web/index.md"), "utf-8")).toBe("# package source\n");
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec/web/extra.md"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec/WEB/variant.md"))).toBe(false);
+    expect(fs.readFileSync(path.join(tmpDir, ".trellis/spec/shared.md"), "utf-8")).toBe("# global file\n");
+    expect(loadHashes(tmpDir)[".trellis/spec/web/index.md"]).toBe(computeHash("# package source\n"));
+    const receipt = JSON.parse(fs.readFileSync(path.join(tmpDir, ".trellis/.template-hashes.json"), "utf-8")) as { packageSpecRoots: string[] };
+    expect(receipt.packageSpecRoots).toContain(".trellis/spec/web");
+    await update({ force: true });
+    expect(fs.readFileSync(path.join(tmpDir, ".trellis/spec/web/index.md"), "utf-8")).toBe("# package source\n");
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec/web/extra.md"))).toBe(false);
+  });
+
+  it("clears package-source markers when a later top-level overwrite replaces the spec tree", async () => {
+    setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
+    registryDownload.files.set("index.md", "# package source\n");
+    const index = JSON.stringify({ version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(index), json: () => Promise.resolve(JSON.parse(index)) }));
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true, template: "example" });
+    registryDownload.files.set("index.md", "# global replacement\n");
+
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true, template: "example", registry: "gitlab:local/registry/marketplace", overwrite: true });
+
+    const receipt = JSON.parse(fs.readFileSync(path.join(tmpDir, ".trellis/.template-hashes.json"), "utf-8")) as { packageSpecRoots?: string[] };
+    expect(receipt.packageSpecRoots).toBeUndefined();
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec/web/index.md"))).toBe(false);
+    expect(fs.readFileSync(path.join(tmpDir, ".trellis/spec/index.md"), "utf-8")).toBe("# global replacement\n");
   });
 
   it("#19 polyrepo: writes git: true for sibling .git packages", async () => {
