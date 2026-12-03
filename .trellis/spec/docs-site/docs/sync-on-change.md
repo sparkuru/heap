@@ -1,6 +1,8 @@
 # Docs-Site Sync Matrix
 
-> When Trellis changes **workflow**, **platforms**, **commands**, or **skills**, which docs-site pages must update in lockstep. A concrete "Audit ALL Writers" checklist for documentation.
+> Historical mapping between Trellis workflow, platform, command, and skill changes and related docs-site pages.
+
+> Historical reference: this matrix does not impose an update or check on ordinary heap changes. Consult it only for an explicitly requested docs-site update.
 
 ---
 
@@ -8,7 +10,7 @@
 
 Docs-site is tracked in the heap repository alongside template code, but its documentation can still lag behind. Missing a doc-update on a shipping change produces false claims (docs say "run `init-context`" when the command has been removed). This has happened — see the init-context-removal task (2026-04-23) where 8 MDX pages still referenced the removed command after one implementation pass.
 
-Rule of thumb: **if the change touches `packages/cli/src/templates/` or `packages/cli/src/migrations/`, grep the matrix below before merging.**
+When an explicit site update covers `packages/cli/src/templates/` or `packages/cli/src/migrations/`, use the matrix below to identify the related historical pages.
 
 ## Version Scope Gate
 

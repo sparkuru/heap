@@ -20,7 +20,7 @@ const available =
   commandAvailable("git", ["--version"]) &&
   commandAvailable("sh", ["-c", "exit 0"]);
 
-describe.skipIf(!available)("root pre-commit docs isolation", () => {
+describe.skipIf(!available)("root pre-commit config isolation", () => {
   let repo: string;
   let env: NodeJS.ProcessEnv;
 
@@ -43,12 +43,12 @@ describe.skipIf(!available)("root pre-commit docs isolation", () => {
   }
 
   beforeEach(() => {
-    repo = fs.mkdtempSync(path.join(os.tmpdir(), "heap-pre-commit-docs-"));
+    repo = fs.mkdtempSync(path.join(os.tmpdir(), "heap-pre-commit-config-"));
     const bin = path.join(repo, "bin");
     const home = path.join(repo, "home");
-    const docs = path.join(repo, "docs-site");
+    const nestedPackage = path.join(repo, "nested-package");
     const emptyHooks = path.join(repo, "empty-hooks");
-    for (const dir of [bin, home, docs, emptyHooks]) {
+    for (const dir of [bin, home, nestedPackage, emptyHooks]) {
       fs.mkdirSync(dir);
     }
     env = {
@@ -77,16 +77,16 @@ describe.skipIf(!available)("root pre-commit docs isolation", () => {
       path.join(repo, ".lintstagedrc"),
     );
     fs.writeFileSync(
-      path.join(docs, "package.json"),
+      path.join(nestedPackage, "package.json"),
       JSON.stringify({
         "lint-staged": { "*.md": "node nested-formatter.cjs" },
       }),
     );
     fs.writeFileSync(
-      path.join(docs, "nested-formatter.cjs"),
+      path.join(nestedPackage, "nested-formatter.cjs"),
       `const fs = require("node:fs");\nconst path = require("node:path");\nfs.appendFileSync(process.argv.at(-1), "nested formatter ran\\n");\nfs.writeFileSync(path.join(__dirname, "nested-ran"), "yes");\n`,
     );
-    fs.writeFileSync(path.join(docs, "guide.md"), "# Baseline\n");
+    fs.writeFileSync(path.join(nestedPackage, "guide.md"), "# Baseline\n");
 
     git("init", "-q");
     git("config", "user.name", "Pre-commit Fixture");
@@ -94,7 +94,7 @@ describe.skipIf(!available)("root pre-commit docs isolation", () => {
     git("config", "commit.gpgsign", "false");
     git("config", "core.autocrlf", "false");
     git("config", "core.hooksPath", emptyHooks);
-    git("add", "--", ".lintstagedrc", "docs-site");
+    git("add", "--", ".lintstagedrc", "nested-package");
     git("commit", "-q", "-m", "baseline");
   });
 
@@ -102,12 +102,12 @@ describe.skipIf(!available)("root pre-commit docs isolation", () => {
     if (repo) fs.rmSync(repo, { recursive: true, force: true });
   });
 
-  it("uses the root config without invoking a nested docs formatter", () => {
-    const guide = path.join(repo, "docs-site/guide.md");
-    const marker = path.join(repo, "docs-site/nested-ran");
+  it("uses the root config without invoking a nested package formatter", () => {
+    const guide = path.join(repo, "nested-package/guide.md");
+    const marker = path.join(repo, "nested-package/nested-ran");
     const content = "# Distinct heading  \n\n  Keep this spacing.  \n";
     fs.writeFileSync(guide, content);
-    git("add", "--", "docs-site/guide.md");
+    git("add", "--", "nested-package/guide.md");
 
     // Without the explicit root config, lint-staged discovers the nested
     // package configuration and actually rewrites this staged Markdown file.
@@ -117,13 +117,13 @@ describe.skipIf(!available)("root pre-commit docs isolation", () => {
     expect(fs.readFileSync(guide, "utf8")).toBe(
       `${content}nested formatter ran\n`,
     );
-    expect(git("show", ":docs-site/guide.md")).toBe(
+    expect(git("show", ":nested-package/guide.md")).toBe(
       `${content}nested formatter ran\n`,
     );
 
     fs.unlinkSync(marker);
     fs.writeFileSync(guide, content);
-    git("add", "--", "docs-site/guide.md");
+    git("add", "--", "nested-package/guide.md");
 
     const hook = run("sh", [hookPath]);
     expect(hook.status, `${hook.stdout}\n${hook.stderr}`).toBe(0);
@@ -135,12 +135,12 @@ describe.skipIf(!available)("root pre-commit docs isolation", () => {
     );
     expect(fs.existsSync(marker)).toBe(false);
     expect(fs.readFileSync(guide, "utf8")).toBe(content);
-    expect(git("show", ":docs-site/guide.md")).toBe(content);
+    expect(git("show", ":nested-package/guide.md")).toBe(content);
   });
 
   it("stops before tests when lint-staged fails", () => {
     const content = "# Failing lint fixture\n";
-    fs.writeFileSync(path.join(repo, "docs-site/guide.md"), content);
+    fs.writeFileSync(path.join(repo, "nested-package/guide.md"), content);
     fs.writeFileSync(
       path.join(repo, ".lintstagedrc"),
       JSON.stringify({ "*.md": "node failing-linter.cjs" }),
@@ -149,7 +149,7 @@ describe.skipIf(!available)("root pre-commit docs isolation", () => {
       path.join(repo, "failing-linter.cjs"),
       `require("node:fs").writeFileSync("failing-linter-ran", "yes");\nprocess.exit(23);\n`,
     );
-    git("add", "--", ".lintstagedrc", "docs-site/guide.md");
+    git("add", "--", ".lintstagedrc", "nested-package/guide.md");
 
     const hook = run("sh", [hookPath]);
     expect(hook.status, `${hook.stdout}\n${hook.stderr}`).not.toBe(0);
@@ -160,9 +160,9 @@ describe.skipIf(!available)("root pre-commit docs isolation", () => {
     expect(
       fs.readFileSync(path.join(repo, "lint-staged-status"), "utf8"),
     ).not.toBe("0\n");
-    expect(fs.readFileSync(path.join(repo, "docs-site/guide.md"), "utf8")).toBe(
-      content,
-    );
-    expect(git("show", ":docs-site/guide.md")).toBe(content);
+    expect(
+      fs.readFileSync(path.join(repo, "nested-package/guide.md"), "utf8"),
+    ).toBe(content);
+    expect(git("show", ":nested-package/guide.md")).toBe(content);
   });
 });

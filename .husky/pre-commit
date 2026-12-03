@@ -1,6 +1,6 @@
 set -eu
 
-# The nested docs-site package has its own lint-staged config and toolchain.
+# Force the root config so nested packages cannot select a separate toolchain.
 pnpm lint-staged --config .lintstagedrc
 
 # Git sets GIT_DIR/GIT_WORK_TREE/GIT_INDEX_FILE/GIT_COMMON_DIR for the hook's

@@ -15,7 +15,7 @@ load the right guidance.
 | --- | --- | --- | --- | --- |
 | `cli` | `packages/cli` | `@mindfoldhq/trellis` | `.trellis/spec/cli/**` | User-facing CLI, templates, migrations, release scripts, and platform configurators. |
 | `core` | `packages/core` | `@mindfoldhq/trellis-core` | `.trellis/spec/core/**` | Reusable SDK/domain primitives for channel, mem, task, and testing APIs. |
-| `docs-site` | `docs-site` | `trellis-docs` | `.trellis/spec/docs-site/**` | Mintlify documentation site tracked in heap; not part of `pnpm-workspace.yaml`. |
+| `docs-site` | `docs-site` | `trellis-docs` | `.trellis/spec/docs-site/**` | Historical documentation snapshot tracked in heap; outside the root workspace and routine maintenance. |
 
 ## Workspace And Repository Ownership
 
@@ -27,8 +27,8 @@ load the right guidance.
   not part of the root pnpm workspace. Its own `pnpm-workspace.yaml` makes
   installs in that directory use its own lockfile and dependencies.
 - Root pre-commit explicitly uses the root `.lintstagedrc`, avoiding automatic
-  discovery of docs-site's separate formatting toolchain. CI installs the
-  docs dependencies with lifecycle scripts disabled and runs its own lint.
+  discovery of nested formatting toolchains. CI and releases do not install,
+  lint, or require updates to the docs-site snapshot.
 - The imported `docs-site/.husky/commit-msg` remains source history; it is not
   a heap Git hook. Heap does not automatically enforce that former docs-only
   commitlint policy. Enabling a repository-wide policy requires a separate

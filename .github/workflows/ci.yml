@@ -10,9 +10,9 @@ on:
       - 'pnpm-workspace.yaml'
       - 'package.json'
       - 'marketplace/**'
-      - 'docs-site/**'
       - '**/*.py'
       - '.github/workflows/ci.yml'
+      - '!docs-site/**'
   pull_request:
     branches: [main]
     paths:
@@ -22,9 +22,9 @@ on:
       - 'pnpm-workspace.yaml'
       - 'package.json'
       - 'marketplace/**'
-      - 'docs-site/**'
       - '**/*.py'
       - '.github/workflows/ci.yml'
+      - '!docs-site/**'
 
 jobs:
   build:
@@ -46,7 +46,7 @@ jobs:
       - name: Check Python 3.9 syntax
         run: |
           export PYTHONPYCACHEPREFIX="$RUNNER_TEMP/trellis-pycache"
-          git ls-files -z '*.py' | xargs -0 python -m py_compile
+          git ls-files -z -- '*.py' ':(top,exclude)docs-site/**' | xargs -0 python -m py_compile
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -83,25 +83,3 @@ jobs:
           test -d packages/cli/dist
           test -f packages/cli/dist/index.js
           echo "Build verification passed"
-
-  docs:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10.32.1
-
-      - name: Install docs dependencies
-        run: pnpm --dir docs-site install --frozen-lockfile --ignore-scripts
-
-      - name: Lint docs
-        run: pnpm --dir docs-site run lint

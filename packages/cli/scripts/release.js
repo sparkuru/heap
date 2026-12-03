@@ -4,7 +4,7 @@
  *
  * This keeps package.json as a thin command table while the release sequence
  * stays in one place:
- *   manifest/docs guards -> tests -> pre-release commit -> synchronized bump
+ *   manifest guard -> tests -> pre-release commit -> synchronized bump
  *   -> version check -> version commit -> tag -> push
  */
 import { execSync } from "node:child_process";
@@ -48,12 +48,6 @@ function output(command, options = {}) {
     stdio: ["pipe", "pipe", "pipe"],
     encoding: "utf-8",
   }).trim();
-}
-
-function docsGuard(type) {
-  if (type === "beta" || type === "rc" || type === "promote") {
-    run(`node scripts/check-docs-changelog.js --type ${type}`);
-  }
 }
 
 const PRERELEASE_TYPES = new Set(["beta", "rc"]);
@@ -126,7 +120,6 @@ function main() {
   console.log(`releasing ${type} from branch "${branch}"`);
 
   run("node scripts/check-manifest-continuity.js");
-  docsGuard(type);
   run("pnpm --filter @mindfoldhq/trellis-core test");
   run("pnpm test");
 
