@@ -311,3 +311,39 @@ Scope research output to validated task context and use configured search tools.
 ### Next Steps
 
 - Track and address generated OpenCode v2 plugin compatibility while preserving supported v1 behavior.
+
+
+## Session 10: Support generated OpenCode v2 plugins
+<!-- trellis-session: v=2 fp=8fb5737369d06744 -->
+
+**Date**: 2026-12-03
+**Task**: Support generated OpenCode v2 plugins
+**Branch**: `main`
+
+### Summary
+
+Support v1 callable loaders and v2 plugin events with safe host selection and preserve customized files.
+
+### Main Changes
+
+- Synchronize generated and local OpenCode adapters and document version fallback.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `2c55db50` | fix(opencode): support v2 plugin events alongside v1 |
+| `769a4381` | chore(task): archive 12-03-support-opencode-v2-plugins |
+| `cd426ab4` | docs(task): record OpenCode plugin completion |
+
+### Testing
+
+- [OK] Core 399 passed, 1 skipped; CLI 2111 passed; build, lint, typecheck and real isolated OpenCode 2.2.6 with simulated model passed.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Investigate per-package monorepo spec baselines.
