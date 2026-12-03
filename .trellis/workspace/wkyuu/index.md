@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 9
+- **Total Sessions**: 10
 - **Last Active**: 2026-12-03
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~313 | Active |
+| `journal-1.md` | ~349 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 10 | 2026-12-03 | Support generated OpenCode v2 plugins | `2c55db50`, `769a4381`, `cd426ab4` | `main` |
 | 9 | 2026-12-03 | Align research agent guidance | `0728c072`, `0182db65` | `main` |
 | 8 | 2026-12-03 | Protect local hook configuration | `b8f630c1`, `ed3dd041` | `main` |
 | 7 | 2026-12-03 | Fix Pi subagent lifecycle | `074bce7b`, `5d6015ea` | `main` |
