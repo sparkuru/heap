@@ -544,14 +544,14 @@ def resolve_active_task(
     platform_input: dict[str, Any] | None = None,
     platform: str | None = None,
     *,
-    allow_single_session_fallback: bool = True,
+    allow_single_session_fallback: bool = False,
     allow_environment_context: bool = True,
 ) -> ActiveTask: ...
 ```
 
 The native hook path calls this resolver with `platform="codex"`,
 `allow_single_session_fallback=False`, and
-`allow_environment_context=False`. Other callers retain both defaults.
+`allow_environment_context=False`. Other callers retain the strict fallback default unless they explicitly opt in.
 
 #### 3. Contracts
 
@@ -644,6 +644,48 @@ model-visible payload survived host truncation.
 
 **Correct:** let `Full hook output saved to: <path>` take precedence, read that
 file first, and use the role-specific pull fallback only when recovery fails.
+
+### Scenario: Hook installation root resolution
+
+#### 1. Scope / Trigger
+
+Codex hook commands run in the session working directory, which may be below the Trellis installation or inside a nested Git repository. Shared subagent hooks also need the Trellis root for task and context lookup.
+
+#### 2. Signatures
+
+Generated `.codex/hooks.json` registers `UserPromptSubmit` and `SubagentStart` commands using `{{PYTHON_CMD}} -X utf8 -c <launcher> .codex/hooks/<script>.py`. `find_repo_root(start_path: str) -> str | None` in the shared subagent hook returns the nearest ancestor containing a `.trellis` directory.
+
+#### 3. Contracts
+
+The Codex launcher walks the actual process cwd and its ancestors, chooses the nearest `.trellis` directory, and invokes the corresponding hook with the same Python interpreter. It does not use the JSON payload to select the executable. Without any `.trellis`, it falls back to cwd. The hook path remains the final argument so managed uninstall can recognize it. The child inherits stdin, stdout, and stderr and its exit status is returned. A nearer installation with a missing hook fails instead of silently selecting an outer one. `{{PYTHON_CMD}}` supports the configured host interpreter, including `python` or `py -3` on Windows.
+
+The shared subagent hook resolves its task root from the event cwd, regardless of nested `.git` directories or worktree `.git` files, and accepts a `.trellis` directory symlink. Native Codex still requires the exact parent session and never uses the single-session fallback. Non-Codex hooks retain their existing fallback policy.
+
+Codex hashes the project hook command declaration, so changing it can require renewed `/hooks` approval. The host does not supply an authenticated source-config path to the command. A parent-approved launcher can execute a nearer nested hook, and the shared hook imports Python from the selected event root; the user explicitly chose nearest-installation behavior after this risk was reproduced. Trust the selected nested project and its Trellis runtime. This is not an execution isolation mechanism.
+
+#### 4. Validation & Error Matrix
+
+| Condition | Required behavior |
+| --- | --- |
+| Root, nested directory, nested Git repo, or linked worktree | Both generated Codex commands locate the installation and preserve task context. |
+| Trellis installed below a larger Git root | Select the installation, not the Git top level. |
+| Nearest `.trellis` is a file or broken link | Ignore the invalid marker and continue looking upward. |
+| Nearest valid installation has no matching script | Fail without executing an outer installation's script. |
+| Shared hook has no valid Trellis root | Exit successfully without injected context. |
+| Child hook exits nonzero or writes stderr | Return the same status and stderr; stdin and stdout remain intact. |
+| Missing or unrelated Codex parent session | Emit no native subagent context; never borrow another session. |
+
+#### 5. Good / Base / Bad Cases
+
+Good: a child Git repository inherits the enclosing Trellis task while the command executes its selected installation's hook. Base: a single project starts Codex at its installation root. Bad: use `git rev-parse --show-toplevel` when Trellis was initialized inside a larger checkout, or treat a command hash as proof that a dynamically selected nested script is trusted.
+
+#### 6. Tests Required
+
+Execute both generated commands with real input and task contexts from roots, nested Git directories, paths containing spaces, installations below a Git root, worktrees, and symlinked `.trellis` directories. Assert nearest-root selection, streams and exit codes, missing marker behavior, exact-session isolation, Windows command rendering, and managed update/uninstall behavior. Record whether native Windows and live Codex trust review were tested.
+
+#### 7. Wrong vs Correct
+
+Wrong: invoke `.codex/hooks/<script>.py` relative to session cwd, or equate the nearest `.git` with the Trellis root. Correct: resolve the nearest `.trellis` from the execution cwd for the launcher and from the event cwd for shared context lookup, with the trust limitation above.
 
 ### Step 7: Documentation
 
