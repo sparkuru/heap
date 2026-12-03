@@ -437,43 +437,42 @@ def cmd_list(args: argparse.Namespace) -> int:
 
     # Display tasks hierarchically
     count = 0
+    visited: set[str] = set()
 
-    def _print_task(dir_name: str, indent: int = 0) -> None:
+    def _print_task(root_name: str) -> None:
         nonlocal count
-        t = all_tasks[dir_name]
+        pending = [(root_name, 0)]
+        while pending:
+            dir_name, indent = pending.pop()
+            if dir_name in visited:
+                continue
+            visited.add(dir_name)
+            t = all_tasks[dir_name]
 
-        # Apply --mine filter
-        if filter_mine and (t.assignee or "-") != developer:
-            return
+            matches_mine = not filter_mine or (t.assignee or "-") == developer
+            matches_status = not filter_status or t.status == filter_status
+            child_indent = indent
+            if matches_mine and matches_status:
+                relative_path = f"{DIR_WORKFLOW}/{DIR_TASKS}/{dir_name}"
+                marker = ""
+                if relative_path == current_task:
+                    marker = f" {colored('<- current', Colors.GREEN)}"
 
-        # Apply --status filter
-        if filter_status and t.status != filter_status:
-            return
+                progress = children_progress(t.children, all_statuses)
+                status_label = _display_status(t, all_statuses)
+                pkg_tag = f" @{t.package}" if t.package else ""
+                prefix = "  " * indent + "  - "
 
-        relative_path = f"{DIR_WORKFLOW}/{DIR_TASKS}/{dir_name}"
-        marker = ""
-        if relative_path == current_task:
-            marker = f" {colored('<- current', Colors.GREEN)}"
+                if filter_mine:
+                    print(f"{prefix}{dir_name}/ ({status_label}){pkg_tag}{progress}{marker}")
+                else:
+                    print(f"{prefix}{dir_name}/ ({status_label}){pkg_tag}{progress} [{colored(t.assignee or '-', Colors.CYAN)}]{marker}")
+                count += 1
+                child_indent += 1
 
-        # Children progress
-        progress = children_progress(t.children, all_statuses)
-        status_label = _display_status(t, all_statuses)
-
-        # Package tag
-        pkg_tag = f" @{t.package}" if t.package else ""
-
-        prefix = "  " * indent + "  - "
-
-        if filter_mine:
-            print(f"{prefix}{dir_name}/ ({status_label}){pkg_tag}{progress}{marker}")
-        else:
-            print(f"{prefix}{dir_name}/ ({status_label}){pkg_tag}{progress} [{colored(t.assignee or '-', Colors.CYAN)}]{marker}")
-        count += 1
-
-        # Print children indented
-        for child_name in t.children:
-            if child_name in all_tasks:
-                _print_task(child_name, indent + 1)
+            for child_name in reversed(t.children):
+                if child_name in all_tasks:
+                    pending.append((child_name, child_indent))
 
     # Display only top-level tasks: those without a parent, plus orphans
     # whose recorded parent is not (or no longer) in the active set — a
@@ -481,6 +480,11 @@ def cmd_list(args: argparse.Namespace) -> int:
     for dir_name in sorted(all_tasks.keys()):
         parent = all_tasks[dir_name].parent
         if not parent or parent not in all_tasks:
+            _print_task(dir_name)
+
+    # One-sided links and cycles may leave tasks unreachable from any root.
+    for dir_name in sorted(all_tasks.keys()):
+        if dir_name not in visited:
             _print_task(dir_name)
 
     if count == 0:

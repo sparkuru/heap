@@ -610,7 +610,7 @@ a `.current-task` fallback or a Python hook directory.
 ##### 2. Signatures
 
 - `python3 .trellis/scripts/task.py create "<title>" [--slug <slug>] [--description <text>] [--no-start]`
-- `python3 .trellis/scripts/task.py start <task-dir>`
+- `python3 .trellis/scripts/task.py start <task-dir> [--switch]`
 - `python3 .trellis/scripts/task.py current [--source] [--json]`
 - `python3 .trellis/scripts/task.py list [--mine] [--status <status>] [--json]`
 - `python3 .trellis/scripts/task.py finish`
@@ -626,9 +626,10 @@ a `.current-task` fallback or a Python hook directory.
   `task.json` and `prd.md`. Missing or whitespace-only descriptions are stored
   as `""` and emit a warning on stderr.
 - Unless `--no-start` is passed, `task.py create` best-effort activates the new
-  task for the current session when a context key is available. This writes
-  `.trellis/.runtime/sessions/<session-key>.json` and prints both the activated
-  task and `Source: session:<key>` on stderr.
+  task when a context key is available and the session has no different
+  unfinished task. On conflict it retains the existing pointer and reports how
+  to switch. Activation writes `.trellis/.runtime/sessions/<session-key>.json`
+  and prints the activated task and `Source: session:<key>` on stderr.
 - `task.py create --no-start` must not change any session pointer, even when a
   context key is available. It prints a skip notice and leaves existing session
   runtime state untouched.
@@ -643,7 +644,9 @@ a `.current-task` fallback or a Python hook directory.
   `codex.dispatch_mode: inline` opts out and loads context through skills
   instead, so JSONL is not seeded.
 - `task.py start` writes session-local state only when a context key is
-  available. Otherwise it enters degraded mode: no session pointer is persisted,
+  available. A different unfinished task requires `--switch`; only `completed`
+  and `done` are terminal, and unknown or unreadable status is protected.
+  Without a context key it enters degraded mode: no session pointer is persisted,
   `.trellis/.current-task` is not written, and `task.json.status` may still move
   from `planning` to `in_progress`.
 - Session state is stored at
@@ -674,12 +677,10 @@ a `.current-task` fallback or a Python hook directory.
   filename.
 - `TRELLIS_CONTEXT_ID` is already a complete context key. Do not prepend a
   platform name to it.
-- `task.py finish` deletes only the session file that supplied the resolved
-  active task. For an exact match this is the current context key; for a
-  single-session fallback it is `ActiveTask.context_key` from that fallback.
-  Without a process context key, or when resolution returns no unique active
-  task, it deletes nothing. It must never delete `.trellis/.current-task` or
-  bulk-clear other sessions.
+- `task.py finish` deletes only the file for the exact current context key.
+  Without a process context key or an exact active task, it deletes nothing.
+  It must never use a single-session fallback, delete `.trellis/.current-task`,
+  or bulk-clear other sessions.
 - `task.py archive <task>` deletes every runtime session file whose
   `current_task` points at the archived task before moving the task directory.
 - `resolve_task_dir(target_dir, repo_root)` (`task_utils.py`) is the
@@ -731,13 +732,15 @@ a `.current-task` fallback or a Python hook directory.
 | Condition | Required behavior |
 |-----------|-------------------|
 | `create` without description or with whitespace-only description | Warns on stderr; stores `task.json.description == ""`; initial `prd.md` goal falls back to `TBD.` |
-| `create` with context key, default mode | Task files exist; session runtime points at the new task; activation and source are printed; no `.current-task` |
+| `create` with context key and no other unfinished task | Task files exist; session runtime points at the new task; activation and source are printed; no `.current-task` |
+| `create` with a different unfinished active task | Task files exist; existing pointer is retained and switch guidance is printed |
 | `create --no-start` with context key | Task files exist; existing session runtime is unchanged; skip notice is printed; no `.current-task` |
 | `create` without context key | Task files exist; no `.runtime`; no `.current-task` |
 | `create` with `.codex/` and no `codex.dispatch_mode` override (default `auto`) | Task files exist; `implement.jsonl` and `check.jsonl` exist and are empty |
 | `create` with `.codex/` and `codex.dispatch_mode: inline` | Task files exist; no `implement.jsonl`; no `check.jsonl` |
 | `start` without context key | Returns success in degraded mode; no `.runtime`; no `.current-task`; hints IDE/session identity or `TRELLIS_CONTEXT_ID` |
-| `start` with `TRELLIS_CONTEXT_ID` | Writes `.runtime/sessions/<key>.json`; does not require `.current-task` |
+| `start` with `TRELLIS_CONTEXT_ID` and no conflicting task | Writes `.runtime/sessions/<key>.json`; does not require `.current-task` |
+| `start` with a different unfinished active task | Requires `--switch`; rejection does not change task records or run `after_start` |
 | `current --source` with same context key | Prints `Source: session:<key>` |
 | `current --source` without context | Prints `(none)` and `Source: none` |
 | `current --json` with active task | `{current_task: {...}, source, stale}`; exit 0 |
@@ -754,8 +757,7 @@ a `.current-task` fallback or a Python hook directory.
 | `archive` / `validate` when `task.json.branch` no longer exists locally | Prints a yellow warning; does not block archive or fail validation |
 | stale session task + stale `.current-task` exists | Returns stale session state; no `.current-task` fallback |
 | `finish` with an exact context-key match | Deletes only `.runtime/sessions/<exact-key>.json` |
-| `finish` with a missing exact match and one fallback session | Deletes only the fallback file named by the resolved `ActiveTask.context_key` |
-| `finish` with a missing exact match and multiple session files | Returns no current task and deletes nothing |
+| `finish` with a missing exact match and any number of other sessions | Returns no current task and deletes nothing |
 | `finish` without context key | Returns no current task; does not delete `.current-task` |
 | `archive` for a task referenced by runtime sessions | Deletes those session files even when `finish` was skipped |
 | `archive` on a name that is not a task under `.trellis/tasks/` (e.g. `archive src`) | Refuses with "refusing to archive ..." and exit 1; source directory is left untouched |

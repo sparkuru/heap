@@ -1591,10 +1591,24 @@ python3 ./.trellis/scripts/task.py remove-subtask <parent-dir> <child-dir>
 | --------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | New child creation    | `task_store.py`                               | `create --parent` writes the child's `parent` field and appends the child directory name to the parent's `children` list.         |
 | Existing task link    | `task_store.py`                               | `add-subtask` links two existing active tasks; the child must not already have a different parent.                                |
-| Unlink                | `task_store.py`                               | `remove-subtask` removes the child from the parent's `children` and clears the child's `parent`.                                  |
+| Unlink                | `task_store.py`                               | `remove-subtask` verifies the child's `parent`, removes all matching child entries, and clears the child's `parent`.                |
+| Filtered listing      | `task.py`                                     | `list` traverses descendants of filtered-out nodes and matches the same task set as `list --json`.                                |
 | Parent responsibility | workflow / skills                             | Parent task owns source requirements, task map, cross-child acceptance, and final integration review.                             |
 | Child responsibility  | workflow / skills                             | Child task owns one independently verifiable deliverable, including its own dependencies and acceptance criteria.                 |
 | Archive progress      | `script-conventions.md` / `children_progress` | Parent `children` is historical. Archiving a child does not prune it from the parent; missing active children count as completed. |
+
+### Validation & Error Matrix
+
+| Condition | Required behavior |
+| --- | --- |
+| Child records a different or absent parent | `remove-subtask` exits 1 before either task file is written, including on repeated unlink. |
+| Child records the requested parent but `children` is missing, malformed, or lacks the child | Normalize the parent list and clear the child's parent, preserving legacy repair behavior. |
+| Parent lists the same child more than once | Remove every occurrence while leaving unrelated entries intact. |
+| A self-parent task is unlinked | Update its parent and children together in a single file write. |
+| A nonmatching task has matching descendants | Traverse through it; print each matching descendant once at the nearest visible depth. |
+| Duplicate, one-sided, or cyclic links | Visit every valid active task at most once; filtered text and JSON expose the same matching set. |
+| The tree exceeds Python's recursion limit | Iterative traversal completes and still exposes matching descendants. |
+| The second unlink write fails | Report the half-written relationship; do not claim the two files changed atomically. |
 
 ### Good / Base / Bad Cases
 
@@ -1607,6 +1621,11 @@ python3 ./.trellis/scripts/task.py remove-subtask <parent-dir> <child-dir>
 
 - Workflow template guidance must mention when to use parent/child task trees and where dependency ordering belongs.
 - Task system references must match the archive invariant in `script-conventions.md`.
+- Exercise wrong-parent and repeated unlink without changing either file, valid and legacy unlink, duplicate and self-links, and the existing checked-write failure path. Compare filtered text and JSON across multi-level, deep, orphaned, one-sided, duplicate, and cyclic trees.
+
+### Wrong vs Correct
+
+Wrong: clear `child.parent` before verifying it refers to the requested parent, or stop traversing when a parent fails a list filter. Correct: validate the relationship before writes and apply filters to display independently of traversal.
 
 ---
 
