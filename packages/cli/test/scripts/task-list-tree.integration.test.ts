@@ -69,7 +69,17 @@ function runTask(repo: string, ...args: string[]) {
   return spawnSync("python3", [".trellis/scripts/task.py", ...args], {
     cwd: repo,
     encoding: "utf-8",
+    env: { ...process.env, TRELLIS_DEVELOPER: "tester" },
   });
+}
+
+function textTaskNames(output: string): string[] {
+  return [...output.matchAll(/^\s+- ([^/]+)\//gm)].map((match) => match[1]);
+}
+
+function jsonTaskNames(output: string): string[] {
+  const data = JSON.parse(output) as { tasks: { dir: string }[] };
+  return data.tasks.map((task) => path.posix.basename(task.dir));
 }
 
 describe.skipIf(!hasPython())("task.py list tree view (#402)", () => {
@@ -152,5 +162,106 @@ describe.skipIf(!hasPython())("task.py list tree view (#402)", () => {
     const child = data.tasks.find((t) => t.dir.endsWith("07-02-child-a"));
     expect(parent?.children).toEqual(["07-02-child-a"]);
     expect(child?.parent).toBe("07-01-parent-task");
+  });
+
+  it("matches filtered descendants even when ancestors do not match", () => {
+    makeTask(tmp, "parent-other", {
+      assignee: "other",
+      status: "planning",
+      children: ["child-mine"],
+    });
+    makeTask(tmp, "child-mine", {
+      parent: "parent-other",
+      assignee: "tester",
+      status: "in_progress",
+      children: ["grandchild-other"],
+    });
+    makeTask(tmp, "grandchild-other", {
+      parent: "child-mine",
+      assignee: "other",
+      status: "in_progress",
+    });
+    makeTask(tmp, "root-mine", {
+      assignee: "tester",
+      status: "planning",
+      children: ["middle-other"],
+    });
+    makeTask(tmp, "middle-other", {
+      parent: "root-mine",
+      assignee: "other",
+      status: "planning",
+      children: ["grandchild-mine"],
+    });
+    makeTask(tmp, "grandchild-mine", {
+      parent: "middle-other",
+      assignee: "tester",
+      status: "review",
+    });
+    makeTask(tmp, "orphan-mine", {
+      parent: "missing-parent",
+      assignee: "tester",
+      status: "in_progress",
+    });
+
+    const cases = [
+      { args: ["--mine"], expected: ["child-mine", "grandchild-mine", "orphan-mine", "root-mine"] },
+      { args: ["--status", "in_progress"], expected: ["child-mine", "grandchild-other", "orphan-mine"] },
+      { args: ["--mine", "--status", "in_progress"], expected: ["child-mine", "orphan-mine"] },
+    ];
+    for (const { args, expected } of cases) {
+      const text = runTask(tmp, "list", ...args);
+      const json = runTask(tmp, "list", ...args, "--json");
+      expect(text.status, text.stderr).toBe(0);
+      expect(json.status, json.stderr).toBe(0);
+      const textNames = textTaskNames(text.stdout);
+      expect([...textNames].sort()).toEqual([...expected].sort());
+      expect([...textNames].sort()).toEqual(jsonTaskNames(json.stdout).sort());
+      expect(new Set(textNames).size).toBe(textNames.length);
+    }
+
+    const lines = runTask(tmp, "list", "--mine").stdout.split("\n");
+    const rootLine = lines.find((line) => line.includes("root-mine/")) ?? "";
+    const descendantLine = lines.find((line) => line.includes("grandchild-mine/")) ?? "";
+    expect(rootLine.match(/^\s*/)?.[0].length).toBe(2);
+    expect(descendantLine.match(/^\s*/)?.[0].length).toBe(4);
+  });
+
+  it("lists every task once for duplicate, one-sided, and cyclic links", () => {
+    makeTask(tmp, "duplicate-parent", { children: ["duplicate-child", "duplicate-child"] });
+    makeTask(tmp, "duplicate-child", { parent: "duplicate-parent" });
+    makeTask(tmp, "one-sided-parent");
+    makeTask(tmp, "one-sided-child", { parent: "one-sided-parent" });
+    makeTask(tmp, "cycle-a", { parent: "cycle-b", children: ["cycle-b"] });
+    makeTask(tmp, "cycle-b", { parent: "cycle-a", children: ["cycle-a"] });
+    makeTask(tmp, "orphan", { parent: "missing-parent" });
+
+    for (const args of [[], ["--mine"], ["--status", "planning"]]) {
+      const text = runTask(tmp, "list", ...args);
+      const json = runTask(tmp, "list", ...args, "--json");
+      expect(text.status, text.stderr).toBe(0);
+      expect(json.status, json.stderr).toBe(0);
+      const names = textTaskNames(text.stdout);
+      expect([...names].sort()).toEqual(jsonTaskNames(json.stdout).sort());
+      expect(names).toHaveLength(7);
+      expect(new Set(names).size).toBe(7);
+    }
+  });
+
+  it("traverses a filtered tree deeper than Python's recursion limit", () => {
+    const depth = 1050;
+    const nameAt = (index: number) => `deep-${String(index).padStart(4, "0")}`;
+    for (let index = 0; index < depth; index += 1) {
+      makeTask(tmp, nameAt(index), {
+        assignee: index === depth - 1 ? "tester" : "other",
+        parent: index === 0 ? null : nameAt(index - 1),
+        children: index === depth - 1 ? [] : [nameAt(index + 1)],
+      });
+    }
+    const text = runTask(tmp, "list", "--mine");
+    const json = runTask(tmp, "list", "--mine", "--json");
+    expect(text.status, text.stderr).toBe(0);
+    expect(json.status, json.stderr).toBe(0);
+    expect(textTaskNames(text.stdout)).toEqual([nameAt(depth - 1)]);
+    expect(textTaskNames(text.stdout)).toEqual(jsonTaskNames(json.stdout));
   });
 });

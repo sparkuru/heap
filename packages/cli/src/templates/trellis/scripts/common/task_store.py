@@ -1755,15 +1755,25 @@ def cmd_remove_subtask(args: argparse.Namespace) -> int:
         _report_read_failure(child_json_path, child_reason)
         return 1
 
+    if child_data.get("parent") != parent_dir.name:
+        print(
+            colored(
+                f"Error: {child_dir.name} is not a child of {parent_dir.name}.",
+                Colors.RED,
+            ),
+            file=sys.stderr,
+        )
+        return 1
+
     # Remove child from parent's children list
     parent_children = _ensure_children_list(parent_data)
     child_dir_name = child_dir.name
-    if child_dir_name in parent_children:
-        parent_children.remove(child_dir_name)
-        parent_data["children"] = parent_children
+    parent_data["children"] = [name for name in parent_children if name != child_dir_name]
 
     # Clear parent in child's task.json
     child_data["parent"] = None
+    if parent_json_path == child_json_path:
+        parent_data["parent"] = None
 
     # Write both — see cmd_add_subtask: an unchecked second write leaves the
     # two sides disagreeing with no error.
@@ -1771,7 +1781,7 @@ def cmd_remove_subtask(args: argparse.Namespace) -> int:
         print(colored(f"Error: Failed to write parent task.json: {parent_json_path}", Colors.RED), file=sys.stderr)
         print("Nothing was unlinked.", file=sys.stderr)
         return 1
-    if not write_json(child_json_path, child_data):
+    if parent_json_path != child_json_path and not write_json(child_json_path, child_data):
         print(colored(f"Error: Failed to write child task.json: {child_json_path}", Colors.RED), file=sys.stderr)
         print(
             f"Unlink is half-written: {parent_json_path} no longer lists "

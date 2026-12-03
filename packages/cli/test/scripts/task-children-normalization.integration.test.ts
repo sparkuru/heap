@@ -185,4 +185,71 @@ describe.skipIf(!hasPython())("non-list `children` in a parent task.json", () =>
     expect(r.status).toBe(0);
     expect(readChildren(tmp, PARENT)).toEqual([]);
   });
+
+  it("rejects an unrelated parent without changing either side or the real parent", () => {
+    const actualParent = "08-19-actual-parent";
+    const child = "08-19-child";
+    const realDir = makeTask(tmp, actualParent, { children: [child] });
+    const childDir = makeTask(tmp, child, { parent: actualParent });
+    const paths = [
+      path.join(tmp, ".trellis", "tasks", PARENT, "task.json"),
+      path.join(realDir, "task.json"),
+      path.join(childDir, "task.json"),
+    ];
+    const before = paths.map((file) => fs.readFileSync(file, "utf-8"));
+
+    const r = runTask(tmp, "remove-subtask", PARENT, child);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("is not a child");
+    expect(paths.map((file) => fs.readFileSync(file, "utf-8"))).toEqual(before);
+  });
+
+  it("removes every duplicate child entry and rejects a repeated unlink unchanged", () => {
+    const child = "08-19-child";
+    const childDir = makeTask(tmp, child, { parent: PARENT });
+    setChildren(tmp, PARENT, [child, "archived-child", child]);
+    const first = runTask(tmp, "remove-subtask", PARENT, child);
+    expect(first.status, first.stderr).toBe(0);
+    expect(readChildren(tmp, PARENT)).toEqual(["archived-child"]);
+    expect(JSON.parse(fs.readFileSync(path.join(childDir, "task.json"), "utf-8")).parent).toBeNull();
+
+    const paths = [
+      path.join(tmp, ".trellis", "tasks", PARENT, "task.json"),
+      path.join(childDir, "task.json"),
+    ];
+    const before = paths.map((file) => fs.readFileSync(file, "utf-8"));
+    const repeated = runTask(tmp, "remove-subtask", PARENT, child);
+    expect(repeated.status).toBe(1);
+    expect(paths.map((file) => fs.readFileSync(file, "utf-8"))).toEqual(before);
+  });
+
+  it("clears a matching child even when the parent has no children field", () => {
+    const child = "08-19-child";
+    const childDir = makeTask(tmp, child, { parent: PARENT });
+    const parentFile = path.join(tmp, ".trellis", "tasks", PARENT, "task.json");
+    const parent = JSON.parse(fs.readFileSync(parentFile, "utf-8")) as Record<string, unknown>;
+    delete parent.children;
+    fs.writeFileSync(parentFile, JSON.stringify(parent));
+    const r = runTask(tmp, "remove-subtask", PARENT, child);
+    expect(r.status, r.stderr).toBe(0);
+    expect(readChildren(tmp, PARENT)).toEqual([]);
+    expect(JSON.parse(fs.readFileSync(path.join(childDir, "task.json"), "utf-8")).parent).toBeNull();
+  });
+
+  it("repairs a self-parent link with one consistent file update", () => {
+    const parentFile = path.join(tmp, ".trellis", "tasks", PARENT, "task.json");
+    const parent = JSON.parse(fs.readFileSync(parentFile, "utf-8")) as Record<string, unknown>;
+    parent.parent = PARENT;
+    parent.children = [PARENT, "archived-child", PARENT];
+    fs.writeFileSync(parentFile, JSON.stringify(parent));
+
+    const r = runTask(tmp, "remove-subtask", PARENT, PARENT);
+    expect(r.status, r.stderr).toBe(0);
+    const updated = JSON.parse(fs.readFileSync(parentFile, "utf-8")) as {
+      parent: string | null;
+      children: string[];
+    };
+    expect(updated.parent).toBeNull();
+    expect(updated.children).toEqual(["archived-child"]);
+  });
 });
