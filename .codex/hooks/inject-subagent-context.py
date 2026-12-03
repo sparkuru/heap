@@ -162,6 +162,38 @@ def get_current_task(
     return active.task_path
 
 
+def validated_research_task(repo_root: str, task_dir: str | None) -> str | None:
+    """Return a safe, existing task reference for research output guidance."""
+    if not task_dir or not isinstance(task_dir, str):
+        return None
+    try:
+        root = Path(repo_root)
+        tasks = (root / DIR_WORKFLOW / "tasks").resolve(strict=True)
+        normalized = task_dir.strip().replace("\\", "/")
+        while normalized.startswith("./"):
+            normalized = normalized[2:]
+        if normalized.startswith("tasks/"):
+            normalized = f"{DIR_WORKFLOW}/{normalized}"
+        raw = Path(normalized)
+        candidate = raw if raw.is_absolute() else (
+            root / raw if normalized.startswith(f"{DIR_WORKFLOW}/")
+            else root / DIR_WORKFLOW / "tasks" / raw
+        )
+        resolved = candidate.resolve(strict=True)
+        relative = resolved.relative_to(tasks)
+        if not relative.parts or not resolved.is_dir():
+            return None
+        task_ref = f"{DIR_WORKFLOW}/tasks/{relative.as_posix()}"
+        if any(ord(char) < 32 or ord(char) == 127 or char == "`" for char in task_ref):
+            return None
+        research = resolved / "research"
+        if research.is_symlink() or (research.exists() and not research.is_dir()):
+            return None
+        return task_ref
+    except (OSError, RuntimeError, ValueError):
+        return None
+
+
 # =============================================================================
 # Context Injection Limits (issue #441)
 #
@@ -756,13 +788,7 @@ Finish checklist and requirements:
 
 
 def get_research_context(repo_root: str, task_dir: str | None) -> str:
-    """
-    Context for Research Agent — project structure overview for spec directories.
-
-    `task_dir` kept for signature parity with get_implement_context / get_check_context
-    so the dispatcher can call them uniformly.
-    """
-    _ = task_dir
+    """Build project and validated output-scope guidance for research."""
     context_parts = []
 
     # 1. Project structure overview (dynamically discover spec directories)
@@ -794,9 +820,21 @@ To get structured package info, run: `python3 ./{DIR_WORKFLOW}/scripts/get_conte
 
 - Spec files: `{spec_path}/**/*.md`
 - Code search: Use Glob and Grep tools
-- Tech solutions: Use mcp__exa__web_search_exa or mcp__exa__get_code_context_exa"""
+- Tech solutions: Use available, configured web search or documentation tools"""
 
     context_parts.append(project_structure)
+    validated = validated_research_task(repo_root, task_dir)
+    if validated:
+        context_parts.append(f"""## Research Output Scope
+
+Active task: `{validated}`
+Write each research topic under `{validated}/research/`; create that directory if needed.
+Do not modify code, specs, other task files, or files outside this research directory.""")
+    else:
+        context_parts.append("""## Research Output Scope
+
+No validated active task is available. Ask the caller to establish a task or explicitly
+authorize an output location; do not write files until the destination is resolved.""")
 
     return "\n\n".join(context_parts)
 
@@ -830,7 +868,8 @@ You are a documenter, not a reviewer.
 1. **Understand query** - Determine search type (internal/external) and scope
 2. **Plan search** - List search steps for complex queries
 3. **Execute search** - Execute multiple independent searches in parallel
-4. **Organize results** - Output structured report
+4. **Persist results** - Write research reports only in the resolved output scope
+5. **Report** - Return paths and concise summaries to the caller
 
 ## Search Tools
 
@@ -839,18 +878,18 @@ You are a documenter, not a reviewer.
 | Glob | Search by filename pattern |
 | Grep | Search by content |
 | Read | Read file content |
-| mcp__exa__web_search_exa | External web search |
-| mcp__exa__get_code_context_exa | External code/doc search |
+| Available search or documentation tools | External research when configured and permitted |
 
 ## Strict Boundaries
 
-**Only allowed**: Describe what exists, where it is, how it works
+**Research scope**: Describe what exists, where it is, and how it works.
 
-**Forbidden** (unless explicitly asked):
+**Do not unless explicitly asked**:
 - Suggest improvements
 - Criticize implementation
 - Recommend refactoring
-- Modify any files
+
+**Forbidden**: Modify code, specs, or files outside the resolved research output scope.
 
 ## Report Format
 
@@ -940,6 +979,11 @@ def _handle_codex_subagent_start(input_data: dict) -> None:
     )
     if not task_dir:
         return
+
+    if subagent_type == AGENT_RESEARCH:
+        task_dir = validated_research_task(repo_root, task_dir)
+        if not task_dir:
+            return
 
     if subagent_type in AGENTS_REQUIRE_TASK:
         task_dir_full = Path(repo_root) / task_dir
@@ -1117,12 +1161,16 @@ def main():
     if not repo_root:
         sys.exit(0)
 
-    # Get current task directory (research doesn't require it)
+    # Research can proceed without a task, but must not infer a write target
+    # from another session's sole remaining runtime record.
     task_dir = get_current_task(
         repo_root,
         input_data,
-        allow_single_session_fallback=True,
+        allow_single_session_fallback=subagent_type != AGENT_RESEARCH,
+        require_existing=subagent_type == AGENT_RESEARCH,
     )
+    if subagent_type == AGENT_RESEARCH:
+        task_dir = validated_research_task(repo_root, task_dir)
 
     # implement/check need task directory
     if subagent_type in AGENTS_REQUIRE_TASK:

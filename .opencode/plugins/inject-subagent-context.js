@@ -6,8 +6,8 @@
  * Uses OpenCode's tool.execute.before hook.
  */
 
-import { existsSync, readdirSync } from "fs"
-import { join } from "path"
+import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from "fs"
+import { isAbsolute, join, relative, resolve, sep } from "path"
 import {
   TrellisContext,
   debugLog,
@@ -155,9 +155,37 @@ function getFinishContext(ctx, taskDir) {
 
 
 /**
- * Get context for research agent
+ * Validate a task before using it as a research output destination.
  */
-function getResearchContext(ctx) {
+function validatedResearchTask(ctx, taskRef) {
+  if (typeof taskRef !== "string" || !taskRef.trim()) return null
+  try {
+    const normalized = ctx.normalizeTaskRef(taskRef)
+    const tasksRoot = realpathSync(join(ctx.directory, ".trellis", "tasks"))
+    const candidate = isAbsolute(normalized)
+      ? normalized
+      : normalized.startsWith(".trellis/")
+        ? resolve(ctx.directory, normalized)
+        : resolve(ctx.directory, ".trellis", "tasks", normalized)
+    const taskPath = realpathSync(candidate)
+    const rel = relative(tasksRoot, taskPath)
+    if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel) || !statSync(taskPath).isDirectory()) return null
+    const task = `.trellis/tasks/${rel.split(sep).join("/")}`
+    if ([...task].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 || char === "`")) return null
+    try {
+      const research = lstatSync(join(taskPath, "research"))
+      if (research.isSymbolicLink() || !research.isDirectory()) return null
+    } catch (error) {
+      if (error?.code !== "ENOENT") return null
+    }
+    return task
+  } catch {
+    return null
+  }
+}
+
+/** Build project and output-scope guidance for research. */
+function getResearchContext(ctx, taskDir) {
   const parts = []
 
   // Dynamic project structure (scan actual spec directory)
@@ -204,7 +232,17 @@ function getResearchContext(ctx) {
 - Spec files: \`.trellis/spec/**/*.md\`
 - Known issues: \`.trellis/big-question/\`
 - Code search: Use Glob and Grep tools
-- Tech solutions: Use mcp__exa__web_search_exa or mcp__exa__get_code_context_exa`)
+- Tech solutions: Use available, configured web search or documentation tools`)
+
+  const task = validatedResearchTask(ctx, taskDir)
+  parts.push(task ? `## Research Output Scope
+
+Active task: \`${task}\`
+Write each research topic under \`${task}/research/\`; create that directory if needed.
+Do not modify code, specs, other task files, or files outside this research directory.` : `## Research Output Scope
+
+No validated active task is available. Ask the caller to establish a task or explicitly
+authorize an output location; do not write files until the destination is resolved.`)
 
   return parts.join("\n\n")
 }
@@ -335,13 +373,15 @@ ${originalPrompt}
 1. **Understand query** - Determine search type and scope
 2. **Plan search** - List search steps
 3. **Execute search** - Run multiple searches in parallel
-4. **Organize results** - Output structured report
+4. **Persist results** - Write research reports only in the resolved output scope
+5. **Report** - Return paths and concise summaries to the caller
 
 ## Strict Boundaries
 
-**Only allowed**: Describe what exists, where it is, how it works
+**Research scope**: Describe what exists, where it is, and how it works.
 
-**Forbidden**: Suggest improvements, criticize implementation, modify files`
+**Forbidden**: Modify code, specs, or files outside the resolved research output scope.
+Do not suggest improvements or criticize implementation unless explicitly asked.`
   }
 
   return templates[agentType] || originalPrompt
@@ -488,7 +528,7 @@ function createToolExecuteBeforeHook(ctx, hostPlatform, env) {
       if (contextKey) {
         const context = ctx.readContext(contextKey)
         const exactRef = ctx.normalizeTaskRef(context?.current_task || "")
-        if (exactRef) {
+        if (exactRef && (subagentType !== "research" || validatedResearchTask(ctx, exactRef))) {
           taskDir = exactRef
           taskSource = `session:${contextKey}`
         }
@@ -499,8 +539,10 @@ function createToolExecuteBeforeHook(ctx, hostPlatform, env) {
         if (hintRef) {
           const hintNormalized = ctx.normalizeTaskRef(hintRef)
           if (hintNormalized) {
-            const hintDir = ctx.resolveTaskDir(hintNormalized)
-            if (hintDir && existsSync(hintDir)) {
+            const hintDir = subagentType === "research"
+              ? validatedResearchTask(ctx, hintNormalized)
+              : ctx.resolveTaskDir(hintNormalized)
+            if (hintDir && (subagentType === "research" || existsSync(hintDir))) {
               taskDir = hintNormalized
               taskSource = "prompt-hint"
               debugLog("inject", "Resolved task from Active task: hint:", hintNormalized)
@@ -509,7 +551,7 @@ function createToolExecuteBeforeHook(ctx, hostPlatform, env) {
         }
       }
 
-      if (!taskDir) {
+      if (!taskDir && subagentType !== "research") {
         const fallback = ctx._resolveSingleSessionFallback()
         if (fallback?.taskPath) {
           const fallbackDir = ctx.resolveTaskDir(fallback.taskPath)
