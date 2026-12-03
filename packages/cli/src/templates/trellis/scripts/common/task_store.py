@@ -638,7 +638,7 @@ def cmd_create(args: argparse.Namespace) -> int:
         )
     else:
         try:
-            from .active_task import resolve_context_key, set_active_task
+            from .active_task import find_active_task_conflict, resolve_context_key, set_active_task
         except Exception as exc:
             print(
                 colored(f"Warning: session activation unavailable (import failed: {exc})", Colors.YELLOW),
@@ -661,7 +661,19 @@ def cmd_create(args: argparse.Namespace) -> int:
                     except ValueError:
                         rel_dir = str(task_dir)
                     try:
-                        active = set_active_task(rel_dir, repo_root)
+                        conflict = find_active_task_conflict(rel_dir, repo_root)
+                        if conflict:
+                            print(
+                                colored(
+                                    f"Kept current task: {conflict.task_path}. "
+                                    f"To switch, run: task.py start {rel_dir} --switch",
+                                    Colors.YELLOW,
+                                ),
+                                file=sys.stderr,
+                            )
+                            active = None
+                        else:
+                            active = set_active_task(rel_dir, repo_root)
                     except Exception as exc:
                         print(
                             colored(f"Warning: session activation failed (pointer persistence: {exc})", Colors.YELLOW),
@@ -674,7 +686,7 @@ def cmd_create(args: argparse.Namespace) -> int:
                                 file=sys.stderr,
                             )
                             print(f"Source: {active.source}", file=sys.stderr)
-                        else:
+                        elif not conflict:
                             print(
                                 colored("Warning: session activation failed (no pointer returned)", Colors.YELLOW),
                                 file=sys.stderr,

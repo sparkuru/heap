@@ -177,8 +177,13 @@ def _extract_task_subcommands(command: str) -> list[dict[str, str]]:
         if name not in SESSION_SUBCOMMANDS:
             continue
         item = {"name": name}
-        if name == "start" and index + 2 < len(tokens):
-            item["task_ref"] = tokens[index + 2]
+        if name == "start":
+            task_ref = next(
+                (arg for arg in tokens[index + 2:] if not arg.startswith("-")),
+                None,
+            )
+            if task_ref:
+                item["task_ref"] = task_ref
         subcommands.append(item)
     return subcommands
 

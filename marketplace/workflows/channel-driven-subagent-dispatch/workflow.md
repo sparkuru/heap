@@ -40,11 +40,14 @@ Common commands:
 ```bash
 python3 ./.trellis/scripts/task.py create "<title>" [--slug <name>] [--parent <dir>]
 python3 ./.trellis/scripts/task.py start <name>
+python3 ./.trellis/scripts/task.py start <name> --switch # switch from another unfinished task
 python3 ./.trellis/scripts/task.py current --source
 python3 ./.trellis/scripts/task.py finish
 python3 ./.trellis/scripts/task.py archive <name>
 python3 ./.trellis/scripts/task.py validate <name>
 ```
+
+With a session identity, creation keeps any different unfinished active task; starting another requires `--switch`. Without identity, start updates the task status in degraded mode without writing a session pointer.
 
 ### Channel System
 

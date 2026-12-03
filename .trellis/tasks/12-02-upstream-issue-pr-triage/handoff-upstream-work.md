@@ -4,15 +4,15 @@
 
 - 目标与完成判据：根据上游 issue/PR 和本地历史，维护可追踪的优先级队列，并逐项实现、用本地构建的 heap 在隔离项目验证。
 - 范围与权限：用户授权继承旧任务、设计和开始实现；保留历史任务，提交和归档按项目工作流及实际权限处理。
-- 当前状态：已建父任务和 13 个子任务；P0 哈希基线修复、P1 原子写元数据和 #630 归档提交范围已实现、验证、提交并安全归档；P1 生命周期 hook 信任评估及文档修正也已完成并归档。hook 的运行时执行保护仍未实现。
-- 已完成：上游筛查、历史任务对照、排序；前三项的代码、回归、规范及隔离 CLI 验证；生命周期 hook 的四事件 canary、候选方案比较、工作流文档修正、回归和独立复核。
-- 未完成：其余后续子任务尚未实现，下一项按父任务优先级为 P1 防止静默切换当前任务。
-- 下一步：开始父任务优先级队列中的 `12-02-guard-active-task-switches`，先读取其任务文档并核实当前行为。
+- 当前状态：已建父任务和 13 个子任务；P0 哈希基线修复、P1 原子写元数据、#630 归档提交范围以及生命周期 hook 信任评估已完成并归档。P1 当前任务切换保护已实现和验证，待按实际权限提交及归档；hook 的运行时执行保护仍未实现。
+- 已完成：上游筛查、历史任务对照、排序；前四项的代码或评估、回归、规范及隔离 CLI 验证；当前任务切换保护的实现、完整测试及真实初始化项目验收。
+- 未完成：当前任务切换保护的提交与归档，以及其余后续子任务；下一项按父任务优先级为 P1 任务树关联与过滤。
+- 下一步：完成当前任务的工作流收尾，再开始 `12-02-fix-task-tree-consistency`，先读取其任务文档并核实当前行为。
 - 阻塞与停止条件：不得把未验证平台、独立 Python atomic writer 或生命周期 hook 风险写成已解决；归档新任务时继续依赖已修复的范围限定提交。
 - 工作状态：`/home/wkyuu/cargo/repo/40-heap`，`main`；P0 提交 `a716e51a`、归档 `b2c32746`；原子写 P1 提交 `deafc45d`、归档 `f82a8b2b`；#630 提交 `c5f174c5`、归档 `eb7216d0`；hook 评估和文档修正提交 `8c037b05`。开始新工作前重新运行 `git status --short`，不要覆盖其他修改。
 - 环境：源码树已安装依赖；`marketplace/` 和 `docs-site/` 已作为普通目录并入 heap，当前树不再需要子模块初始化或独立推送。`docs-site/` 作为历史快照保留，不再纳入日常维护、独立 CI 和发布检查；具体来源见[迁移任务](../archive/2026-12/12-02-integrate-submodules/prd.md)。旧提交仍可能包含历史 gitlink。临时目录可能被清理，不能当作持久依赖。
-- 最近更新：2026-12-02。
-- 最后验证：hook 评估完成后 core 399 通过、1 跳过，CLI 2007 通过；sandbox 内 Node 捕获 Python 子进程输出会报 `EPERM`，全量测试以空环境和临时 HOME 在 sandbox 外通过。构建、lint、typecheck、真实 CLI 初始化和 canary 通过；证据见各任务 `verification.md`。
+- 最近更新：2026-12-03。
+- 最后验证：当前任务切换保护完整回归 core 399 通过、1 跳过，CLI 2038 通过；sandbox 内 Node 捕获 Python 子进程输出会报 `EPERM`，全量测试在无网络 bubblewrap 临时副本中通过。构建、lint、typecheck 和真实 CLI 初始化验收通过；证据见各任务 `verification.md`。
 
 ## 目标 / 资产清单
 
@@ -25,6 +25,7 @@
 | 原子写元数据 | 替换保留 mode/ACL/owner/xattr；临时目录竞争已修复；替换仍限已验证平台 | 已归档，提交 `deafc45d` / 归档 `f82a8b2b` | [P1 验证记录](../archive/2026-12/12-02-preserve-atomic-file-metadata/verification.md) |
 | 归档提交范围 | 归档只提交实际目的地、源删除和子任务元数据，保留其他已归档任务改动 | 已归档，提交 `c5f174c5` / 归档 `eb7216d0` | [验证记录](../archive/2026-12/12-02-scope-task-archive-commits/verification.md) |
 | 生命周期 hook 信任 | 四事件会执行 shell 并继承环境；已修正文档，未添加运行时保护 | 评估完成并归档，提交 `8c037b05` | [风险模型](../archive/2026-12/12-02-assess-lifecycle-hook-trust/research/threat-model.md)、[验证记录](../archive/2026-12/12-02-assess-lifecycle-hook-trust/verification.md) |
+| 当前任务切换保护 | 创建保留未完成指针，启动另一任务需 `--switch`；不同会话隔离 | 实现及验证完成，待提交和归档 | [设计](../12-02-guard-active-task-switches/design.md)、[验证记录](../12-02-guard-active-task-switches/verification.md) |
 
 ## 关键事实与发现
 
@@ -54,9 +55,16 @@
 - **生命周期 hook 的现有信任边界不隔离不可信配置** — 状态：已复现，未修复。
   - 证据：真实初始化项目中四个生命周期事件均执行仓库配置的 shell 并继承合成变量；只读命令未触发，`TRELLIS_HOOKS=0` 不关闭这些命令。[canary](../archive/2026-12/12-02-assess-lifecycle-hook-trust/research/hook-canary.md) 不证明提示注入、真实凭据访问或网络利用。
   - 后续保护需要独立于可修改仓库代码的执行边界，并先决定兼容性、审批及 CI 迁移；详见 [风险模型](../archive/2026-12/12-02-assess-lifecycle-hook-trust/research/threat-model.md)。
+- **当前任务保护不提供同一会话并发写入事务** — 状态：顺序场景已修复，并发竞争仍存在。
+  - 证据：create/start 在读取会话指针和写入之间没有共享锁；不同会话仍按标识隔离。无会话身份沿用降级模式，无法保护不可识别的其他会话。
+  - 验证与边界：[当前任务验证记录](../12-02-guard-active-task-switches/verification.md)；macOS 和 Windows 未在原生主机实测。
 - **仅 per-package 的远程 spec 下载可能缺少基线** — 状态：待验证。
   - 证据：[P2 任务](../12-02-track-monorepo-spec-baselines/prd.md) 中的控制流分析；需按其验收标准复现并区分来源语义。
   - 最后验证：代码复核于 2026-12-02，尚无真实 registry 端到端结果。
+- **任务树两个待修问题已用当前构建的 CLI 再次复现** — 状态：确认，尚未修复。
+  - 证据：在 `/tmp/heap-task-tree-before-P1aoNY9I` 执行 `trellis init` 后，`list --mine` 和 `list --status in_progress` 的文本遗漏匹配子任务，而 JSON 包含它；对错误父任务执行 `remove-subtask` 返回成功并清空子任务的真实 parent，留下不一致。项目中的 `prd.md` 与 `baseline.log` 记录命令；临时目录可能被清理。
+  - 兼容边界：现有 `task-children-normalization.integration.test.ts` 要求子任务确实指向目标父任务时，允许把父任务的 `children: null` 规范化并解除关联；实施前需据此细化设计。
+  - 最后验证：2026-12-03。
 
 ## 假设台账
 
@@ -76,16 +84,17 @@
 
 - P0/P1/#630：功能、测试、规范、真实 CLI 验证、提交和归档完成。归档提交只包含各自任务路径；无关工作树改动保留。
 - 生命周期 hook：评估及文档修正完成，运行时信任风险保留，不能称为安全修复。
-- 下一项：父任务优先级队列中的 P1 当前任务切换保护（`12-02-guard-active-task-switches`）。
+- 当前项：P1 当前任务切换保护已实现并验证，待工作流收尾。
+- 下一项：父任务优先级队列中的 P1 任务树关联与过滤（`12-02-fix-task-tree-consistency`）。
 - 已归档证据：`archive/2026-12/` 下四项任务的 `verification.md`；本文件保留跨会话状态。
 
 ## 下一步行动
 
-- **防止静默切换当前任务** — 状态：未开始。
-  - 前置 / 触发：读取 [当前任务切换保护](../12-02-guard-active-task-switches/prd.md) 及其设计、执行计划和 context 清单；先确认当前代码与用户会话隔离语义。
-  - 预期 / 判据：按该任务的验收标准，在隔离项目中复现并验证切换保护和兼容性，再执行回归。
+- **防止静默切换当前任务** — 状态：代码及验收完成，待提交和归档。
+  - 证据：[当前任务切换保护](../12-02-guard-active-task-switches/prd.md)、[验证记录](../12-02-guard-active-task-switches/verification.md)。
+  - 下一步：完成工作流收尾并保留并发写入限制；随后按队列推进任务树一致性。
 - **后续任务** — 状态：未开始。
-  - 按父 `prd.md` 顺序继续：防静默切换当前任务、任务树关联与过滤、hook 根目录解析、Pi 子代理生命周期等。
+  - 按父 `prd.md` 顺序继续：任务树关联与过滤、hook 根目录解析、Pi 子代理生命周期等。
   - 每项独立 PRD/设计、隔离验证、规范同步和提交；归档使用已修复的范围限定提交。
 
 ## 接管验证

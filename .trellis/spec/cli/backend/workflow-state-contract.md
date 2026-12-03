@@ -256,8 +256,8 @@ a new writer requires updating this spec.**
 
 | # | Writer | File:Line | Value | Trigger |
 |---|--------|-----------|-------|---------|
-| 1 | `cmd_create` | `packages/cli/src/templates/trellis/scripts/common/task_store.py:206` | `"planning"` | `task.py create "<title>"` (also visibly auto-sets the session active-task pointer when session identity is available; `--no-start` skips pointer movement for backlog batching — see R7 in 04-30-workflow-state-commit-gap PRD) |
-| 2 | `_record_start_state` (called from both `cmd_start` branches) | `packages/cli/src/templates/trellis/scripts/task.py:111` | `"in_progress"` (gated on prior `"planning"`; the same write also records `task.json.branch` when empty) | `task.py start <dir>` |
+| 1 | `cmd_create` | `packages/cli/src/templates/trellis/scripts/common/task_store.py` | `"planning"` | `task.py create "<title>"` (auto-sets the session pointer when available and no different unfinished task is active; `--no-start` always skips pointer movement) |
+| 2 | `_record_start_state` (called from both `cmd_start` branches) | `packages/cli/src/templates/trellis/scripts/task.py` | `"in_progress"` (gated on prior `"planning"`; the same write also records `task.json.branch` when empty) | `task.py start <dir>`; a different unfinished active task requires `--switch` |
 | 3 | `cmd_archive` | `packages/cli/src/templates/trellis/scripts/common/task_store.py:1275` | `"completed"` (flip + archive `mv`, but only after `_validate_branch_metadata` passes) | `task.py archive <dir>` |
 | 4 | `emptyTaskJson` factory | `packages/cli/src/utils/task-json.ts:54` | `"planning"` (default) | TS callers (init, update) |
 | 5 | `getBootstrapTaskJson` | `packages/cli/src/commands/init.ts:535` | `"in_progress"` (override) | `trellis init` (creator path) |
@@ -267,6 +267,42 @@ a new writer requires updating this spec.**
 **No other writer exists.** No hook script writes `task.json.status` — verified
 by `grep -rn '"status"' .trellis/scripts/`. Linear-sync hook (`linear_sync.py`)
 writes `meta.linear_issue` only.
+
+### Scenario: active-task conflict guard
+
+#### 1. Scope / trigger
+
+`task.py create` and `task.py start` must not silently replace another unfinished task's pointer in the calling session.
+
+#### 2. Signatures
+
+`task.py create <title> --description <description> [--no-start]`; `task.py start <dir> [--switch] [--allow-empty-context]`; `find_active_task_conflict(task_path: str, repo_root: Path) -> ActiveTask | None`.
+
+#### 3. Contracts
+
+Inspect only the resolved calling session, with no single-session fallback. A different existing task blocks implicit switching unless its status is `completed` or `done`. Unknown, missing, and unreadable status stays protected; a stale pointer to a missing directory does not. Creation still runs `after_create` after reporting the retained pointer. `start <dir> --switch` is explicit and still respects the context-manifest gate. Same-task aliases are compared as resolved paths. Without identity, creation has no pointer and start retains degraded status updates. Shell-ticket-backed hosts must retain identity when `--switch` is before or after the task argument. The check and pointer write are separate operations, so concurrent writers sharing one session identity remain subject to a race.
+
+#### 4. Validation & error matrix
+
+| Condition | Result |
+| --- | --- |
+| Different active unfinished task, create | Create the task, keep the pointer, print switch guidance to stderr. |
+| Different active unfinished task, start without `--switch` | Exit 1; keep the pointer and both task records unchanged; do not run `after_start`. |
+| Same task, terminal task or stale pointer | Allow activation and preserve normal start/create hooks. |
+| No session identity | Create without a pointer; start warns and updates the status in degraded mode. |
+| `--switch` with an uncurated seeded manifest | Reject as before unless `--allow-empty-context` is also passed. |
+
+#### 5. Good / base / bad cases
+
+Good: create B while A is in review, see A retained, then deliberately switch to B. Base: create and start A with no prior active task. Bad: silently replace A, or treat a malformed A record as proof that A is finished.
+
+#### 6. Tests required
+
+Run real commands for protected and terminal statuses, missing or corrupt metadata, stale pointers, same-task path aliases, two sessions, no identity, `--no-start`, hooks and explicit switching. Assert pointer and both task records remain unchanged on rejection. Exercise the actual shell-ticket producer and consumer with the switch flag in either position.
+
+#### 7. Wrong vs correct
+
+Wrong: `set_active_task(new_task, repo_root)` without checking the current session. Correct: use `find_active_task_conflict(new_task, repo_root)` before implicit activation, or require an explicit `--switch` for start.
 
 ---
 
