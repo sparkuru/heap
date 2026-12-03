@@ -131,3 +131,39 @@ Protect session task pointers from unintended switches.
 ### Next Steps
 
 - Fix task tree unlink and filtered listing; preserve legacy children normalization.
+
+
+## Session 5: Repair task tree consistency
+<!-- trellis-session: v=2 fp=03985e70ecdf8ece -->
+
+**Date**: 2026-12-03
+**Task**: Repair task tree consistency
+**Branch**: `main`
+
+### Summary
+
+Preserve parent-child links and expose all matching tasks.
+
+### Main Changes
+
+- Reject wrong-parent unlinks and preserve legacy or duplicate child records safely.
+- Traverse task graphs iteratively so filters include descendants even in deep or cyclic trees.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `fa26e9f9` | fix(scripts): preserve task tree consistency |
+
+### Testing
+
+- [OK] Full isolated suite: core 399 passed and 1 skipped; CLI 2045 passed; build, lint, and typecheck passed.
+- [OK] Verified real CLI initialization and task commands including a 1050-level tree.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Fix Codex hook launch paths and shared subagent root resolution.
