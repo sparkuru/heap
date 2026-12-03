@@ -347,3 +347,39 @@ Support v1 callable loaders and v2 plugin events with safe host selection and pr
 ### Next Steps
 
 - Investigate per-package monorepo spec baselines.
+
+
+## Session 11: Track monorepo package spec baselines
+<!-- trellis-session: v=2 fp=294993f10451e10d -->
+
+**Date**: 2026-12-03
+**Task**: Track monorepo package spec baselines
+**Branch**: `main`
+
+### Summary
+
+Track actual package-template writes and prevent global registry updates from crossing package source boundaries.
+
+### Main Changes
+
+- Preserve receipt source roots, skipped files, and direct-symlink safety; record nested-link P1 follow-up.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `bc0b5fbe` | fix(init): track package spec baselines by source scope |
+| `13535ed1` | chore(task): archive 12-02-track-monorepo-spec-baselines |
+| `df2bcae6` | docs(task): record monorepo baseline completion |
+
+### Testing
+
+- [OK] Core 399 passed, 1 skipped; CLI 2127 passed; build, lint, typecheck and built CLI fixture passed.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Fix remote-template nested symlink escape.
