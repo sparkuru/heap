@@ -17,4 +17,4 @@ No live remote registry, native Windows/macOS host, or real case-folding filesys
 
 Existing receipts without source markers retain their old behavior because the original sources cannot be reconstructed. Older CLI versions ignore and may discard `packageSpecRoots` when rewriting a receipt, removing this protection. Explicit top-level spec-tree overwrite retains its existing semantics and clears the markers; skip and append do not adopt untouched files. Remote-template init still inherits the existing atomic-receipt replacement limitations on unverified filesystems.
 
-The direct package-root symlink guard does not fix the separately reproduced nested-symlink escape in the downloader. That P1 follow-up is [tracked here](../12-03-guard-remote-spec-symlinks/prd.md).
+The direct package-root symlink guard does not fix the separately reproduced nested-symlink escape in the downloader. That P1 follow-up is [tracked here](../../../12-03-guard-remote-spec-symlinks/prd.md).
