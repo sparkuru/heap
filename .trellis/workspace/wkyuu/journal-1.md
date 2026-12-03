@@ -239,3 +239,39 @@ Preserve Pi subagent failure and retry semantics and bound process cleanup.
 ### Next Steps
 
 - Handle machine-local hook ignore protection for init and update.
+
+
+## Session 8: Protect local hook configuration
+<!-- trellis-session: v=2 fp=9587983196c5d64f -->
+
+**Date**: 2026-12-03
+**Task**: Protect local hook configuration
+**Branch**: `main`
+
+### Summary
+
+Ignore local hook configuration on init and preserve user Git choices during updates.
+
+### Main Changes
+
+- Append only an anchored ignore rule; preserve explicit effective negations, tracked files, custom rules and deletions.
+- Added atomic requireMissing creation guard and documented Git and filesystem limits.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `b8f630c1` | fix(init): protect local hook configuration from Git |
+| `ed3dd041` | chore(task): archive 12-02-ignore-local-hook-config |
+
+### Testing
+
+- [OK] Core 399 passed, 1 skipped; CLI 2089 passed; build, lint, typecheck, real init/update acceptance passed.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Align research agent output and available-tool guidance.
