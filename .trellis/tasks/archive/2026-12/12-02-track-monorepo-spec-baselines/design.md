@@ -14,7 +14,7 @@ When a subsequent top-level overwrite replaces the spec tree, package files from
 
 Old CLI versions do not understand the new marker and can discard it when rewriting the receipt; they must not be claimed to protect this new distinction. Existing receipts without markers keep their previous behavior because their original sources cannot be inferred reliably. Document this compatibility boundary; no guessed migration or source auto-refresh.
 
-An independent pre-existing nested-symlink escape in remote template copying was reproduced during review. It is tracked as P1 in [the dedicated task](../12-03-guard-remote-spec-symlinks/prd.md); the direct-root guard here is not a complete fix for that issue.
+An independent pre-existing nested-symlink escape in remote template copying was reproduced during review. It is tracked as P1 in [the dedicated task](../../../12-03-guard-remote-spec-symlinks/prd.md); the direct-root guard here is not a complete fix for that issue.
 
 ## Validation
 
