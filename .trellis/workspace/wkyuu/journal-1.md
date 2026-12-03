@@ -167,3 +167,39 @@ Preserve parent-child links and expose all matching tasks.
 ### Next Steps
 
 - Fix Codex hook launch paths and shared subagent root resolution.
+
+
+## Session 6: Fix hook installation root resolution
+<!-- trellis-session: v=2 fp=1260e510936a6613 -->
+
+**Date**: 2026-12-03
+**Task**: Fix hook installation root resolution
+**Branch**: `main`
+
+### Summary
+
+Resolve generated Codex and shared subagent hooks from the nearest Trellis installation.
+
+### Main Changes
+
+- Preserved session isolation, streams, managed uninstall matching, and synchronized live shared hooks.
+- Documented and recorded the user-approved nested-project trust tradeoff.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `b883d92d` | fix(hooks): resolve Trellis installation roots |
+| `230d6ef1` | chore(task): archive 12-02-fix-hook-root-resolution |
+
+### Testing
+
+- [OK] Core 399 passed, 1 skipped; CLI 2056 passed; build, lint, typecheck, real init/update/uninstall passed.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Investigate Pi subagent completion and bounded process cleanup.
