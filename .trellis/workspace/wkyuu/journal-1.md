@@ -73,3 +73,25 @@ Converted both submodules into ordinary tracked directories and aligned CI, rele
 ### Next Steps
 
 - Verify external Mintlify integration and marketplace licensing before redistribution; resume active-task switch protection.
+
+
+## Session 3: Retire docs-site maintenance
+<!-- trellis-session: v=2 fp=57365fee645a716c -->
+
+**Date**: 2026-12-03
+**Task**: Retire docs-site maintenance
+**Branch**: `main`
+
+### Summary
+
+Preserved docs-site as a snapshot, removed its CI and release maintenance requirements, and validated release and hook protections plus the full test suite.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `fcf31cf0` | chore: retire docs site maintenance |
+
+### Status
+
+[OK] **Completed**
