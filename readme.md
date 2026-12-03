@@ -3,6 +3,15 @@ engineering an engineering project like a heap management.
 
 fork from [mindfold-ai/Trellis](https://github.com/mindfold-ai/Trellis.git) v0.6.17.
 
+## OpenCode compatibility
+
+The generated plugins support OpenCode v1 and v2. After updating Trellis in an
+existing project, resolve any plugin files reported as modified by you; update
+preserves those files. The plugins normally detect the running OpenCode version
+automatically. If detection is unavailable, such as when running OpenCode from
+source with Bun, set `TRELLIS_OPENCODE_MAJOR` to `1` or `2` in the environment
+that starts OpenCode. Without a recognized version, Trellis uses the v1 entrypoint.
+
 ## todo
 
 - [ ] fix upstream PRs and BUGs.

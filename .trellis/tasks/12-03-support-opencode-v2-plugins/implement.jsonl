@@ -1,0 +1,6 @@
+{"file":".trellis/spec/cli/backend/index.md","reason":"CLI development and quality entry point"}
+{"file":".trellis/spec/cli/backend/platform-integration.md","reason":"OpenCode integration and session-injection contracts"}
+{"file":".trellis/spec/cli/backend/filesystem-safety.md","reason":"Preserve user files and generated ownership"}
+{"file":".trellis/spec/cli/unit-test/conventions.md","reason":"Regression testing conventions"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"Template/runtime and cross-platform consistency"}
+{"file":".trellis/tasks/archive/2026-05/05-01-regression-test-for-opencode-plugin-export-shape/prd.md","reason":"Historical v1.2 callable-export constraint"}
