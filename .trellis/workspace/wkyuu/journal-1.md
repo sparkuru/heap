@@ -203,3 +203,39 @@ Resolve generated Codex and shared subagent hooks from the nearest Trellis insta
 ### Next Steps
 
 - Investigate Pi subagent completion and bounded process cleanup.
+
+
+## Session 7: Fix Pi subagent lifecycle
+<!-- trellis-session: v=2 fp=851aba23a8aee966 -->
+
+**Date**: 2026-12-03
+**Task**: Fix Pi subagent lifecycle
+**Branch**: `main`
+
+### Summary
+
+Preserve Pi subagent failure and retry semantics and bound process cleanup.
+
+### Main Changes
+
+- Distinguished agent_end, agent_settled, process exit, and pipe closure; bounded UTF-8 output.
+- Synchronized template and dogfood extension; documented Windows and legacy-Pi limits.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `074bce7b` | fix(pi): supervise subagent completion and cleanup |
+| `5d6015ea` | chore(task): archive 12-02-fix-pi-subagent-lifecycle |
+
+### Testing
+
+- [OK] Core 399 passed, 1 skipped; CLI 2075 passed; build, lint, typecheck, synthetic initialized-project acceptance passed.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Handle machine-local hook ignore protection for init and update.
