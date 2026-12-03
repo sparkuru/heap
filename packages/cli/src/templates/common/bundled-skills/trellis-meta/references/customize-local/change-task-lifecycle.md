@@ -66,14 +66,14 @@ Active task is session-level state stored in `.trellis/.runtime/sessions/`. Do n
 
 ### `task.py create` Sets the Active Pointer
 
-`cmd_create` in `.trellis/scripts/common/task_store.py` calls `set_active_task` best-effort right after writing the new task directory. The behavior:
+`cmd_create` in `.trellis/scripts/common/task_store.py` activates a newly created task best-effort when doing so will not replace a different unfinished task in the same session. The behavior:
 
-- When the calling shell carries session identity (`TRELLIS_CONTEXT_ID` env var, or any platform-specific session env that `resolve_context_key` recognizes — see `active_task.py:_ENV_SESSION_KEYS`), the per-session pointer at `.trellis/.runtime/sessions/<context_key>.json` is rewritten to point at the new task. The task's `status=planning` and `[workflow-state:planning]` fires on the very next `UserPromptSubmit`.
+- When the calling shell carries session identity (`TRELLIS_CONTEXT_ID` env var, or a recognized platform-specific session env) and the session has no different unfinished task, the pointer at `.trellis/.runtime/sessions/<context_key>.json` is set to the new `planning` task. Otherwise creation preserves the current pointer and reports how to switch explicitly with `task.py start <dir> --switch`. Only `completed` and `done` are terminal; unknown or unreadable status is protected, while a missing task directory is stale.
 - When session identity is unavailable (raw CLI invocation outside an AI session, or a platform that doesn't propagate identity to shell), the task directory is still created and `status=planning` is still written, but the active pointer is left untouched. The user can attach the task later with `task.py start <dir>` once they're back in an AI session.
 
-This makes `[workflow-state:planning]` the live breadcrumb during the brainstorm and JSONL curation work that follows `task.py create`. The pre-R7 behavior left the breadcrumb stuck on `no_task` until `task.py start`, so the planning block was effectively dead text.
+When activation succeeds, `[workflow-state:planning]` becomes the live breadcrumb during the brainstorm and JSONL curation work that follows `task.py create`. When an existing task is protected, its breadcrumb remains active until an explicit switch.
 
-If you fork `task.py` to add a new creation path (e.g. an external import that bypasses `cmd_create`), audit whether your path also calls `set_active_task`. Without that call, your created tasks will not surface as active. The full status writer table is in `.trellis/spec/cli/backend/workflow-state-contract.md`.
+If you add a creation path that bypasses `cmd_create`, apply the same session conflict check before `set_active_task`. The full status writer table is in `.trellis/spec/cli/backend/workflow-state-contract.md`.
 
 ## Modification Steps
 

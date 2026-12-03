@@ -426,7 +426,7 @@ def _pending_ticket_matches_args(ticket: dict[str, Any], repo_root: Path) -> boo
             continue
         if command_name != "start":
             return True
-        task_ref = args[1] if len(args) > 1 else None
+        task_ref = next((arg for arg in args[1:] if not arg.startswith("-")), None)
         if _task_refs_match(_string_value(subcommand.get("task_ref")), task_ref, repo_root):
             return True
 
@@ -676,6 +676,23 @@ def resolve_active_task(
             return fallback
 
     return ActiveTask(None, "none", context_key)
+
+
+def find_active_task_conflict(task_path: str, repo_root: Path) -> ActiveTask | None:
+    """Return this session's different, unfinished task, if it has one."""
+    active = resolve_active_task(repo_root)
+    if not active.task_path or active.stale:
+        return None
+    if _task_refs_match(active.task_path, task_path, repo_root):
+        return None
+
+    active_dir = resolve_task_ref(active.task_path, repo_root)
+    if active_dir is None:
+        return None
+    task_data = _read_json(active_dir / "task.json")
+    if task_data and task_data.get("status") in ("completed", "done"):
+        return None
+    return active
 
 
 def _resolve_single_session_fallback(repo_root: Path) -> ActiveTask | None:

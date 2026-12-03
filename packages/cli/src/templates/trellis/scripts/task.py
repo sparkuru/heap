@@ -8,7 +8,7 @@ Usage:
     python3 task.py add-context <dir> <file> <path> [reason] # Add jsonl entry
     python3 task.py validate <dir>              # Validate jsonl files
     python3 task.py list-context <dir>          # List jsonl entries
-    python3 task.py start <dir>                 # Set active task, record current branch
+    python3 task.py start <dir> [--switch]      # Set active task, record current branch
     python3 task.py current [--source] [--json] # Show active task
     python3 task.py finish                      # Clear active task
     python3 task.py set-branch <dir> <branch>   # Set git branch
@@ -43,6 +43,7 @@ from common.paths import (
 )
 from common.active_task import (
     clear_active_task,
+    find_active_task_conflict,
     resolve_active_task,
     resolve_context_key,
     set_active_task,
@@ -253,6 +254,15 @@ def cmd_start(args: argparse.Namespace) -> int:
             _record_start_state(task_json_path, repo_root, " (degraded)")
             run_task_hooks("after_start", task_json_path, repo_root)
         return 0
+
+    conflict = find_active_task_conflict(task_dir, repo_root)
+    if conflict and not getattr(args, "switch", False):
+        print(
+            colored(f"Error: Current task is {conflict.task_path}.", Colors.RED),
+            file=sys.stderr,
+        )
+        print("To switch tasks, re-run this command with --switch.", file=sys.stderr)
+        return 1
 
     active = set_active_task(task_dir, repo_root)
     if active:
@@ -534,7 +544,7 @@ Usage:
   python3 task.py add-context <dir> <jsonl> <path> [reason]  Add entry to jsonl
   python3 task.py validate <dir>                     Validate jsonl files
   python3 task.py list-context <dir>                 List jsonl entries
-  python3 task.py start <dir>                        Set active task; records the checked-out branch when unset
+  python3 task.py start <dir> [--switch]             Set active task; --switch replaces another unfinished task
   python3 task.py current [--source]                 Show active task
   python3 task.py finish                             Clear active task
   python3 task.py set-branch <dir> <branch>          Set git branch
@@ -684,6 +694,11 @@ def main() -> int:
     # start
     p_start = subparsers.add_parser("start", help="Set active task")
     p_start.add_argument("dir", help="Task directory")
+    p_start.add_argument(
+        "--switch",
+        action="store_true",
+        help="Switch away from a different unfinished task in this session",
+    )
     p_start.add_argument(
         "--allow-empty-context",
         action="store_true",
