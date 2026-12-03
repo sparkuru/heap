@@ -8,7 +8,7 @@ Restore the generated Trellis OpenCode plugins' session context, workflow breadc
 
 - The built CLI generated three v1 function-export plugins in `/tmp/heap-research-final-4zP7mh`; the locally installed OpenCode reports v2.2.6. [OpenCode's migration guide](https://opencode.ai/docs/build/plugins/migrate-v1/) says V1 plugin implementations do not run in V2.
 - This repository's live `.opencode/plugins/` files have separate v1/v2 adapters and related local library changes. They are evidence to evaluate, not proof that generated templates are compatible.
-- Historical [#212 regression](../archive/2026-05/05-01-regression-test-for-opencode-plugin-export-shape/prd.md) records that OpenCode 1.2.x calls every module export as a function. Replacing a callable default with an object without a compatibility plan would regress that supported path.
+- Historical [#212 regression](../../2026-05/05-01-regression-test-for-opencode-plugin-export-shape/prd.md) records that OpenCode 1.2.x calls every module export as a function. Replacing a callable default with an object without a compatibility plan would regress that supported path.
 - A v2 standalone server could not listen in the default sandbox. A later bubblewrap test restricted by Landlock to two loopback fixture ports did run the installed v2.2.6 server and simulated model; see [verification](verification.md).
 
 ## Acceptance criteria
