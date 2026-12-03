@@ -1114,25 +1114,20 @@ Platform's native sub-agent-start hook delivers context before the child runs. M
 
 #### OpenCode injection contract (issue #264)
 
-OpenCode is a hybrid class-1 platform: its main session uses `tool.execute.before` for sub-agent prompt mutation, but it also runs separate `chat.message` plugins (`session-start.js`, `inject-workflow-state.js`) that fire for **every** chat turn — including sub-agent child sessions. Without explicit filtering, those plugins inject 30-40KB of main-session SessionStart context into sub-agent turns and drown the parent's intended prompt injection.
+OpenCode is a hybrid class-1 platform: its main session uses `tool.execute.before` for sub-agent prompt mutation, while separate `session-start.js` and `inject-workflow-state.js` plugins add context to model requests. V1 uses `experimental.chat.messages.transform` and V2 uses `session.hook("context")`. Both can fire in child sessions, so filter Trellis subagents before adding main-session context.
 
-**Required contract** for any OpenCode `chat.message` plugin that mutates `output.parts`:
+**Required contract** for either request-context adapter:
 
 ```js
 import { isTrellisSubagent } from "../lib/trellis-context.js"
 
-"chat.message": async (input, output) => {
-  if (isTrellisSubagent(input)) {
-    // input.agent matched /^trellis-(implement|check|research)$/
-    // Sub-agent context is injected by inject-subagent-context.js on the
-    // parent's tool.execute.before — do not double-inject here.
-    return
-  }
-  // ... main-session injection ...
+if (isTrellisSubagent(platformInput)) {
+  // Context was supplied by the parent's tool.execute.before.
+  return
 }
 ```
 
-`isTrellisSubagent()` lives in `lib/trellis-context.js`; the regex matches `trellis-implement` / `trellis-check` / `trellis-research` exactly.
+`isTrellisSubagent()` lives in `lib/trellis-context.js`; it matches the three Trellis agent names, optionally preceded by a single OpenCode namespace and `/` or `:`.
 
 **Sub-agent task resolution order** in `inject-subagent-context.js` `tool.execute.before` (only later steps run when earlier ones miss):
 
@@ -1143,6 +1138,16 @@ import { isTrellisSubagent } from "../lib/trellis-context.js"
 `buildPrompt()` for implement / check / finish / research **must** prepend `<!-- trellis-hook-injected -->` so generated agent definitions in `.opencode/agents/*.md` can detect a successful injection (Trellis-internal contract; OpenCode itself ignores the marker).
 
 `getActiveTask()` in `lib/trellis-context.js` retains a single-session fallback for compatibility consumers. A sole runtime record does not prove that an unmatched caller owns that task. The research prompt injector therefore does not use this fallback when selecting a write destination; other consumers retain their existing behavior.
+
+#### OpenCode v1/v2 plugin entrypoints
+
+OpenCode 1.2 invokes every module export as a function; OpenCode v2 requires a default object with `id` and `setup`. V2 also discovers the direct files used by v1, so separate nested v2 plugins still leave the v1 files reported as failed. See the [v1.2 loader](https://raw.githubusercontent.com/anomalyco/opencode/v1.2.0/packages/opencode/src/plugin/index.ts) and [v2 migration guide](https://opencode.ai/docs/build/plugins/migrate-v1/).
+
+- Each generated direct plugin has exactly one default export. `lib/opencode-entrypoint.js` selects the v1 factory or v2 object once per process. Probe only the currently running executable with `--version`, without a shell, with a bounded timeout and output; validate the complete version string and cache the result. Never search `PATH` for a different binary.
+- Accept explicit `TRELLIS_OPENCODE_MAJOR=1|2` for source-hosted or otherwise unidentifiable launchers. Node/Bun/Deno runtime versions are not OpenCode versions. On unknown or future majors use the historical v1 shape and warn where a host can be identified; users can set the explicit override. Do not infer that a future major supports the v2 protocol.
+- V2 adapts `session.hook("context")` into ephemeral message copies and `tool.hook("execute.before")` into the existing handler. Accept v2 `shell`/`subagent` and `agent` as well as v1 `bash`/`task` and `subagent_type`; propagate the exact session key to shell commands. Honor existing hook-disable flags and keyword filtering. Do not register the v2 compaction hook.
+- Init and update collect the same assets. Preserve user-modified plugins during update and report the conflict: an old customized v1 plugin requires user reconciliation before it can work in v2. Keep the repo-local plugin and library copies aligned with generated assets.
+- Test actual exports with a 1.2-style callable loader and v2 event registration; exercise prompt ordering, no history mutation, skip/disabled behavior, session isolation, and subagent injection. Where available, initialize a temporary project and use a real v2 process with a local simulated provider to inspect model requests and stored history. Record versions and any native-platform or runtime limits.
 
 ### Scenario: research output and available tools
 
@@ -1157,7 +1162,7 @@ The shared Python hook's `validated_research_task(repo_root, task_dir)` and Open
 - If a target is valid, direct the researcher to persist findings only under that task's `research/`; forbid modifying code, specs, other task files, or other paths. If no valid target exists, instruct it to ask the caller to establish a task or explicitly authorize a location before writing. Native Codex emits no context when its strict parent session has no valid task, so the agent definition remains its fallback.
 - These are instructions, not filesystem authorization or protection against later symlink changes. A platform's sandbox and permissions remain responsible for enforcing actual writes.
 - Refer to available, configured search and documentation tools without assuming Exa. OpenCode agent templates must not contain obsolete `mcp__exa__*` permission entries or introduce a blanket MCP allow; retain other pre-existing permissions and respect user policy.
-- The shared hook and Claude/Cursor/Codex local copies must match. The repository's live OpenCode plugin has a pre-existing v2 adapter not present in the generated v1 template; synchronize the relevant guidance and validation regions without overwriting that adapter.
+- The shared hook and Claude/Cursor/Codex local copies must match. Keep the generated and repository-local OpenCode guidance, validation and v1/v2 adapters aligned.
 
 #### Validation matrix
 

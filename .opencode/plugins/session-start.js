@@ -6,8 +6,8 @@
  * message that OpenCode sends to the model, so TUI / Web / SQLite history
  * stay untouched (issue #553).
  *
- * Dual OpenCode entrypoint (v1 >= 1.18.29 and v2):
- *   - v1 calls `server()` and merges the returned hook map.
+ * Dual OpenCode entrypoint (v1 including 1.2.x, and v2):
+ *   - v1 calls the selected factory and merges the returned hook map.
  *   - v2 calls `setup(ctx)` and registers through domain hooks.
  * Both read the same injection core below; only the transport differs:
  *   v1 `experimental.chat.messages.transform` ({info, parts}[] transcript)
@@ -27,6 +27,7 @@ import {
   transcriptHasAssistantMessageV2,
 } from "../lib/context-visibility.js"
 import { buildSessionContext } from "../lib/session-utils.js"
+import { selectOpenCodeEntrypoint } from "../lib/opencode-entrypoint.js"
 
 const FIRST_REPLY_NOTICE_RE = /<first-reply-notice>[\s\S]*?<\/first-reply-notice>\s*/g
 
@@ -42,10 +43,10 @@ function hooksDisabled() {
   )
 }
 
-export default {
+const plugin = {
   id: "trellis-session-start",
 
-  // OpenCode v1 (>= 1.18.29): `server()` returns the v1 hook map.
+  // OpenCode v1: `server()` returns the v1 hook map.
   async server({ directory }) {
     const ctx = new TrellisContext(directory)
     debugLog("session", "Plugin loaded (v1 server), directory:", directory)
@@ -83,13 +84,8 @@ export default {
 
   // OpenCode v2: `setup(ctx)` registers the domain-hook equivalent.
   //
-  // v1 never calls `setup()` on a module that exports `server()` — its loader
-  // short-circuits on the `server` export, so v1 injection happens entirely
-  // through `server()`. (v1's promise adapter does invoke `setup()`, but only
-  // for separately-registered v2 promise plugins, whose context carries no
-  // `location`/`session` domains.) Stand down on any host that calls
-  // `setup()` without the required domains: registration needs the real v2
-  // host context.
+  // The compatibility helper exports only `server` to v1. Stand down on any
+  // host that calls `setup()` without the required v2 domains.
   async setup(pluginCtx) {
     const directory = pluginCtx?.location?.directory
     if (!directory || !pluginCtx?.session?.hook) {
@@ -127,3 +123,5 @@ export default {
     })
   },
 }
+
+export default selectOpenCodeEntrypoint(plugin)

@@ -14,8 +14,8 @@
  * "Refer to workflow.md for current step." line so users see (and fix)
  * the broken state instead of the plugin silently masking it.
  *
- * Dual OpenCode entrypoint (v1 >= 1.18.29 and v2), same layout as
- * session-start.js: v1 calls `server()` for the
+ * Dual OpenCode entrypoint (v1 including 1.2.x, and v2), same layout as
+ * session-start.js: v1 calls the selected factory for the
  * `experimental.chat.messages.transform` hook, v2 calls `setup(ctx)` and
  * registers `ctx.session.hook("context")`. The v2 `compaction` hook is
  * not registered — the breadcrumb orients agent replies only.
@@ -37,6 +37,7 @@ import {
   prependEphemeralTextV2,
 } from "../lib/context-visibility.js"
 import { TrellisContext, debugLog, isTrellisSubagent } from "../lib/trellis-context.js"
+import { selectOpenCodeEntrypoint } from "../lib/opencode-entrypoint.js"
 
 // Supports STATUS values with letters, digits, underscores, hyphens
 // (so "in-review" / "blocked-by-team" work alongside "in_progress").
@@ -193,10 +194,10 @@ function hooksDisabled() {
   )
 }
 
-export default {
+const plugin = {
   id: "trellis-workflow-state",
 
-  // OpenCode v1 (>= 1.18.29): `server()` returns the v1 hook map.
+  // OpenCode v1: `server()` returns the v1 hook map.
   async server({ directory }) {
     const ctx = new TrellisContext(directory)
     debugLog("workflow-state", "Plugin loaded (v1 server), directory:", directory)
@@ -255,10 +256,7 @@ export default {
   },
 
   // OpenCode v2: `setup(ctx)` registers the domain-hook equivalent.
-  // v1 never calls `setup()` on a module that exports `server()` — its loader
-  // short-circuits on the `server` export, so v1 injection happens entirely
-  // through `server()`. Stand down on any host that calls `setup()` without
-  // the location/session domains: registration needs the real v2 context.
+  // Stand down on any host that calls `setup()` without the required domains.
   async setup(pluginCtx) {
     const directory = pluginCtx?.location?.directory
     if (!directory || !pluginCtx?.session?.hook) {
@@ -311,3 +309,5 @@ export default {
     })
   },
 }
+
+export default selectOpenCodeEntrypoint(plugin)

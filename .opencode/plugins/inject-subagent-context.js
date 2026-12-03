@@ -8,6 +8,7 @@
 
 import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from "fs"
 import { isAbsolute, join, relative, resolve, sep } from "path"
+import { selectOpenCodeEntrypoint } from "../lib/opencode-entrypoint.js"
 import {
   TrellisContext,
   debugLog,
@@ -615,7 +616,7 @@ function createToolExecuteBeforeHook(ctx, hostPlatform, env) {
   }
 }
 
-// Dual OpenCode entrypoint (v1 >= 1.18.29 and v2).
+// Dual OpenCode entrypoint (including v1.2.x and v2).
 //   - v1 calls `server(input)` and merges the returned hook map
 //     (`{tool: string, sessionID, agent}` input + `{args}` output).
 //   - v2 calls `setup(ctx)` and registers `ctx.tool.hook("execute.before")`
@@ -624,7 +625,7 @@ function createToolExecuteBeforeHook(ctx, hostPlatform, env) {
 //     handler. OpenCode 2.0 renamed the tool ids ("bash" -> "shell",
 //     "task" -> "subagent") and the agent selector arg ("subagent_type" ->
 //     "agent"); the shared handler matches both spellings.
-export default {
+const plugin = {
   id: "trellis-inject-subagent-context",
 
   async server({ directory, platform: hostPlatform = process.platform, env = process.env }) {
@@ -637,11 +638,7 @@ export default {
 
   async setup(pluginCtx) {
     const directory = pluginCtx?.location?.directory
-    // v1 never calls `setup()` on a module that exports `server()` — its
-    // loader short-circuits on the `server` export, so v1 injection happens
-    // entirely through `server()`. Stand down on any host that calls
-    // `setup()` without the location/tool domains: registration needs the
-    // real v2 context.
+    // Stand down on any host that calls `setup()` without the required domains.
     if (!directory || !pluginCtx?.tool?.hook) {
       debugLog("inject", "setup() skipped: host has no location/tool domain (incomplete setup context)")
       return
@@ -660,3 +657,5 @@ export default {
     })
   },
 }
+
+export default selectOpenCodeEntrypoint(plugin)

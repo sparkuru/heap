@@ -177,6 +177,7 @@ describe("research output and tools", () => {
 
   it.skipIf(process.platform === "win32")("keeps the live OpenCode v2 adapter and validates research symlinks", async () => {
     session(root, "opencode_parent", taskRef);
+    vi.stubEnv("TRELLIS_OPENCODE_MAJOR", "2");
     const live = await import("../../../../.opencode/plugins/inject-subagent-context.js") as {
       default: { setup(ctx: object): Promise<void> };
     };
