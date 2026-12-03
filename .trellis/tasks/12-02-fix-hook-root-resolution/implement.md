@@ -1,7 +1,6 @@
 # Execution plan
 
-1. Trace command registration, root lookup, payload cwd and uninstall recognition.
-2. Reproduce #667 and #635 in initialized temporary layouts.
-3. Select and document root precedence and fallback behavior.
-4. Implement launcher and shared resolver with generated/dogfood parity and existing session isolation.
-5. Run hook/configurator/polyrepo/uninstall regressions and a real-agent smoke test where available.
+1. Reproduce #667 and #635 in initialized temporary layouts and compare the upstream proposals with the Codex hook contract.
+2. Implement a portable nearest-installation launcher and shared `.trellis` root resolver with generated/dogfood parity and existing session isolation.
+3. Test both hook events across nested paths, spaces, polyrepos, worktrees, absent installations and stdin/output/error behavior; verify uninstall and update compatibility.
+4. Run hook/configurator/uninstall regressions, full checks and a built-CLI initialized-project smoke test; report Windows and trust-review limits.

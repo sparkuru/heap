@@ -7,7 +7,13 @@ import {
   getConfigTemplate,
   getHooksConfig,
 } from "../../src/templates/codex/index.js";
-import { resolveAllAsSkills } from "../../src/configurators/shared.js";
+import {
+  getPythonCommandForPlatform,
+  resetResolvedPythonCommand,
+  resolveAllAsSkills,
+  resolvePlaceholders,
+  setResolvedPythonCommand,
+} from "../../src/configurators/shared.js";
 import { AI_TOOLS } from "../../src/types/ai-tools.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -87,6 +93,26 @@ describe("codex native sub-agent hooks", () => {
     expect(subagentStart?.hooks[0]?.command).toContain(
       ".codex/hooks/inject-subagent-context.py",
     );
+  });
+
+  it("renders a portable launcher for Windows Python command variants", () => {
+    const choices = [getPythonCommandForPlatform("win32"), "py -3"];
+    try {
+      for (const interpreter of choices) {
+        setResolvedPythonCommand(interpreter);
+        const config = JSON.parse(resolvePlaceholders(getHooksConfig())) as {
+          hooks: Record<string, { hooks: { command: string }[] }[]>;
+        };
+        for (const event of ["UserPromptSubmit", "SubagentStart"]) {
+          const command = config.hooks[event][0].hooks[0].command;
+          expect(command.startsWith(`${interpreter} -X utf8 -c `)).toBe(true);
+          expect(command).toContain("pathlib.Path.cwd()");
+          expect(command).not.toContain("$(");
+        }
+      }
+    } finally {
+      resetResolvedPythonCommand();
+    }
   });
 });
 

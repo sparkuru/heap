@@ -13,7 +13,7 @@ P1：从仓库子目录启动或在 polyrepo 中分发子代理时，准确找�
 
 ## 验收标准
 
-- [ ] 两类 Codex hook 在根目录、嵌套子目录和有空格的路径均可执行，保留 stdin、输出和退出码；覆盖 POSIX、Windows 命令生成与 worktree。
-- [ ] 共享子代理 hook 在顶层 `.trellis`、子目录自身是 Git 仓库的 polyrepo 及普通仓库中解析正确任务；合理处理缺失根目录。
-- [ ] 覆盖 Trellis 安装位于较大 Git 仓库子目录的情形，评估 hook 变更导致的 Codex 信任复审及 uninstall/update 的兼容性。
-- [ ] 在 `/tmp` 使用 `trellis init` 并按需运行 Codex/Claude，执行生成模板与本地 hook 回归测试。
+- [x] 两类 Codex hook 在根目录、嵌套子目录和有空格的路径均可执行，保留 stdin、输出和退出码；覆盖 POSIX、Windows 命令生成与 worktree。
+- [x] 共享子代理 hook 在顶层 `.trellis`、子目录自身是 Git 仓库的 polyrepo 及普通仓库中解析正确任务；合理处理缺失根目录。
+- [x] 覆盖 Trellis 安装位于较大 Git 仓库子目录的情形，评估 hook 变更导致的 Codex 信任复审及 uninstall/update 的兼容性。
+- [x] 在 `/tmp` 使用 `trellis init` 并按需运行 Codex/Claude，执行生成模板与本地 hook 回归测试。原生命令和事件 payload 已实测；未实际启动交互式 Codex/Claude。

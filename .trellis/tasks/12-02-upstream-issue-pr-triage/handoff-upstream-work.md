@@ -4,15 +4,15 @@
 
 - 目标与完成判据：根据上游 issue/PR 和本地历史，维护可追踪的优先级队列，并逐项实现、用本地构建的 heap 在隔离项目验证。
 - 范围与权限：用户授权继承旧任务、设计和实现，并于 2026-12-03 确认任务树修复及后续同类任务在完成验证后按相同流程分别提交、归档；保留历史任务，不推送远程。
-- 当前状态：已建父任务和 13 个子任务；P0 哈希基线修复、P1 原子写元数据、#630 归档提交范围、生命周期 hook 信任评估及当前任务切换保护已完成并归档。任务树关联与过滤修复已实现和验证，待提交及归档；hook 的运行时执行保护仍未实现。
-- 已完成：上游筛查、历史任务对照、排序；前五项的代码或评估、回归、规范及隔离 CLI 验证；任务树关联与过滤修复、完整回归及真实 CLI 验收。
-- 未完成：任务树关联与过滤修复的提交和归档，以及其余后续子任务。
-- 下一步：完成任务树修复的工作流收尾，再开始 `12-02-fix-hook-root-resolution` 并核实其任务文档与实际行为。
+- 当前状态：已建父任务和 13 个子任务；P0 哈希基线修复、P1 原子写元数据、#630 归档提交范围、生命周期 hook 信任评估、当前任务切换保护以及任务树关联与过滤修复已完成并归档。hook 根目录解析已实现并通过验证，待提交归档；生命周期 hook 的运行时执行保护仍未实现。
+- 已完成：上游筛查、历史任务对照、排序；前六项的代码或评估、回归、规范及隔离 CLI 验证；hook 根目录解析及真实初始化、更新、卸载验证。
+- 未完成：hook 根目录解析的提交归档及其余后续子任务。
+- 下一步：提交并归档 `12-02-fix-hook-root-resolution`，按优先级进入 `12-02-fix-pi-subagent-lifecycle`。
 - 阻塞与停止条件：不得把未验证平台、独立 Python atomic writer 或生命周期 hook 风险写成已解决；归档新任务时继续依赖已修复的范围限定提交。
-- 工作状态：`/home/wkyuu/cargo/repo/40-heap`，`main`；P0 提交 `a716e51a`、归档 `b2c32746`；原子写 P1 提交 `deafc45d`、归档 `f82a8b2b`；#630 提交 `c5f174c5`、归档 `eb7216d0`；hook 评估和文档修正提交 `8c037b05`；当前任务切换保护提交 `914e08c7`、归档 `261ca819`。开始新工作前重新运行 `git status --short`，不要覆盖其他修改。
+- 工作状态：`/home/wkyuu/cargo/repo/40-heap`，`main`；P0 提交 `a716e51a`、归档 `b2c32746`；原子写 P1 提交 `deafc45d`、归档 `f82a8b2b`；#630 提交 `c5f174c5`、归档 `eb7216d0`；hook 评估和文档修正提交 `8c037b05`；当前任务切换保护提交 `914e08c7`、归档 `261ca819`；任务树修复提交 `fa26e9f9`、归档 `2b69d05f`。开始新工作前重新运行 `git status --short`，不要覆盖其他修改。
 - 环境：源码树已安装依赖；`marketplace/` 和 `docs-site/` 已作为普通目录并入 heap，当前树不再需要子模块初始化或独立推送。`docs-site/` 作为历史快照保留，不再纳入日常维护、独立 CI 和发布检查；具体来源见[迁移任务](../archive/2026-12/12-02-integrate-submodules/prd.md)。旧提交仍可能包含历史 gitlink。临时目录可能被清理，不能当作持久依赖。
 - 最近更新：2026-12-03。
-- 最后验证：任务树修复完整回归 core 399 通过、1 跳过，CLI 2045 通过；sandbox 内 Node 捕获 Python 子进程输出会报 `EPERM`，全量测试在无网络 bubblewrap 临时副本中通过。构建、lint、typecheck 和真实 CLI 初始化验收通过；证据见各任务 `verification.md`。
+- 最后验证：hook 修复完整回归 core 399 通过、1 跳过，CLI 2056 通过；sandbox 内 Node 捕获 Python 子进程输出会报 `EPERM`，全量测试在无网络 bubblewrap 临时副本中通过。构建、lint、typecheck 和真实 CLI 初始化、更新、卸载验收通过；证据见各任务 `verification.md`。
 
 ## 目标 / 资产清单
 
@@ -26,7 +26,8 @@
 | 归档提交范围 | 归档只提交实际目的地、源删除和子任务元数据，保留其他已归档任务改动 | 已归档，提交 `c5f174c5` / 归档 `eb7216d0` | [验证记录](../archive/2026-12/12-02-scope-task-archive-commits/verification.md) |
 | 生命周期 hook 信任 | 四事件会执行 shell 并继承环境；已修正文档，未添加运行时保护 | 评估完成并归档，提交 `8c037b05` | [风险模型](../archive/2026-12/12-02-assess-lifecycle-hook-trust/research/threat-model.md)、[验证记录](../archive/2026-12/12-02-assess-lifecycle-hook-trust/verification.md) |
 | 当前任务切换保护 | 创建保留未完成指针，启动另一任务需 `--switch`；不同会话隔离 | 已归档，提交 `914e08c7` / 归档 `261ca819` | [设计](../archive/2026-12/12-02-guard-active-task-switches/design.md)、[验证记录](../archive/2026-12/12-02-guard-active-task-switches/verification.md) |
-| 任务树关联与过滤 | 拒绝错误父节点解除、保持旧格式兼容，过滤时完整遍历后代 | 已实现并验证，待提交和归档 | [设计](../12-02-fix-task-tree-consistency/design.md)、[验证记录](../12-02-fix-task-tree-consistency/verification.md) |
+| 任务树关联与过滤 | 拒绝错误父节点解除、保持旧格式兼容，过滤时完整遍历后代 | 已归档，提交 `fa26e9f9` / 归档 `2b69d05f` | [设计](../archive/2026-12/12-02-fix-task-tree-consistency/design.md)、[验证记录](../archive/2026-12/12-02-fix-task-tree-consistency/verification.md) |
+| hook 根目录解析 | 查找最近的 Trellis 安装，保留 Codex 会话隔离与卸载兼容 | 已验证，待提交归档 | [设计](../12-02-fix-hook-root-resolution/design.md)、[验证记录](../12-02-fix-hook-root-resolution/verification.md) |
 
 ## 关键事实与发现
 
@@ -62,14 +63,15 @@
 - **仅 per-package 的远程 spec 下载可能缺少基线** — 状态：待验证。
   - 证据：[P2 任务](../12-02-track-monorepo-spec-baselines/prd.md) 中的控制流分析；需按其验收标准复现并区分来源语义。
   - 最后验证：代码复核于 2026-12-02，尚无真实 registry 端到端结果。
-- **任务树两个问题已复现并修复** — 状态：代码及回归完成，待提交和归档。
+- **任务树两个问题已复现并修复** — 状态：已提交并归档。
   - 证据：在 `/tmp/heap-task-tree-before-P1aoNY9I` 执行 `trellis init` 后，`list --mine` 和 `list --status in_progress` 的文本遗漏匹配子任务，而 JSON 包含它；对错误父任务执行 `remove-subtask` 返回成功并清空子任务的真实 parent，留下不一致。项目中的 `prd.md` 与 `baseline.log` 记录命令；临时目录可能被清理。
   - 兼容边界：现有 `task-children-normalization.integration.test.ts` 要求子任务确实指向目标父任务时，允许把父任务的 `children: null` 规范化并解除关联；实施前需据此细化设计。
-  - 修复后：[验证记录](../12-02-fix-task-tree-consistency/verification.md) 包含完整回归、真实初始化项目，以及 1,050 层任务树的验证；不同文件的两次解除写入仍不是事务，失败时沿用半写入诊断。
+  - 修复后：[验证记录](../archive/2026-12/12-02-fix-task-tree-consistency/verification.md) 包含完整回归、真实初始化项目，以及 1,050 层任务树的验证；不同文件的两次解除写入仍不是事务，失败时沿用半写入诊断。
   - 最后验证：2026-12-03。
-- **Codex 嵌套目录 hook 启动和 polyrepo 子代理上下文丢失** — 状态：当前构建的 CLI 已复现，尚未修复。
+- **Codex 嵌套目录 hook 启动和 polyrepo 子代理上下文丢失** — 状态：已修复并验证，待提交归档。
   - 证据：`/tmp/heap-hook-root-before-u3hKzKHZ` 由 `trellis init --codex` 初始化；两类生成的 Codex 相对命令从嵌套目录启动失败，使用绝对 hook 路径时根目录 payload 能注入任务 canary，而嵌套 Git 目录 payload 不能。PRD 和结果见该临时目录，可能被环境清理。
   - 上游比较：[PR #677](https://github.com/mindfold-ai/Trellis/pull/677) 依赖 Git 根目录；其审查指出 Trellis 安装于大仓库子目录时会失效。[PR #650](https://github.com/mindfold-ai/Trellis/pull/650) 提议查找最近的 `.trellis`，现已关闭；不能把上游建议当成本仓库已验证修复。
+  - 修复后：使用最近的 `.trellis` 安装，真实 init/update/uninstall 和完整回归通过；详见[验证记录](../12-02-fix-hook-root-resolution/verification.md)。用户已明确选择在嵌套项目存在时继续执行最近安装；父级批准的 hook 因此可能执行或导入内层代码，需要信任选中的项目。未在原生 Windows/macOS 或交互式 Codex 信任界面验证。
   - 最后验证：2026-12-03。
 
 ## 假设台账
@@ -90,18 +92,18 @@
 
 - P0/P1/#630：功能、测试、规范、真实 CLI 验证、提交和归档完成。归档提交只包含各自任务路径；无关工作树改动保留。
 - 生命周期 hook：评估及文档修正完成，运行时信任风险保留，不能称为安全修复。
-- 当前项：P1 任务树关联与过滤已实现并验证，待工作流收尾。
-- 下一项：父任务优先级队列中的 P1 hook 根目录解析（`12-02-fix-hook-root-resolution`）。
+- 当前项：P1 hook 根目录解析（`12-02-fix-hook-root-resolution`）已通过验证，待提交归档。
+- 已完成：P1 任务树关联与过滤已提交并归档。
 - 已完成：P1 当前任务切换保护已提交并归档。
 - 已归档证据：`archive/2026-12/` 下四项任务的 `verification.md`；本文件保留跨会话状态。
 
 ## 下一步行动
 
-- **任务树关联与过滤** — 状态：代码及验收完成，待提交和归档。
-  - 证据：[任务 PRD](../12-02-fix-task-tree-consistency/prd.md)、[验证记录](../12-02-fix-task-tree-consistency/verification.md)。
-  - 下一步：完成工作流收尾，随后按队列推进 hook 根目录解析。
+- **hook 根目录解析** — 状态：已验证，待提交归档。
+  - 证据：[任务 PRD](../12-02-fix-hook-root-resolution/prd.md)、[上游比较](../12-02-fix-hook-root-resolution/research/upstream-comparison.md)。
+  - 下一步：按用户授权提交、归档并记录会话。
 - **后续任务** — 状态：未开始。
-  - 按父 `prd.md` 顺序继续：hook 根目录解析、Pi 子代理生命周期等。
+  - 按父 `prd.md` 顺序继续：Pi 子代理生命周期等。
   - 每项独立 PRD/设计、隔离验证、规范同步和提交；归档使用已修复的范围限定提交。
 
 ## 接管验证
