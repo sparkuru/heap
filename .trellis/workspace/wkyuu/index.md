@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 3
+- **Total Sessions**: 4
 - **Last Active**: 2026-12-03
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~97 | Active |
+| `journal-1.md` | ~133 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 4 | 2026-12-03 | Guard active task switches | `914e08c7` | `main` |
 | 3 | 2026-12-03 | Retire docs-site maintenance | `fcf31cf0` | `main` |
 | 2 | 2026-12-02 | Integrate marketplace and docs-site into heap | `6ecafcd7` | `main` |
 | 1 | 2026-12-02 | Assess lifecycle hook trust boundary | `8c037b05` | `main` |

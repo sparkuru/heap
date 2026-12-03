@@ -95,3 +95,39 @@ Preserved docs-site as a snapshot, removed its CI and release maintenance requir
 ### Status
 
 [OK] **Completed**
+
+
+## Session 4: Guard active task switches
+<!-- trellis-session: v=2 fp=7eb9fbd7ea376caa -->
+
+**Date**: 2026-12-03
+**Task**: Guard active task switches
+**Branch**: `main`
+
+### Summary
+
+Protect session task pointers from unintended switches.
+
+### Main Changes
+
+- Guard creation and require an explicit switch when another unfinished task is active.
+- Preserve shell-ticket identity and synchronize generated scripts and workflow guidance.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `914e08c7` | fix(scripts): prevent silent active task switches |
+
+### Testing
+
+- [OK] Full isolated suite: core 399 passed and 1 skipped; CLI 2038 passed; build, lint, and typecheck passed.
+- [OK] Verified create, start, switch, and session isolation in a real trellis init project.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Fix task tree unlink and filtered listing; preserve legacy children normalization.
