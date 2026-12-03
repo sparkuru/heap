@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 7
+- **Total Sessions**: 8
 - **Last Active**: 2026-12-03
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~241 | Active |
+| `journal-1.md` | ~277 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 8 | 2026-12-03 | Protect local hook configuration | `b8f630c1`, `ed3dd041` | `main` |
 | 7 | 2026-12-03 | Fix Pi subagent lifecycle | `074bce7b`, `5d6015ea` | `main` |
 | 6 | 2026-12-03 | Fix hook installation root resolution | `b883d92d`, `230d6ef1` | `main` |
 | 5 | 2026-12-03 | Repair task tree consistency | `fa26e9f9` | `main` |
