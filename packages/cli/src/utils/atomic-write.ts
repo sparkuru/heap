@@ -18,6 +18,7 @@ export interface FileAccessSnapshot {
 
 interface AtomicWriteOptions {
   requireExisting?: boolean;
+  requireMissing?: boolean;
   expectedIdentity?: FileAccessSnapshot["identity"];
   expectedAccessFingerprint?: string;
 }
@@ -305,6 +306,9 @@ function performAtomicWrite(
 ): void {
   const directory = path.dirname(filePath);
   const before = readTarget(filePath);
+  if (before && options.requireMissing) {
+    throw new Error(`Cannot safely create an existing file: ${filePath}`);
+  }
   if (before) {
     // Only replacement has prior access metadata to preserve. New-file
     // creation keeps normal creation semantics and remains available on

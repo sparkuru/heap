@@ -36,6 +36,12 @@ import { compareVersions } from "../utils/compare-versions.js";
 import { toPosix } from "../utils/posix.js";
 import { setupProxy } from "../utils/proxy.js";
 import { emptyTaskJson } from "../utils/task-json.js";
+import { preflightFileAtomic } from "../utils/atomic-write.js";
+import {
+  applyLocalHookIgnore,
+  LOCAL_HOOK_IGNORE_FILE,
+  planLocalHookIgnore,
+} from "../utils/local-hook-ignore.js";
 
 // Import templates for comparison
 import {
@@ -2280,6 +2286,21 @@ export async function update(options: UpdateOptions): Promise<void> {
   // Load update.skip paths (used for both safe-file-delete and template collection)
   const skipPaths = loadUpdateSkipPaths(cwd);
 
+  // The ignore file is mixed user-owned content and is excluded from the
+  // template receipt. Never send it through whole-file conflict resolution.
+  const manageHookIgnore = templates.has(LOCAL_HOOK_IGNORE_FILE) && !skipPaths.some(
+    (skip) => LOCAL_HOOK_IGNORE_FILE === skip ||
+      LOCAL_HOOK_IGNORE_FILE.startsWith(skip.endsWith("/") ? skip : skip + "/"),
+  );
+  templates.delete(LOCAL_HOOK_IGNORE_FILE);
+  let hookIgnorePlan = manageHookIgnore
+    ? planLocalHookIgnore(cwd, gitignoreTemplate)
+    : { kind: "unchanged" as const };
+  if (hookIgnorePlan.kind === "write" && hookIgnorePlan.original === null && hashes[LOCAL_HOOK_IGNORE_FILE] !== undefined) {
+    hookIgnorePlan = { kind: "skip", reason: `${LOCAL_HOOK_IGNORE_FILE} was previously tracked by Trellis and is now missing; its deletion was preserved.` };
+  }
+  if (hookIgnorePlan.kind === "skip") console.warn(chalk.yellow(`⚠ ${hookIgnorePlan.reason}`));
+
   // Collect safe-file-delete items from ALL manifests (hash match is the safety net)
   // This runs regardless of version — unknown version still gets safe cleanup
   const allMigrations = getAllMigrations();
@@ -2424,6 +2445,9 @@ export async function update(options: UpdateOptions): Promise<void> {
 
   // Print summary
   printChangeSummary(changes);
+  if (hookIgnorePlan.kind === "write") {
+    console.log(chalk.cyan(`  + Protect ${LOCAL_HOOK_IGNORE_FILE.replace(".gitignore", "hooks.local.json")} with a local ignore rule`));
+  }
 
   // First-time hash tracking hint
   if (isFirstHashTracking && changes.changedFiles.length > 0) {
@@ -2457,7 +2481,8 @@ export async function update(options: UpdateOptions): Promise<void> {
     changes.autoUpdateFiles.length === 0 &&
     changes.changedFiles.length === 0 &&
     !hasPendingMigrations &&
-    !hasSafeDeletes
+    !hasSafeDeletes &&
+    hookIgnorePlan.kind !== "write"
   ) {
     if (!options.dryRun) {
       if (unchangedFileHashRepairs.size > 0 || prunedHashesPending) preflightHashes(cwd);
@@ -2603,6 +2628,9 @@ export async function update(options: UpdateOptions): Promise<void> {
   ) {
     preflightHashes(cwd);
   }
+  if (hookIgnorePlan.kind === "write") {
+    preflightFileAtomic(path.join(cwd, LOCAL_HOOK_IGNORE_FILE));
+  }
   ensureGitattributes(cwd);
 
   // Create complete backup of all managed platform/workflow directories
@@ -2612,6 +2640,12 @@ export async function update(options: UpdateOptions): Promise<void> {
     console.log(
       chalk.gray(`\nBackup created: ${path.relative(cwd, backupDir)}/`),
     );
+  }
+
+  if (hookIgnorePlan.kind === "write") {
+    const applied = applyLocalHookIgnore(cwd, gitignoreTemplate);
+    if (applied.kind === "skip") console.warn(chalk.yellow(`⚠ ${applied.reason}`));
+    else if (applied.kind === "write") console.log(chalk.green(`  ✓ Updated ${LOCAL_HOOK_IGNORE_FILE} without replacing existing rules`));
   }
 
   if (prunedHashesPending) saveHashes(cwd, hashes);

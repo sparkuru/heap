@@ -115,6 +115,16 @@ describe.skipIf(process.platform !== "linux")("writeFileAtomic", () => {
     expect(fs.readdirSync(dir)).toEqual([]);
   });
 
+  it("refuses to replace a target when the caller requires a new file", () => {
+    const target = path.join(dir, "state");
+    fs.writeFileSync(target, "user data");
+    expect(() => writeFileAtomic(target, "replacement", { requireMissing: true })).toThrow(/existing file/i);
+    expect(fs.readFileSync(target, "utf-8")).toBe("user data");
+    fs.unlinkSync(target);
+    writeFileAtomic(target, "new", { requireMissing: true });
+    expect(fs.readFileSync(target, "utf-8")).toBe("new");
+  });
+
   it("rejects stale identity and access snapshots without changing the target", () => {
     const target = path.join(dir, "state");
     fs.writeFileSync(target, "old");

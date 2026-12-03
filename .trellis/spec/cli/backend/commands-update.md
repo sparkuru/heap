@@ -64,7 +64,7 @@ Note that `force` / `skipAll` / `createNew` are mutually exclusive in spirit but
 |---|---|
 | Python scripts under `.trellis/scripts/` | `templates/trellis/index.ts:getAllScripts` |
 | `.trellis/config.yaml` | `templates/trellis/index.ts:configYamlTemplate` |
-| `.trellis/.gitignore` | `templates/trellis/index.ts:gitignoreTemplate` |
+| `.trellis/.gitignore` | `templates/trellis/index.ts:gitignoreTemplate`, then a dedicated additive local-hook rule plan |
 | `.trellis/workflow.md` | `templates/trellis/index.ts:workflowMdTemplate` (whole-file hash-gated, see below) |
 | Root `AGENTS.md` | `commands/update.ts:buildAgentsMdTemplate` (managed-block merge) |
 | Per-platform files | `configurators/index.ts:collectPlatformTemplates` for each detected platform via `configurators/index.ts:getConfiguredPlatforms` |
@@ -76,6 +76,34 @@ After collection, `collectTemplateFiles` runs two final passes:
 
 1. `update.skip` filtering via `commands/update.ts:loadUpdateSkipPaths` — drops paths matching the `update.skip` list in `.trellis/config.yaml`. **Bypassed** when the update is a breaking release with `recommendMigrate` (`breakingBypass`); see "Migration Trigger Semantics".
 2. `configurators/shared.ts:replacePythonCommandLiterals` is applied to every value so init-time and update-time bytes are byte-identical on the same OS. This is the load-bearing step that keeps idempotency working — see Common Pitfalls.
+
+### Scenario: machine-local hook configuration ignore
+
+#### Scope and signatures
+
+`localHookGitChoice(cwd)` inspects the Git index and effective ignore match for `.trellis/hooks.local.json`. `planLocalHookIgnore(cwd, template)` and `applyLocalHookIgnore(cwd, template)` plan and safely publish the additive rule. Fresh `init` uses the same Git choice before creating `.trellis/.gitignore`.
+
+#### Contract
+
+- A fresh install includes the anchored `/hooks.local.json` rule, which does not ignore nested task files with the same name. If Git reports an effective negation, an already-tracked config, or cannot be queried, preserve that choice and warn; a new non-Git project receives the default rule.
+- `.trellis/.gitignore` is mixed user-owned content excluded from template hash ownership. Remove it from ordinary whole-file conflict resolution; even `--force` must preserve its existing bytes and append only the rule when appropriate. Do not add the merged ignore file to the uninstall receipt.
+- Use Git's index to detect tracked config separately, then `git check-ignore --no-index -v -z --stdin` to detect the effective pattern, including a leading `!` from parent or repository-local exclude files. An effective negation or tracked config is preserved with a warning; an already-tracked file is never removed from the index. If Git cannot verify an existing project or it is outside a worktree, skip the update and warn.
+- Respect `update.skip`, dry-run and idempotency. Preserve CRLF and a missing final newline when appending. Reject non-UTF-8, symlink and hard-linked ignore files without modifying them. Preflight and use the metadata-preserving atomic writer; bind replacement to the captured identity and access fingerprint, and use `requireMissing` for creation. Recheck the Git choice before publishing. There is no transaction across concurrent edits to parent ignore files.
+- If an older receipt contains an entry for `.trellis/.gitignore` but the file has been deleted, preserve the deletion and warn instead of recreating it.
+
+#### Validation matrix
+
+| Case | Required behavior |
+| --- | --- |
+| Fresh Git project with no opposing choice | Ignore only the root local hook config. |
+| Existing customized ignore file without a negation | Append once and preserve all prior bytes. |
+| Effective negation or tracked local config | Preserve the user's choice and warn. |
+| Dry-run, `update.skip`, missing Git verification | Leave the existing file unchanged. |
+| Symlink, hard link, invalid UTF-8, unsupported replacement, or changed identity | Preserve the existing file and report why it could not be safely changed. |
+
+#### Good / bad and tests
+
+Good: an untracked local config is ignored after init or additive update while a nested `tasks/example/hooks.local.json` remains trackable. Bad: whole-file `--force` overwrite, silently defeating an effective negation, or adding the ignore file to the ownership receipt. Test real initialized/upgraded Git repositories, a tracked config, parent/local/exclude negations, custom rules, repeat runs, dry-run, `update.skip`, missing files, malformed bytes, link safety, and atomic create/replace races.
 
 ### 2. Whole-file workflow.md update and AGENTS.md managed-block merge
 
