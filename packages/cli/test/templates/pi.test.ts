@@ -126,6 +126,8 @@ function evaluateExtension<T>(
     module: moduleObject,
     process: sandboxProcess,
     require,
+    setTimeout,
+    clearTimeout,
   });
   vm.runInContext(compiled, sandbox);
   return moduleObject.exports as T;
@@ -940,7 +942,9 @@ fallbackModels:
         'const { writeFileSync } = require("node:fs");',
         `writeFileSync(${JSON.stringify(capturedArgs)}, JSON.stringify(process.argv.slice(2)));`,
         `writeFileSync(${JSON.stringify(capturedCwd)}, process.cwd());`,
-        'process.stdout.write(JSON.stringify({ message: { role: "assistant", content: [{ type: "text", text: "fake child ok" }] } }) + "\\n");',
+        'process.stdout.write(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "fake child ok" }] } }) + "\\n");',
+        'process.stdout.write(JSON.stringify({ type: "agent_end" }) + "\\n");',
+        'process.stdout.write(JSON.stringify({ type: "agent_settled", aborted: false }) + "\\n");',
         "",
       ].join("\n"),
     );
@@ -1113,7 +1117,9 @@ fallbackModels:
         "  PI_SESSION_ID: process.env.PI_SESSION_ID ?? null,",
         "  PI_SESSIONID: process.env.PI_SESSIONID ?? null,",
         "}));",
-        'process.stdout.write(JSON.stringify({ message: { role: "assistant", content: [{ type: "text", text: "fake child ok" }] } }) + "\\n");',
+        'process.stdout.write(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "fake child ok" }] } }) + "\\n");',
+        'process.stdout.write(JSON.stringify({ type: "agent_end" }) + "\\n");',
+        'process.stdout.write(JSON.stringify({ type: "agent_settled", aborted: false }) + "\\n");',
         "",
       ].join("\n"),
     );
@@ -1279,6 +1285,13 @@ describe("pi extension: context injection limits (issue #441)", () => {
         const out = truncateUtf8(data, cap);
         expect(out.toString("utf-8")).not.toContain("�");
       }
+    });
+
+    it("retains a complete multibyte character before additional data", () => {
+      const { truncateUtf8 } = loadExtensionInternals();
+      const data = Buffer.from("好好x", "utf-8");
+      expect(truncateUtf8(data, 3).toString("utf-8")).toBe("好");
+      expect(truncateUtf8(data, 6).toString("utf-8")).toBe("好好");
     });
   });
 

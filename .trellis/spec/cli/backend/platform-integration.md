@@ -888,7 +888,7 @@ For Pi Agent:
 | Startup context                    | `before_agent_start` builds compact SessionStart-equivalent context (`<session-context>`, adaptive `<first-reply-notice>`, `<session-overview>`, `<trellis-workflow>`, `<ready>`) once per context key, memoizes it, and contributes the identical bytes to `systemPrompt` on every turn |
 | Per-agent-invocation context       | `before_agent_start.systemPrompt` carries a per-context-key snapshot of task context (PRD + jsonl) taken on first use; later on-disk task changes are delivered through `before_agent_start.message` as `<trellis-task-context-update>` persisted messages           |
 | Per-Bash-tool session identity     | `tool_call` extension event; mutates `event.input.command` in place via `injectTrellisContextIntoBash()` to prefix `export TRELLIS_CONTEXT_ID=<context-key>;`                                                                                                         |
-| Sub-agent dispatch                 | custom `trellis_subagent` tool with `promptSnippet`/`promptGuidelines = SUBAGENT_DISPATCH_PROTOCOL`; resolves the Pi CLI JS entrypoint when possible, runs `--mode text -p --no-session`, sends the delegated prompt through stdin, and forwards `TRELLIS_CONTEXT_ID` |
+| Sub-agent dispatch                 | custom `trellis_subagent` tool with `promptSnippet`/`promptGuidelines = SUBAGENT_DISPATCH_PROTOCOL`; resolves the Pi CLI JS entrypoint when possible, runs `--mode json -p --no-session`, sends the delegated prompt through stdin, and forwards `TRELLIS_CONTEXT_ID` |
 
 The compact model-visible context injection point is `before_agent_start.message`; it uses `TurnContextCache` so the same request path does not re-spawn the default `get_context.py` session-context call unnecessarily. Pi does not register a Trellis `input` handler for runtime context injection, so user text is not rewritten. The existing Pi `context` event may establish the context key, but it must not append Trellis runtime messages because request-local messages are not persisted and can break provider prefix cache. See "Class-3 injection points (Pi extension)" below the modes table for the runtime contract.
 
@@ -970,143 +970,52 @@ Extension-backed platforms keep hook-equivalent behavior in platform-native exte
 
 ### 1. Scope / Trigger
 
-Use this contract when `.pi/extensions/trellis/index.ts` launches a nested Pi process for the Trellis `subagent` tool.
-
-This is Windows-sensitive runtime integration. Node `spawn("pi", ...)` can fail with `ENOENT` when Pi is installed through an npm shim instead of a real `pi.exe`, and passing the full delegated prompt as an argv value can hit platform argument-length limits.
+Use this contract when `.pi/extensions/trellis/index.ts` launches a Pi process for `trellis_subagent`. The template and dogfood extension must stay byte-identical.
 
 ### 2. Signatures
 
-Launcher resolver:
-
-```typescript
-interface PiInvocation {
-  command: string;
-  argsPrefix: string[];
-}
-
-function resolvePiInvocation(): PiInvocation;
-```
-
-Nested launch:
-
-```typescript
-spawn(
-  invocation.command,
-  [...invocation.argsPrefix, "--mode", "text", "-p", "--no-session"],
-  {
-    cwd: projectRoot,
-    env: { ...process.env, TRELLIS_CONTEXT_ID: contextKey },
-    stdio: ["pipe", "pipe", "pipe"],
-    windowsHide: true,
-  },
-);
-```
+`resolvePiCli(): { command: string; args: string[] }` resolves an optional `TRELLIS_PI_CLI_JS` override or an installed Pi JS entrypoint, then falls back to `pi`. `runPi(root, prompt, cfg, state, emit, key?, signal?, parentSessionId?)` spawns the child with `--mode json -p --no-session` and sends the prompt through stdin. `runSubagent` combines single, chain, or parallel runs.
 
 ### 3. Contracts
 
-| Field / Env         | Contract                                                                                                                                                                                                             |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TRELLIS_PI_CLI_JS` | Optional absolute or relative path to `@mariozechner/pi-coding-agent/dist/cli.js`; if set, it is authoritative                                                                                                       |
-| `command`           | `process.execPath` when a CLI JS entrypoint is resolved; otherwise `"pi"` fallback                                                                                                                                   |
-| `argsPrefix`        | `[cliJs]` for resolved JS entrypoint; `[]` for fallback                                                                                                                                                              |
-| Prompt transport    | Write delegated prompt to `child.stdin`, never as a positional argv prompt                                                                                                                                           |
-| Output mode         | Use `--mode text`; keep final-output formatter tolerant of structured or diagnostic output                                                                                                                           |
-| Context             | Forward `TRELLIS_CONTEXT_ID` into the child env when available                                                                                                                                                       |
-| Agent config        | Parse `model`, `thinking`, and `fallbackModels` from `.pi/agents/*.md` frontmatter                                                                                                                                   |
-| Per-call overrides  | `trellis_subagent` tool input may override frontmatter with `model` and `thinking`                                                                                                                                   |
-| Agent validation    | `isTrellisAgent()` checks `existsSync(.pi/agents/trellis-{agent}.md)` before spawn; invalid → returns error text listing community alternatives                                                                      |
-| Model/thinking args | If model and thinking are present and model has no thinking suffix, pass `--model <model>:<thinking>`; if model already has a suffix, pass it unchanged; if thinking exists without model, pass `--thinking <level>` |
-| Output buffers      | Bound stdout and stderr collection separately; keep the tail plus truncation notice                                                                                                                                  |
-
-Candidate JS entrypoint lookup should cover:
-
-```text
-process.argv entries ending in pi-coding-agent/dist/cli.js
-npm_config_prefix / NPM_CONFIG_PREFIX
-APPDATA/npm
-PATH entries, their parent directories, and parent/lib variants
-```
+- Preserve child session isolation and permission forwarding: pass the context key, `PI_SUBAGENT_CHILD`, and the serving parent session where available; clear the inherited child session ID.
+- Treat JSON stdout as an event stream, never as final fallback output. The latest authoritative assistant `message_end` supplies the final answer; a `toolUse` response is progress. Unrecovered `error`, `aborted`, `length`, or an error message is failure even when the process exits zero. A later successful response may recover from a retry.
+- `agent_end` alone is a low-level boundary and may precede retries or continuation. Current Pi's `agent_settled` is the session-level boundary. An older child without it is accepted only after a normal exit and closed pipes, a final `agent_end` not marked `willRetry`, and a successful final assistant response.
+- After `agent_settled`, allow 5 seconds for natural exit. If the leader exits while pipes remain open, allow 5 seconds for them to close. Cancellation, the 2-hour default overall timeout, and either grace expiry start bounded cleanup; `TRELLIS_PI_SUBAGENT_TIMEOUT_MS` may supply a positive integer up to 2147483647 ms. On POSIX use an owned process group, send SIGTERM and escalate to SIGKILL after 1.5 seconds. Finally destroy parent pipe handles and resolve once even if `close` never arrives. Windows uses direct-child termination with the same bounded local wait; it does not guarantee descendant-tree cleanup. A process escaping the owned POSIX group is outside the group-cleanup guarantee.
+- Cancellation and timeout remain failures even if partial text was received. A nonzero exit remains failure unless Trellis itself had to terminate an already-settled successful child. A failed chain stops before its next step; the `tool_result` hook marks failed or cancelled runs as errors.
+- Cap both each run and the combined parent-visible result at 64 KiB of valid UTF-8 with a truncation notice. Keep stderr bounded for diagnostics. Discard oversized event lines rather than returning raw event data. Preserve full Unicode characters at truncation boundaries.
+- Candidate lookup covers Pi JS entrypoints under `process.argv`, npm prefix, `APPDATA/npm`, and PATH-derived directories for both supported package names. When no JS entrypoint is found, direct `pi` lookup remains a compatibility fallback and can fail with npm shims on Windows.
 
 ### 4. Validation & Error Matrix
 
-| Condition                                      | Behavior                                                                             |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `TRELLIS_PI_CLI_JS` points to an existing file | Launch with `process.execPath` and `[cliJs, "--mode", "text", "-p", "--no-session"]` |
-| `TRELLIS_PI_CLI_JS` points to a missing file   | Reject with an error naming `TRELLIS_PI_CLI_JS` and the resolved missing path        |
-| A candidate CLI JS entrypoint exists           | Launch with `process.execPath` and the candidate path                                |
-| No candidate CLI JS entrypoint exists          | Fall back to `spawn("pi", ["--mode", "text", "-p", "--no-session"])`                 |
-| `AbortSignal` is already aborted               | Reject before spawning                                                               |
-| `AbortSignal` fires after spawn                | Kill the child and reject with `pi subagent cancelled`                               |
-| Child exits non-zero                           | Reject with stderr, else stdout, else an exit-code message                           |
-| stdout/stderr exceed limits                    | Keep the most recent bytes and prefix output with a truncation notice                |
+| Condition | Behavior |
+| --- | --- |
+| Missing `TRELLIS_PI_CLI_JS` target | Return an error naming the setting and path. |
+| `AbortSignal` already aborted | Cancel without spawning. |
+| Child exits 0 before a final event or after an assistant error | Fail with bounded diagnostics; do not return raw JSON or earlier tool-use text. |
+| Retry follows `agent_end` and ends in a successful final response | Wait for the retry and return its answer. |
+| A modern child settles but does not exit | Wait the natural-exit grace, then clean up; preserve success only for a valid settled answer. |
+| Leader exits while a descendant holds pipes | Bound the wait and clean up the owned group; resolve even if pipes cannot be reaped. |
+| Legacy child emits `agent_end` but remains alive | Do not infer session settlement; continue until exit, cancellation, or the overall deadline. |
+| Nonzero exit, cancellation, timeout, or aborted settlement | Fail or cancel; do not report recovered text as success. |
 
 ### 5. Good / Base / Bad Cases
 
-Good:
-
-```typescript
-const invocation = resolvePiInvocation();
-const child = spawn(
-  invocation.command,
-  [...invocation.argsPrefix, "--mode", "text", "-p", "--no-session"],
-  { stdio: ["pipe", "pipe", "pipe"] },
-);
-child.stdin?.end(prompt);
-```
-
-Base:
-
-```typescript
-return { command: "pi", argsPrefix: [] };
-```
-
-Bad:
-
-```typescript
-spawn("pi", ["--mode", "json", "-p", "--no-session", prompt]);
-```
+Good: a failed assistant attempt is followed by another `agent_start`, a successful assistant `message_end`, `agent_end`, and `agent_settled`; return the later answer. Base: an older Pi emits the successful message and `agent_end`, then exits 0 with all pipes closed. Bad: returning captured JSON stdout or declaring success merely because an incomplete child exited 0.
 
 ### 6. Tests Required
 
-Add or update template/configurator tests that assert:
-
-- the generated extension contains `resolvePiInvocation`, `TRELLIS_PI_CLI_JS`, `process.execPath`, `APPDATA`, npm prefix lookup, and PATH splitting by `delimiter`;
-- the generated extension writes the prompt through `child.stdin?.end(prompt)`;
-- the generated extension contains bounded stdout/stderr collectors;
-- the old argv launcher and `toPiPromptArgument` are absent;
-- `.pi/extensions/trellis/index.ts` stays byte-for-byte aligned with `src/templates/pi/extensions/trellis/index.ts.txt`;
-- the dogfood extension compiles as TypeScript independently of the package build.
+Use actual local synthetic children with no model or network. Exercise modern and legacy success, retry/continuation, zero-exit error and abort, missing completion and answer, oversized Unicode and stderr, a settled child refusing exit, a descendant holding pipes, timeout, cancellation, and chain failure propagation. Assert bounded elapsed time, cleanup, final status, output size and valid UTF-8. Test launcher/configurator behavior, prompt via stdin, and template/dogfood parity. Record native Windows, macOS, real-Pi, and provider limitations accurately.
 
 ### 7. Wrong vs Correct
 
-#### Wrong
-
 ```typescript
-spawn("pi", [
-  "--mode",
-  "json",
-  "-p",
-  "--no-session",
-  toPiPromptArgument(prompt),
-]);
+// Wrong: a zero process exit is not a successful model result.
+if (code === 0) return { output: stdout, failed: false };
+
+// Correct: combine authoritative events, final assistant state, process outcome,
+// bounded cleanup and bounded diagnostics in runPi; never expose raw stdout.
 ```
-
-This depends on direct executable lookup for `pi` and uses argv for an unbounded generated prompt.
-
-#### Correct
-
-```typescript
-const invocation = resolvePiInvocation();
-const child = spawn(
-  invocation.command,
-  [...invocation.argsPrefix, "--mode", "text", "-p", "--no-session"],
-  { stdio: ["pipe", "pipe", "pipe"], windowsHide: true },
-);
-
-child.stdin?.end(prompt);
-```
-
-Resolve npm-shim installs through the real JS entrypoint when possible, keep `pi` as the compatibility fallback, and transport generated prompts through stdin.
 
 ---
 

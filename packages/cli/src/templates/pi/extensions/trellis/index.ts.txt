@@ -17,6 +17,7 @@ import {
 import { homedir } from "node:os";
 import { spawn, spawnSync } from "node:child_process";
 import { isUtf8 } from "node:buffer";
+import { StringDecoder } from "node:string_decoder";
 
 // ── Types ──────────────────────────────────────────────────────────────
 type JsonObject = Record<string, unknown>;
@@ -93,14 +94,18 @@ const TRELLIS_AGENT_JSONL: Record<string, string> = {
   "trellis-check": "check.jsonl",
   check: "check.jsonl",
 };
-const MAX_STDOUT = 8 * 1024 * 1024;
 const MAX_STDERR = 1024 * 1024;
+const MAX_RESULT_BYTES = 64 * 1024;
 const MAX_TAIL = 256 * 1024;
 const MAX_LINE_BUFFER = 1024 * 1024;
 const MAX_TOOL_ARG_CHARS = 2048;
 const MAX_TOOLS = 256;
 const MAX_PARALLEL_PROMPTS = 6;
 const ABORT_KILL_GRACE_MS = 1500;
+const SETTLED_EXIT_GRACE_MS = 5000;
+const EXIT_PIPE_GRACE_MS = 5000;
+const FORCE_SETTLE_GRACE_MS = 1000;
+const DEFAULT_SUBAGENT_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 const SESSION_OVERVIEW_TIMEOUT_MS = 1500;
 const THROTTLE_MS = 500;
 const FIRST_REPLY_NOTICE = `<first-reply-notice>
@@ -152,6 +157,14 @@ interface RunState {
   model?: string;
   thinking?: string;
   errorMessage?: string;
+}
+interface PiProtocolState {
+  lastEvent: string;
+  agentEnded: boolean;
+  retryPending: boolean;
+  settled: boolean;
+  aborted: boolean;
+  hasFinalAnswer: boolean;
 }
 interface ProgressDetails {
   kind: "trellis-subagent-progress";
@@ -747,7 +760,10 @@ class BBC {
     }
   }
   toString() {
-    const body = Buffer.concat(this.c, this.len).toString("utf-8");
+    const bytes = Buffer.concat(this.c, this.len);
+    let start = 0;
+    while (start < bytes.length && (bytes[start]! & 0xc0) === 0x80) start++;
+    const body = bytes.subarray(start).toString("utf-8");
     return this.trunc ? `[${this.trunc} bytes truncated]\n${body}` : body;
   }
 }
@@ -771,18 +787,8 @@ const DEFAULT_CONTEXT_INJECTION_LIMITS: ContextInjectionLimits = {
 function truncateUtf8(buf: Buffer, cap: number): Buffer {
   if (cap <= 0 || buf.length <= cap) return buf;
   let i = cap;
-  // Back off over continuation bytes (10xxxxxx) to find the lead byte.
-  while (i > 0 && (buf[i - 1]! & 0xc0) === 0x80) i--;
-  if (i === 0) return Buffer.alloc(0);
-  const lead = buf[i - 1]!;
-  if (lead & 0x80) {
-    let seqLen = 1;
-    if ((lead & 0xe0) === 0xc0) seqLen = 2;
-    else if ((lead & 0xf0) === 0xe0) seqLen = 3;
-    else if ((lead & 0xf8) === 0xf0) seqLen = 4;
-    // Drop the lead byte too if its full sequence didn't fit.
-    if (i - 1 + seqLen > cap) i--;
-  }
+  // Inspect the first excluded byte: only back up when it is a continuation.
+  while (i > 0 && (buf[i]! & 0xc0) === 0x80) i--;
   return buf.subarray(0, i);
 }
 
@@ -1308,12 +1314,18 @@ function parseJsonEvent(line: string): JsonObject | null {
   }
 }
 
-function applyEvent(r: RunState, evt: JsonObject): boolean {
+function applyEvent(r: RunState, evt: JsonObject, protocol: PiProtocolState): boolean {
   const type = typeof evt.type === "string" ? evt.type : "";
   if (!type) return false;
+  protocol.lastEvent = type;
   if (type === "agent_start" || type === "turn_start") {
     r.status = "running";
     r.startedAt ??= Date.now();
+    protocol.agentEnded = false;
+    protocol.retryPending = false;
+    protocol.settled = false;
+    protocol.hasFinalAnswer = false;
+    r.finalText = "";
     return true;
   }
   if (type === "message_update") {
@@ -1346,16 +1358,21 @@ function applyEvent(r: RunState, evt: JsonObject): boolean {
     const thinking = extractThinking(msg.content);
     if (thinking) r.thinkingTail = appendTail("", thinking, MAX_TAIL);
     const text = extractText(msg.content);
-    if (text) {
-      r.finalText = text;
-      r.textTail = appendTail("", text, MAX_TAIL);
-    }
+    if (text) r.textTail = appendTail("", text, MAX_TAIL);
+    const stop = typeof msg.stopReason === "string" ? msg.stopReason : "";
+    const messageError = typeof msg.errorMessage === "string" ? msg.errorMessage.trim() : "";
+    const failed = stop === "error" || stop === "aborted" || stop === "length" || !!messageError;
+    protocol.aborted = stop === "aborted";
+    protocol.hasFinalAnswer = !failed && (stop === "stop" || stop === "end_turn" || !stop) && !!text;
+    r.finalText = protocol.hasFinalAnswer ? capPiResult(text) : "";
+    r.errorMessage = failed
+      ? capPiResult(messageError || (stop === "aborted" ? "Pi subagent aborted" : `Pi assistant stopped: ${stop}`))
+      : undefined;
     if (typeof msg.model === "string") {
       const parsed = splitModelThinking(msg.model, r.thinking);
       r.model = parsed.model;
       r.thinking = parsed.thinking;
     }
-    if (typeof msg.errorMessage === "string") r.errorMessage = msg.errorMessage;
     return true;
   }
   if (type === "tool_execution_start") {
@@ -1392,32 +1409,23 @@ function applyEvent(r: RunState, evt: JsonObject): boolean {
     return true;
   }
   if (type === "agent_end") {
-    r.finishedAt = Date.now();
-    if (r.status === "running" || r.status === "pending")
-      r.status = "succeeded";
+    protocol.retryPending = evt.willRetry === true;
+    protocol.agentEnded = !protocol.retryPending;
+    return true;
+  }
+  if (type === "agent_settled") {
+    protocol.settled = true;
+    protocol.aborted ||= evt.aborted === true;
     return true;
   }
   return false;
 }
 
-function finalize(r: RunState, fallback: string): string {
-  return r.finalText || fallback.trim() || r.stderrTail.trim();
-}
-function formatPiOutput(stdout: string, stderr: string): string {
-  let ft = "";
-  for (const line of stdout.split(/\r?\n/)) {
-    const t = line.trim();
-    if (!t) continue;
-    try {
-      const evt = JSON.parse(t) as JsonObject;
-      const msg = isObj(evt.message) ? evt.message : null;
-      if (msg?.role === "assistant") {
-        const txt = extractText(msg.content);
-        if (txt) ft = txt;
-      }
-    } catch {}
-  }
-  return ft || stdout || stderr;
+function capPiResult(value: string): string {
+  const bytes = Buffer.from(value, "utf-8");
+  if (bytes.length <= MAX_RESULT_BYTES) return value;
+  const notice = "\n[output truncated]";
+  return truncateUtf8(bytes, MAX_RESULT_BYTES - Buffer.byteLength(notice)).toString("utf-8") + notice;
 }
 
 // ── Permission-forwarding parent session (issue #610) ───────────
@@ -1521,101 +1529,193 @@ function runPi(
   return new Promise((resolve) => {
     if (signal?.aborted) {
       state.status = "cancelled";
-      state.errorMessage = "cancelled";
+      state.errorMessage = "Pi subagent cancelled";
       state.finishedAt = Date.now();
       emit();
-      resolve({ output: "cancelled", failed: true });
+      resolve({ output: state.errorMessage, failed: true });
       return;
     }
     const inv = resolvePiCli();
-    const childEnv = buildChildEnv(key, parentSessionId);
     const cli = spawn(inv.command, [...inv.args, ...buildPiArgs(cfg)], {
       cwd: root,
-      env: childEnv,
+      env: buildChildEnv(key, parentSessionId),
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
+      detached: process.platform !== "win32",
     });
-    const stdout = new BBC(MAX_STDOUT);
+    const protocol: PiProtocolState = {
+      lastEvent: "none",
+      agentEnded: false,
+      retryPending: false,
+      settled: false,
+      aborted: false,
+      hasFinalAnswer: false,
+    };
     const stderr = new BBC(MAX_STDERR);
-    let buf = "";
-    let settled = false;
-    let aborted = false;
-    let killTimer: ReturnType<typeof setTimeout> | null = null;
-    const abort = () => {
-      aborted = true;
-      cli.kill();
-      killTimer = setTimeout(() => {
-        if (!settled && cli.exitCode === null) cli.kill("SIGKILL");
-      }, ABORT_KILL_GRACE_MS);
-      killTimer?.unref?.();
+    const decoder = new StringDecoder("utf8");
+    let buffer = "";
+    let droppingLine = false;
+    let finished = false;
+    let exitCode: number | null = null;
+    let exitSignal: NodeJS.Signals | null = null;
+    let cleanupReason: "settled" | "pipe" | "timeout" | "cancel" | "stdin" | null = null;
+    let cleanupError = "";
+    let settleTimer: ReturnType<typeof setTimeout> | undefined;
+    let pipeTimer: ReturnType<typeof setTimeout> | undefined;
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
+    let forceTimer: ReturnType<typeof setTimeout> | undefined;
+    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const signalChild = (sig: NodeJS.Signals) => {
+      if (process.platform !== "win32" && cli.pid) {
+        try {
+          process.kill(-cli.pid, sig);
+          return;
+        } catch {
+          // The process group may already have exited; try the leader as well.
+        }
+      }
+      try { cli.kill(sig); } catch { /* Already exited. */ }
     };
-    const done = (v: { output: string; failed: boolean }) => {
-      if (settled) return;
-      settled = true;
+    const finish = (code: number | null, childSignal: NodeJS.Signals | null) => {
+      if (finished) return;
+      finished = true;
+      if (settleTimer) clearTimeout(settleTimer);
+      if (pipeTimer) clearTimeout(pipeTimer);
       if (killTimer) clearTimeout(killTimer);
+      if (forceTimer) clearTimeout(forceTimer);
+      if (deadlineTimer) clearTimeout(deadlineTimer);
       signal?.removeEventListener("abort", abort);
+      cli.stdin?.destroy();
+      cli.stdout?.destroy();
+      cli.stderr?.destroy();
+      cli.unref();
+      state.stderrTail = appendTail("", stderr.toString(), MAX_TAIL);
+      state.finishedAt = Date.now();
+
+      let message = "";
+      if (cleanupReason === "cancel") {
+        state.status = "cancelled";
+        message = "Pi subagent cancelled";
+      } else if (cleanupReason === "timeout") {
+        state.status = "failed";
+        message = "Pi subagent timed out";
+      } else if (protocol.aborted) {
+        state.status = "cancelled";
+        message = state.errorMessage || "Pi subagent aborted";
+      } else if (cleanupReason === "stdin") {
+        state.status = "failed";
+        message = cleanupError || "Failed to write the Pi subagent prompt";
+      } else {
+        const supervisedShutdown = cleanupReason === "settled" && protocol.settled && code === null &&
+          (childSignal === null || childSignal === "SIGTERM" || childSignal === "SIGKILL");
+        if (code !== 0 && !supervisedShutdown) {
+          state.status = "failed";
+          message = state.errorMessage || state.stderrTail.trim() ||
+            `Pi subagent exited ${code === null ? `with signal ${childSignal ?? "unknown"}` : `with code ${code}`}`;
+        } else if (protocol.retryPending || (!protocol.settled && !protocol.agentEnded)) {
+          state.status = "failed";
+          const running = state.tools.filter((tool) => tool.status === "running").length;
+          const detail = `Pi subagent exited before completion (last event: ${protocol.lastEvent}; ${running} tool(s) still running)`;
+          message = state.errorMessage ? `${state.errorMessage}\n${detail}` : detail;
+        } else if (state.errorMessage || !protocol.hasFinalAnswer) {
+          state.status = "failed";
+          message = state.errorMessage || "Pi subagent completed without a final assistant response";
+        } else {
+          state.status = "succeeded";
+          state.errorMessage = undefined;
+          emit();
+          resolve({ output: capPiResult(state.finalText), failed: false });
+          return;
+        }
+      }
+      state.errorMessage = capPiResult(message);
       emit();
-      resolve(v);
+      resolve({ output: state.errorMessage, failed: true });
     };
+    const beginCleanup = (reason: NonNullable<typeof cleanupReason>) => {
+      if (finished) return;
+      if (cleanupReason) {
+        if (reason === "cancel" || reason === "timeout") cleanupReason = reason;
+        return;
+      }
+      cleanupReason = reason;
+      signalChild("SIGTERM");
+      killTimer = setTimeout(() => {
+        signalChild("SIGKILL");
+        forceTimer = setTimeout(() => finish(exitCode, exitSignal), FORCE_SETTLE_GRACE_MS);
+      }, ABORT_KILL_GRACE_MS);
+    };
+    const abort = () => beginCleanup("cancel");
+    const processLine = (line: string) => {
+      if (finished) return;
+      const evt = parseJsonEvent(line);
+      if (!evt) return;
+      const changed = applyEvent(state, evt, protocol);
+      if (evt.type === "agent_settled") {
+        if (settleTimer) clearTimeout(settleTimer);
+        settleTimer = setTimeout(() => beginCleanup("settled"), SETTLED_EXIT_GRACE_MS);
+      } else if ((evt.type === "agent_start" || evt.type === "turn_start") && settleTimer) {
+        clearTimeout(settleTimer);
+        settleTimer = undefined;
+      }
+      if (changed) emit();
+    };
+    const receive = (text: string) => {
+      buffer += text;
+      let end: number;
+      while ((end = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, end);
+        buffer = buffer.slice(end + 1);
+        if (!droppingLine && line.length <= MAX_LINE_BUFFER) processLine(line);
+        droppingLine = false;
+      }
+      if (buffer.length > MAX_LINE_BUFFER) {
+        buffer = "";
+        droppingLine = true;
+      }
+    };
+
     signal?.addEventListener("abort", abort, { once: true });
     state.status = "running";
     state.startedAt = Date.now();
     emit();
-    const processLine = (line: string) => {
-      const evt = parseJsonEvent(line);
-      if (evt && applyEvent(state, evt)) emit();
-    };
-    cli.stdout?.on("data", (d: Buffer) => {
-      stdout.append(d);
-      buf += d.toString("utf-8");
-      if (buf.length > MAX_LINE_BUFFER) buf = buf.slice(-MAX_LINE_BUFFER);
-      const lines = buf.split(/\r?\n/);
-      buf = lines.pop() ?? "";
-      for (const l of lines) processLine(l);
+    const requestedTimeout = Number(process.env.TRELLIS_PI_SUBAGENT_TIMEOUT_MS);
+    const timeoutMs = Number.isSafeInteger(requestedTimeout) && requestedTimeout > 0 && requestedTimeout <= 2147483647
+      ? requestedTimeout : DEFAULT_SUBAGENT_TIMEOUT_MS;
+    deadlineTimer = setTimeout(() => beginCleanup("timeout"), timeoutMs);
+    deadlineTimer.unref?.();
+    cli.stdout?.on("data", (data: Buffer) => receive(decoder.write(data)));
+    cli.stderr?.on("data", (data: Buffer) => {
+      stderr.append(data);
+      state.stderrTail = appendTail(state.stderrTail, data.toString("utf-8"), MAX_TAIL);
     });
-    cli.stderr?.on("data", (d: Buffer) => {
-      stderr.append(d);
-      state.stderrTail = appendTail(
-        state.stderrTail,
-        d.toString("utf-8"),
-        MAX_TAIL,
-      );
-    });
-    cli.stdin?.on("error", (e: Error & { code?: string }) => {
-      if (!aborted && e.code !== "EPIPE")
-        done({ output: e.message, failed: true });
-    });
-    cli.on("error", (e) => {
-      state.status = aborted ? "cancelled" : "failed";
-      state.errorMessage = e instanceof Error ? e.message : String(e);
-      state.finishedAt = Date.now();
-      done({ output: finalize(state, state.errorMessage), failed: true });
-    });
-    cli.on("close", (code) => {
-      if (buf.trim()) processLine(buf);
-      const out = stdout.toString();
-      const err = stderr.toString();
-      state.stderrTail = appendTail("", err, MAX_TAIL);
-      state.finishedAt = Date.now();
-      if (aborted) {
-        state.status = "cancelled";
-        state.errorMessage = "cancelled";
-        done({ output: finalize(state, "cancelled"), failed: true });
-        return;
+    cli.stdin?.on("error", (error: Error & { code?: string }) => {
+      if (error.code !== "EPIPE" && !finished) {
+        cleanupError = error.message;
+        beginCleanup("stdin");
       }
-      if (code === 0) {
-        if (state.status === "pending" || state.status === "running")
-          state.status = "succeeded";
-        done({
-          output: finalize(state, formatPiOutput(out, err)),
-          failed: false,
-        });
-        return;
-      }
-      state.status = "failed";
-      state.errorMessage = err || out || `exit ${code ?? "?"}`;
-      done({ output: finalize(state, state.errorMessage), failed: true });
     });
+    cli.on("error", (error) => {
+      if (finished) return;
+      cleanupError = error instanceof Error ? error.message : String(error);
+      cleanupReason = cleanupReason === "cancel" ? "cancel" : "stdin";
+      finish(null, null);
+    });
+    cli.on("exit", (code, childSignal) => {
+      if (finished) return;
+      exitCode = code;
+      exitSignal = childSignal;
+      pipeTimer = setTimeout(() => beginCleanup("pipe"), EXIT_PIPE_GRACE_MS);
+    });
+    cli.on("close", (code, childSignal) => {
+      if (finished) return;
+      receive(decoder.end());
+      if (!droppingLine && buffer.trim()) processLine(buffer);
+      if (cleanupReason) signalChild("SIGKILL");
+      finish(code, childSignal);
+    });
+    if (signal?.aborted) abort();
     cli.stdin?.end(prompt);
   });
 }
@@ -1677,7 +1777,7 @@ async function runSubagent(
     closed = true;
     details.final = true;
     details.updatedAt = Date.now();
-    return { output, details: cloneProgress(details), failed };
+    return { output: capPiResult(output), details: cloneProgress(details), failed };
   };
 
   try {
