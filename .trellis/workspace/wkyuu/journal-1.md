@@ -383,3 +383,40 @@ Track actual package-template writes and prevent global registry updates from cr
 ### Next Steps
 
 - Fix remote-template nested symlink escape.
+
+
+## Session 12: Complete upstream issue and PR backlog
+<!-- trellis-session: v=2 fp=ec7bbb08ed66eee7 -->
+
+**Date**: 2026-12-04
+**Task**: Complete upstream issue and PR backlog
+**Branch**: `main`
+
+### Summary
+
+Completed remote spec path protection, optional empty-spec initialization, and task-specific workflow snapshots; archived the backlog and preserved remaining risk evidence.
+
+### Main Changes
+
+- Guarded remote spec installation and registry updates against unsafe link traversal.
+- Added empty-spec initialization and task-bound reusable workflow snapshots across generated platform contexts.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `122cf1ef` | fix(spec): guard remote template installation paths |
+| `241e6e3e` | feat(init): support empty spec initialization |
+| `657bf348` | feat(workflow): support task-specific workflow snapshots |
+
+### Testing
+
+- [OK] Built the CLI and verified isolated init, update, switching, and archive fixtures; CLI 2233 passed, core 399 passed and 1 skipped.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Handle lifecycle hook trust and other recorded limitations only as separately scoped work.

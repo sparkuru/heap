@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 11
-- **Last Active**: 2026-12-03
+- **Total Sessions**: 12
+- **Last Active**: 2026-12-04
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~385 | Active |
+| `journal-1.md` | ~422 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 12 | 2026-12-04 | Complete upstream issue and PR backlog | `122cf1ef`, `241e6e3e`, `657bf348` | `main` |
 | 11 | 2026-12-03 | Track monorepo package spec baselines | `bc0b5fbe`, `13535ed1`, `df2bcae6` | `main` |
 | 10 | 2026-12-03 | Support generated OpenCode v2 plugins | `2c55db50`, `769a4381`, `cd426ab4` | `main` |
 | 9 | 2026-12-03 | Align research agent guidance | `0728c072`, `0182db65` | `main` |
