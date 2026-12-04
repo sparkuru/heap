@@ -17,7 +17,7 @@ The registry-backed `update --force` path had a separate write boundary: an inte
 - [x] Account for partial-copy failures and concurrent destination replacement; do not claim race-proof behavior without evidence. Preserve intentionally supported symlinked workflow roots where feasible.
 - [x] Add meaningful tests for normal append, skip, overwrite, nested and dangling links, independent backends and receipt ownership; run existing registry and uninstall regressions.
 - [x] Verify the built CLI in a temporary initialized project with a task-specific PRD and controlled remote fixture. Record native-platform and live-registry limitations.
-- [ ] Commit and archive under the standing authorization.
+- [x] Commit and archive under the standing authorization; implementation commit `122cf1ef`.
 
 ## Notes
 
