@@ -4,15 +4,15 @@
 
 - 目标与完成判据：根据上游 issue/PR 和本地历史，维护可追踪的优先级队列，并逐项实现、用本地构建的 heap 在隔离项目验证。
 - 范围与权限：用户授权继承旧任务、设计和实现，并于 2026-12-03 确认任务树修复及后续同类任务在完成验证后按相同流程分别提交、归档；保留历史任务，不推送远程。
-- 当前状态：原 13 个子任务中前十一项及新发现的 OpenCode v2 生成插件兼容修复均已完成并归档。远程规范符号链接 P1 的 init、Git/HTTP 和 registry update 路径已实现并完成隔离验证，待提交归档。生命周期 hook 的运行时执行保护仍未实现。
+- 当前状态：原 13 个子任务中前十一项、新发现的 OpenCode v2 兼容修复及远程规范符号链接 P1 均已完成并归档。生命周期 hook 的运行时执行保护仍未实现。
 - 已完成：上游筛查、历史任务对照、排序；前六项的代码或评估、回归、规范及隔离 CLI 验证；hook 根目录解析及真实初始化、更新、卸载验证。
-- 未完成：符号链接 P1 的提交归档，以及初始化选项、任务 workflow 等后续子任务。
-- 下一步：提交并归档 `12-03-guard-remote-spec-symlinks`，然后处理 `12-02-init-without-generic-specs`。
+- 未完成：初始化选项、任务 workflow 等后续子任务。
+- 下一步：处理 `12-02-init-without-generic-specs`。
 - 阻塞与停止条件：不得把未验证平台、独立 Python atomic writer 或生命周期 hook 风险写成已解决；归档新任务时继续依赖已修复的范围限定提交。
-- 工作状态：`/home/wkyuu/cargo/repo/40-heap`，`main`；P0 提交 `a716e51a`、归档 `b2c32746`；原子写 P1 提交 `deafc45d`、归档 `f82a8b2b`；#630 提交 `c5f174c5`、归档 `eb7216d0`；hook 评估和文档修正提交 `8c037b05`；当前任务切换保护提交 `914e08c7`、归档 `261ca819`；任务树修复提交 `fa26e9f9`、归档 `2b69d05f`；hook 根目录修复提交 `b883d92d`、归档 `230d6ef1`；Pi 修复提交 `074bce7b`、归档 `5d6015ea`；本地 hook 忽略提交 `b8f630c1`、归档 `ed3dd041`；研究代理指引提交 `0728c072`、归档 `0182db65`；OpenCode v2 提交 `2c55db50`、归档 `769a4381`；monorepo 基线提交 `bc0b5fbe`、归档 `13535ed1`。开始新工作前重新运行 `git status --short`，不要覆盖其他修改。
+- 工作状态：`/home/wkyuu/cargo/repo/40-heap`，`main`；P0 提交 `a716e51a`、归档 `b2c32746`；原子写 P1 提交 `deafc45d`、归档 `f82a8b2b`；#630 提交 `c5f174c5`、归档 `eb7216d0`；hook 评估和文档修正提交 `8c037b05`；当前任务切换保护提交 `914e08c7`、归档 `261ca819`；任务树修复提交 `fa26e9f9`、归档 `2b69d05f`；hook 根目录修复提交 `b883d92d`、归档 `230d6ef1`；Pi 修复提交 `074bce7b`、归档 `5d6015ea`；本地 hook 忽略提交 `b8f630c1`、归档 `ed3dd041`；研究代理指引提交 `0728c072`、归档 `0182db65`；OpenCode v2 提交 `2c55db50`、归档 `769a4381`；monorepo 基线提交 `bc0b5fbe`、归档 `13535ed1`；远程规范链接修复提交 `122cf1ef`、归档 `eee0f52c`。开始新工作前重新运行 `git status --short`，不要覆盖其他修改。
 - 环境：源码树已安装依赖；`marketplace/` 和 `docs-site/` 已作为普通目录并入 heap，当前树不再需要子模块初始化或独立推送。`docs-site/` 作为历史快照保留，不再纳入日常维护、独立 CI 和发布检查；具体来源见[迁移任务](../archive/2026-12/12-02-integrate-submodules/prd.md)。旧提交仍可能包含历史 gitlink。临时目录可能被清理，不能当作持久依赖。
 - 最近更新：2026-12-04。
-- 最后验证：符号链接修复完整回归 core 399 通过、1 跳过，CLI 2161 通过；全量测试在无网络、隔离进程的 bubblewrap 临时副本中通过。构建、lint、typecheck 与真实 CLI 的模拟远程初始化和更新验收通过；证据见[验证记录](../12-03-guard-remote-spec-symlinks/verification.md)。
+- 最后验证：符号链接修复完整回归 core 399 通过、1 跳过，CLI 2161 通过；全量测试在无网络、隔离进程的 bubblewrap 临时副本中通过。构建、lint、typecheck 与真实 CLI 的模拟远程初始化和更新验收通过；证据见[验证记录](../archive/2026-12/12-03-guard-remote-spec-symlinks/verification.md)。
 
 ## 目标 / 资产清单
 
@@ -33,7 +33,7 @@
 | 研究代理指引 | 仅对已验证任务提供研究写入位置，使用已配置检索工具 | 已归档，提交 `0728c072` / 归档 `0182db65` | [设计](../archive/2026-12/12-02-fix-research-agent-guidance/design.md)、[验证记录](../archive/2026-12/12-02-fix-research-agent-guidance/verification.md) |
 | OpenCode v2 生成插件 | 补齐 v2 入口并保持旧 v1 兼容 | 已归档，提交 `2c55db50` / 归档 `769a4381` | [验证记录](../archive/2026-12/12-03-support-opencode-v2-plugins/verification.md) |
 | monorepo 规范基线 | 跟踪实际写入的包级规范并隔离全局来源 | 已归档，提交 `bc0b5fbe` / 归档 `13535ed1` | [验证记录](../archive/2026-12/12-02-track-monorepo-spec-baselines/verification.md) |
-| 远程规范链接穿越 | 嵌套目录、悬空叶链接及 registry update 可将远程文件写入规范树外 | 已实现并验证，P1 待提交归档 | [验证记录](../12-03-guard-remote-spec-symlinks/verification.md) |
+| 远程规范链接穿越 | 嵌套目录、悬空叶链接及 registry update 可将远程文件写入规范树外 | 已归档，提交 `122cf1ef` / 归档 `eee0f52c` | [验证记录](../archive/2026-12/12-03-guard-remote-spec-symlinks/verification.md) |
 
 ## 关键事实与发现
 
@@ -68,8 +68,8 @@
   - 验证与边界：[当前任务验证记录](../archive/2026-12/12-02-guard-active-task-switches/verification.md)；macOS 和 Windows 未在原生主机实测。
 - **仅 per-package 的远程 spec 下载缺少基线** — 状态：已修复、提交并归档。
   - 证据：[P2 验证记录](../archive/2026-12/12-02-track-monorepo-spec-baselines/verification.md)；真实 CLI 使用模拟远程下载确认缺失及修复。单纯添加 hash 会使全局 registry 的同名路径自动覆盖包级文件，现通过收据的包目录来源边界隔离；旧收据和旧 CLI 的限制见验证记录。
-- **远程模板追加可穿越嵌套符号链接** — 状态：已复现，未修复。
-  - 证据：真实 CLI 在 `/tmp/heap-monorepo-before/nested` 中追加模拟远程模板，沿包目录下的 `nested` 链接在 `/tmp/heap-monorepo-before/outside` 创建文件；[P1 任务](../12-03-guard-remote-spec-symlinks/prd.md)记录详情。当前基线修复仅拒绝包目录自身为符号链接的追加，不能阻止嵌套链接。
+- **远程模板追加和 registry update 可穿越嵌套符号链接** — 状态：已修复并归档。
+  - 证据：修复前真实 CLI 和 update 集成测试均复现目录外写入；修复后两个入口、Git 和 HTTP 后端及文件归属通过隔离验证，详见[验证记录](../archive/2026-12/12-03-guard-remote-spec-symlinks/verification.md)。路径检查不能消除恶意并发目录替换竞态。
 - **任务树两个问题已复现并修复** — 状态：已提交并归档。
   - 证据：在 `/tmp/heap-task-tree-before-P1aoNY9I` 执行 `trellis init` 后，`list --mine` 和 `list --status in_progress` 的文本遗漏匹配子任务，而 JSON 包含它；对错误父任务执行 `remove-subtask` 返回成功并清空子任务的真实 parent，留下不一致。项目中的 `prd.md` 与 `baseline.log` 记录命令；临时目录可能被清理。
   - 兼容边界：现有 `task-children-normalization.integration.test.ts` 要求子任务确实指向目标父任务时，允许把父任务的 `children: null` 规范化并解除关联；实施前需据此细化设计。
@@ -108,7 +108,8 @@
 
 - P0/P1/#630：功能、测试、规范、真实 CLI 验证、提交和归档完成。归档提交只包含各自任务路径；无关工作树改动保留。
 - 生命周期 hook：评估及文档修正完成，运行时信任风险保留，不能称为安全修复。
-- 当前项：P1 远程规范符号链接穿越（`12-03-guard-remote-spec-symlinks`），实现及完整回归完成，待提交归档；并发目录替换仍有竞态，不能称为完全隔离。
+- 当前项：P2 初始化时跳过通用 spec（`12-02-init-without-generic-specs`），待规划实施。
+- 已完成：P1 远程规范符号链接穿越已提交并归档；并发目录替换仍有竞态，不能称为完全隔离。
 - 已完成：P2 monorepo 各包远程 spec 基线已提交并归档。
 - 已完成：P1 OpenCode v2 生成插件兼容已提交并归档。
 - 已完成：P2 研究代理指引已提交并归档。
@@ -121,9 +122,9 @@
 
 ## 下一步行动
 
-- **远程规范符号链接穿越** — 状态：实现和验证完成，待提交归档。
-  - 证据：[验证记录](../12-03-guard-remote-spec-symlinks/verification.md)。
-  - 下一步：范围限定提交任务代码与记录，确认 #630 仍已修复后归档。
+- **初始化时跳过通用 spec** — 状态：已建规划任务，待细化接口与行为。
+  - 证据：[任务 PRD](../12-02-init-without-generic-specs/prd.md)。
+  - 下一步：核对单项目、monorepo、交互及非交互入口，制定兼容设计后实施。
 - **后续任务** — 状态：未开始。
   - 按父 `prd.md` 顺序继续：初始化选项、任务 workflow 等；monorepo 基线已完成。
   - 每项独立 PRD/设计、隔离验证、规范同步和提交；归档使用已修复的范围限定提交。
