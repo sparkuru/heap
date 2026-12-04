@@ -38,6 +38,7 @@ import {
 } from "../templates/markdown/index.js";
 
 import { writeFile, ensureDir } from "../utils/file-writer.js";
+import { assertSafeTemplateDirectory } from "../utils/remote-template-installer.js";
 import {
   localHookChoiceWarning,
   localHookGitChoice,
@@ -63,6 +64,10 @@ export interface WorkflowOptions {
   projectType: ProjectType;
   /** Skip creating local spec templates (when using remote template) — single-repo mode */
   skipSpecTemplates?: boolean;
+  /** Keep a skipped remote spec tree untouched, including in monorepos. */
+  skipAllSpecTemplates?: boolean;
+  /** Check generated spec directories after a remote spec operation. */
+  protectSpecPaths?: boolean;
   /** Detected monorepo packages (enables monorepo spec creation) */
   packages?: DetectedPackage[];
   /** Package names that use remote templates (skip blank spec for these) */
@@ -232,10 +237,10 @@ export async function createWorkflowStructure(
 
   // Create spec templates based on project type
   // These are NOT dogfooded - they are generic templates for new projects
-  if (packages && packages.length > 0) {
+  if (!options?.skipAllSpecTemplates && packages && packages.length > 0) {
     // Monorepo mode: create per-package spec directories
-    await createSpecTemplates(cwd, projectType, packages, remoteSpecPackages);
-  } else if (!skipSpecTemplates) {
+    await createSpecTemplates(cwd, projectType, packages, remoteSpecPackages, options?.protectSpecPaths);
+  } else if (!options?.skipAllSpecTemplates && !skipSpecTemplates) {
     // Single-repo mode: create global spec (skip if using remote template)
     await createSpecTemplates(cwd, projectType);
   }
@@ -315,7 +320,21 @@ async function createSpecTemplates(
   projectType: ProjectType,
   packages?: DetectedPackage[],
   remoteSpecPackages?: Set<string>,
+  protectSpecPaths = false,
 ): Promise<void> {
+  if (protectSpecPaths) {
+    const workflowRoot = path.join(cwd, ".trellis");
+    const specRoot = path.join(cwd, PATHS.SPEC);
+    const directories = [path.join(specRoot, "guides")];
+    for (const pkg of packages ?? []) {
+      const name = sanitizePkgName(pkg.name);
+      if (remoteSpecPackages?.has(name)) continue;
+      const base = path.join(specRoot, name);
+      if (pkg.type !== "frontend") directories.push(path.join(base, "backend"));
+      if (pkg.type !== "backend") directories.push(path.join(base, "frontend"));
+    }
+    for (const dir of directories) await assertSafeTemplateDirectory(workflowRoot, dir);
+  }
   // Ensure spec directory exists
   ensureDir(path.join(cwd, PATHS.SPEC));
 

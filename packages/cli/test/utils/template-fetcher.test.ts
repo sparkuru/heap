@@ -506,11 +506,17 @@ function hasGit(): boolean {
   }
 }
 
-function writeFixtureFiles(root: string, files: Record<string, string>): void {
+type GitFixtureFile = string | { symlink: string };
+
+function writeFixtureFiles(root: string, files: Record<string, GitFixtureFile>): void {
   for (const [relativePath, content] of Object.entries(files)) {
     const fullPath = path.join(root, relativePath);
     fs.mkdirSync(path.dirname(fullPath), { recursive: true });
-    fs.writeFileSync(fullPath, content, "utf-8");
+    if (typeof content === "string") {
+      fs.writeFileSync(fullPath, content, "utf-8");
+    } else {
+      fs.symlinkSync(content.symlink, fullPath);
+    }
   }
 }
 
@@ -521,7 +527,7 @@ interface GitRegistryFixture {
 }
 
 async function withGitRegistry<T>(
-  files: Record<string, string>,
+  files: Record<string, GitFixtureFile>,
   subdir: string,
   callback: (fixture: GitRegistryFixture) => Promise<T>,
 ): Promise<T> {
@@ -763,6 +769,92 @@ gitDescribe("git-backed registry backend", () => {
         expect(fs.readFileSync(path.join(specDir, "new.md"), "utf-8")).toBe(
           "remote new\n",
         );
+      },
+    );
+  });
+
+  it("downloads a Git registry at the checkout root without its Git metadata", async () => {
+    await withGitRegistry(
+      { "rules.md": "remote rules\n" },
+      "",
+      async ({ registry, tmpDir }) => {
+        const cwd = path.join(tmpDir, "project");
+        const spec = path.join(cwd, ".trellis", "spec");
+        const result = await downloadRegistryDirect(cwd, registry, "append");
+
+        expect(result.success).toBe(true);
+        expect(fs.readFileSync(path.join(spec, "rules.md"), "utf-8")).toBe("remote rules\n");
+        expect(fs.existsSync(path.join(spec, ".git"))).toBe(false);
+      },
+    );
+  });
+
+  it.skipIf(process.platform === "win32")("refuses a nested destination link in a Git registry append", async () => {
+    await withGitRegistry(
+      { "spec/nested/escaped.md": "remote\n" },
+      "spec",
+      async ({ registry, tmpDir }) => {
+        const cwd = path.join(tmpDir, "project");
+        const spec = path.join(cwd, ".trellis", "spec");
+        const outside = path.join(tmpDir, "outside");
+        fs.mkdirSync(spec, { recursive: true });
+        fs.mkdirSync(outside);
+        fs.symlinkSync(outside, path.join(spec, "nested"), "dir");
+
+        const result = await downloadRegistryDirect(cwd, registry, "append");
+
+        expect(result.success).toBe(false);
+        expect(result.unsafe).toBe(true);
+        expect(fs.readdirSync(outside)).toEqual([]);
+      },
+    );
+  });
+
+  it.skipIf(process.platform === "win32")("refuses linked files in a Git registry source", async () => {
+    await withGitRegistry(
+      { "spec/evil.md": { symlink: "../../secret.md" } },
+      "spec",
+      async ({ registry, tmpDir }) => {
+        const cwd = path.join(tmpDir, "project");
+        const result = await downloadRegistryDirect(cwd, registry, "append");
+
+        expect(result.success).toBe(false);
+        expect(result.unsafe).toBe(true);
+        expect(fs.existsSync(path.join(cwd, ".trellis", "spec", "evil.md"))).toBe(false);
+      },
+    );
+  });
+
+  it.skipIf(process.platform === "win32")("refuses a linked Git marketplace template root", async () => {
+    await withGitRegistry(
+      { "templates/alias": { symlink: "other" }, "templates/other/file.md": "remote" },
+      "templates",
+      async ({ registry, tmpDir }) => {
+        const result = await downloadTemplateById(
+          path.join(tmpDir, "project"),
+          "linked",
+          "append",
+          { id: "linked", type: "spec", name: "Linked", path: "templates/alias" },
+          registry,
+          undefined,
+          "git",
+        );
+
+        expect(result.success).toBe(false);
+        expect(result.unsafe).toBe(true);
+      },
+    );
+  });
+
+  it.skipIf(process.platform === "win32")("does not read a linked Git registry index", async () => {
+    await withGitRegistry(
+      { "spec/index.json": { symlink: "../../outside.json" } },
+      "spec",
+      async ({ registry }) => {
+        const result = await probeRegistryIndex(`${registry.rawBaseUrl}/index.json`, registry);
+
+        expect(result.isNotFound).toBe(false);
+        expect(result.error?.message).toMatch(/symlink/i);
       },
     );
   });

@@ -121,6 +121,64 @@ writeFileAtomic(hashesPath, JSON.stringify(payload, null, 2));
 
 ---
 
+## Remote spec installation — links, failures, and ownership
+
+### 1. Scope / Trigger
+
+Applies to `init` remote spec installations through giget or Git, including per-package overrides, direct registries, marketplace templates, and the temporary downloads used by registry updates. Treat downloaded trees and existing destination entries as independent inputs.
+
+### 2. Signatures
+
+`installTemplateDirectory(source, destination, strategy, trustedRoot)` returns `{ installed, writtenFiles }`; `writtenFiles` contains paths relative to `destination` actually created by a successful installation. `downloadTemplateById` and `downloadRegistryDirect` return a discriminated `TemplateDownloadResult`: successful installs carry absolute `writtenFiles`, skips carry `skipped: true`, and unsafe failures carry `unsafe: true`.
+
+### 3. Contracts
+
+Both backends use the same installer after download or checkout. The CLI trusts the selected project's `.trellis` root, including an intentional symlink for a shared workflow, but refuses directory symlinks at `spec` or below. Generic installer callers explicitly select their trusted root; the default is the destination's parent. Source trees must contain real directories and single-link regular files; reject source symlinks, hard-linked files, special files, and symlinked Git source/index path components before copying. When a Git source is the checkout root, exclude the checkout's `.git` metadata rather than installing it as a spec.
+
+Skip treats an existing destination entry, including a dangling symlink, as occupied and never claims it. Append retains existing leaf entries, including dangling symlinks, and creates missing files exclusively. Check destination directory components before any append and again during copying. A successful installer supplies its actual written paths to init's receipt; do not infer ownership by scanning before and after. When a remote download is skipped or fails, init must not generate fallback specs through that destination. When monorepo initialization follows a remote operation with generic guide or package generation, check those directory paths as well.
+
+Registry-backed `update` downloads to a temporary tree but writes its candidates in a separate phase. After applying `update.skip` and package-source exclusions, check each registry spec candidate's destination parents and leaf before analyzing it; check them again before an actual write. Reject symlinks, hard links, and non-regular existing leaves. Create new files and `.new` conflict copies exclusively, and open existing files without following leaf links; check the open descriptor before truncating. This targeted update path still writes existing files in place and can leave them truncated or partial on I/O failure. Other update templates and migrations are not covered by this registry-spec guard.
+
+Overwrite builds a new tree in a private sibling staging directory before moving the previous tree aside. If publication fails, attempt to restore the previous tree; if the destination is occupied or rollback fails, leave the previous tree in the staging backup and report its path. Failed append may leave earlier new files or a partial file on disk; failure does not report them as installed or adopt them into a receipt. An interrupted overwrite can leave the previous tree in staging. These operations do not preserve the prior tree's metadata under explicit overwrite.
+
+Pathname checks and root inode rechecks reduce deterministic replacement hazards but are not an atomic directory traversal or a complete defense against a hostile local process replacing directories between checks and writes. The giget archive extractor and Git client remain external execution boundaries. Do not describe this code as race-proof or as sandboxing the remote archive extractor. Native macOS and Windows require separate validation.
+
+### 4. Validation & Error Matrix
+
+| Condition | Required result |
+| --- | --- |
+| Existing or dangling destination leaf during append | Leave the entry and its target unchanged; omit it from `writtenFiles`. |
+| Linked destination directory inside or outside the project | Fail before following it; do not fall back to writing blank specs through it. |
+| Existing `.trellis` workflow-root symlink | Resolve and use that selected root; still reject links below it. |
+| Source symlink, hard link, or special file | Fail before copying destination entries. |
+| Skip target appears before exclusive creation | Leave it untouched and return a skip. |
+| Append fails after earlier writes | Report failure and do not claim the partial paths. |
+| Registry update hits a directory/leaf link or hard-linked file | Refuse before planning or the relevant write; do not alter the linked target. |
+| Registry `.new` conflict copy already exists | Exclusive creation fails rather than replacing the existing entry. |
+| Overwrite publication or rollback fails | Restore the old tree when possible; otherwise retain and identify the backup. |
+| Destination or workflow-root identity changes during a checked step | Refuse rather than knowingly follow the replacement; document the residual race. |
+
+### 5. Good / Base / Bad Cases
+
+Base: an append adds `new.md` and preserves an existing `user.md`. Good: a dangling `user.md` link is treated as occupied and excluded from the receipt. Bad: `existsSync` followed by `copyFile` through a dangling leaf, or recursive copying through an existing directory link.
+
+### 6. Tests Required
+
+Exercise giget and real local Git backends, fresh/skip/append/overwrite paths, destination ancestors and nested links, existing and dangling leaves, source links and hard links, a symlinked workflow root, injected destination replacement, partial-copy failure, overwrite rollback and blocked rollback. Assert actual file contents and receipt ownership. Run registry, init, update and uninstall regressions, plus the built CLI in a temporary project with a controlled remote fixture; identify live-registry and native-platform gaps.
+
+### 7. Wrong vs Correct
+
+```ts
+// Wrong: existsSync follows links and returns false for a dangling link.
+if (!fs.existsSync(target)) await fs.promises.copyFile(source, target);
+
+// Correct: use the shared installer and record only its successful writes.
+const result = await installTemplateDirectory(sourceDir, targetDir, "append", workflowRoot);
+for (const relative of result.writtenFiles) recordActualWrite(relative);
+```
+
+---
+
 ## 2. Path & name safety — validate at the chokepoint, before `path.join`
 
 **Rule**: any user- or agent-supplied string that becomes a path segment must be

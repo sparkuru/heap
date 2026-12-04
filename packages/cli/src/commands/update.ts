@@ -40,6 +40,11 @@ import { setupProxy } from "../utils/proxy.js";
 import { emptyTaskJson } from "../utils/task-json.js";
 import { preflightFileAtomic } from "../utils/atomic-write.js";
 import {
+  assertSafeTemplateFile,
+  createSafeTemplateDirectory,
+  writeRegistrySpecFile,
+} from "../utils/remote-template-installer.js";
+import {
   applyLocalHookIgnore,
   LOCAL_HOOK_IGNORE_FILE,
   planLocalHookIgnore,
@@ -886,8 +891,9 @@ async function collectTemplateFiles(
    * "Modified by you" conflict prompt — they can skip per-file there.
    */
   bypassUpdateSkip = false,
-): Promise<Map<string, string>> {
+): Promise<{ files: Map<string, string>; registrySpecPaths: Set<string> }> {
   const files = new Map<string, string>();
+  const registrySpecPaths = new Set<string>();
   const platforms = getConfiguredPlatforms(cwd);
   if (extraPlatforms) {
     for (const p of extraPlatforms) {
@@ -960,8 +966,10 @@ async function collectTemplateFiles(
       excludedPackageSpecs = true;
     } else {
       files.set(filePath, content);
+      registrySpecPaths.add(filePath);
     }
   }
+
   if (excludedPackageSpecs) {
     console.log(chalk.gray("Registry spec update skipped independently installed package specs."));
   }
@@ -984,12 +992,17 @@ async function collectTemplateFiles(
     }
   }
 
+  for (const filePath of registrySpecPaths) {
+    if (!files.has(filePath)) continue;
+    await assertSafeTemplateFile(path.join(cwd, DIR_NAMES.WORKFLOW), path.join(cwd, filePath));
+  }
+
   // Apply python3→python replacement for Windows consistency with init-time writes
   for (const [filePath, content] of files) {
     files.set(filePath, replacePythonCommandLiterals(content));
   }
 
-  return files;
+  return { files, registrySpecPaths };
 }
 
 /**
@@ -2288,7 +2301,7 @@ export async function update(options: UpdateOptions): Promise<void> {
     })();
 
   // Collect templates (used for both migration classification and change analysis)
-  const templates = await collectTemplateFiles(
+  const { files: templates, registrySpecPaths } = await collectTemplateFiles(
     cwd,
     codexUpgradeNeeded ? new Set<AITool>(["codex"]) : undefined,
     breakingBypass,
@@ -2719,13 +2732,20 @@ export async function update(options: UpdateOptions): Promise<void> {
     console.log(chalk.blue("\nAdding new files..."));
     for (const file of changes.newFiles) {
       const dir = path.dirname(file.path);
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(file.path, file.newContent);
+      const isRegistrySpec = registrySpecPaths.has(file.relativePath);
+      if (isRegistrySpec) {
+        await createSafeTemplateDirectory(path.join(cwd, DIR_NAMES.WORKFLOW), dir);
+        await assertSafeTemplateFile(path.join(cwd, DIR_NAMES.WORKFLOW), file.path);
+        writeRegistrySpecFile(file.path, file.newContent, "create", file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"));
+      } else {
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(file.path, file.newContent);
+      }
 
       // Make scripts executable
       if (
-        file.relativePath.endsWith(".sh") ||
-        file.relativePath.endsWith(".py")
+        !isRegistrySpec &&
+        (file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"))
       ) {
         fs.chmodSync(file.path, "755");
       }
@@ -2739,12 +2759,18 @@ export async function update(options: UpdateOptions): Promise<void> {
   if (changes.autoUpdateFiles.length > 0) {
     console.log(chalk.blue("\nAuto-updating template files..."));
     for (const file of changes.autoUpdateFiles) {
-      fs.writeFileSync(file.path, file.newContent);
+      const isRegistrySpec = registrySpecPaths.has(file.relativePath);
+      if (isRegistrySpec) {
+        await assertSafeTemplateFile(path.join(cwd, DIR_NAMES.WORKFLOW), file.path);
+        writeRegistrySpecFile(file.path, file.newContent, "replace", file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"));
+      } else {
+        fs.writeFileSync(file.path, file.newContent);
+      }
 
       // Make scripts executable
       if (
-        file.relativePath.endsWith(".sh") ||
-        file.relativePath.endsWith(".py")
+        !isRegistrySpec &&
+        (file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"))
       ) {
         fs.chmodSync(file.path, "755");
       }
@@ -2762,12 +2788,18 @@ export async function update(options: UpdateOptions): Promise<void> {
 
     for (const file of changes.changedFiles) {
       const action = await promptConflictResolution(file, options, applyToAll);
+      const isRegistrySpec = registrySpecPaths.has(file.relativePath);
 
       if (action === "overwrite") {
-        fs.writeFileSync(file.path, file.newContent);
+        if (isRegistrySpec) {
+          await assertSafeTemplateFile(path.join(cwd, DIR_NAMES.WORKFLOW), file.path);
+          writeRegistrySpecFile(file.path, file.newContent, "replace", file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"));
+        } else {
+          fs.writeFileSync(file.path, file.newContent);
+        }
         if (
-          file.relativePath.endsWith(".sh") ||
-          file.relativePath.endsWith(".py")
+          !isRegistrySpec &&
+          (file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"))
         ) {
           fs.chmodSync(file.path, "755");
         }
@@ -2775,7 +2807,12 @@ export async function update(options: UpdateOptions): Promise<void> {
         updated++;
       } else if (action === "create-new") {
         const newPath = file.path + ".new";
-        fs.writeFileSync(newPath, file.newContent);
+        if (isRegistrySpec) {
+          await assertSafeTemplateFile(path.join(cwd, DIR_NAMES.WORKFLOW), newPath);
+          writeRegistrySpecFile(newPath, file.newContent, "create", false);
+        } else {
+          fs.writeFileSync(newPath, file.newContent);
+        }
         console.log(chalk.blue(`  ✓ Created: ${file.relativePath}.new`));
         createdNew++;
       } else {

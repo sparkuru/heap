@@ -5,12 +5,21 @@
  * https://github.com/mindfold-ai/marketplace
  */
 
-import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { downloadTemplate } from "giget";
 import { toPosix } from "./posix.js";
+import {
+  assertSourcePath,
+  installTemplateDirectory,
+  pathEntryExists,
+  UnsafeTemplatePathError,
+  type TemplateInstallation,
+  type TemplateStrategy,
+} from "./remote-template-installer.js";
+
+export type { TemplateStrategy } from "./remote-template-installer.js";
 
 // =============================================================================
 // Constants
@@ -55,7 +64,6 @@ interface TemplateIndex {
   templates: SpecTemplate[];
 }
 
-export type TemplateStrategy = "skip" | "overwrite" | "append";
 export type RegistryBackend = "http" | "git";
 export type RegistrySourceKind = "prefixed" | "https" | "ssh";
 export type RegistryErrorKind =
@@ -107,6 +115,11 @@ export interface RegistrySource {
   /** Input family used to derive credential behavior and clone URL shape. */
   sourceKind: RegistrySourceKind;
 }
+
+export type TemplateDownloadResult =
+  | { success: false; message: string; unsafe?: boolean; skipped?: never; writtenFiles?: never }
+  | { success: true; message: string; skipped: true; unsafe?: never; writtenFiles?: never }
+  | { success: true; message: string; skipped?: false; unsafe?: never; writtenFiles: string[] };
 
 // =============================================================================
 // Registry Source Parsing
@@ -811,6 +824,7 @@ async function getGitRegistryRoot(
     registry.subdir,
     "Registry",
   );
+  await assertSourcePath(checkoutDir, registryRoot);
   if (!(await isDirectory(registryRoot))) {
     throw new RegistryBackendError(
       "path-not-found",
@@ -828,6 +842,7 @@ async function probeRegistryIndexGit(
     try {
       const registryRoot = await getGitRegistryRoot(checkout.dir, registry);
       const indexPath = path.join(registryRoot, "index.json");
+      await assertSourcePath(registryRoot, indexPath);
       if (!(await isFile(indexPath))) {
         return emptyProbeResult("git", true);
       }
@@ -892,187 +907,38 @@ export async function downloadWithStrategy(
   strategy: TemplateStrategy,
   repoSource?: string | null,
 ): Promise<boolean> {
-  // Build the giget download source
-  const gigetSource =
-    repoSource === null
-      ? templatePath // templatePath is already a full giget source
-      : `${repoSource ?? TEMPLATE_REPO}/${templatePath}`;
+  return (await downloadAndInstall(templatePath, destDir, strategy, repoSource)).installed;
+}
 
-  const exists = fs.existsSync(destDir);
-
-  // skip: Directory exists, don't download
-  if (strategy === "skip" && exists) {
-    return false;
+async function downloadAndInstall(
+  templatePath: string,
+  destDir: string,
+  strategy: TemplateStrategy,
+  repoSource?: string | null,
+  trustedRoot?: string,
+): Promise<TemplateInstallation> {
+  if (strategy === "skip" && await pathEntryExists(destDir)) {
+    return { installed: false, writtenFiles: [] };
   }
-
-  // overwrite: Download to a temp dir first, then swap it in. Deleting
-  // destDir up-front and downloading in place would destroy the user's
-  // existing spec if the download fails (network timeout, etc.) — the
-  // operation they asked for never completed, yet their data is gone.
-  if (strategy === "overwrite" && exists) {
-    // randomUUID, not Date.now(): both branches below use this same name
-    // and millisecond resolution is not enough to keep two of them apart.
-    // Two runs landing in the same millisecond share a directory, and the
-    // first to finish cleaning up deletes the other's download mid-read.
-    const tempDir = path.join(os.tmpdir(), `trellis-template-${randomUUID()}`);
-    try {
-      await withTimeout(
-        downloadTemplate(gigetSource, {
-          dir: tempDir,
-        }),
-        TIMEOUTS.DOWNLOAD_MS,
-        "Template download",
-      );
-      // Download succeeded — only now is it safe to replace the old dir.
-      // copyMissing into a freshly removed dir copies everything, and works
-      // across filesystems (tempDir lives in os.tmpdir()).
-      await fs.promises.rm(destDir, { recursive: true, force: true });
-      await copyMissing(tempDir, destDir);
-    } finally {
-      // Best-effort cleanup; also settles giget's orphaned download promise
-      // on timeout (giget has no AbortSignal, so removing the dir ENOENTs it).
-      // A rejected rm (EBUSY/EPERM) must not replace the download outcome.
-      try {
-        await fs.promises.rm(tempDir, { recursive: true, force: true });
-      } catch {
-        // Best-effort cleanup
-      }
-    }
-    return true;
-  }
-
-  // append: Download to temp dir, then merge missing files
-  if (strategy === "append" && exists) {
-    // randomUUID, not Date.now(): both branches below use this same name
-    // and millisecond resolution is not enough to keep two of them apart.
-    // Two runs landing in the same millisecond share a directory, and the
-    // first to finish cleaning up deletes the other's download mid-read.
-    const tempDir = path.join(os.tmpdir(), `trellis-template-${randomUUID()}`);
-    try {
-      await withTimeout(
-        downloadTemplate(gigetSource, {
-          dir: tempDir,
-        }),
-        TIMEOUTS.DOWNLOAD_MS,
-        "Template download",
-      );
-      await copyMissing(tempDir, destDir);
-    } catch (error) {
-      // Clean up partially written files on timeout.
-      // Note: giget does not support AbortSignal, so the background download may
-      // still be running. Removing the directory causes it to fail with ENOENT,
-      // which settles the orphaned promise harmlessly.
-      if (error instanceof Error && error.message.includes("timed out")) {
-        try {
-          fs.rmSync(tempDir, { recursive: true, force: true });
-        } catch {
-          // Best-effort cleanup
-        }
-      }
-      throw error;
-    } finally {
-      // Clean up temp directory. A rejected rm (EBUSY/EPERM) must not
-      // replace the download outcome.
-      try {
-        await fs.promises.rm(tempDir, { recursive: true, force: true });
-      } catch {
-        // Best-effort cleanup
-      }
-    }
-    return true;
-  }
-
-  // Default: Direct download (for new directory or after overwrite)
+  const gigetSource = repoSource === null
+    ? templatePath
+    : `${repoSource ?? TEMPLATE_REPO}/${templatePath}`;
+  const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "trellis-template-"));
   try {
     await withTimeout(
-      downloadTemplate(gigetSource, {
-        dir: destDir,
-      }),
+      downloadTemplate(gigetSource, { dir: tempDir }),
       TIMEOUTS.DOWNLOAD_MS,
       "Template download",
     );
-  } catch (error) {
-    // Clean up partially written files on timeout.
-    // Note: giget does not support AbortSignal, so the background download may
-    // still be running. Removing the directory causes it to fail with ENOENT,
-    // which settles the orphaned promise harmlessly.
-    if (error instanceof Error && error.message.includes("timed out")) {
-      try {
-        fs.rmSync(destDir, { recursive: true, force: true });
-      } catch {
-        // Best-effort cleanup
-      }
-    }
-    throw error;
-  }
-  return true;
-}
-
-/**
- * Copy only files that don't exist in the destination
- */
-async function copyMissing(src: string, dest: string): Promise<void> {
-  // Ensure destination exists
-  if (!fs.existsSync(dest)) {
-    await fs.promises.mkdir(dest, { recursive: true });
-  }
-
-  const entries = await fs.promises.readdir(src, { withFileTypes: true });
-
-  for (const entry of entries) {
-    const srcPath = path.join(src, entry.name);
-    const destPath = path.join(dest, entry.name);
-
-    if (entry.isDirectory()) {
-      // Recursively copy missing files in subdirectory
-      await copyMissing(srcPath, destPath);
-    } else if (!fs.existsSync(destPath)) {
-      // Only copy if file doesn't exist
-      await fs.promises.copyFile(srcPath, destPath);
+    return await installTemplateDirectory(tempDir, destDir, strategy, trustedRoot);
+  } finally {
+    // giget cannot be aborted; cleanup is best-effort on success or timeout.
+    try {
+      await fs.promises.rm(tempDir, { recursive: true, force: true });
+    } catch {
+      // Cleanup must not replace the download outcome.
     }
   }
-}
-
-/**
- * Copy all files from src to dest, overwriting existing files.
- */
-async function copyAll(src: string, dest: string): Promise<void> {
-  await fs.promises.mkdir(dest, { recursive: true });
-
-  const entries = await fs.promises.readdir(src, { withFileTypes: true });
-  for (const entry of entries) {
-    const srcPath = path.join(src, entry.name);
-    const destPath = path.join(dest, entry.name);
-    if (entry.isDirectory()) {
-      await copyAll(srcPath, destPath);
-    } else {
-      await fs.promises.copyFile(srcPath, destPath);
-    }
-  }
-}
-
-async function copyDirectoryWithStrategy(
-  srcDir: string,
-  destDir: string,
-  strategy: TemplateStrategy,
-): Promise<boolean> {
-  const exists = fs.existsSync(destDir);
-
-  if (strategy === "skip" && exists) {
-    return false;
-  }
-
-  if (strategy === "overwrite" && exists) {
-    await fs.promises.rm(destDir, { recursive: true, force: true });
-  }
-
-  if (strategy === "append" && exists) {
-    await copyMissing(srcDir, destDir);
-    return true;
-  }
-
-  await copyAll(srcDir, destDir);
-  return true;
 }
 
 async function downloadGitRegistryPath(
@@ -1080,7 +946,8 @@ async function downloadGitRegistryPath(
   relativePath: string,
   destDir: string,
   strategy: TemplateStrategy,
-): Promise<boolean> {
+  trustedRoot: string,
+): Promise<TemplateInstallation> {
   const checkout = await cloneRegistryRef(registry);
   try {
     const sourceRoot = resolveInsideRegistryRoot(
@@ -1088,13 +955,16 @@ async function downloadGitRegistryPath(
       relativePath,
       "Template",
     );
+    await assertSourcePath(checkout.dir, sourceRoot);
     if (!(await isDirectory(sourceRoot))) {
       throw new RegistryBackendError(
         "path-not-found",
         `Template path "${relativePath.length > 0 ? relativePath : "."}" was not found in ${registry.gitUrl}#${registry.ref}.`,
       );
     }
-    return await copyDirectoryWithStrategy(sourceRoot, destDir, strategy);
+    return await installTemplateDirectory(sourceRoot, destDir, strategy, trustedRoot, {
+      omitRootGit: sourceRoot === checkout.dir,
+    });
   } finally {
     await checkout.cleanup();
   }
@@ -1104,11 +974,14 @@ async function downloadGitRegistryDirect(
   registry: RegistrySource,
   destDir: string,
   strategy: TemplateStrategy,
-): Promise<boolean> {
+  trustedRoot: string,
+): Promise<TemplateInstallation> {
   const checkout = await cloneRegistryRef(registry);
   try {
     const sourceRoot = await getGitRegistryRoot(checkout.dir, registry);
-    return await copyDirectoryWithStrategy(sourceRoot, destDir, strategy);
+    return await installTemplateDirectory(sourceRoot, destDir, strategy, trustedRoot, {
+      omitRootGit: sourceRoot === checkout.dir,
+    });
   } finally {
     await checkout.cleanup();
   }
@@ -1140,7 +1013,7 @@ export async function downloadTemplateById(
   registry?: RegistrySource,
   destDirOverride?: string,
   registryBackend?: RegistryBackend,
-): Promise<{ success: boolean; message: string; skipped?: boolean }> {
+): Promise<TemplateDownloadResult> {
   // Use pre-fetched template or find from index
   let resolved = template;
   let backend = registryBackend;
@@ -1194,7 +1067,7 @@ export async function downloadTemplateById(
   const destDir = destDirOverride ?? getInstallPath(cwd, resolved.type);
 
   // Check if directory exists for skip strategy
-  if (strategy === "skip" && fs.existsSync(destDir)) {
+  if (strategy === "skip" && await pathEntryExists(destDir)) {
     return {
       success: true,
       skipped: true,
@@ -1204,33 +1077,43 @@ export async function downloadTemplateById(
 
   // Download template
   try {
+    let installation: TemplateInstallation;
+    const trustedRoot = path.join(cwd, ".trellis");
     if (registry) {
       if (resolveRegistryBackend(registry, backend) === "git") {
-        await downloadGitRegistryPath(
+        installation = await downloadGitRegistryPath(
           registry,
           resolved.path,
           destDir,
           strategy,
+          trustedRoot,
         );
       } else {
         // Custom registry: build full giget source with ref at the end
         // giget format: provider:user/repo/path#ref
         const fullSource = `${registry.provider}:${registry.repo}/${resolved.path}#${registry.ref}`;
-        await withGigetHost(registry.host, () =>
-          downloadWithStrategy(fullSource, destDir, strategy, null),
+        installation = await withGigetHost(registry.host, () =>
+          downloadAndInstall(fullSource, destDir, strategy, null, trustedRoot),
         );
       }
     } else {
-      await downloadWithStrategy(resolved.path, destDir, strategy);
+      installation = await downloadAndInstall(resolved.path, destDir, strategy, undefined, trustedRoot);
+    }
+    if (!installation.installed) {
+      return { success: true, skipped: true, message: `Skipped: ${destDir} already exists` };
     }
     return {
       success: true,
       message: `Downloaded template "${templateId}" to ${destDir}`,
+      writtenFiles: installation.writtenFiles.map((file) => path.join(destDir, file)),
     };
   } catch (error) {
     const errorMessage =
       error instanceof Error ? error.message : "Unknown error";
 
+    if (error instanceof UnsafeTemplatePathError) {
+      return { success: false, unsafe: true, message: error.message };
+    }
     if (error instanceof RegistryBackendError) {
       return {
         success: false,
@@ -1273,10 +1156,10 @@ export async function downloadRegistryDirect(
   strategy: TemplateStrategy,
   destDirOverride?: string,
   registryBackend?: RegistryBackend,
-): Promise<{ success: boolean; message: string; skipped?: boolean }> {
+): Promise<TemplateDownloadResult> {
   const destDir = destDirOverride ?? getInstallPath(cwd, "spec");
 
-  if (strategy === "skip" && fs.existsSync(destDir)) {
+  if (strategy === "skip" && await pathEntryExists(destDir)) {
     return {
       success: true,
       skipped: true,
@@ -1285,26 +1168,36 @@ export async function downloadRegistryDirect(
   }
 
   try {
+    let installation: TemplateInstallation;
+    const trustedRoot = path.join(cwd, ".trellis");
     if (resolveRegistryBackend(registry, registryBackend) === "git") {
-      await downloadGitRegistryDirect(registry, destDir, strategy);
+      installation = await downloadGitRegistryDirect(registry, destDir, strategy, trustedRoot);
     } else {
-      await withGigetHost(registry.host, () =>
-        downloadWithStrategy(
+      installation = await withGigetHost(registry.host, () =>
+        downloadAndInstall(
           registry.gigetSource,
           destDir,
           strategy,
           null, // null = templatePath is already a full giget source
+          trustedRoot,
         ),
       );
+    }
+    if (!installation.installed) {
+      return { success: true, skipped: true, message: `Skipped: ${destDir} already exists` };
     }
     return {
       success: true,
       message: `Downloaded spec from ${registry.gigetSource} to ${destDir}`,
+      writtenFiles: installation.writtenFiles.map((file) => path.join(destDir, file)),
     };
   } catch (error) {
     const errorMessage =
       error instanceof Error ? error.message : "Unknown error";
 
+    if (error instanceof UnsafeTemplatePathError) {
+      return { success: false, unsafe: true, message: error.message };
+    }
     if (error instanceof RegistryBackendError) {
       return {
         success: false,
