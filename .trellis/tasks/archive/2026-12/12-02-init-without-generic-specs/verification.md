@@ -1,6 +1,6 @@
 # Verification: empty spec initialization
 
-Verified 2026-12-04 on Linux. The implementation adds `trellis init --empty-spec` and an interactive choice; existing from-scratch and unattended defaults continue to install their usual generic specs. Explicit empty mode bypasses registry parsing and downloads, preserves existing specs and an existing registry configuration, and rejects incompatible template strategies before project writes. It does not change the independent behavior of a registry already configured for later updates.
+Verified 2026-12-04 on Linux; implementation commit `241e6e3e`. The implementation adds `trellis init --empty-spec` and an interactive choice; existing from-scratch and unattended defaults continue to install their usual generic specs. Explicit empty mode bypasses registry parsing and downloads, preserves existing specs and an existing registry configuration, and rejects incompatible template strategies before project writes. It does not change the independent behavior of a registry already configured for later updates.
 
 ## Checks
 
