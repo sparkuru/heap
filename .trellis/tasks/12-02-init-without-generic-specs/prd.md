@@ -1,21 +1,24 @@
-# 初始化时允许跳过通用 spec
+# Initialize without generic specs
 
-## 目标与优先级
+## Goal and background
 
-P2：为不适用通用前后端模板的项目提供真正空白的 spec 初始化选项，降低手工清理成本。
+P2: allow projects whose conventions do not fit the bundled frontend/backend guidance to initialize Trellis without generic spec files. [Issue #658](https://github.com/mindfold-ai/Trellis/issues/658) and [PR #659](https://github.com/mindfold-ai/Trellis/pull/659) provide the upstream motivation and proposed interface; heap-specific evidence is in [research/upstream.md](research/upstream.md).
 
-## 来源与本地证据
+## Requirements
 
-- 上游：[issue #658](https://github.com/mindfold-ai/Trellis/issues/658)、[PR #659](https://github.com/mindfold-ai/Trellis/pull/659)。
-- `packages/cli/src/commands/init.ts:1581` 的自定义 registry 选择与默认选择不同；`:1919` 的 `skipSpecTemplates` 取决于成功下载远程模板，当前“from scratch”不等于不创建通用 spec。
+- Offer explicit `--empty-spec` and interactive empty-spec choices for single repositories and monorepos, including a configured registry. Plain `--yes` and the existing “from scratch” choice retain their current defaults.
+- Empty mode skips generic spec files and registry downloads, leaves an existing spec tree untouched even on forced reinitialization, and does not require an otherwise absent `.trellis/spec` directory. Reject `--empty-spec` combined with an explicit remote template or its `--append` / `--overwrite` strategies before project writes; allow `--registry` but do not query or persist it for this initialization.
+- Preserve the rest of the Trellis runtime and package configuration. First-run task guidance must be domain-neutral and make later project-specific spec bootstrap optional. Generated start/before-dev guidance must accept missing spec indexes.
+- Do not automatically add skipped generic specs on a later update. Existing independently managed registry configuration and user-authored spec files remain governed by their existing update rules.
 
-## 验收标准
+## Acceptance criteria
 
-- [ ] 用户在普通及指定 registry 的初始化流程中都能明确选择不生成通用 spec，同时保留 Trellis 基础运行结构。
-- [ ] 单项目、monorepo、交互和非交互入口行为清晰；已有默认及远程模板选择保持兼容。
-- [ ] 无通用 spec 时启动、后续 spec bootstrap 和 update 不崩溃或无意回填已跳过内容；验证现有用户文件得到保留。
-- [ ] 在 `/tmp` 新项目准备 PRD，运行 heap 的 `trellis init` 和更新回归，并补充 CLI 自动测试。
+- [x] Fresh and existing single-repo and monorepo projects preserve runtime files and existing specs while empty mode adds no generic files or remote receipt entries.
+- [x] Interactive selection works with normal, configured, unavailable and direct registries; explicit empty mode performs no registry lookup. Existing defaults, remote selection and skip/append/overwrite behavior remain covered.
+- [x] Contradictory explicit options fail before modifying the project. Bootstrap task metadata and guidance do not invent backend/frontend spec paths.
+- [x] Session context, generated AI entry guidance, optional later bootstrap, re-init and update handle missing specs without automatically rebuilding generic files.
+- [x] A task-specific PRD and heap-built CLI exercise empty initialization in `/tmp`, followed by focused and full regression tests. Record native-platform and live-registry limits.
 
-## 待细化
+## Out of scope
 
-入口名称、默认值、非交互参数和空 spec 中是否保留最小索引需在实施规划时确定。
+This task does not remove existing specs, disable a registry already stored by a previous initialization, choose a project's future spec taxonomy, or change the default initialization behavior.

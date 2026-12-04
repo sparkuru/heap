@@ -58,6 +58,7 @@ import {
   homedirBypassEnabled,
 } from "../utils/cwd-guard.js";
 import {
+  loadSpecRegistryConfig,
   writeSpecRegistryConfig,
   type SpecRegistryConfig,
 } from "../utils/registry-config.js";
@@ -82,6 +83,7 @@ import { preflightFileAtomic, writeFileAtomic } from "../utils/atomic-write.js";
 const MIN_PYTHON_MAJOR = 3;
 const MIN_PYTHON_MINOR = 9;
 const PYTHON_VERSION_RE = /Python (\d+)\.(\d+)/;
+const EMPTY_SPEC_VALUE = "__empty_spec__";
 
 export function isSupportedPythonVersion(versionOutput: string): boolean {
   const match = versionOutput.match(PYTHON_VERSION_RE);
@@ -364,7 +366,9 @@ function getBootstrapChecklistItems(
 function getBootstrapRelatedFiles(
   projectType: ProjectType,
   packages?: DetectedPackage[],
+  emptySpec = false,
 ): string[] {
+  if (emptySpec) return [];
   if (packages && packages.length > 0) {
     return packages.map((pkg) => `.trellis/spec/${sanitizePkgName(pkg.name)}/`);
   }
@@ -381,7 +385,31 @@ function getBootstrapPrdContent(
   projectType: ProjectType,
   pythonCmd: string,
   packages?: DetectedPackage[],
+  emptySpec = false,
 ): string {
+  if (emptySpec) {
+    return `# Bootstrap Task: Review Project Conventions
+
+The project was initialized without generic spec scaffolding. Existing specs, if any, were preserved. Missing specs are valid and should not be recreated automatically.
+
+Help the developer decide whether project-specific conventions would be useful. If they want them, inspect existing guidance and real code first, then use \`trellis-spec-bootstrap\` to document the project's actual structure. Do not assume frontend/backend layers. It is also valid to leave specs absent.
+
+## Status
+
+- [ ] Review existing project guidance
+- [ ] Decide whether to add project-specific specs
+- [ ] If requested, document conventions supported by the codebase
+
+## Completion
+
+When the developer is satisfied, guide them to run:
+
+\`\`\`bash
+${pythonCmd} ./.trellis/scripts/task.py finish
+${pythonCmd} ./.trellis/scripts/task.py archive 00-bootstrap-guidelines
+\`\`\`
+`;
+  }
   const checklistItems = getBootstrapChecklistItems(projectType, packages);
   const checklistMarkdown = checklistItems
     .map((item) => `- [ ] ${item}`)
@@ -565,9 +593,10 @@ function getBootstrapTaskJson(
   developer: string,
   projectType: ProjectType,
   packages?: DetectedPackage[],
+  emptySpec = false,
 ): TaskJson {
   const today = new Date().toISOString().split("T")[0];
-  const relatedFiles = getBootstrapRelatedFiles(projectType, packages);
+  const relatedFiles = getBootstrapRelatedFiles(projectType, packages, emptySpec);
 
   // Canonical 24-field shape via emptyTaskJson factory.
   // Checklist items (previously stored as structured `subtasks`) are now
@@ -576,8 +605,10 @@ function getBootstrapTaskJson(
   return emptyTaskJson({
     id: BOOTSTRAP_TASK_NAME,
     name: BOOTSTRAP_TASK_NAME,
-    title: "Bootstrap Guidelines",
-    description: "Fill in project development guidelines for AI agents",
+    title: emptySpec ? "Review Project Conventions" : "Bootstrap Guidelines",
+    description: emptySpec
+      ? "Review whether project-specific Trellis specs are useful"
+      : "Fill in project development guidelines for AI agents",
     status: "in_progress",
     dev_type: "docs",
     priority: "P1",
@@ -585,7 +616,9 @@ function getBootstrapTaskJson(
     assignee: developer,
     createdAt: today,
     relatedFiles,
-    notes: `First-time setup task created by trellis init (${projectType} project)`,
+    notes: emptySpec
+      ? "First-time setup task created by trellis init (empty spec mode)"
+      : `First-time setup task created by trellis init (${projectType} project)`,
   });
 }
 
@@ -598,9 +631,10 @@ function createBootstrapTask(
   pythonCmd: string,
   projectType: ProjectType,
   packages?: DetectedPackage[],
+  emptySpec = false,
 ): boolean {
-  const taskJson = getBootstrapTaskJson(developer, projectType, packages);
-  const prdContent = getBootstrapPrdContent(projectType, pythonCmd, packages);
+  const taskJson = getBootstrapTaskJson(developer, projectType, packages, emptySpec);
+  const prdContent = getBootstrapPrdContent(projectType, pythonCmd, packages, emptySpec);
   return writeTaskSkeleton(cwd, BOOTSTRAP_TASK_NAME, taskJson, prdContent);
 }
 
@@ -1029,6 +1063,7 @@ interface InitOptions {
   force?: boolean;
   skipExisting?: boolean;
   template?: string;
+  emptySpec?: boolean;
   overwrite?: boolean;
   append?: boolean;
   registry?: string;
@@ -1114,6 +1149,11 @@ export async function init(options: InitOptions): Promise<void> {
     process.exit(1);
   }
 
+  if (options.emptySpec && (options.template || options.overwrite || options.append)) {
+    throw new Error("--empty-spec cannot be combined with --template, --overwrite, or --append.");
+  }
+  let emptySpec = options.emptySpec ?? false;
+
   // Deprecated alias: --windsurf → --devin (Windsurf was renamed to Devin).
   // Normalize here too so programmatic callers (not just the CLI action) map
   // correctly. The CLI action prints the deprecation notice.
@@ -1196,7 +1236,7 @@ export async function init(options: InitOptions): Promise<void> {
   const tasksDirEarly = path.join(cwd, PATHS.TASKS);
   const tasksEmptyEarly =
     !fs.existsSync(tasksDirEarly) || fs.readdirSync(tasksDirEarly).length === 0;
-  const hasTemplateRequest = !!options.template || !!options.registry;
+  const hasTemplateRequest = !!options.template || !!options.registry || emptySpec;
 
   if (
     !isFirstInit &&
@@ -1243,7 +1283,7 @@ export async function init(options: InitOptions): Promise<void> {
   // Parse custom registry source early (needed by both monorepo + single-repo flows)
   let registry: RegistrySource | undefined;
   let registrySourceForConfig: string | undefined;
-  if (options.registry) {
+  if (options.registry && !emptySpec) {
     try {
       registry = parseRegistrySource(options.registry);
       registrySourceForConfig = options.registry;
@@ -1399,8 +1439,24 @@ export async function init(options: InitOptions): Promise<void> {
         remoteSpecPackages = new Set<string>();
         if (!isFirstInit) preflightMonorepoConfig(cwd, writeMode);
 
+        if (!emptySpec && !options.yes && !options.template) {
+          const { specMode } = await inquirer.prompt<{ specMode: string }>([
+            {
+              type: "list",
+              name: "specMode",
+              message: "Spec setup for this monorepo:",
+              choices: [
+                { name: "Choose a source for each package", value: "packages" },
+                { name: "Empty spec (skip all spec scaffolding)", value: EMPTY_SPEC_VALUE },
+              ],
+              default: "packages",
+            },
+          ]);
+          emptySpec = specMode === EMPTY_SPEC_VALUE;
+        }
+
         // Per-package template selection (unless -y mode: all use blank spec)
-        if (!options.yes && !options.template) {
+        if (!emptySpec && !options.yes && !options.template) {
           for (const pkg of detected) {
             const { specSource } = await inquirer.prompt<{
               specSource: string;
@@ -1475,7 +1531,7 @@ export async function init(options: InitOptions): Promise<void> {
               }
             }
           }
-        } else if (options.template) {
+        } else if (!emptySpec && options.template) {
           protectSpecPaths = true;
           // --template as default for all packages
           for (const pkg of detected) {
@@ -1570,7 +1626,7 @@ export async function init(options: InitOptions): Promise<void> {
     ? `${registry.rawBaseUrl}/index.json`
     : TEMPLATE_INDEX_URL;
 
-  if (monorepoPackages) {
+  if (emptySpec || monorepoPackages) {
     // Monorepo: template selection already handled above
   } else if (options.template) {
     // Template specified via --template flag
@@ -1625,30 +1681,54 @@ export async function init(options: InitOptions): Promise<void> {
     fetchedTemplates = templates;
 
     if (templates.length === 0 && registry && registryProbeNotFound) {
-      // Custom registry: confirmed no index.json — will try direct download later
+      const { registryChoice } = await inquirer.prompt<{ registryChoice: string }>([
+        {
+          type: "list",
+          name: "registryChoice",
+          message: "This registry has no template index:",
+          choices: [
+            { name: "Download the registry directly", value: "direct" },
+            { name: "Empty spec (skip all spec scaffolding)", value: EMPTY_SPEC_VALUE },
+          ],
+          default: "direct",
+        },
+      ]);
+      emptySpec = registryChoice === EMPTY_SPEC_VALUE;
       console.log(
         chalk.gray(
-          "   No index.json found at registry. Will download as direct spec template.",
+          emptySpec ? "   Continuing with empty spec." : "   No index.json found at registry. Will download as direct spec template.",
         ),
       );
     } else if (templates.length === 0 && registry) {
-      // Custom registry: transient error (not a 404) — abort, don't misclassify
       console.log(
-        chalk.red(
-          `   ${registryProbeError?.message ?? "Could not reach registry. Check your connection and try again."}`,
+        chalk.yellow(
+          `   ${registryProbeError?.message ?? "Could not reach registry."}`,
         ),
       );
-      return;
+      const { registryChoice } = await inquirer.prompt<{ registryChoice: string }>([
+        {
+          type: "list",
+          name: "registryChoice",
+          message: "How would you like to continue?",
+          choices: [
+            { name: "Abort initialization", value: "abort" },
+            { name: "Empty spec (skip all spec scaffolding)", value: EMPTY_SPEC_VALUE },
+          ],
+          default: "abort",
+        },
+      ]);
+      if (registryChoice !== EMPTY_SPEC_VALUE) return;
+      emptySpec = true;
     } else if (templates.length === 0) {
       console.log(
         chalk.gray(
           "   Could not fetch templates (offline or server unavailable).",
         ),
       );
-      console.log(chalk.gray("   Using blank templates.\n"));
+      console.log(chalk.gray("   Choose a local spec setup.\n"));
     }
 
-    if (templates.length > 0) {
+    if (templates.length > 0 || !registry) {
       // Build template choices
       const specTemplates = templates
         .filter((t) => t.type === "spec")
@@ -1658,7 +1738,10 @@ export async function init(options: InitOptions): Promise<void> {
         }));
 
       const templateChoices = registry
-        ? specTemplates
+        ? [
+            ...specTemplates,
+            { name: "Empty spec (skip all spec scaffolding)", value: EMPTY_SPEC_VALUE },
+          ]
         : [
             {
               name: "from scratch (default)",
@@ -1669,6 +1752,7 @@ export async function init(options: InitOptions): Promise<void> {
               name: "custom (enter a registry source)",
               value: "__custom__",
             },
+            { name: "Empty spec (skip all spec scaffolding)", value: EMPTY_SPEC_VALUE },
           ];
 
       // Loop to allow returning from custom source input back to the picker
@@ -1680,7 +1764,7 @@ export async function init(options: InitOptions): Promise<void> {
             name: "template",
             message: "Select a spec template:",
             choices: templateChoices,
-            default: registry ? undefined : "blank",
+            default: registry ? specTemplates[0]?.value ?? EMPTY_SPEC_VALUE : "blank",
           },
         ]);
 
@@ -1712,13 +1796,13 @@ export async function init(options: InitOptions): Promise<void> {
             if (customTemplates.length > 0) {
               // Marketplace mode: show picker with custom templates
               fetchedTemplates = customTemplates;
-              const customChoices = customTemplates
-                .filter((t) => t.type === "spec")
-                .map((t) => ({
-                  name: `${t.id} (${t.name})`,
-                  value: t.id,
-                }));
-              if (customChoices.length > 0) {
+              const customChoices = [
+                ...customTemplates
+                  .filter((t) => t.type === "spec")
+                  .map((t) => ({ name: `${t.id} (${t.name})`, value: t.id })),
+                { name: "Empty spec (skip all spec scaffolding)", value: EMPTY_SPEC_VALUE },
+              ];
+              {
                 const customAnswer = await inquirer.prompt<{
                   template: string;
                 }>([
@@ -1729,42 +1813,52 @@ export async function init(options: InitOptions): Promise<void> {
                     choices: customChoices,
                   },
                 ]);
-                selectedTemplate = customAnswer.template;
+                if (customAnswer.template === EMPTY_SPEC_VALUE) {
+                  emptySpec = true;
+                } else {
+                  selectedTemplate = customAnswer.template;
 
-                // Check if spec directory already exists and ask what to do
-                const specDir = path.join(cwd, PATHS.SPEC);
-                if (
-                  fs.existsSync(specDir) &&
-                  !options.overwrite &&
-                  !options.append
-                ) {
-                  const actionAnswer = await inquirer.prompt<{
-                    action: TemplateStrategy;
-                  }>([
-                    {
-                      type: "list",
-                      name: "action",
-                      message: `Directory ${PATHS.SPEC} already exists. What do you want to do?`,
-                      choices: [
-                        { name: "Skip (keep existing)", value: "skip" },
-                        {
-                          name: "Overwrite (replace all)",
-                          value: "overwrite",
-                        },
-                        {
-                          name: "Append (add missing files only)",
-                          value: "append",
-                        },
-                      ],
-                      default: "skip",
-                    },
-                  ]);
-                  templateStrategy = actionAnswer.action;
+                  // Check if spec directory already exists and ask what to do
+                  const specDir = path.join(cwd, PATHS.SPEC);
+                  if (
+                    fs.existsSync(specDir) &&
+                    !options.overwrite &&
+                    !options.append
+                  ) {
+                    const actionAnswer = await inquirer.prompt<{
+                      action: TemplateStrategy;
+                    }>([
+                      {
+                        type: "list",
+                        name: "action",
+                        message: `Directory ${PATHS.SPEC} already exists. What do you want to do?`,
+                        choices: [
+                          { name: "Skip (keep existing)", value: "skip" },
+                          { name: "Overwrite (replace all)", value: "overwrite" },
+                          { name: "Append (add missing files only)", value: "append" },
+                        ],
+                        default: "skip",
+                      },
+                    ]);
+                    templateStrategy = actionAnswer.action;
+                  }
                 }
               }
               templatePicked = true;
             } else if (customProbe.isNotFound) {
-              // No index.json → direct download mode
+              const { registryChoice } = await inquirer.prompt<{ registryChoice: string }>([
+                {
+                  type: "list",
+                  name: "registryChoice",
+                  message: "This registry has no template index:",
+                  choices: [
+                    { name: "Download the registry directly", value: "direct" },
+                    { name: "Empty spec (skip all spec scaffolding)", value: EMPTY_SPEC_VALUE },
+                  ],
+                  default: "direct",
+                },
+              ]);
+              emptySpec = registryChoice === EMPTY_SPEC_VALUE;
               templatePicked = true;
             } else {
               // Transient error (not 404) — loop back, don't misclassify
@@ -1788,7 +1882,9 @@ export async function init(options: InitOptions): Promise<void> {
           }
         } else {
           templatePicked = true;
-          if (templateAnswer.template !== "blank") {
+          if (templateAnswer.template === EMPTY_SPEC_VALUE) {
+            emptySpec = true;
+          } else if (templateAnswer.template && templateAnswer.template !== "blank") {
             selectedTemplate = templateAnswer.template;
 
             // Check if spec directory already exists and ask what to do
@@ -1823,9 +1919,12 @@ export async function init(options: InitOptions): Promise<void> {
       }
     }
   }
+  if (emptySpec && (options.overwrite || options.append)) {
+    throw new Error("Empty spec cannot be combined with --overwrite or --append.");
+  }
   // -y mode with --registry (no --template): probe index.json to detect mode
   // Skip when monorepo mode already handled templates above
-  if (options.yes && registry && !selectedTemplate && !monorepoPackages) {
+  if (!emptySpec && options.yes && registry && !selectedTemplate && !monorepoPackages) {
     const probeResult = await probeRegistryIndex(
       `${registry.rawBaseUrl}/index.json`,
       registry,
@@ -1861,7 +1960,7 @@ export async function init(options: InitOptions): Promise<void> {
   let skipAllSpecTemplates = false;
   let registrySpecConfigToPersist: SpecRegistryConfig | null = null;
 
-  if (selectedTemplate) {
+  if (!emptySpec && selectedTemplate) {
     protectSpecPaths = true;
     // Marketplace mode: download specific template by ID
     console.log(chalk.blue(`📦 Downloading template "${selectedTemplate}"...`));
@@ -1911,7 +2010,7 @@ export async function init(options: InitOptions): Promise<void> {
         : `trellis init --template ${selectedTemplate}`;
       console.log(chalk.gray(`   You can retry later: ${retryCmd}`));
     }
-  } else if (registry && fetchedTemplates.length === 0) {
+  } else if (!emptySpec && registry && fetchedTemplates.length === 0) {
     protectSpecPaths = true;
     // Direct download mode: registry has no index.json, download directory directly
     console.log(
@@ -2007,6 +2106,7 @@ export async function init(options: InitOptions): Promise<void> {
   // Create Workflow Structure
   // ==========================================================================
 
+  const previousRegistry = emptySpec ? loadSpecRegistryConfig(cwd) : null;
   // Record every successful write from here through createRootFiles. The
   // captured set is the source of truth for `.template-hashes.json`'s
   // platform/root entries — replacing the previous "walk every managed dir"
@@ -2019,7 +2119,7 @@ export async function init(options: InitOptions): Promise<void> {
     await createWorkflowStructure(cwd, {
       projectType,
       skipSpecTemplates: useRemoteTemplate,
-      skipAllSpecTemplates,
+      skipAllSpecTemplates: skipAllSpecTemplates || emptySpec,
       protectSpecPaths,
       packages: monorepoPackages,
       remoteSpecPackages,
@@ -2086,6 +2186,11 @@ export async function init(options: InitOptions): Promise<void> {
   }
   if (registrySpecConfigToPersist) {
     writeSpecRegistryConfig(cwd, registrySpecConfigToPersist);
+  } else if (previousRegistry) {
+    const currentRegistry = loadSpecRegistryConfig(cwd);
+    if (currentRegistry?.source !== previousRegistry.source || currentRegistry.template !== previousRegistry.template) {
+      writeSpecRegistryConfig(cwd, previousRegistry);
+    }
   }
 
   const specFilesToHash = new Map(packageSpecFiles);
@@ -2152,6 +2257,7 @@ export async function init(options: InitOptions): Promise<void> {
         pythonCmd,
         projectType,
         monorepoPackages,
+        emptySpec,
       );
     } else if (!hadDeveloperFileAtStart) {
       try {

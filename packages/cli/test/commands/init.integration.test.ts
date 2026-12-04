@@ -160,6 +160,180 @@ describe("init() integration", () => {
     ).toBe(true);
   });
 
+  it("initializes an empty spec without contacting a supplied registry", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new Error("unexpected network"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await init({ yes: true, cursor: true, user: "alice", emptySpec: true, registry: "invalid registry" });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/workflow.md"))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/scripts/get_context.py"))).toBe(true);
+    expect(Object.keys(loadHashes(tmpDir)).some((key) => key.startsWith(".trellis/spec/"))).toBe(false);
+    const task = path.join(tmpDir, ".trellis/tasks/00-bootstrap-guidelines");
+    const prd = fs.readFileSync(path.join(task, "prd.md"), "utf-8");
+    const metadata = JSON.parse(fs.readFileSync(path.join(task, "task.json"), "utf-8")) as { relatedFiles: string[] };
+    expect(prd).toContain("Missing specs are valid");
+    expect(prd).toContain("trellis-spec-bootstrap");
+    expect(prd).not.toContain(".trellis/spec/backend/");
+    expect(metadata.relatedFiles).toEqual([]);
+    expect(fs.readFileSync(path.join(tmpDir, ".trellis/config.yaml"), "utf-8")).not.toMatch(/^registry:\s*$/m);
+
+    await update({ force: true });
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec"))).toBe(false);
+  });
+
+  it("keeps existing specs and registry configuration on forced empty re-init", async () => {
+    await init({ yes: true, cursor: true, user: "alice" });
+    const custom = path.join(tmpDir, ".trellis/spec/custom.md");
+    fs.writeFileSync(custom, "user conventions\n");
+    const config = path.join(tmpDir, ".trellis/config.yaml");
+    fs.appendFileSync(config, "\nregistry:\n  spec:\n    source: gitlab:local/registry/spec\n");
+    const fetchMock = vi.fn().mockRejectedValue(new Error("unexpected network"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await init({ yes: true, cursor: true, user: "alice", force: true, emptySpec: true });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fs.readFileSync(custom, "utf-8")).toBe("user conventions\n");
+    expect(fs.readFileSync(config, "utf-8")).toContain("source: gitlab:local/registry/spec");
+  });
+
+  it.each([
+    { template: "remote" },
+    { append: true },
+    { overwrite: true },
+  ])("rejects empty spec with contradictory remote options before writes: %o", async (conflict) => {
+    await expect(init({ yes: true, cursor: true, user: "alice", emptySpec: true, ...conflict })).rejects.toThrow(/empty-spec/i);
+    expect(fs.readdirSync(tmpDir)).toEqual([]);
+  });
+
+  it("offers empty spec interactively even when the default marketplace is offline", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    const inquirer = (await import("inquirer")).default;
+    let offeredEmpty = false;
+    vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
+      const q = (Array.isArray(questions) ? questions[0] : questions) as { name?: string; choices?: { value: string }[] };
+      if (q.name === "template") {
+        offeredEmpty = q.choices?.some((choice) => choice.value === "__empty_spec__") ?? false;
+        return Promise.resolve({ template: "__empty_spec__" });
+      }
+      throw new Error(`Unexpected prompt: ${q.name}`);
+    }) as never);
+
+    await init({ cursor: true, user: "alice" });
+
+    expect(offeredEmpty).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec"))).toBe(false);
+  });
+
+  it.each(["marketplace", "direct", "offline"] as const)("offers empty spec with a %s registry", async (mode) => {
+    const index = JSON.stringify({ version: 1, templates: [{ id: "remote", type: "spec", name: "Remote", path: "spec" }] });
+    vi.stubGlobal("fetch", mode === "offline"
+      ? vi.fn().mockRejectedValue(new Error("offline"))
+      : vi.fn().mockResolvedValue(mode === "direct"
+        ? { status: 404, ok: false }
+        : { status: 200, ok: true, text: () => Promise.resolve(index) }));
+    registryDownload.files.set("should-not-install.md", "remote");
+    const inquirer = (await import("inquirer")).default;
+    vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
+      const q = (Array.isArray(questions) ? questions[0] : questions) as { name?: string };
+      if (q.name === "template") return Promise.resolve({ template: "__empty_spec__" });
+      if (q.name === "registryChoice") return Promise.resolve({ registryChoice: "__empty_spec__" });
+      throw new Error(`Unexpected prompt: ${q.name}`);
+    }) as never);
+
+    await init({ cursor: true, user: "alice", registry: "gitlab:local/registry/spec" });
+
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/workflow.md"))).toBe(true);
+  });
+
+  it("supports an interactive empty spec for the whole monorepo", async () => {
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/web", name: "@app/web" },
+      { rel: "packages/api", name: "@app/api" },
+    ]);
+    const fetchMock = vi.fn().mockRejectedValue(new Error("unexpected network"));
+    vi.stubGlobal("fetch", fetchMock);
+    const inquirer = (await import("inquirer")).default;
+    vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
+      const q = (Array.isArray(questions) ? questions[0] : questions) as { name?: string };
+      if (q.name === "specMode") return Promise.resolve({ specMode: "__empty_spec__" });
+      throw new Error(`Unexpected prompt: ${q.name}`);
+    }) as never);
+
+    await init({ cursor: true, user: "alice", monorepo: true, registry: "gitlab:local/registry/spec" });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec"))).toBe(false);
+    expect(fs.readFileSync(path.join(tmpDir, ".trellis/config.yaml"), "utf-8")).toContain("packages:");
+  });
+
+  it("supports unattended empty spec in a monorepo", async () => {
+    setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
+    const fetchMock = vi.fn().mockRejectedValue(new Error("unexpected network"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true, emptySpec: true });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec"))).toBe(false);
+    const metadata = JSON.parse(fs.readFileSync(path.join(tmpDir, ".trellis/tasks/00-bootstrap-guidelines/task.json"), "utf-8")) as { relatedFiles: string[] };
+    expect(metadata.relatedFiles).toEqual([]);
+    expect(fs.readFileSync(path.join(tmpDir, ".trellis/config.yaml"), "utf-8")).toContain("packages:");
+  });
+
+  it("preserves existing monorepo specs on forced empty re-init", async () => {
+    setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true });
+    const specDir = path.join(tmpDir, ".trellis/spec");
+    const custom = path.join(specDir, "web", "conventions.md");
+    fs.mkdirSync(path.dirname(custom), { recursive: true });
+    fs.writeFileSync(custom, "monorepo conventions\n");
+    const beforeEntries = fs.readdirSync(specDir).sort();
+    const beforeSpecHashes = Object.entries(loadHashes(tmpDir)).filter(([key]) => key.startsWith(".trellis/spec/"));
+    const fetchMock = vi.fn().mockRejectedValue(new Error("unexpected network"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true, force: true, emptySpec: true });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fs.readFileSync(custom, "utf-8")).toBe("monorepo conventions\n");
+    expect(fs.readdirSync(specDir).sort()).toEqual(beforeEntries);
+    const afterHashes = loadHashes(tmpDir);
+    for (const [key, hash] of beforeSpecHashes) expect(afterHashes[key]).toEqual(hash);
+  });
+
+  it("allows empty spec after entering a custom registry in the picker", async () => {
+    const index = { version: 1, templates: [{ id: "remote", type: "spec", name: "Remote", path: "spec" }] };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: () => Promise.resolve(index),
+      text: () => Promise.resolve(JSON.stringify(index)),
+    }));
+    const readline = (await import("node:readline")).default;
+    vi.spyOn(readline, "createInterface").mockReturnValue({
+      question: (_prompt: string, answer: (value: string) => void) => answer("gitlab:local/registry/spec"),
+      close: () => undefined,
+    } as unknown as ReturnType<typeof readline.createInterface>);
+    const inquirer = (await import("inquirer")).default;
+    let templatePrompts = 0;
+    vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
+      const q = (Array.isArray(questions) ? questions[0] : questions) as { name?: string };
+      if (q.name === "template") return Promise.resolve({ template: ++templatePrompts === 1 ? "__custom__" : "__empty_spec__" });
+      throw new Error(`Unexpected prompt: ${q.name}`);
+    }) as never);
+
+    await init({ cursor: true, user: "alice" });
+
+    expect(templatePrompts).toBe(2);
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec"))).toBe(false);
+    expect(fs.readFileSync(path.join(tmpDir, ".trellis/config.yaml"), "utf-8")).not.toMatch(/^registry:\s*$/m);
+  });
+
   it("fresh init with Python checks skipped fails before project creation if metadata helper is unavailable", async () => {
     vi.stubEnv("TRELLIS_SKIP_PYTHON_CHECK", "1");
     vi.stubEnv("PATH", path.join(tmpDir, "empty-bin"));
@@ -1835,6 +2009,7 @@ describe("init() integration", () => {
         name?: string;
         message?: string;
       };
+      if (question.name === "specMode") return Promise.resolve({ specMode: "packages" });
       if (question.name === "specSource") {
         return Promise.resolve({
           specSource: question.message?.includes("web") ? "remote" : "blank",
@@ -1954,6 +2129,7 @@ describe("init() integration", () => {
     const inquirer = (await import("inquirer")).default;
     vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
       const question = (Array.isArray(questions) ? questions[0] : questions) as { name?: string; message?: string };
+      if (question.name === "specMode") return Promise.resolve({ specMode: "packages" });
       if (question.name === "specSource") return Promise.resolve({ specSource: "remote" });
       if (question.name === "templateId") return Promise.resolve({ templateId: question.message?.includes("web") ? "web-spec" : "api-spec" });
       throw new Error(`Unexpected prompt: ${question.name}`);
@@ -2204,6 +2380,7 @@ describe("init() integration", () => {
     const inquirer = (await import("inquirer")).default;
     vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
       const question = (Array.isArray(questions) ? questions[0] : questions) as { name?: string; message?: string };
+      if (question.name === "specMode") return Promise.resolve({ specMode: "packages" });
       if (question.name === "specSource") return Promise.resolve({ specSource: "remote" });
       if (question.name === "templateId") return Promise.resolve({ templateId: question.message?.includes("@a/") ? "first" : "second" });
       throw new Error(`Unexpected prompt: ${question.name}`);

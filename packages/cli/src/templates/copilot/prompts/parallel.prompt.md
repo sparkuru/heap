@@ -46,8 +46,9 @@ python3 ./.trellis/scripts/get_context.py
 
 ```bash
 python3 ./.trellis/scripts/get_context.py --mode packages  # Discover available spec layers
-cat .trellis/spec/guides/index.md    # Thinking guides
 ```
+
+Read `.trellis/spec/guides/index.md` only if it exists. Missing or empty specs are valid; do not recreate them automatically.
 
 ### Step 4: Ask User for Requirements
 
