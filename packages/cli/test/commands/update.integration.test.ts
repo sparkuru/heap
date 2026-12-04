@@ -1179,6 +1179,115 @@ describe("update() integration", () => {
     );
   });
 
+  it.skipIf(process.platform === "win32")("refuses registry updates through a nested destination link", async () => {
+    await setupProject();
+    writeProjectFile(
+      `${DIR_NAMES.WORKFLOW}/config.yaml`,
+      `${readProjectFile(`${DIR_NAMES.WORKFLOW}/config.yaml`)}\nregistry:\n  spec:\n    source: gitlab:local/registry/spec\n`,
+    );
+    const outside = path.join(tmpDir, "outside");
+    fs.mkdirSync(outside);
+    fs.symlinkSync(outside, projectFile(`${PATHS.SPEC}/nested`), "dir");
+    registryDownload.files.set("nested/escaped.md", "remote\n");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 404, ok: false }));
+    const before = fs.readFileSync(hashFilePath(), "utf-8");
+
+    await expect(update({ force: true })).rejects.toThrow(/symlink/i);
+
+    expect(fs.readdirSync(outside)).toEqual([]);
+    expect(fs.readFileSync(hashFilePath(), "utf-8")).toBe(before);
+  });
+
+  it.skipIf(process.platform === "win32").each(["symlink", "dangling", "hardlink"] as const)("refuses a registry update over a %s file", async (kind) => {
+    await setupProject();
+    writeProjectFile(
+      `${DIR_NAMES.WORKFLOW}/config.yaml`,
+      `${readProjectFile(`${DIR_NAMES.WORKFLOW}/config.yaml`)}\nregistry:\n  spec:\n    source: gitlab:local/registry/spec\n`,
+    );
+    const outside = path.join(tmpDir, "outside.md");
+    const target = projectFile(`${PATHS.SPEC}/linked.md`);
+    if (kind !== "dangling") fs.writeFileSync(outside, "user content");
+    if (kind === "hardlink") fs.linkSync(outside, target);
+    else fs.symlinkSync(outside, target);
+    registryDownload.files.set("linked.md", "remote\n");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 404, ok: false }));
+
+    await expect(update({ force: true })).rejects.toThrow(/symlink|single-link/i);
+
+    if (kind === "dangling") expect(fs.existsSync(outside)).toBe(false);
+    else expect(fs.readFileSync(outside, "utf-8")).toBe("user content");
+  });
+
+  it.skipIf(process.platform === "win32")("does not write a registry conflict copy through a .new symlink", async () => {
+    await setupProject();
+    writeProjectFile(
+      `${DIR_NAMES.WORKFLOW}/config.yaml`,
+      `${readProjectFile(`${DIR_NAMES.WORKFLOW}/config.yaml`)}\nregistry:\n  spec:\n    source: gitlab:local/registry/spec\n`,
+    );
+    const file = `${PATHS.SPEC}/rule.md`;
+    writeProjectFile(file, "local edits");
+    const hashes = readHashesV2(hashFilePath());
+    hashes[file] = computeHash("previous baseline");
+    writeHashesV2(hashFilePath(), hashes);
+    const outside = path.join(tmpDir, "outside.md");
+    fs.writeFileSync(outside, "user content");
+    fs.symlinkSync(outside, projectFile(`${file}.new`));
+    registryDownload.files.set("rule.md", "remote\n");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 404, ok: false }));
+
+    await expect(update({ createNew: true })).rejects.toThrow(/symlink/i);
+
+    expect(fs.readFileSync(outside, "utf-8")).toBe("user content");
+    expect(readProjectFile(file)).toBe("local edits");
+  });
+
+  it.skipIf(process.platform === "win32")("does not truncate a hard link substituted before a registry write", async () => {
+    await setupProject();
+    writeProjectFile(
+      `${DIR_NAMES.WORKFLOW}/config.yaml`,
+      `${readProjectFile(`${DIR_NAMES.WORKFLOW}/config.yaml`)}\nregistry:\n  spec:\n    source: gitlab:local/registry/spec\n`,
+    );
+    const file = `${PATHS.SPEC}/rule.md`;
+    writeProjectFile(file, "local edits");
+    const hashes = readHashesV2(hashFilePath());
+    hashes[file] = computeHash("previous baseline");
+    writeHashesV2(hashFilePath(), hashes);
+    const target = projectFile(file);
+    const outside = path.join(tmpDir, "outside.md");
+    fs.writeFileSync(outside, "user content");
+    registryDownload.files.set("rule.md", "remote\n");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 404, ok: false }));
+    const realOpen = fs.openSync.bind(fs);
+    vi.spyOn(fs, "openSync").mockImplementation(((filePath, flags, mode) => {
+      if (String(filePath) === target && typeof flags === "number" && (flags & fs.constants.O_WRONLY) !== 0) {
+        fs.unlinkSync(target);
+        fs.linkSync(outside, target);
+      }
+      return realOpen(filePath, flags, mode);
+    }) as typeof fs.openSync);
+
+    await expect(update({ force: true })).rejects.toThrow(/single-link/i);
+
+    expect(fs.readFileSync(outside, "utf-8")).toBe("user content");
+  });
+
+  it.skipIf(process.platform === "win32")("honors update.skip before checking remote paths", async () => {
+    await setupProject();
+    writeProjectFile(
+      `${DIR_NAMES.WORKFLOW}/config.yaml`,
+      `${readProjectFile(`${DIR_NAMES.WORKFLOW}/config.yaml`)}\nregistry:\n  spec:\n    source: gitlab:local/registry/spec\nupdate:\n  skip:\n    - ${PATHS.SPEC}/nested\n`,
+    );
+    const outside = path.join(tmpDir, "outside");
+    fs.mkdirSync(outside);
+    fs.symlinkSync(outside, projectFile(`${PATHS.SPEC}/nested`), "dir");
+    registryDownload.files.set("nested/escaped.md", "remote\n");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 404, ok: false }));
+
+    await expect(update({ force: true })).resolves.toBeUndefined();
+
+    expect(fs.readdirSync(outside)).toEqual([]);
+  });
+
   it("#14c registry-backed user-modified spec is preserved under skipAll", async () => {
     await setupProject();
 

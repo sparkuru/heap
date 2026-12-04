@@ -83,24 +83,6 @@ const MIN_PYTHON_MAJOR = 3;
 const MIN_PYTHON_MINOR = 9;
 const PYTHON_VERSION_RE = /Python (\d+)\.(\d+)/;
 
-function collectSpecPaths(cwd: string, specRoot = path.join(cwd, PATHS.SPEC)): Set<string> {
-  const paths = new Set<string>();
-  if (!fs.existsSync(specRoot)) return paths;
-
-  const walk = (dir: string): void => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const fullPath = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(fullPath);
-      } else if (entry.isFile()) {
-        paths.add(toPosix(path.relative(cwd, fullPath)));
-      }
-    }
-  };
-  walk(specRoot);
-  return paths;
-}
-
 export function isSupportedPythonVersion(versionOutput: string): boolean {
   const match = versionOutput.match(PYTHON_VERSION_RE);
   if (!match) return false;
@@ -1283,11 +1265,9 @@ export async function init(options: InitOptions): Promise<void> {
     templateStrategy = "append";
   }
 
-  // Registry downloads bypass writeFile's recorder. For append, preserve the
-  // paths that existed before this invocation without reading spec trees when
-  // the eventual strategy is skip or overwrite.
-  let specPathsBeforeDownload: Set<string> | undefined;
-  const newPackageSpecDirs = new Set<string>();
+  // Registry downloads bypass writeFile's recorder; use the installer's
+  // exact written paths instead of inferring ownership from directory scans.
+  let globalSpecFiles: string[] = [];
   const packageSpecFiles = new Map<string, string>();
   const packageSpecRoots = new Set<string>();
   let clearPackageSpecRoots = false;
@@ -1296,21 +1276,21 @@ export async function init(options: InitOptions): Promise<void> {
     if (!isValidPackageSpecRoot(root)) throw new Error(`Invalid package spec path: ${root}`);
     return root;
   };
-  const packagePathsBeforeDownload = (destDir: string): Set<string> | undefined => {
-    if (templateStrategy !== "append" || !fs.existsSync(destDir)) return undefined;
-    // Do not introduce a pre-download recursive read through a package alias.
-    // The downloader's skip mode remains a no-op for an existing symlink.
-    if (fs.lstatSync(destDir).isSymbolicLink()) {
-      throw new Error(`Cannot append into a symlinked package spec directory: ${destDir}`);
+  const guardPackageAppend = (destDir: string): void => {
+    if (templateStrategy !== "append") return;
+    try {
+      if (fs.lstatSync(destDir).isSymbolicLink()) {
+        throw new Error(`Cannot append into a symlinked package spec directory: ${destDir}`);
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
-    return collectSpecPaths(cwd, destDir);
   };
   const recordPackageDownload = (
     destDir: string,
     root: string,
     existed: boolean,
-    previous: Set<string> | undefined,
-    result: { success: boolean; skipped?: boolean },
+    result: { success: boolean; skipped?: boolean; writtenFiles?: string[] },
   ): void => {
     if (!result.success || result.skipped) return;
     if (templateStrategy === "overwrite") {
@@ -1330,21 +1310,12 @@ export async function init(options: InitOptions): Promise<void> {
       }
     }
     let written = false;
-    for (const relativePath of collectSpecPaths(cwd, destDir)) {
-      if (previous?.has(relativePath)) continue;
+    for (const file of result.writtenFiles ?? []) {
+      const relativePath = toPosix(path.relative(cwd, file));
       packageSpecFiles.set(relativePath, fs.readFileSync(path.join(cwd, relativePath), "utf-8"));
       written = true;
     }
     if (written || !existed || templateStrategy === "overwrite") packageSpecRoots.add(root);
-  };
-  const captureSpecPathsBeforeDownload = (): void => {
-    if (specPathsBeforeDownload) return;
-    specPathsBeforeDownload = collectSpecPaths(cwd);
-    for (const dir of newPackageSpecDirs) {
-      for (const file of specPathsBeforeDownload) {
-        if (file.startsWith(`${dir}/`)) specPathsBeforeDownload.delete(file);
-      }
-    }
   };
 
   // ==========================================================================
@@ -1353,6 +1324,7 @@ export async function init(options: InitOptions): Promise<void> {
 
   let monorepoPackages: DetectedPackage[] | undefined;
   let remoteSpecPackages: Set<string> | undefined;
+  let protectSpecPaths = false;
 
   if (options.monorepo !== false) {
     // options.monorepo: true = --monorepo, false = --no-monorepo, undefined = auto
@@ -1446,6 +1418,7 @@ export async function init(options: InitOptions): Promise<void> {
             ]);
 
             if (specSource === "remote") {
+              protectSpecPaths = true;
               // Use existing template download flow, targeting spec/<name>/
               const destDir = path.join(
                 cwd,
@@ -1476,11 +1449,7 @@ export async function init(options: InitOptions): Promise<void> {
                 ]);
 
                 const existed = fs.existsSync(destDir);
-                const previous = packagePathsBeforeDownload(destDir);
-                const isNewDir = templateStrategy === "skip" && !existed;
-                if (registry && templateStrategy === "append") {
-                  captureSpecPathsBeforeDownload();
-                }
+                guardPackageAppend(destDir);
                 const result = await downloadTemplateById(
                   cwd,
                   templateId,
@@ -1489,17 +1458,15 @@ export async function init(options: InitOptions): Promise<void> {
                   undefined,
                   destDir,
                 );
-                recordPackageDownload(destDir, root, existed, previous, result);
-
-                if (isNewDir && result.success && !result.skipped) {
-                  newPackageSpecDirs.add(toPosix(path.relative(cwd, destDir)));
-                }
+                if (result.unsafe) throw new Error(result.message);
+                recordPackageDownload(destDir, root, existed, result);
                 if (result.success) {
                   console.log(chalk.green(`   ${result.message}`));
                   remoteSpecPackages.add(sanitizePkgName(pkg.name));
                 } else {
                   console.log(chalk.yellow(`   ${result.message}`));
-                  console.log(chalk.gray("   Falling back to blank spec..."));
+                  console.log(chalk.gray("   Skipping spec generation for this package."));
+                  remoteSpecPackages.add(sanitizePkgName(pkg.name));
                 }
               } else {
                 console.log(
@@ -1509,6 +1476,7 @@ export async function init(options: InitOptions): Promise<void> {
             }
           }
         } else if (options.template) {
+          protectSpecPaths = true;
           // --template as default for all packages
           for (const pkg of detected) {
             const destDir = path.join(
@@ -1518,11 +1486,7 @@ export async function init(options: InitOptions): Promise<void> {
             );
             const root = packageSpecRoot(destDir);
             const existed = fs.existsSync(destDir);
-            const previous = packagePathsBeforeDownload(destDir);
-            const isNewDir = templateStrategy === "skip" && !existed;
-            if (registry && templateStrategy === "append") {
-              captureSpecPathsBeforeDownload();
-            }
+            guardPackageAppend(destDir);
             const result = await downloadTemplateById(
               cwd,
               options.template,
@@ -1531,13 +1495,13 @@ export async function init(options: InitOptions): Promise<void> {
               registry,
               destDir,
             );
-            recordPackageDownload(destDir, root, existed, previous, result);
-            if (isNewDir && result.success && !result.skipped) {
-              newPackageSpecDirs.add(toPosix(path.relative(cwd, destDir)));
+            if (result.unsafe) throw new Error(result.message);
+            recordPackageDownload(destDir, root, existed, result);
+            if (!result.success) {
+              console.log(chalk.yellow(`   ${result.message}`));
+              console.log(chalk.gray(`   Skipping spec generation for ${pkg.name}.`));
             }
-            if (result.success) {
-              remoteSpecPackages.add(sanitizePkgName(pkg.name));
-            }
+            remoteSpecPackages.add(sanitizePkgName(pkg.name));
           }
         }
       }
@@ -1894,9 +1858,11 @@ export async function init(options: InitOptions): Promise<void> {
   // ==========================================================================
 
   let useRemoteTemplate = false;
+  let skipAllSpecTemplates = false;
   let registrySpecConfigToPersist: SpecRegistryConfig | null = null;
 
   if (selectedTemplate) {
+    protectSpecPaths = true;
     // Marketplace mode: download specific template by ID
     console.log(chalk.blue(`📦 Downloading template "${selectedTemplate}"...`));
     console.log(chalk.gray("   This may take a moment on slow connections."));
@@ -1905,7 +1871,6 @@ export async function init(options: InitOptions): Promise<void> {
     const prefetched = fetchedTemplates.find((t) => t.id === selectedTemplate);
 
     const specDirExisted = fs.existsSync(path.join(cwd, PATHS.SPEC));
-    if (templateStrategy === "append") captureSpecPathsBeforeDownload();
     const result = await downloadTemplateById(
       cwd,
       selectedTemplate,
@@ -1916,12 +1881,15 @@ export async function init(options: InitOptions): Promise<void> {
       registryBackend,
     );
 
+    if (result.unsafe) throw new Error(result.message);
     if (result.success) {
       if (result.skipped) {
         console.log(chalk.gray(`   ${result.message}`));
+        skipAllSpecTemplates = true;
       } else {
         console.log(chalk.green(`   ${result.message}`));
         useRemoteTemplate = true;
+        globalSpecFiles = result.writtenFiles ?? [];
         if (templateStrategy === "overwrite" || !specDirExisted) {
           packageSpecFiles.clear();
           packageSpecRoots.clear();
@@ -1936,13 +1904,15 @@ export async function init(options: InitOptions): Promise<void> {
       }
     } else {
       console.log(chalk.yellow(`   ${result.message}`));
-      console.log(chalk.gray("   Falling back to blank templates..."));
+      console.log(chalk.gray("   Skipping spec generation."));
+      skipAllSpecTemplates = true;
       const retryCmd = registry
         ? `trellis init --registry ${registry.gigetSource} --template ${selectedTemplate}`
         : `trellis init --template ${selectedTemplate}`;
       console.log(chalk.gray(`   You can retry later: ${retryCmd}`));
     }
   } else if (registry && fetchedTemplates.length === 0) {
+    protectSpecPaths = true;
     // Direct download mode: registry has no index.json, download directory directly
     console.log(
       chalk.blue(`📦 Downloading spec from ${registry.gigetSource}...`),
@@ -1973,7 +1943,6 @@ export async function init(options: InitOptions): Promise<void> {
     }
 
     const specDirExisted = fs.existsSync(path.join(cwd, PATHS.SPEC));
-    if (templateStrategy === "append") captureSpecPathsBeforeDownload();
     const result = await downloadRegistryDirect(
       cwd,
       registry,
@@ -1982,12 +1951,15 @@ export async function init(options: InitOptions): Promise<void> {
       registryBackend,
     );
 
+    if (result.unsafe) throw new Error(result.message);
     if (result.success) {
       if (result.skipped) {
         console.log(chalk.gray(`   ${result.message}`));
+        skipAllSpecTemplates = true;
       } else {
         console.log(chalk.green(`   ${result.message}`));
         useRemoteTemplate = true;
+        globalSpecFiles = result.writtenFiles ?? [];
         if (templateStrategy === "overwrite" || !specDirExisted) {
           packageSpecFiles.clear();
           packageSpecRoots.clear();
@@ -1999,7 +1971,8 @@ export async function init(options: InitOptions): Promise<void> {
       }
     } else {
       console.log(chalk.yellow(`   ${result.message}`));
-      console.log(chalk.gray("   Falling back to blank templates..."));
+      console.log(chalk.gray("   Skipping spec generation."));
+      skipAllSpecTemplates = true;
       console.log(
         chalk.gray(
           `   You can retry later: trellis init --registry ${registry.gigetSource}`,
@@ -2046,6 +2019,8 @@ export async function init(options: InitOptions): Promise<void> {
     await createWorkflowStructure(cwd, {
       projectType,
       skipSpecTemplates: useRemoteTemplate,
+      skipAllSpecTemplates,
+      protectSpecPaths,
       packages: monorepoPackages,
       remoteSpecPackages,
       workflowMdOverride,
@@ -2115,13 +2090,8 @@ export async function init(options: InitOptions): Promise<void> {
 
   const specFilesToHash = new Map(packageSpecFiles);
   if (useRemoteTemplate) {
-    for (const relativePath of collectSpecPaths(cwd)) {
-      if (
-        templateStrategy === "append" &&
-        specPathsBeforeDownload?.has(relativePath)
-      ) {
-        continue;
-      }
+    for (const file of globalSpecFiles) {
+      const relativePath = toPosix(path.relative(cwd, file));
       if (packageSpecFiles.has(relativePath)) continue;
       const content = fs.readFileSync(path.join(cwd, relativePath), "utf-8");
       specFilesToHash.set(relativePath, content);

@@ -2033,6 +2033,114 @@ describe("init() integration", () => {
     expect(loadHashes(tmpDir)).not.toHaveProperty(".trellis/spec/web/user.md");
   });
 
+  it.skipIf(process.platform === "win32")("aborts package append when a nested destination is a symlink", async () => {
+    setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true });
+    const before = loadHashes(tmpDir);
+    const spec = path.join(tmpDir, ".trellis/spec/web");
+    const outside = path.join(tmpDir, "outside");
+    fs.mkdirSync(outside);
+    fs.symlinkSync(outside, path.join(spec, "nested"), "dir");
+    registryDownload.files.set("nested/escaped.md", "remote");
+    const index = { version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(index) }));
+
+    await expect(init({ yes: true, cursor: true, user: "alice", monorepo: true, template: "example", append: true })).rejects.toThrow(/symlink/i);
+
+    expect(fs.readdirSync(outside)).toEqual([]);
+    expect(loadHashes(tmpDir)).toEqual(before);
+  });
+
+  it.skipIf(process.platform === "win32")("does not generate monorepo guides through a symlink after a remote append", async () => {
+    setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true });
+    const before = loadHashes(tmpDir);
+    const guides = path.join(tmpDir, ".trellis/spec/guides");
+    const outside = path.join(tmpDir, "outside");
+    fs.rmSync(guides, { recursive: true });
+    fs.mkdirSync(outside);
+    fs.symlinkSync(outside, guides, "dir");
+    registryDownload.files.set("remote.md", "remote");
+    const index = { version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(index) }));
+
+    await expect(init({ yes: true, cursor: true, user: "alice", monorepo: true, template: "example", append: true })).rejects.toThrow(/symlink/i);
+
+    expect(fs.readdirSync(outside)).toEqual([]);
+    expect(loadHashes(tmpDir)).toEqual(before);
+  });
+
+  it.skipIf(process.platform === "win32")("checks generated monorepo guides after a direct registry append", async () => {
+    setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true });
+    const guides = path.join(tmpDir, ".trellis/spec/guides");
+    const outside = path.join(tmpDir, "outside");
+    fs.rmSync(guides, { recursive: true });
+    fs.mkdirSync(outside);
+    fs.symlinkSync(outside, guides, "dir");
+    registryDownload.files.set("remote.md", "remote");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 404, ok: false }));
+
+    await expect(init({ yes: true, cursor: true, user: "alice", monorepo: true, registry: "gitlab:local/registry/spec", append: true })).rejects.toThrow(/symlink/i);
+
+    expect(fs.readdirSync(outside)).toEqual([]);
+  });
+
+  it.skipIf(process.platform === "win32")("tracks only written files when an append skips a dangling link", async () => {
+    await init({ yes: true, cursor: true, user: "alice" });
+    const spec = path.join(tmpDir, ".trellis/spec");
+    const outside = path.join(tmpDir, "outside");
+    fs.mkdirSync(outside);
+    fs.symlinkSync(path.join(outside, "escaped.md"), path.join(spec, "linked.md"));
+    registryDownload.files.set("linked.md", "must not be written");
+    registryDownload.files.set("new.md", "remote addition");
+    const index = { version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(index) }));
+
+    await init({ yes: true, cursor: true, user: "alice", template: "example", append: true });
+
+    expect(fs.readdirSync(outside)).toEqual([]);
+    expect(fs.lstatSync(path.join(spec, "linked.md")).isSymbolicLink()).toBe(true);
+    expect(loadHashes(tmpDir)).not.toHaveProperty(".trellis/spec/linked.md");
+    expect(loadHashes(tmpDir)[".trellis/spec/new.md"]).toBe(computeHash("remote addition"));
+  });
+
+  it("does not adopt a partial failed package append after a later global download", async () => {
+    setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true });
+    registryDownload.files.set("a.md", "package partial");
+    registryDownload.files.set("b.md", "second file");
+    const index = { version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(JSON.stringify(index)), json: () => Promise.resolve(index) }));
+    const realOpen = fs.promises.open.bind(fs.promises);
+    const blockedFile = path.join(tmpDir, ".trellis/spec/web/b.md");
+    vi.spyOn(fs.promises, "open").mockImplementation(async (file, flags, mode) => {
+      if (String(file) === blockedFile && flags === "wx") throw new Error("injected copy failure");
+      return realOpen(file, flags, mode);
+    });
+
+    await init({ yes: true, cursor: true, user: "alice", monorepo: true, registry: "gitlab:local/registry/marketplace", template: "example", append: true });
+
+    expect(fs.readFileSync(path.join(tmpDir, ".trellis/spec/web/a.md"), "utf-8")).toBe("package partial");
+    expect(loadHashes(tmpDir)).not.toHaveProperty(".trellis/spec/web/a.md");
+    expect(loadHashes(tmpDir)[".trellis/spec/a.md"]).toBe(computeHash("package partial"));
+  });
+
+  it.skipIf(process.platform === "win32")("does not generate blank specs through a skipped spec root link", async () => {
+    const workflow = path.join(tmpDir, ".trellis");
+    const outside = path.join(tmpDir, "outside");
+    fs.mkdirSync(workflow);
+    fs.mkdirSync(outside);
+    fs.symlinkSync(outside, path.join(workflow, "spec"), "dir");
+    const index = { version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(index) }));
+
+    await init({ yes: true, cursor: true, user: "alice", template: "example" });
+
+    expect(fs.readdirSync(outside)).toEqual([]);
+    expect(loadHashes(tmpDir)).not.toHaveProperty(".trellis/spec/backend/index.md");
+  });
+
   it("preserves untouched package baselines under append and repeated skip", async () => {
     setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
     await init({ yes: true, cursor: true, user: "alice", monorepo: true });
