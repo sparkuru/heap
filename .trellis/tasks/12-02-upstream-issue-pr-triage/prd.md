@@ -17,18 +17,18 @@
 | 1 | P0 | [重新初始化保护哈希基线](../12-02-preserve-init-hash-baselines/prd.md) | 可能导致自定义配置在 update 时遭覆盖；中 |
 | 2 | P1 | [原子写入时保留文件元数据](../12-02-preserve-atomic-file-metadata/prd.md) | 已有 helper 可能继承不同 ACL、改变访问范围；大，需明确跨平台语义 |
 | 3 | P1 | [限定归档自动提交范围](../12-02-scope-task-archive-commits/prd.md) | 其他已归档任务的改动可能被一起提交；中 |
-| 4 | P1 | [评估生命周期 hook 信任边界](../archive/2026-12/12-02-assess-lifecycle-hook-trust/prd.md) | 评估、验证及文档修正已完成；运行时保护仍需独立设计 |
+| 4 | P1 | [评估生命周期 hook 信任边界](../12-02-assess-lifecycle-hook-trust/prd.md) | 评估、验证及文档修正已完成；运行时保护仍需独立设计 |
 | 5 | P1 | [防止静默切换当前任务](../12-02-guard-active-task-switches/prd.md) | 错误会话指针可能使代理继续错误任务；中，涉及兼容性选择 |
 | 6 | P1 | [修复任务树关联与过滤](../12-02-fix-task-tree-consistency/prd.md) | 已复现关系损坏及过滤遗漏；小至中 |
 | 7 | P1 | [修复 hook 根目录解析](../12-02-fix-hook-root-resolution/prd.md) | Codex 子目录和 polyrepo 场景会丢失上下文；中 |
 | 8 | P1 | [修复 Pi 子代理生命周期](../12-02-fix-pi-subagent-lifecycle/prd.md) | 失败误判、过量输出或长期等待；大，需协调终态和跨平台进程处理 |
-| 新发现 | P1 | [支持生成的 OpenCode v2 插件](../archive/2026-12/12-03-support-opencode-v2-plugins/prd.md) | 已修复并归档，保留旧版 loader 支持 |
-| 新发现 | P1 | [阻止远程规范追加穿越符号链接](../archive/2026-12/12-03-guard-remote-spec-symlinks/prd.md) | 已提交并归档；覆盖 init 和 registry update 的目标路径 |
+| 新发现 | P1 | [支持生成的 OpenCode v2 插件](../12-03-support-opencode-v2-plugins/prd.md) | 已修复并归档，保留旧版 loader 支持 |
+| 新发现 | P1 | [阻止远程规范追加穿越符号链接](../12-03-guard-remote-spec-symlinks/prd.md) | 已提交并归档；覆盖 init 和 registry update 的目标路径 |
 | 9 | P2 | [忽略本地 hook 配置](../12-02-ignore-local-hook-config/prd.md) | 保护新项目中的机器本地配置；小，需兼顾升级 |
 | 10 | P2 | [对齐研究代理指引](../12-02-fix-research-agent-guidance/prd.md) | 输出约束冲突及不可用的 Exa 引用；小至中 |
-| 11 | P2 | [跟踪 monorepo 各包远程 spec 基线](../archive/2026-12/12-02-track-monorepo-spec-baselines/prd.md) | 已修复并归档；分别保护包级来源与全局 registry 更新 |
-| 12 | P2 | [初始化时跳过通用 spec](../archive/2026-12/12-02-init-without-generic-specs/prd.md) | 已实现并归档，覆盖交互、非交互、重新初始化和更新 |
-| 13 | P3 | [按任务选择 workflow](../12-02-task-specific-workflows/prd.md) | 满足不同工作流并行需求；大，涉及架构和兼容性决策 |
+| 11 | P2 | [跟踪 monorepo 各包远程 spec 基线](../12-02-track-monorepo-spec-baselines/prd.md) | 已修复并归档；分别保护包级来源与全局 registry 更新 |
+| 12 | P2 | [初始化时跳过通用 spec](../12-02-init-without-generic-specs/prd.md) | 已实现并归档，覆盖交互、非交互、重新初始化和更新 |
+| 13 | P3 | [按任务选择 workflow](../12-02-task-specific-workflows/prd.md) | 已实现并归档，任务使用独立快照，旧任务继续使用项目默认 |
 
 ## 要求与验收
 
@@ -36,8 +36,8 @@
 - [x] 为独立候选建规划任务，说明问题、关联 issue/PR、已有任务边界、验收与待细化事项。
 - [x] 给出按影响、风险及成本排序的建议，并指出未深入验证的内容。
 - [x] 完成初始调研、任务建档与排序；初始筛查没有修改产品代码。
-- [ ] 后续各子任务在实施前各自完成需要的产品决策、设计与执行计划；复杂任务需 `design.md`、`implement.md`，并遵守 Trellis 的实施审阅门槛。
-- [ ] 每项修复使用 `/tmp` 的隔离项目、按问题设计的 `prd.md` 和 heap 的 `trellis init` 验证，再执行相关回归；按需使用 Codex、OpenCode 或 Claude Code。
+- [x] 后续各子任务实施前完成所需产品决策、设计与执行计划；复杂任务保留 `design.md` 和 `implement.md`，按用户已授权的持续实施流程处理审阅。
+- [x] 各修复使用 `/tmp` 隔离项目、按问题设计的 `prd.md` 和 heap 的 `trellis init` 验证，再执行相关回归；按需验证相应平台入口。
 
 ## 不在本轮范围
 

@@ -39,6 +39,8 @@ I have already:
 
 ## Current upstream issue and PR workstream
 
+Status: the tracked backlog was completed and archived on 2026-12-04. Its final handoff is `.trellis/tasks/archive/2026-12/12-02-upstream-issue-pr-triage/handoff-upstream-work.md`; separately scoped open risks are recorded there.
+
 Until this backlog is complete or the user changes direction, use the following context and execution flow for sessions continuing this work:
 
 1. Read `.trellis/tasks/12-02-upstream-issue-pr-triage/handoff-upstream-work.md` and its `prd.md` for the current state, decisions, and priority order.
