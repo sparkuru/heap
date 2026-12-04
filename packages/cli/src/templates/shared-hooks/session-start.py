@@ -800,7 +800,7 @@ def _strip_breadcrumb_tag_blocks(content: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", stripped).strip()
 
 
-def _build_workflow_overview(workflow_path: Path) -> str:
+def _build_workflow_overview(workflow_path: Path, display_path: str = ".trellis/workflow.md") -> str:
     """Inject only the compact Phase Index summary for SessionStart."""
     content = read_file(workflow_path)
     if not content:
@@ -808,7 +808,7 @@ def _build_workflow_overview(workflow_path: Path) -> str:
 
     out_lines = [
         "# Development Workflow - Session Summary",
-        "Full guide: .trellis/workflow.md. Step detail: `python3 ./.trellis/scripts/get_context.py --mode phase --step <X.Y>`.",
+        f"Full guide: {display_path}. Step detail: `python3 ./.trellis/scripts/get_context.py --mode phase --step <X.Y>`.",
         "",
     ]
 
@@ -885,7 +885,14 @@ Trellis compact SessionStart context. Use it to orient the session; load details
     output.write("\n</current-state>\n\n")
 
     output.write("<trellis-workflow>\n")
-    output.write(_build_workflow_overview(trellis_dir / "workflow.md"))
+    try:
+        from common.task_workflow import resolve_workflow_path  # type: ignore[import-not-found]
+
+        workflow_path = resolve_workflow_path(trellis_dir.parent, platform_input=hook_input, platform=_detect_platform(hook_input))
+        display_path = workflow_path.relative_to(trellis_dir.parent).as_posix()
+        output.write(_build_workflow_overview(workflow_path, display_path))
+    except (ImportError, OSError, ValueError) as exc:
+        output.write(f"Cannot load task workflow: {exc}")
     output.write("\n</trellis-workflow>\n\n")
 
     output.write("<guidelines>\n")

@@ -93,6 +93,7 @@ interface PiExtensionInternals {
     key?: string | null,
     parentSessionId?: string | null,
   ) => NodeJS.ProcessEnv;
+  workflowBreadcrumb: (root: string, key: string | null) => string;
 }
 
 type MaxThinkingInternals = Pick<
@@ -157,6 +158,7 @@ export {
   currentSessionId,
   parentSessionIdForChild,
   buildChildEnv,
+  workflowBreadcrumb,
 };
 `;
   return evaluateExtension<PiExtensionInternals>(source, cwd, env);
@@ -205,6 +207,77 @@ function createMinimalTrellisRoot(): string {
 }
 
 describe("pi templates", () => {
+  it("replaces the startup workflow summary when a session switches tasks immediately", () => {
+    const root = createMinimalTrellisRoot();
+    try {
+      const sessionDir = join(root, ".trellis", ".runtime", "sessions");
+      mkdirSync(sessionDir, { recursive: true });
+      for (const name of ["feature", "bugfix"]) {
+        const taskDir = join(root, ".trellis", "tasks", name);
+        mkdirSync(taskDir, { recursive: true });
+        writeFileSync(join(taskDir, "task.json"), JSON.stringify({
+          id: name, status: "in_progress", meta: { trellis_workflow: { version: 1, name, sha256: "a".repeat(64) } },
+        }));
+        writeFileSync(join(taskDir, "workflow.md"), `## Phase Index\n${name} overview\n[workflow-state:in_progress]\n${name} guidance\n[/workflow-state:in_progress]\n`);
+      }
+      writeFileSync(join(root, ".trellis", "scripts", "get_context.py"), [
+        "import json, os, pathlib, sys",
+        "root = pathlib.Path.cwd()",
+        "if '--mode' in sys.argv:",
+        "    key = os.environ['TRELLIS_CONTEXT_ID']",
+        "    session = json.loads((root / '.trellis' / '.runtime' / 'sessions' / (key + '.json')).read_text())",
+        "    print((root / session['current_task'] / 'workflow.md').read_text())",
+        "else:",
+        "    print('SESSION CONTEXT')",
+      ].join("\n"));
+      const sessionFile = join(sessionDir, "pi_switch.json");
+      writeFileSync(sessionFile, JSON.stringify({ current_task: ".trellis/tasks/feature" }));
+      const handlers = new Map<string, (event: unknown, ctx?: unknown) => unknown>();
+      loadExtensionInternals(root).trellisExtension({ on: (event, handler) => handlers.set(event, handler) });
+      const before = handlers.get("before_agent_start");
+      if (!before) throw new Error("Pi before_agent_start handler missing");
+      const ctx = { cwd: root, sessionManager: { getSessionId: () => "switch" } };
+      const invoke = () => before({ type: "before_agent_start", systemPrompt: "BASE" }, ctx) as {
+        systemPrompt?: string; message?: { content?: string };
+      };
+      const first = invoke();
+      expect(first.systemPrompt).toContain("feature overview");
+      expect(first.message?.content).toContain("feature guidance");
+      writeFileSync(sessionFile, JSON.stringify({ current_task: ".trellis/tasks/bugfix" }));
+      const second = invoke();
+      expect(second.systemPrompt).toBe(first.systemPrompt);
+      expect(second.message?.content).toContain("bugfix guidance");
+      expect(second.message?.content).toContain("bugfix overview");
+      expect(second.message?.content).toContain("supersedes the startup workflow summary");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("selects the bound workflow for the exact session and reports a missing snapshot", () => {
+    const root = createMinimalTrellisRoot();
+    try {
+      const sessionDir = join(root, ".trellis", ".runtime", "sessions");
+      mkdirSync(sessionDir, { recursive: true });
+      for (const name of ["feature", "bugfix"]) {
+        const taskDir = join(root, ".trellis", "tasks", name);
+        mkdirSync(taskDir, { recursive: true });
+        writeFileSync(join(taskDir, "task.json"), JSON.stringify({
+          id: name, status: "in_progress", meta: { trellis_workflow: { version: 1, name, sha256: "a".repeat(64) } },
+        }));
+        writeFileSync(join(taskDir, "workflow.md"), `[workflow-state:in_progress]\n${name} guidance\n[/workflow-state:in_progress]\n`);
+        writeFileSync(join(sessionDir, `pi_${name}.json`), JSON.stringify({ current_task: `.trellis/tasks/${name}` }));
+      }
+      const { workflowBreadcrumb } = loadExtensionInternals(root);
+      expect(workflowBreadcrumb(root, "pi_feature")).toContain("feature guidance");
+      expect(workflowBreadcrumb(root, "pi_bugfix")).toContain("bugfix guidance");
+      expect(workflowBreadcrumb(root, "pi_unknown")).not.toContain("feature guidance");
+      rmSync(join(root, ".trellis", "tasks", "feature", "workflow.md"));
+      expect(workflowBreadcrumb(root, "pi_feature")).toContain("Cannot load task workflow");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
   it("provides the three Trellis sub-agent definitions", () => {
     const agents = getAllAgents();
     expect(agents.map((agent) => agent.name).sort()).toEqual([

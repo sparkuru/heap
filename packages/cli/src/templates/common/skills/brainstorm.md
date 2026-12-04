@@ -34,6 +34,8 @@ TASK_DIR=$({{PYTHON_CMD}} ./.trellis/scripts/task.py create "<short task title>"
 
 Use a concise title from the user's request. Both the title and `--description` must be non-empty — `create` rejects blanks, and a record with either one empty is refused at archive. Use a slug without a date prefix. `task.py create` adds the `MM-DD-` directory prefix automatically.
 
+If the user selects a reusable workflow in `.trellis/workflows/<name>.md`, add `--workflow <name>` when creating the task. The task receives its own snapshot; otherwise it follows the project default.
+
 `task.py create` creates the default `prd.md`. Update that file with the current understanding before asking follow-up questions.
 
 ## Planning Flow

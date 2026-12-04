@@ -32,6 +32,7 @@ All workflow scripts target **Python 3.9+** for cross-platform compatibility (ma
 │   ├── config.py         # Config reader (config.yaml, hooks)
 │   ├── trellis_config.py # Standalone .trellis/config.yaml reader (no task/repo deps)
 │   ├── workflow_phase.py # Extract Phase Index / step sections from .trellis/workflow.md (with platform filter)
+│   ├── task_workflow.py  # Resolve task workflow snapshots and reusable definitions
 │   ├── cli_adapter.py    # Multi-platform CLI abstraction
 │   ├── git_context.py    # Entry shim → session_context + packages_context
 │   ├── session_context.py    # Session context generation (text/json/record)

@@ -91,6 +91,64 @@ async function runSessionStart(root: string, sessionId: string): Promise<string>
 }
 
 describe("omp templates", () => {
+  it("injects each session's task workflow and diagnoses a missing snapshot", async () => {
+    const project = makeOmpProject();
+    try {
+      fs.writeFileSync(path.join(project.root, ".trellis", "workflow.md"), "[workflow-state:no_task]\nproject guidance\n[/workflow-state:no_task]\n");
+      for (const name of ["feature", "bugfix"]) {
+        const taskDir = path.join(project.root, ".trellis", "tasks", name);
+        fs.mkdirSync(taskDir, { recursive: true });
+        fs.writeFileSync(path.join(taskDir, "task.json"), JSON.stringify({
+          status: "in_progress", meta: { trellis_workflow: { version: 1, name, sha256: "a".repeat(64) } },
+        }));
+        fs.writeFileSync(path.join(taskDir, "workflow.md"), `[workflow-state:in_progress]\n${name} guidance\n[/workflow-state:in_progress]\n`);
+        fs.writeFileSync(path.join(project.root, ".trellis", ".runtime", "sessions", `omp_${name}.json`), JSON.stringify({ current_task: `.trellis/tasks/${name}` }));
+      }
+      const handlers = captureOmpHandlers();
+      const before = handlers.get("before_agent_start");
+      if (!before) throw new Error("OMP before_agent_start handler missing");
+      const invoke = async (id: string) => await before({}, {
+        cwd: project.root, sessionManager: { getSessionId: () => id },
+      }) as { message?: { content?: string } };
+      expect((await invoke("feature")).message?.content).toContain("feature guidance");
+      expect((await invoke("bugfix")).message?.content).toContain("bugfix guidance");
+      expect((await invoke("unknown")).message?.content).not.toContain("feature guidance");
+      const noIdentity = await before({}, { cwd: project.root, sessionManager: {} }) as { message?: { content?: string } };
+      expect(noIdentity.message?.content).toContain("project guidance");
+      expect(noIdentity.message?.content).not.toContain("feature guidance");
+      const featureSession = path.join(project.root, ".trellis", ".runtime", "sessions", "omp_feature.json");
+      fs.writeFileSync(featureSession, JSON.stringify({ current_task: ".trellis/tasks/bugfix" }));
+      expect((await invoke("feature")).message?.content).toContain("bugfix guidance");
+      fs.writeFileSync(featureSession, JSON.stringify({ current_task: ".trellis/tasks/feature" }));
+      fs.rmSync(path.join(project.root, ".trellis", "tasks", "feature", "workflow.md"));
+      expect((await invoke("feature")).message?.content).toContain("Cannot load task workflow");
+    } finally {
+      fs.rmSync(project.root, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("resolves a bound workflow when .trellis itself is a symlink", async () => {
+    const project = makeOmpProject();
+    const store = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-omp-store-"));
+    try {
+      const destination = path.join(store, "trellis");
+      fs.renameSync(path.join(project.root, ".trellis"), destination);
+      fs.symlinkSync(destination, path.join(project.root, ".trellis"), "dir");
+      fs.writeFileSync(path.join(project.taskDir, "task.json"), JSON.stringify({
+        status: "in_progress", meta: { trellis_workflow: { version: 1, name: "feature", sha256: "a".repeat(64) } },
+      }));
+      fs.writeFileSync(path.join(project.taskDir, "workflow.md"), "[workflow-state:in_progress]\nlinked workflow\n[/workflow-state:in_progress]\n");
+      const before = captureOmpHandlers().get("before_agent_start");
+      if (!before) throw new Error("OMP before_agent_start handler missing");
+      const result = await before({}, {
+        cwd: project.root, sessionManager: { getSessionId: () => project.sessionId },
+      }) as { message?: { content?: string } };
+      expect(result.message?.content).toContain("linked workflow");
+    } finally {
+      fs.rmSync(project.root, { recursive: true, force: true });
+      fs.rmSync(store, { recursive: true, force: true });
+    }
+  });
   it("provides the three Trellis sub-agent definitions", () => {
     const agents = getAllAgents();
     expect(agents.map((agent) => agent.name).sort()).toEqual([

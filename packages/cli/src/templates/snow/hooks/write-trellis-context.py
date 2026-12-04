@@ -65,7 +65,7 @@ def _find_repo_root(start: Path) -> Path:
     return cur
 
 
-def _run(cmd: list[str], cwd: Path) -> str:
+def _run(cmd: list[str], cwd: Path, context_key: str | None = None) -> str:
     try:
         completed = subprocess.run(
             cmd,
@@ -74,6 +74,7 @@ def _run(cmd: list[str], cwd: Path) -> str:
             text=True,
             encoding="utf-8",
             errors="replace",
+            env={**os.environ, **({"TRELLIS_CONTEXT_ID": context_key} if context_key else {})},
             # Keep below Snow user/subagent hook timeout (15s) so fail-open JSON
             # can still emit if task.py stalls.
             timeout=5,
@@ -414,11 +415,19 @@ def _workflow_phase_summary(
     stdin_ctx: dict[str, Any] | None = None,
 ) -> list[str]:
     lines: list[str] = []
-    workflow = repo / ".trellis" / "workflow.md"
-    if workflow.is_file():
-        body = _read_text(workflow, 900)
-        if body:
-            lines.extend(["## workflow.md excerpt", body, ""])
+    try:
+        scripts = repo / ".trellis" / "scripts"
+        if str(scripts) not in sys.path:
+            sys.path.insert(0, str(scripts))
+        from common.task_workflow import resolve_workflow_path  # type: ignore[import-not-found]
+
+        workflow = resolve_workflow_path(repo, platform_input=stdin_ctx, platform="snow")
+        if workflow.is_file():
+            body = _read_text(workflow, 900)
+            if body:
+                lines.extend(["## workflow.md excerpt", body, ""])
+    except (ImportError, OSError, ValueError) as exc:
+        lines.extend([f"Cannot load task workflow: {exc}", ""])
 
     # Prefer classic path; fall back only to the *current* runtime session file.
     session_md = repo / ".trellis" / "session" / "current.md"
@@ -480,7 +489,17 @@ def build_context(
     task_dir: Path | None = None
     if task_py.is_file():
         py = sys.executable or "python3"
-        current = _run([py, "-X", "utf8", str(task_py), "current", "--source"], repo)
+        context_key = None
+        try:
+            scripts = repo / ".trellis" / "scripts"
+            if str(scripts) not in sys.path:
+                sys.path.insert(0, str(scripts))
+            from common.active_task import resolve_context_key  # type: ignore[import-not-found]
+
+            context_key = resolve_context_key(stdin_ctx, platform="snow")
+        except ImportError:
+            pass
+        current = _run([py, "-X", "utf8", str(task_py), "current", "--source"], repo, context_key)
         lines.extend(["## task.py current --source", "```", current, "```", ""])
         task_dir = _parse_active_task_path(current, repo)
     else:

@@ -313,7 +313,7 @@ program
 program
   .command("workflow")
   .description(
-    "List or switch the project's .trellis/workflow.md template (native, tdd, channel-driven-subagent-dispatch, or marketplace)",
+    "List workflow templates, switch the project default, or save a reusable task workflow",
   )
   .option(
     "-t, --template <id>",
@@ -324,7 +324,8 @@ program
     "Custom marketplace source (e.g., gh:myorg/myrepo/marketplace)",
   )
   .option("--list", "List available workflow templates and exit")
-  .option("-f, --force", "Overwrite a modified workflow.md without asking")
+  .option("--save-as <name>", "Save a reusable workflow for task creation without switching the project workflow")
+  .option("-f, --force", "Overwrite a modified project workflow or existing saved definition")
   .option(
     "-n, --create-new",
     "Write .trellis/workflow.md.new instead of replacing the active workflow",
@@ -335,6 +336,7 @@ program
         template: options.template as string | undefined,
         marketplace: options.marketplace as string | undefined,
         list: options.list as boolean | undefined,
+        saveAs: options.saveAs as string | undefined,
         force: options.force as boolean | undefined,
         createNew: options.createNew as boolean | undefined,
       });

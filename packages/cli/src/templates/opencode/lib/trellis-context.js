@@ -5,7 +5,7 @@
  * JSONL parsing, and context building capabilities.
  */
 
-import { existsSync, readFileSync, appendFileSync, readdirSync, realpathSync, statSync } from "fs"
+import { existsSync, readFileSync, appendFileSync, readdirSync, realpathSync, statSync, lstatSync } from "fs"
 import { isAbsolute, join, relative } from "path"
 import { platform } from "os"
 import { execSync } from "child_process"
@@ -382,7 +382,7 @@ export class TrellisContext {
    *      use it (`_resolveSingleSessionFallback`). Refuses to guess when 0 or
    *      ≥2 files exist so multi-window isolation holds.
    */
-  getActiveTask(platformInput = null) {
+  getActiveTask(platformInput = null, { allowSingleSessionFallback = true } = {}) {
     const contextKey = this.getContextKey(platformInput)
     if (contextKey) {
       const context = this.readContext(contextKey)
@@ -397,7 +397,7 @@ export class TrellisContext {
       }
     }
 
-    const fallback = this._resolveSingleSessionFallback()
+    const fallback = allowSingleSessionFallback ? this._resolveSingleSessionFallback() : null
     if (fallback) {
       return fallback
     }
@@ -482,11 +482,15 @@ export class TrellisContext {
    */
   containInProject(candidate) {
     try {
-      const rel = relative(realpathSync(this.directory), realpathSync(candidate))
-      if (rel !== "" && (rel.startsWith("..") || isAbsolute(rel))) {
-        return null
+      const actual = realpathSync(candidate)
+      const roots = [realpathSync(this.directory)]
+      const trellisDir = join(this.directory, ".trellis")
+      if (existsSync(trellisDir)) roots.push(realpathSync(trellisDir))
+      for (const root of roots) {
+        const rel = relative(root, actual)
+        if (rel === "" || (!rel.startsWith("..") && !isAbsolute(rel))) return candidate
       }
-      return candidate
+      return null
     } catch {
       return null
     }
@@ -524,6 +528,48 @@ export class TrellisContext {
 
   readProjectFile(relativePath) {
     return this.readFile(join(this.directory, relativePath))
+  }
+
+  /** Read the exact session's task workflow, or the project default for an unbound task. */
+  readWorkflow(platformInput = null) {
+    const active = this.getActiveTask(platformInput, { allowSingleSessionFallback: false })
+    let file = join(this.directory, ".trellis", "workflow.md")
+    let bound = false
+    if (active.taskPath) {
+      const taskDir = this.resolveTaskDir(active.taskPath)
+      if (active.stale || !taskDir) throw new Error(`Active task is missing: ${active.taskPath}`)
+      let record
+      try {
+        record = JSON.parse(readFileSync(join(taskDir, "task.json"), "utf-8"))
+      } catch {
+        throw new Error(`Cannot read task record for ${active.taskPath}`)
+      }
+      if (!record || typeof record !== "object" || Array.isArray(record)) {
+        throw new Error(`Invalid task record for ${active.taskPath}`)
+      }
+      const meta = record.meta
+      if (meta && typeof meta === "object" && Object.hasOwn(meta, "trellis_workflow")) {
+        const binding = meta.trellis_workflow
+        if (!binding || typeof binding !== "object" || Array.isArray(binding) || binding.version !== 1 ||
+            typeof binding.name !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(binding.name) ||
+            typeof binding.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(binding.sha256)) {
+          throw new Error(`Invalid task workflow binding in ${active.taskPath}/task.json`)
+        }
+        file = join(taskDir, "workflow.md")
+        bound = true
+      }
+    }
+    try {
+      if (bound && !lstatSync(file).isFile()) throw new Error("not a regular file")
+      const bytes = readFileSync(file)
+      if (!isUtf8(bytes)) throw new Error("not valid UTF-8")
+      const content = bytes.toString("utf-8")
+      if (bound && !content.trim()) throw new Error("empty workflow")
+      return { content, displayPath: relative(this.directory, file).replace(/\\/g, "/") }
+    } catch (error) {
+      if (bound) throw new Error(`Cannot read bound task workflow ${file}: ${error instanceof Error ? error.message : String(error)}`)
+      return { content: null, displayPath: ".trellis/workflow.md" }
+    }
   }
 
   runScript(scriptPath, cwd = null, contextKey = null) {

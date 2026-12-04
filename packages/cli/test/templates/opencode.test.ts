@@ -145,6 +145,7 @@ describe("opencode session-start history detection", () => {
       getCurrentTask: () => null,
       readFile: () => "",
       readProjectFile: () => "",
+      readWorkflow: () => ({ content: "", displayPath: ".trellis/workflow.md" }),
       resolveTaskDir: () => null,
       runScript: () => "",
     });
@@ -999,6 +1000,39 @@ describe("opencode messages.transform injection (issue #553)", () => {
       .filter(part => part.synthetic === true && typeof part.text === "string")
       .map(part => part.text as string);
   }
+
+  it("uses the task workflow for the exact session in startup and per-turn injection", async () => {
+    writeFileSync(join(dir, ".trellis", "workflow.md"), "## Phase Index\nproject overview\n[workflow-state:no_task]\nproject guidance\n[/workflow-state:no_task]\n## Phase 1: Plan\n");
+    const addTask = (name: string) => {
+      const taskDir = join(dir, ".trellis", "tasks", name);
+      mkdirSync(taskDir, { recursive: true });
+      writeFileSync(join(taskDir, "task.json"), JSON.stringify({
+        id: name, status: "in_progress", meta: { trellis_workflow: { version: 1, name, sha256: "a".repeat(64) } },
+      }));
+      writeFileSync(join(taskDir, "workflow.md"), `## Phase Index\n${name} overview\n[workflow-state:in_progress]\n${name} guidance\n[/workflow-state:in_progress]\n## Phase 1: Plan\n`);
+      writeSessionFile(dir, `opencode_${name}`, `.trellis/tasks/${name}`);
+    };
+    const sessionHooks = await loadSessionHooks();
+    const workflowHooks = await loadWorkflowHooks();
+    const inject = async (id: string) => {
+      const messages = [userTurn("continue", { sessionID: id })];
+      await sessionHooks[MESSAGES_TRANSFORM_HOOK]({}, { messages });
+      await workflowHooks[MESSAGES_TRANSFORM_HOOK]({}, { messages });
+      return ephemeralTexts(messages[0]).join("\n");
+    };
+
+    addTask("feature");
+    expect(await inject("unknown")).not.toContain("feature guidance");
+    addTask("bugfix");
+    expect(await inject("feature")).toContain("feature overview");
+    expect(await inject("feature")).toContain("feature guidance");
+    expect(await inject("bugfix")).toContain("bugfix overview");
+    expect(await inject("bugfix")).toContain("bugfix guidance");
+    rmSync(join(dir, ".trellis", "tasks", "feature", "workflow.md"));
+    const broken = await inject("feature");
+    expect(broken).toContain("Cannot load task workflow");
+    expect(broken).not.toContain("project guidance");
+  });
 
   it("injects both plugins onto the latest user message without mutating history", async () => {
     for (const order of [

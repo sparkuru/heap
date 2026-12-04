@@ -546,7 +546,8 @@ describe("configurePlatform", () => {
     expect(trellis.hooks?.agentSpawn?.[0].command).toBe(
       `${expectedPythonCmd} .kiro/hooks/session-start.py`,
     );
-    expect(trellis.resources).toContain("file://.trellis/workflow.md");
+    // A fixed project resource would contradict a task-bound workflow.
+    expect(trellis.resources).not.toContain("file://.trellis/workflow.md");
 
     // 3 sub-agents keep their inject-subagent-context.py spawn hook.
     for (const name of [

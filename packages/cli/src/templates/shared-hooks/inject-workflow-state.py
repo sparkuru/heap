@@ -196,7 +196,7 @@ def get_active_task(
 
 
 # ---------------------------------------------------------------------------
-# Breadcrumb loading: parse workflow.md, fall back to hardcoded defaults
+# Breadcrumb loading: parse the selected workflow without a fallback table
 # ---------------------------------------------------------------------------
 
 # Supports STATUS values with letters, digits, underscores, hyphens
@@ -206,7 +206,7 @@ _TAG_RE = re.compile(
     re.DOTALL,
 )
 
-def load_breadcrumbs(root: Path) -> dict[str, str]:
+def load_breadcrumbs(root: Path, input_data: dict | None = None) -> dict[str, str]:
     """Parse workflow.md for [workflow-state:STATUS] blocks.
 
     Returns {status: body_text}. workflow.md is the single source of
@@ -215,13 +215,22 @@ def load_breadcrumbs(root: Path) -> dict[str, str]:
     in build_breadcrumb so users see the broken state and fix
     workflow.md, rather than the hook silently masking the issue.
     """
-    workflow = root / ".trellis" / "workflow.md"
+    try:
+        scripts_dir = root / ".trellis" / "scripts"
+        if str(scripts_dir) not in sys.path:
+            sys.path.insert(0, str(scripts_dir))
+        from common.task_workflow import resolve_workflow_path  # type: ignore[import-not-found]
+
+        hook_input = input_data or {}
+        workflow = resolve_workflow_path(root, platform_input=hook_input, platform=_detect_platform(hook_input))
+    except (ImportError, OSError, ValueError) as exc:
+        return {"!workflow_error!": f"Cannot load task workflow: {exc}"}
     if not workflow.is_file():
         return {}
     try:
         content = workflow.read_text(encoding="utf-8")
-    except OSError:
-        return {}
+    except (OSError, UnicodeDecodeError) as exc:
+        return {"!workflow_error!": f"Cannot read task workflow: {exc}"}
 
     result: dict[str, str] = {}
     for match in _TAG_RE.finditer(content):
@@ -229,6 +238,10 @@ def load_breadcrumbs(root: Path) -> dict[str, str]:
         body = match.group(2).strip()
         if body:
             result[status] = body
+    try:
+        result["!workflow_path!"] = workflow.relative_to(root).as_posix()
+    except ValueError:
+        result["!workflow_path!"] = str(workflow)
     return result
 
 
@@ -371,13 +384,17 @@ def build_breadcrumb(
     - `no_task` pseudo-status (task_id is None) → header omits task info
     """
     lookup_key = breadcrumb_key or status
-    body = templates.get(lookup_key)
+    body = templates.get("!workflow_error!") or templates.get(lookup_key)
+    if status == "task_error" and templates.get("!workflow_error!"):
+        body += "\nRepair the active task record before continuing."
     if body is None and lookup_key != status:
         body = templates.get(status)
     if body is None:
         body = "Refer to workflow.md for current step."
     header = f"Status: {status}" if task_id is None else f"Task: {task_id} ({status})"
-    return f"<workflow-state>\n{header}\n{body}\n</workflow-state>"
+    workflow_path = templates.get("!workflow_path!")
+    selected = f"\nActive workflow: {workflow_path}. This supersedes earlier workflow summaries." if workflow_path else ""
+    return f"<workflow-state>\n{header}{selected}\n{body}\n</workflow-state>"
 
 
 # ---------------------------------------------------------------------------
@@ -434,7 +451,7 @@ def main() -> int:
     if prompt_has_skip_keyword(data.get("prompt", ""), _resolve_skip_keyword(config)):
         return 0  # user opted out of the per-turn breadcrumb for this turn
 
-    templates = load_breadcrumbs(root)
+    templates = load_breadcrumbs(root, data)
     platform = _detect_platform(data)
     task = get_active_task(root, data)
     if task is None:

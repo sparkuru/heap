@@ -40,7 +40,7 @@ function hasCuratedJsonlEntry(jsonlPath) {
 }
 
 function getTaskStatus(ctx, platformInput = null) {
-  const active = ctx.getActiveTask(platformInput)
+  const active = ctx.getActiveTask(platformInput, { allowSingleSessionFallback: false })
   const taskRef = active.taskPath
   if (!taskRef) {
     return (
@@ -310,7 +310,7 @@ function buildCompactCurrentState(ctx, platformInput, specIndexPaths) {
     .filter(line => line.trim()).length
   lines.push(`Git: branch ${branch}; ${dirtyCount === 0 ? "clean" : `dirty ${dirtyCount} paths`}.`)
 
-  const active = ctx.getActiveTask(platformInput)
+  const active = ctx.getActiveTask(platformInput, { allowSingleSessionFallback: false })
   if (active.taskPath) {
     const taskDir = ctx.resolveTaskDir(active.taskPath)
     let status = "unknown"
@@ -389,12 +389,21 @@ Trellis compact SessionStart context. Use it to orient the session; load details
   parts.push(buildCompactCurrentState(ctx, platformInput, paths))
   parts.push("</current-state>")
 
-  const workflowContent = ctx.readProjectFile(".trellis/workflow.md")
+  let workflowContent = null
+  let workflowPath = ".trellis/workflow.md"
+  let workflowError = null
+  try {
+    const workflow = ctx.readWorkflow(platformInput)
+    workflowContent = workflow.content
+    workflowPath = workflow.displayPath
+  } catch (error) {
+    workflowError = error instanceof Error ? error.message : String(error)
+  }
   if (workflowContent) {
     const allLines = workflowContent.split("\n")
     const overviewLines = [
       "# Development Workflow - Session Summary",
-      "Full guide: .trellis/workflow.md. Step detail: `python3 ./.trellis/scripts/get_context.py --mode phase --step <X.Y>`.",
+      `Full guide: ${workflowPath}. Step detail: \`python3 ./.trellis/scripts/get_context.py --mode phase --step <X.Y>\`.`,
       "",
     ]
 
@@ -423,6 +432,8 @@ Trellis compact SessionStart context. Use it to orient the session; load details
     parts.push("<trellis-workflow>")
     parts.push(overviewLines.join("\n").trimEnd())
     parts.push("</trellis-workflow>")
+  } else if (workflowError) {
+    parts.push(`<trellis-workflow>\nCannot load task workflow: ${workflowError}\n</trellis-workflow>`)
   }
 
   parts.push("<guidelines>")

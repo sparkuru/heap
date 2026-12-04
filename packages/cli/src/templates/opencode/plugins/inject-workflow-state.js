@@ -7,8 +7,8 @@
  * On every model request, inject a short <workflow-state> breadcrumb
  * into the in-memory copy of the latest user message. Stored history and
  * the TUI are not modified (issue #553). Breadcrumb text is pulled
- * exclusively from the project's workflow.md [workflow-state:STATUS] tag
- * blocks — workflow.md is the single source of truth. There are no
+ * from the selected task workflow or project default's [workflow-state:STATUS]
+ * tag blocks. There are no
  * fallback tables in this plugin: when workflow.md is missing or a tag is
  * absent, the breadcrumb degrades to a generic
  * "Refer to workflow.md for current step." line so users see (and fix)
@@ -122,21 +122,20 @@ function promptHasSkipKeyword(text, keyword) {
 /**
  * Parse workflow.md for [workflow-state:STATUS] blocks.
  *
- * Returns {status: body}. workflow.md is the single source of truth —
- * there are no fallback tables here. Missing tags (or a missing /
+ * Returns {status: body} from the selected workflow. There are no fallback
+ * tables here. Missing tags (or a missing /
  * unreadable workflow.md) fall back to a generic line in
  * buildBreadcrumb so users see the broken state and fix workflow.md
  * rather than the plugin silently masking it.
  */
-function loadBreadcrumbs(directory) {
-  const workflowPath = join(directory, ".trellis", "workflow.md")
-  if (!existsSync(workflowPath)) return {}
+function loadBreadcrumbs(ctx, platformInput) {
   let content
   try {
-    content = readFileSync(workflowPath, "utf-8")
-  } catch {
-    return {}
+    content = ctx.readWorkflow(platformInput).content
+  } catch (error) {
+    return { "!workflow_error!": `Cannot load task workflow: ${error instanceof Error ? error.message : String(error)}` }
   }
+  if (!content) return {}
   const result = {}
   for (const match of content.matchAll(TAG_RE)) {
     const status = match[1]
@@ -150,7 +149,7 @@ function loadBreadcrumbs(directory) {
  * Get (taskId, status) from active task, or null if no active task.
  */
 function getActiveTask(ctx, platformInput = null) {
-  const active = ctx.getActiveTask(platformInput)
+  const active = ctx.getActiveTask(platformInput, { allowSingleSessionFallback: false })
   const taskRef = active.taskPath
   if (!taskRef) return null
   const taskDir = ctx.resolveTaskDir(taskRef)
@@ -178,7 +177,7 @@ function getActiveTask(ctx, platformInput = null) {
  * - no_task pseudo-status (id === null) → header omits task info
  */
 function buildBreadcrumb(id, status, templates) {
-  let body = templates[status]
+  let body = templates["!workflow_error!"] || templates[status]
   if (body === undefined) {
     body = "Refer to workflow.md for current step."
   }
@@ -230,7 +229,7 @@ const plugin = {
             return
           }
 
-          const templates = loadBreadcrumbs(directory)
+          const templates = loadBreadcrumbs(ctx, platformInput)
           const task = getActiveTask(ctx, platformInput)
           const breadcrumb = task
             ? buildBreadcrumb(task.id, task.status, templates, task.source)
@@ -285,8 +284,9 @@ const plugin = {
           return
         }
 
-        const templates = loadBreadcrumbs(directory)
-        const task = getActiveTask(ctx, { sessionID: event?.sessionID, agent: event?.agent })
+        const platformInput = { sessionID: event?.sessionID, agent: event?.agent }
+        const templates = loadBreadcrumbs(ctx, platformInput)
+        const task = getActiveTask(ctx, platformInput)
         const breadcrumb = task
           ? buildBreadcrumb(task.id, task.status, templates, task.source)
           : buildBreadcrumb(null, "no_task", templates)
