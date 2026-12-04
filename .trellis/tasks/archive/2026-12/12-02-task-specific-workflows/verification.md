@@ -1,6 +1,6 @@
 # Verification: task-specific workflows
 
-Verified 2026-12-04 on Linux. `trellis workflow --template <id> --save-as <name>` saves an independent reusable definition. `task.py create ... --workflow <name>` snapshots it into the task; an unbound task continues using the current project default. Snapshot provenance records the original digest, while intentional edits to the task's own copy remain possible. Definitions and snapshots are user-managed and are not part of the template receipt.
+Verified 2026-12-04 on Linux; implementation commit `657bf348`. `trellis workflow --template <id> --save-as <name>` saves an independent reusable definition. `task.py create ... --workflow <name>` snapshots it into the task; an unbound task continues using the current project default. Snapshot provenance records the original digest, while intentional edits to the task's own copy remain possible. Definitions and snapshots are user-managed and are not part of the template receipt.
 
 ## Checks
 
