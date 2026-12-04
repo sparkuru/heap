@@ -1,7 +1,7 @@
 # Execution plan
 
-1. Inspect init option parsing, spec picker, monorepo scaffold and bootstrap/update consumers.
-2. Review #659 and finalize an interface that preserves defaults and rejects contradictions.
-3. Implement end to end without overwriting existing user specs.
-4. Extend init/update integration tests for unattended, interactive, registry and monorepo cases.
-5. Validate actual heap init in /tmp and document the output.
+1. Add the CLI option and reject incompatible combinations before project writes.
+2. Wire the explicit and interactive empty choice through single-repo, registry and monorepo paths while preserving existing defaults and remote safety.
+3. Make bootstrap and generated start/before-dev guidance tolerate intentionally absent specs.
+4. Add init, update, bootstrap and platform-template regressions, including a real temporary project and controlled registry fixtures.
+5. Build, lint, typecheck and run focused/full suites; update the relevant code-spec, verification and handoff, then commit and archive under the standing authorization.

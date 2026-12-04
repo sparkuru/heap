@@ -21,18 +21,11 @@ Execute these steps:
    - What type of work (backend, frontend, unit-test, docs, etc.)
    - Any spec/research paths referenced by the task artifacts
 
-4. **Read the spec index** for each relevant module:
-   ```bash
-   cat .trellis/spec/<package>/<layer>/index.md
-   ```
-   Follow the **"Pre-Development Checklist"** section in the index.
+4. **Read each relevant spec index if present** at `.trellis/spec/<package>/<layer>/index.md`. Follow its **"Pre-Development Checklist"**.
 
-5. **Read the specific guideline files** listed in the Pre-Development Checklist that are relevant to your task. The index is NOT the goal — it points you to the actual guideline files (e.g., `error-handling.md`, `conventions.md`, `mock-strategies.md`). Read those files to understand the coding standards and patterns.
+5. **Read the specific guideline files** listed in any available Pre-Development Checklist that are relevant to your task. The index points to the actual coding standards and patterns.
 
-6. **Always read shared guides**:
-   ```bash
-   cat .trellis/spec/guides/index.md
-   ```
+6. **Read shared guides if present**: read `.trellis/spec/guides/index.md` only if it exists. Missing or empty specs are valid; do not recreate them automatically.
 
 7. Understand the coding standards and patterns you need to follow, then proceed with your development plan.
 

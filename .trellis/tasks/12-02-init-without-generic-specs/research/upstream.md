@@ -1,0 +1,5 @@
+# Upstream and local evidence
+
+On 2026-12-04, upstream [issue #658](https://github.com/mindfold-ai/Trellis/issues/658) was open and requested skipping all generic spec scaffolding, including with a configured registry. [PR #659](https://github.com/mindfold-ai/Trellis/pull/659) was open at `7bc2e2a3a25180bf5a842cb29f5966b276f5d259`; it proposes `--empty-spec`, an interactive empty choice, unchanged default/from-scratch behavior, no registry download for empty mode, and domain-neutral bootstrap guidance. This is reference material, not a validated patch for heap.
+
+Heap now has independent per-package receipt ownership and remote-spec link guards absent from that PR's base. `createWorkflowStructure` already exposes `skipAllSpecTemplates` for an unrelated safe-skip path; the empty mode can reuse it while preserving those guards. `get_context.py --mode packages` and the session-start hook tolerate an absent spec directory. Some generated start/before-dev prompts still unconditionally instruct agents to read `spec/guides/index.md`; empty mode requires those instructions to tolerate missing indexes.

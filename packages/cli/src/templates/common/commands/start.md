@@ -27,11 +27,9 @@ Discover packages + spec layers, then read each relevant index file.
 
 ```bash
 {{PYTHON_CMD}} ./.trellis/scripts/get_context.py --mode packages
-cat .trellis/spec/guides/index.md
-cat .trellis/spec/<package>/<layer>/index.md   # for each relevant layer
 ```
 
-Index files list the specific guideline docs to read when you actually start coding.
+Read `.trellis/spec/guides/index.md` and relevant layer indexes only if they exist. Missing or empty specs are valid; do not recreate them automatically. Existing indexes list the guideline docs to read before coding.
 
 ## Step 4: Decide next action
 From Step 1 you know the current task and status. Check the task directory:

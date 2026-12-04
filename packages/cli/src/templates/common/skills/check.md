@@ -23,11 +23,7 @@ Read the current task artifacts in order:
 python3 ./.trellis/scripts/get_context.py --mode packages
 ```
 
-For each changed package/layer, read the spec index and follow its **Quality Check** section:
-
-```bash
-cat .trellis/spec/<package>/<layer>/index.md
-```
+For each changed package/layer, read `.trellis/spec/<package>/<layer>/index.md` if present and follow its **Quality Check** section. Missing or empty specs are valid; do not recreate them automatically.
 
 Read the specific guideline files referenced — the index is a pointer, not the goal.
 

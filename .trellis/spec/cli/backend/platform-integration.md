@@ -2157,6 +2157,53 @@ if (!hadDeveloperFileBefore) {
 
 ---
 
+## Scenario: Initialize without generic specs
+
+### 1. Scope / Trigger
+
+Applies to `trellis init --empty-spec` and the interactive empty-spec choices for single repositories, monorepos, and custom registries.
+
+### 2. Signatures
+
+The CLI accepts `--empty-spec`; programmatic `init(options)` receives `emptySpec?: boolean`. Empty mode cannot be combined with `--template`, `--append`, or `--overwrite`.
+
+### 3. Contracts
+
+Empty mode skips built-in backend, frontend, package, and shared-guide spec files. A fresh project need not contain `.trellis/spec/`; an existing spec tree is never rewritten or deleted by empty mode, including under `--force`. Runtime files, selected platforms, developer setup, and monorepo configuration still initialize. The explicit flag ignores a supplied registry without looking it up or persisting a new source. An existing registry source is preserved and may still supply future updates. Empty mode is not a persistent ban on a later explicit spec or registry operation.
+
+Plain `--yes` and the existing “from scratch” default keep the generic templates. Interactive single-repo and monorepo flows offer an empty option; marketplace, direct and unavailable registry flows retain their existing defaults while allowing empty selection. The first bootstrap task uses domain-neutral, optional spec guidance and does not invent backend/frontend related paths. Generated start, before-dev, and check instructions treat missing indexes as valid and do not recreate them automatically.
+
+### 4. Validation & Error Matrix
+
+| Condition | Required behavior |
+| --- | --- |
+| `--empty-spec` with a registry | No registry probe or download for that initialization. |
+| `--empty-spec` with template, append, or overwrite | Report a conflict before project writes. |
+| Existing spec tree plus empty mode | Preserve its files; do not claim new spec ownership. |
+| Interactive registry has no index or is unavailable | Offer empty mode while preserving direct-download or abort defaults. |
+| Later update without a configured registry | Do not regenerate the omitted generic specs. |
+| Previously configured registry | Preserve its normal update behavior; empty mode does not disable it. |
+
+### 5. Good / Base / Bad Cases
+
+Base: plain `trellis init -y` still creates the usual starter specs. Good: `trellis init -y --empty-spec` sets up runtime files and leaves specs absent. Bad: calling “from scratch” empty while silently creating backend/frontend guides, or deleting existing specs during forced empty re-init.
+
+### 6. Tests Required
+
+Cover fresh and existing projects, forced re-init, monorepo, interactive defaults, explicit conflicting flags, configured/direct/offline registries, no registry lookup for the flag, bootstrap metadata, generated entry guidance, and update. Test the built CLI and context scripts in a temporary project; separately report native-platform and live-registry limits.
+
+### 7. Wrong vs Correct
+
+```ts
+// Wrong: a single-repo-only skip leaves monorepo generic guides behind.
+skipSpecTemplates: emptySpec
+
+// Correct: skip all generic spec generation in both modes.
+skipAllSpecTemplates: skipAllSpecTemplates || emptySpec
+```
+
+---
+
 ## Common Mistakes
 
 ### Forgot to add entry to PLATFORM_FUNCTIONS
