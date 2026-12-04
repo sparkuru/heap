@@ -6,6 +6,7 @@ import {
 
 interface KiroAgentJson {
   name: string;
+  prompt?: string;
   resources?: string[];
   hooks?: Record<string, { command: string }[]>;
 }
@@ -45,7 +46,8 @@ describe("kiro templates", () => {
     expect(trellis.hooks?.agentSpawn?.[0].command).toContain(
       ".kiro/hooks/session-start.py",
     );
-    expect(trellis.resources).toContain("file://.trellis/workflow.md");
+    expect(trellis.resources).not.toContain("file://.trellis/workflow.md");
+    expect(trellis.prompt).toContain("get_context.py --mode phase");
     // The main agent must NOT inject sub-agent context (that's the sub-agents' job).
     expect(JSON.stringify(trellis.hooks)).not.toContain(
       "inject-subagent-context.py",

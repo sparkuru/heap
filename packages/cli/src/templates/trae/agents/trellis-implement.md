@@ -19,7 +19,7 @@ You are already the `trellis-implement` sub-agent that the main session dispatch
 ## Context
 
 Before implementing, read:
-- `.trellis/workflow.md` - Project workflow
+- `get_context.py --mode phase --task <task-path>` - Selected task workflow
 - `.trellis/spec/` - Development guidelines
 - Task `prd.md` - Requirements document
 - Task `design.md` - Technical design (if exists)

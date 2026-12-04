@@ -1,5 +1,6 @@
 import {
   existsSync,
+  lstatSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -1097,9 +1098,13 @@ function contextKey(input?: unknown, ctx?: PiExtensionContext): string | null {
  */
 function containInRoot(root: string, candidate: string): string | null {
   try {
-    const rel = relative(realpathSync(root), realpathSync(candidate));
-    if (rel !== "" && (rel.startsWith("..") || isAbsolute(rel))) return null;
-    return candidate;
+    const actual = realpathSync(candidate);
+    const roots = [realpathSync(root), realpathSync(join(root, ".trellis"))];
+    for (const base of roots) {
+      const rel = relative(base, actual);
+      if (rel === "" || (!rel.startsWith("..") && !isAbsolute(rel))) return candidate;
+    }
+    return null;
   } catch {
     return null;
   }
@@ -1130,8 +1135,67 @@ function readTaskDir(root: string, key: string | null): string | null {
 // ── Workflow State Breadcrumb ─────────────────────────────────────────
 const WF_RE =
   /\[workflow-state:([A-Za-z0-9_-]+)\]\s*\n([\s\S]*?)\n\s*\[\/workflow-state:\1\]/g;
+
+function readTaskWorkflow(root: string, taskDir: string | null): string {
+  let file = join(root, ".trellis", "workflow.md");
+  let bound = false;
+  if (taskDir) {
+    let task: unknown;
+    try { task = JSON.parse(readFileSync(join(taskDir, "task.json"), "utf-8")); }
+    catch { throw new Error(`Cannot read task record in ${taskDir}`); }
+    if (!isObj(task)) throw new Error(`Invalid task record in ${taskDir}`);
+    const meta = task.meta;
+    if (isObj(meta) && Object.hasOwn(meta, "trellis_workflow")) {
+      const binding = meta.trellis_workflow;
+      if (!isObj(binding) || binding.version !== 1 || typeof binding.name !== "string" ||
+          !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(binding.name) ||
+          typeof binding.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(binding.sha256)) {
+        throw new Error(`Invalid task workflow binding in ${taskDir}`);
+      }
+      file = join(taskDir, "workflow.md");
+      bound = true;
+    }
+  }
+  try {
+    if (bound && !lstatSync(file).isFile()) throw new Error("not a regular file");
+    const bytes = readFileSync(file);
+    if (!isUtf8(bytes)) throw new Error("not valid UTF-8");
+    const content = bytes.toString("utf-8");
+    if (bound && !content.trim()) throw new Error("empty workflow");
+    return content;
+  } catch (error) {
+    if (bound) throw new Error(`Cannot read bound task workflow ${file}: ${error instanceof Error ? error.message : String(error)}`);
+    return "";
+  }
+}
+
+function workflowSelectionSignature(root: string, key: string | null): string {
+  const taskDir = readTaskDir(root, key);
+  const watched = [join(root, ".trellis", "workflow.md")];
+  if (key) watched.push(join(root, ".trellis", ".runtime", "sessions", `${key}.json`));
+  if (taskDir) watched.push(join(taskDir, "task.json"), join(taskDir, "workflow.md"));
+  const files = watched.map((file) => {
+    try {
+      const s = lstatSync(file);
+      return `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`;
+    } catch { return "missing"; }
+  });
+  return [taskDir ?? "", ...files].join(":");
+}
+
 function workflowBreadcrumb(root: string, key: string | null): string {
-  const wf = readText(join(root, ".trellis", "workflow.md"));
+  const dir = readTaskDir(root, key);
+  if (!dir && key) {
+    try {
+      const session = JSON.parse(readText(join(root, ".trellis", ".runtime", "sessions", `${key}.json`))) as JsonObject;
+      if (str(session.current_task)) return "<workflow-state>\nCannot load task workflow: active task is missing or inaccessible.\n</workflow-state>";
+    } catch { /* no current task */ }
+  }
+  let wf: string;
+  try { wf = readTaskWorkflow(root, dir); }
+  catch (error) {
+    return `<workflow-state>\nCannot load task workflow: ${error instanceof Error ? error.message : String(error)}\n</workflow-state>`;
+  }
   if (!wf) return "";
   const templates: Record<string, string> = {};
   for (const m of wf.matchAll(WF_RE)) {
@@ -1139,7 +1203,6 @@ function workflowBreadcrumb(root: string, key: string | null): string {
       b = (m[2] ?? "").trim();
     if (s && b) templates[s] = b;
   }
-  const dir = readTaskDir(root, key);
   let header = "Status: no_task",
     lookup = "no_task";
   if (dir) {
@@ -1902,18 +1965,21 @@ export default function trellisExtension(pi: {
     ts: number;
     wf: string;
     ov: string;
+    workflowSignature: string;
   } | null = null;
   const getTurnCtx = (k: string | null, ctx?: PiExtensionContext) => {
     const now = Date.now();
-    const ck = cacheKey(k, ctx);
+    const r = resolveRoot(ctx);
+    const workflowSignature = workflowSelectionSignature(r, k);
+    const ck = `${cacheKey(k, ctx)}:${workflowSignature}`;
     if (turnCache && turnCache.key === ck && now - turnCache.ts < 1500)
       return turnCache;
-    const r = resolveRoot(ctx);
     turnCache = {
       key: ck,
       ts: now,
       wf: workflowBreadcrumb(r, k),
       ov: sessionOverview(r, k),
+      workflowSignature,
     };
     return turnCache;
   };
@@ -1938,6 +2004,7 @@ export default function trellisExtension(pi: {
   const taskCtxSnapshot = new Map<string, string>();
   const lastSentTaskCtx = new Map<string, string>();
   const lastSentRuntimeCtx = new Map<string, string>();
+  const lastWorkflowSignature = new Map<string, string>();
   // Session-level "most recently persisted" project root. The root-scoped
   // lastSent* maps suppress re-emission for an unchanged root, but when a
   // session switches projects (A -> B -> A) the latest persisted update
@@ -2187,6 +2254,12 @@ export default function trellisExtension(pi: {
     // recent one in history.
     const prevRoot = lastPersistedRoot.get(k ?? "default");
     const switchedRoot = prevRoot !== undefined && prevRoot !== root;
+    const previousWorkflowSignature = lastWorkflowSignature.get(key);
+    if ((previousWorkflowSignature !== undefined && previousWorkflowSignature !== turn.workflowSignature) || switchedRoot) {
+      const workflow = workflowOverview(root, k) || "Cannot load the current workflow summary; inspect the workflow-state diagnostic.";
+      updates.push("<trellis-workflow-update>\nThe current task or workflow changed. This summary supersedes the startup workflow summary.\n" + workflow + "\n</trellis-workflow-update>");
+    }
+    lastWorkflowSignature.set(key, turn.workflowSignature);
     if (
       runtimeContext &&
       (runtimeContext !== lastSentRuntimeCtx.get(key) || switchedRoot)

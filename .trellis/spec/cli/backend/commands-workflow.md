@@ -32,6 +32,7 @@ trellis workflow --template <id>
 trellis workflow --marketplace <source> --template <id>
 trellis workflow --template <id> --force
 trellis workflow --template <id> --create-new
+trellis workflow --template <id> --save-as <name> [--force]
 
 trellis init --workflow <id>
 trellis init --workflow-source <source> --workflow <id>
@@ -122,8 +123,9 @@ Runtime parser contract:
   `#### X.Y` step headings, platform marker syntax, and all required
   `[workflow-state:*]` blocks.
 - SessionStart, per-turn workflow-state hooks, `trellis-start`, and
-  `get_context.py --mode phase` read the current `.trellis/workflow.md`; do not
-  duplicate variant-specific behavior in hook scripts or skills.
+  `get_context.py --mode phase` read the bound task snapshot when present,
+  otherwise the current `.trellis/workflow.md`; do not duplicate
+  variant-specific behavior in hook scripts or skills.
 
 Native source-of-truth contract:
 
@@ -239,3 +241,52 @@ if (explicitTemplate || !isInteractive()) {
 ```
 
 Only the no-argument interactive picker may prompt for conflict resolution.
+
+## Scenario: reusable task-specific workflows
+
+### 1. Scope / trigger
+
+Task creation can bind one reusable workflow while other tasks and the project default continue independently. This affects the Python task/phase scripts and every platform's SessionStart or per-turn workflow injection.
+
+### 2. Signatures
+
+```text
+trellis workflow --template <id> --save-as <name> [--marketplace <source>] [--force]
+python3 .trellis/scripts/task.py create <title> --description <description> --workflow <name>
+python3 .trellis/scripts/get_context.py --mode phase [--task <task-path>] [--step <X.Y>]
+```
+
+Python's `common.task_workflow.resolve_workflow_path(repo_root, task_ref=None, platform_input=None, platform=None)` resolves the selected file. Platform-native consumers must honor the same on-disk contract.
+
+### 3. Contracts
+
+- Definitions are user-managed `.trellis/workflows/<name>.md` files. Names match `[A-Za-z0-9][A-Za-z0-9_-]{0,63}`. Saving a marketplace template does not touch project workflow bytes or its hash receipt. An existing definition requires `--force`; symlinked destination directories/leaves and unsafe replacement targets fail.
+- `task.py create --workflow <name>` reads a regular, non-symlink definition and creates the fixed task-local `workflow.md` exclusively. `task.json.meta.trellis_workflow` contains `{ "version": 1, "name": "...", "sha256": "..." }`; the digest records initial provenance and does not prohibit a deliberate snapshot edit. This key is reserved and generic `--meta` / `set-meta` cannot overwrite it. Source edits/deletion and `trellis update` affect no existing snapshot. Rename/archive carry it with the task.
+- Missing binding metadata means the live project default, for both new and legacy tasks. A malformed marker, missing/unreadable/empty/non-UTF-8 or symlinked snapshot, or unreadable bound task record must be visible as an error; never substitute a different task's workflow. Explicit invalid source/name and conflicting metadata fail before task creation. Workflow-bound creation rejects a symlinked tasks or task directory but supports a symlinked `.trellis` root; forced recreation may not overwrite an existing snapshot or silently discard its binding.
+- Resolve main-session workflows from the exact calling session; no single-session inference for workflow injection. If shell identity is unavailable, `--task` accepts an explicit contained task reference. Shared Python hooks, Codex/Copilot SessionStart, OpenCode, Pi, OMP, and Snow must agree on binding and error behavior. Existing pull-based sub-agent task-context compatibility fallbacks remain separate.
+- A same-session task switch must invalidate Pi and OMP workflow caches immediately. Pi's stable startup system-prompt prefix is not rewritten; a changed workflow emits a fresh summary explicitly superseding that prefix. Shared per-turn hooks identify the active workflow and supersede earlier summaries.
+- The default workflow remains hash-managed under the existing native/non-native rules. Definitions and snapshots are user-owned; do not register their contents as bundled pristine files. The task-local copy is not refreshed or deleted by update. Guarded file creation does not eliminate hostile concurrent directory replacement races.
+
+### 4. Validation & error matrix
+
+| Situation | Required result |
+| --- | --- |
+| Two sessions select distinct definitions | Each phase/step and platform breadcrumb reflects its own task. |
+| A source definition is edited or deleted | Existing task snapshots remain unchanged. |
+| Task created with no workflow or old metadata | Read the live project default. |
+| Missing, malformed, or unsafe explicit definition | Refuse creation before creating a task. |
+| Bound snapshot missing, invalid, or unreadable | Phase CLI exits nonzero; hooks surface a diagnostic without unrelated instructions. |
+| No identity or a nonmatching session | Do not borrow another session's workflow; explicit `--task` works for a known task. |
+| Save definition over an existing name without `--force` | Refuse without changing definition, project workflow, or receipt. |
+
+### 5. Good / base / bad cases
+
+Good: save `tdd` as `test-driven`, create a task with that name, then change the reusable file; the task still uses its own copy. Base: create without `--workflow` and continue following the project default. Bad: rewrite `.trellis/workflow.md` when switching tasks or quietly fall back to it when a bound copy is missing.
+
+### 6. Tests required
+
+Exercise real Python task creation and phase scripts, exact and unmatched sessions, explicit `--task`, forced recreation and path/symlink failures; cover all generated hook/extension consumers and Kiro's resource behavior. Run a heap-built CLI in a temporary Git project with two selected workflows, switching, restart, update and archive, plus complete regression suites. Python dogfood scripts must match their generated copies.
+
+### 7. Wrong vs correct
+
+Wrong: select a task workflow by replacing the shared `.trellis/workflow.md` or by guessing from a sole unrelated session. Correct: snapshot the selected named definition inside the task and resolve it from that session's validated task reference.

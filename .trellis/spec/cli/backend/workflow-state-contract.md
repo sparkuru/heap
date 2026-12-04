@@ -21,14 +21,15 @@ main session will silently skip them. Prior bugs around planning gates and
 Phase 3.4 commit reminders hit exactly this failure mode.
 
 This document is the source of truth for the runtime mechanics. The user-facing
-breadcrumb body lives in `.trellis/workflow.md`; this spec covers everything
+breadcrumb body lives in the bound task's `workflow.md` or the project default
+`.trellis/workflow.md`; this spec covers everything
 **around** it (parsers, writers, lifecycle, reachability).
 
 ---
 
 ## Marker syntax
 
-Each breadcrumb body lives in a managed block of `.trellis/workflow.md`:
+Each breadcrumb body lives in a block of the selected workflow:
 
 ```
 [workflow-state:STATUS]
@@ -76,8 +77,9 @@ Both regexes MUST use the `\1` backreference variant — `[workflow-state:([A-Za
    the task directory exists but `task.json` is missing, malformed, or has no
    usable status, the hook emits the `task_error` pseudo-status and keeps the
    task directory name in the breadcrumb header.
-5. It opens `.trellis/workflow.md` and parses every `[workflow-state:STATUS]`
-   block.
+5. It resolves the exact session's task snapshot when bound, otherwise the
+   project `.trellis/workflow.md`, and parses every `[workflow-state:STATUS]`
+   block. A broken binding emits a diagnostic instead of using project text.
 6. Codex may map `planning` / `in_progress` to `planning-inline` /
    `in_progress-inline` based on `codex.dispatch_mode`; all other platforms
    use the plain status.
@@ -213,7 +215,7 @@ keep the original user message.
 
 ## Source of truth
 
-`workflow.md` is **the only editable source** for breadcrumb body text. The
+The selected `workflow.md` is **the only editable source** for breadcrumb body text. The
 hook scripts (`.py` and `.js`) contain only the parser, no fallback text.
 
 **Why no fallback dicts**: prior to v0.5.0-beta.20, both hook scripts shipped
@@ -225,7 +227,8 @@ tag is absent, the hook degrades to the generic line — visible to the user as
 an obvious bug they can fix, rather than being silently masked.
 
 To customize breadcrumb wording, edit the `[workflow-state:STATUS]` block in
-`.trellis/workflow.md`. No script change required.
+the bound task snapshot or project default, according to the intended scope.
+No script change is required.
 
 ### Update boundary
 
@@ -356,7 +359,7 @@ and `implement.md`; in-progress keeps the commit step reachable before
 Forks can define custom statuses. To do so:
 
 1. Add a `[workflow-state:my-status]...[/workflow-state:my-status]` block to
-   `.trellis/workflow.md` (STATUS charset: `[A-Za-z0-9_-]+`).
+   the selected workflow (STATUS charset: `[A-Za-z0-9_-]+`).
 2. Add a lifecycle hook (`hooks.after_*` in `.trellis/config.yaml`) that writes
    `task.json.status = "my-status"` at the appropriate event. Without a
    writer, the tag is never read because no task ever carries that status.
@@ -397,8 +400,8 @@ nested Trellis sub-agents.
 
 ## DO
 
-- Edit `.trellis/workflow.md` `[workflow-state:STATUS]` blocks for breadcrumb
-  body changes; never touch the parser scripts.
+- Edit the selected workflow's `[workflow-state:STATUS]` blocks for breadcrumb
+  body changes; never duplicate the body in parser scripts.
 - Keep `trellis update` whole-file behavior for hash-tracked `workflow.md`.
   Breadcrumb tag updates alone are insufficient because platform routing
   markers outside those tags are runtime input too.

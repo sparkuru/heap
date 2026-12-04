@@ -1,7 +1,9 @@
 # Execution plan
 
-1. Map workflow resolution and phase-context consumers across CLI, Python and hooks; read the archived marketplace task.
-2. Compare snapshot and identifier resolution against portability, update and concurrency.
-3. Specify metadata, CLI and compatibility contracts including missing workflows.
-4. Complete the detailed design and executable scenarios before changing runtime code.
-5. After review, implement and test concurrent tasks and generated platform templates.
+1. Record upstream and runtime consumer inventory, including each platform's identity and fallback boundaries.
+2. Implement reusable definition saving through the existing marketplace resolver with path, overwrite and receipt protection.
+3. Implement task creation with a versioned local snapshot and explicit validation/rollback; keep project workflow behavior for unbound tasks.
+4. Route phase extraction and all dynamic platform overview/breadcrumb consumers through the bound snapshot; retain strict session isolation and an explicit task argument for identity-less shells.
+5. Align generated agent guidance and Kiro's static resource; synchronize required dogfood/template copies and the workflow specs.
+6. Add behavioral regressions for isolation, binding errors, overwrite/symlink handling, existing defaults and update. Exercise the built heap CLI in a temporary two-task project, then run build, lint, typecheck and appropriate full regressions.
+7. Document decisions, evidence and untested platforms; commit and archive under the standing authorization, then update the parent backlog.

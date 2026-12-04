@@ -1,5 +1,5 @@
 /**
- * `trellis workflow` command — list and switch the active `.trellis/workflow.md`.
+ * `trellis workflow` — list, switch the project default, or save a reusable definition.
  *
  * Behavior contracts:
  *
@@ -26,6 +26,11 @@ import inquirer from "inquirer";
 import { DIR_NAMES, PATHS } from "../constants/paths.js";
 import { collectMissingAgents } from "../utils/agent-refs.js";
 import { replacePythonCommandLiterals } from "../configurators/shared.js";
+import { writeFileAtomic } from "../utils/atomic-write.js";
+import {
+  assertSafeTemplateFile,
+  createSafeTemplateDirectory,
+} from "../utils/remote-template-installer.js";
 import {
   computeHash,
   loadHashes,
@@ -46,6 +51,7 @@ export interface WorkflowCommandOptions {
   template?: string;
   marketplace?: string;
   list?: boolean;
+  saveAs?: string;
   force?: boolean;
   createNew?: boolean;
 }
@@ -250,6 +256,15 @@ export async function runWorkflowCommand(
     );
   }
 
+  if (options.saveAs !== undefined) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(options.saveAs)) {
+      throw new WorkflowCommandError("--save-as requires a name using letters, digits, underscores, or hyphens (1–64 characters).");
+    }
+    if (options.list || options.createNew) {
+      throw new WorkflowCommandError("--save-as cannot be combined with --list or --create-new.");
+    }
+  }
+
   // List mode — print and exit.
   if (options.list) {
     const { templates, errorMessage } = await listWorkflowTemplates({
@@ -296,13 +311,37 @@ export async function runWorkflowCommand(
     throw err;
   }
 
-  await writeWorkflow(cwd, template, options);
+  if (options.saveAs !== undefined) {
+    await saveWorkflowDefinition(cwd, options.saveAs, template, Boolean(options.force));
+  } else {
+    await writeWorkflow(cwd, template, options);
+  }
 
   // Best-effort warning: if the resolved workflow references
   // `.trellis/agents/<name>.md` files that don't exist on disk, point the user
   // at `trellis update` so `trellis channel spawn --agent <name>` doesn't fail
   // mid-session. Non-blocking; never errors a successful write.
   warnAboutMissingAgents(cwd, template.content);
+}
+
+async function saveWorkflowDefinition(
+  cwd: string,
+  name: string,
+  template: ResolvedWorkflowTemplate,
+  force: boolean,
+): Promise<void> {
+  const trellisDir = path.join(cwd, DIR_NAMES.WORKFLOW);
+  const directory = path.join(trellisDir, "workflows");
+  const destination = path.join(directory, `${name}.md`);
+  await createSafeTemplateDirectory(trellisDir, directory);
+  await assertSafeTemplateFile(trellisDir, destination);
+  if (!force && fs.existsSync(destination)) {
+    throw new WorkflowCommandError(`Workflow definition already exists: ${path.relative(cwd, destination)}. Use --force to replace it.`);
+  }
+  writeFileAtomic(destination, replacePythonCommandLiterals(template.content), {
+    requireMissing: !force,
+  });
+  console.log(chalk.green(`  ✓ Saved reusable workflow ${path.relative(cwd, destination)}`));
 }
 
 function warnAboutMissingAgents(cwd: string, workflowContent: string): void {

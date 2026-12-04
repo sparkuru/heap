@@ -115,6 +115,63 @@ describe("trellis workflow integration", () => {
     expect(hashes[PATHS.WORKFLOW_GUIDE_FILE]).toBeTruthy();
   });
 
+  it("saves a reusable marketplace workflow without changing the project workflow or receipt", async () => {
+    stubMarketplaceFetch();
+    await init({ yes: true });
+    const projectWorkflow = path.join(tmpDir, PATHS.WORKFLOW_GUIDE_FILE);
+    const before = fs.readFileSync(projectWorkflow, "utf-8");
+    const hashes = loadHashes(tmpDir);
+
+    await runWorkflowCommand({ template: "tdd", saveAs: "test-driven" });
+
+    const definition = path.join(tmpDir, ".trellis/workflows/test-driven.md");
+    expect(fs.readFileSync(definition, "utf-8")).toBe(TDD_CONTENT);
+    expect(fs.readFileSync(projectWorkflow, "utf-8")).toBe(before);
+    expect(loadHashes(tmpDir)).toEqual(hashes);
+    await expect(runWorkflowCommand({ template: "native", saveAs: "test-driven" })).rejects.toThrow(/already exists/i);
+    expect(fs.readFileSync(definition, "utf-8")).toBe(TDD_CONTENT);
+    await runWorkflowCommand({ template: "native", saveAs: "test-driven", force: true });
+    expect(fs.readFileSync(definition, "utf-8")).toBe(replacePythonCommandLiterals(workflowMdTemplate));
+    expect(fs.readFileSync(projectWorkflow, "utf-8")).toBe(before);
+    expect(loadHashes(tmpDir)).toEqual(hashes);
+  });
+
+  it.each(["../escape", ".", "some/name", "", "a".repeat(65)])("rejects an invalid reusable workflow name: %s", async (name) => {
+    await init({ yes: true });
+    await expect(runWorkflowCommand({ template: "native", saveAs: name })).rejects.toThrow(/--save-as/);
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/workflows"))).toBe(false);
+  });
+
+  it("rejects incompatible reusable workflow options before creating definitions", async () => {
+    await init({ yes: true });
+    await expect(runWorkflowCommand({ template: "native", saveAs: "test", list: true })).rejects.toThrow(/cannot be combined/i);
+    await expect(runWorkflowCommand({ template: "native", saveAs: "test", createNew: true })).rejects.toThrow(/cannot be combined/i);
+    expect(fs.existsSync(path.join(tmpDir, ".trellis/workflows"))).toBe(false);
+  });
+
+  it.skipIf(process.platform === "win32")("refuses a symlinked reusable workflow directory", async () => {
+    await init({ yes: true });
+    const external = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-workflow-outside-"));
+    try {
+      fs.symlinkSync(external, path.join(tmpDir, ".trellis/workflows"), "dir");
+      await expect(runWorkflowCommand({ template: "native", saveAs: "test", force: true })).rejects.toThrow(/symlink/i);
+      expect(fs.readdirSync(external)).toEqual([]);
+    } finally {
+      fs.rmSync(external, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("refuses to replace a symlinked reusable workflow file", async () => {
+    await init({ yes: true });
+    const outside = path.join(tmpDir, "outside.md");
+    fs.writeFileSync(outside, "keep outside\n");
+    const directory = path.join(tmpDir, ".trellis/workflows");
+    fs.mkdirSync(directory);
+    fs.symlinkSync(outside, path.join(directory, "test.md"));
+    await expect(runWorkflowCommand({ template: "native", saveAs: "test", force: true })).rejects.toThrow(/symlink/i);
+    expect(fs.readFileSync(outside, "utf-8")).toBe("keep outside\n");
+  });
+
   it("init --workflow tdd writes marketplace content and removes the hash entry", async () => {
     stubMarketplaceFetch();
     await init({ yes: true, workflow: "tdd" } as Record<string, unknown>);

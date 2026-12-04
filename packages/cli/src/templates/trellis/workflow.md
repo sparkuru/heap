@@ -78,6 +78,8 @@ python3 ./.trellis/scripts/task.py create-pr [name] [--dry-run]
 
 **Current-task mechanism**: With session identity, `task.py create` sets the per-session pointer unless another unfinished task is already active; in that case it creates the task and keeps the existing pointer. `task.py start` resumes the same task, or requires `--switch` to replace a different unfinished task, then flips `task.json.status` from `planning` to `in_progress`. Only `completed` and `done` are treated as finished; unknown or unreadable status is protected. A missing task directory is stale and does not block activation. State is stored under `.trellis/.runtime/sessions/`. Without a context key from hook input, `TRELLIS_CONTEXT_ID`, or a platform-native session environment variable, there is no active pointer; `start` warns and updates status in degraded mode. `task.py finish` deletes the current session file (status unchanged). `task.py archive <task>` writes `status=completed`, moves the directory to `archive/`, and deletes any runtime session files that still point at the archived task.
 
+**Task-specific workflows**: Save a reusable template with `trellis workflow --template <id> --save-as <name>`, or create `.trellis/workflows/<name>.md` yourself. `task.py create ... --workflow <name>` copies it to the task's own `workflow.md`; changing the definition later affects only new tasks. An unbound task uses the project default. If the task is known but the shell lacks session identity, add `--task <task-path>` to `get_context.py --mode phase`.
+
 ### Workspace System
 
 Records every AI session for cross-session tracking under `.trellis/workspace/<developer>/`.

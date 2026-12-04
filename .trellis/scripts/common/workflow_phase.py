@@ -3,8 +3,8 @@
 """
 Workflow Phase Extraction.
 
-Extracts step-level content from .trellis/workflow.md and optionally filters
-platform-specific blocks.
+Extracts step-level content from the active task workflow or the project
+default and optionally filters platform-specific blocks.
 
 Platform marker syntax in workflow.md:
 
@@ -21,12 +21,14 @@ Provides:
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
-from .paths import DIR_WORKFLOW, get_repo_root
+from .paths import get_repo_root
+from .task_workflow import resolve_workflow_path
 
 
-def _workflow_md_path():
-    return get_repo_root() / DIR_WORKFLOW / "workflow.md"
+def _workflow_md_path(task_ref: str | None = None) -> Path:
+    return resolve_workflow_path(get_repo_root(), task_ref)
 
 # Match a line that *is* a platform marker: "[A, B, C]" or "[/A, B, C]"
 _MARKER_RE = re.compile(r"^\[(/?)([A-Za-z][^\[\]]*)\]\s*$")
@@ -38,8 +40,8 @@ _STEP_HEADING_RE = re.compile(r"^####\s+(\d+\.\d+)\b.*$")
 _PHASE_INDEX_HEADING = "## Phase Index"
 
 
-def _read_workflow() -> str:
-    path = _workflow_md_path()
+def _read_workflow(task_ref: str | None = None) -> str:
+    path = _workflow_md_path(task_ref)
     if not path.exists():
         raise FileNotFoundError(f"workflow.md not found: {path}")
     return path.read_text(encoding="utf-8")
@@ -59,7 +61,7 @@ def _parse_marker(line: str) -> tuple[bool, list[str]] | None:
     return is_closing, names
 
 
-def get_phase_index() -> str:
+def get_phase_index(task_ref: str | None = None) -> str:
     """Return the compact Phase Index summary from workflow.md.
 
     SessionStart and no-step phase context use this small summary as their
@@ -67,7 +69,7 @@ def get_phase_index() -> str:
     ``get_step`` on demand. ``[workflow-state:STATUS]`` tag blocks are
     consumed by the per-turn hook, so they're stripped from this output.
     """
-    text = _read_workflow()
+    text = _read_workflow(task_ref)
     lines = text.splitlines()
 
     start: int | None = None
@@ -97,12 +99,12 @@ def get_phase_index() -> str:
     return tag_re.sub("", section).rstrip() + "\n"
 
 
-def get_step(step_id: str) -> str:
+def get_step(step_id: str, task_ref: str | None = None) -> str:
     """Return the `#### X.X` section matching step_id (header + body).
 
     Body ends at the next `####` or `---` or `##` heading (whichever comes first).
     """
-    text = _read_workflow()
+    text = _read_workflow(task_ref)
     lines = text.splitlines()
 
     start: int | None = None

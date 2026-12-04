@@ -12,6 +12,24 @@ automatically. If detection is unavailable, such as when running OpenCode from
 source with Bun, set `TRELLIS_OPENCODE_MAJOR` to `1` or `2` in the environment
 that starts OpenCode. Without a recognized version, Trellis uses the v1 entrypoint.
 
+## Workflows for individual tasks
+
+Save a marketplace workflow as a reusable definition without changing the
+project default, then choose it when creating a task:
+
+```sh
+trellis workflow --template tdd --save-as test-driven
+python3 ./.trellis/scripts/task.py create "Add feature" --description "Implement the feature" --workflow test-driven
+```
+
+Definitions can also be authored as `.trellis/workflows/<name>.md`. A task gets
+its own `workflow.md` copy, so editing or deleting the definition affects new
+tasks only. Tasks created without `--workflow` use `.trellis/workflow.md`.
+When a shell has no Trellis session identity, select the task explicitly with
+`python3 ./.trellis/scripts/get_context.py --mode phase --task <task-path>`.
+Task workflows use Trellis's existing task statuses and phase-heading syntax;
+they provide guidance rather than a separate executable state machine.
+
 ## todo
 
 - [ ] fix upstream PRs and BUGs.

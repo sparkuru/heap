@@ -68,6 +68,12 @@ from .task_utils import (
     resolve_task_dir,
     run_task_hooks,
 )
+from .task_workflow import (
+    WORKFLOW_META_KEY,
+    TaskWorkflowError,
+    read_workflow_definition,
+    write_workflow_snapshot,
+)
 
 
 # =============================================================================
@@ -354,9 +360,23 @@ def cmd_create(args: argparse.Namespace) -> int:
         return 1
 
     # Validate --meta (CLI source: fail-fast, before any directory is created)
-    meta = _parse_meta_pairs(getattr(args, "meta", None))
-    if meta is None:
+    parsed_meta = _parse_meta_pairs(getattr(args, "meta", None))
+    if parsed_meta is None:
         return 1
+    meta: dict[str, object] = dict(parsed_meta)
+    if WORKFLOW_META_KEY in meta:
+        print(colored(f"Error: --meta {WORKFLOW_META_KEY} is reserved for task workflow selection", Colors.RED), file=sys.stderr)
+        return 1
+
+    definition = None
+    workflow_name = getattr(args, "workflow", None)
+    if workflow_name is not None:
+        try:
+            definition = read_workflow_definition(repo_root, workflow_name)
+        except TaskWorkflowError as exc:
+            print(colored(f"Error: {exc}", Colors.RED), file=sys.stderr)
+            return 1
+        meta[WORKFLOW_META_KEY] = definition.metadata()
 
     # Validate --package (CLI source: fail-fast)
     package: str | None = getattr(args, "package", None)
@@ -384,7 +404,9 @@ def cmd_create(args: argparse.Namespace) -> int:
             print(DEVELOPER_HINT, file=sys.stderr)
             return 1
 
-    ensure_tasks_dir(repo_root)
+    if definition is not None and get_tasks_dir(repo_root).is_symlink():
+        print(colored("Error: cannot create a workflow-bound task under a symlinked tasks directory", Colors.RED), file=sys.stderr)
+        return 1
 
     # Get current developer as creator
     creator = get_developer(repo_root) or assignee
@@ -464,6 +486,12 @@ def cmd_create(args: argparse.Namespace) -> int:
     task_dir = tasks_dir / dir_name
     task_json_path = task_dir / FILE_TASK_JSON
 
+    if definition is not None and task_dir.is_symlink():
+        print(colored(f"Error: cannot create a workflow-bound task through a symlink: {task_dir}", Colors.RED), file=sys.stderr)
+        return 1
+
+    ensure_tasks_dir(repo_root)
+
     archived_task_dir = _find_archived_task_by_dir_name(tasks_dir, dir_name)
     if archived_task_dir:
         print(colored(f"Error: Task already archived: {dir_name}", Colors.RED), file=sys.stderr)
@@ -484,6 +512,13 @@ def cmd_create(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 1
+        existing_record, _ = read_json_checked(task_json_path)
+        existing_meta = existing_record.get("meta") if existing_record else None
+        existing_snapshot = task_dir / "workflow.md"
+        has_snapshot = existing_snapshot.exists() or existing_snapshot.is_symlink()
+        if definition is None and (has_snapshot or (isinstance(existing_meta, dict) and WORKFLOW_META_KEY in existing_meta)):
+            print(colored("Error: --force could discard a workflow binding; this task has a workflow snapshot or binding. Create a new task instead.", Colors.RED), file=sys.stderr)
+            return 1
         print(
             colored(
                 f"Warning: --force: overwriting task.json in existing task: {dir_name}",
@@ -495,6 +530,19 @@ def cmd_create(args: argparse.Namespace) -> int:
     else:
         task_dir.mkdir(parents=True)
         created_dir = True
+
+    snapshot = None
+    if definition is not None:
+        try:
+            snapshot = write_workflow_snapshot(task_dir, definition)
+        except TaskWorkflowError as exc:
+            print(colored(f"Error: {exc}", Colors.RED), file=sys.stderr)
+            if created_dir:
+                try:
+                    task_dir.rmdir()
+                except OSError:
+                    pass
+            return 1
 
     today = datetime.now().strftime("%Y-%m-%d")
 
@@ -558,6 +606,11 @@ def cmd_create(args: argparse.Namespace) -> int:
     if not write_json(task_json_path, task_data):
         _report_write_failure(task_json_path)
         print(colored(f"No task was created: {dir_name}", Colors.RED), file=sys.stderr)
+        if snapshot is not None:
+            try:
+                snapshot.unlink()
+            except OSError:
+                print(f"Could not remove unfinished workflow snapshot: {snapshot}", file=sys.stderr)
         if created_dir:
             try:
                 task_dir.rmdir()
@@ -1940,6 +1993,9 @@ def cmd_set_meta(args: argparse.Namespace) -> int:
     if not key:
         print(colored("Error: Missing arguments", Colors.RED))
         print("Usage: python3 task.py set-meta <task-dir> <key> <value>")
+        return 1
+    if key == WORKFLOW_META_KEY:
+        print(colored(f"Error: metadata key '{key}' is reserved for task workflow selection", Colors.RED), file=sys.stderr)
         return 1
 
     if not target_dir:

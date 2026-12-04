@@ -3,6 +3,7 @@ import { closeSync, existsSync, fstatSync, lstatSync, openSync, readFileSync, re
 import { join, dirname, basename, isAbsolute, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { isUtf8 } from "node:buffer";
 
 // ---------------------------------------------------------------------------
 // Project root detection
@@ -248,7 +249,10 @@ function resolveActiveTaskStatus(
    // written before that fix can still hold one, and `trellis update` does not
    // rewrite session files — so a poisoned pointer outlives the upgrade that
    // closed the writer.
-   const taskDir = resolveProjectFile(projectRoot, currentTask, resolveTrustedRoots(projectRoot));
+   const taskRoots = resolveTrustedRoots(projectRoot);
+   try { taskRoots.push(realpathSync(join(projectRoot, ".trellis"))); }
+   catch { /* missing Trellis root */ }
+   const taskDir = resolveProjectFile(projectRoot, currentTask, taskRoots);
    if (!taskDir) return { status: "no_task", taskDir: null, taskTitle: null };
    const taskJsonPath = join(taskDir, "task.json");
    if (!existsSync(taskJsonPath)) return { status: "no_task", taskDir: null, taskTitle: null };
@@ -793,6 +797,40 @@ function shouldSkipWorkflowState(
 const SESSION_OVERVIEW_TEXT =
    "Trellis workflow system active. Use skills and agents as directed by the workflow state.";
 
+function readTaskWorkflow(projectRoot: string, taskDir: string | null): string {
+   let file = join(projectRoot, ".trellis", "workflow.md");
+   let bound = false;
+   if (taskDir) {
+      let task: unknown;
+      try { task = JSON.parse(readFileSync(join(taskDir, "task.json"), "utf-8")); }
+      catch { throw new Error(`Cannot read task record in ${taskDir}`); }
+      if (!task || typeof task !== "object" || Array.isArray(task)) throw new Error(`Invalid task record in ${taskDir}`);
+      const meta = (task as Record<string, unknown>).meta;
+      if (meta && typeof meta === "object" && !Array.isArray(meta) && Object.hasOwn(meta, "trellis_workflow")) {
+         const binding = (meta as Record<string, unknown>).trellis_workflow;
+         if (!binding || typeof binding !== "object" || Array.isArray(binding)) throw new Error(`Invalid task workflow binding in ${taskDir}`);
+         const data = binding as Record<string, unknown>;
+         if (data.version !== 1 || typeof data.name !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(data.name) ||
+             typeof data.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(data.sha256)) {
+            throw new Error(`Invalid task workflow binding in ${taskDir}`);
+         }
+         file = join(taskDir, "workflow.md");
+         bound = true;
+      }
+   }
+   try {
+      if (bound && !lstatSync(file).isFile()) throw new Error("not a regular file");
+      const bytes = readFileSync(file);
+      if (!isUtf8(bytes)) throw new Error("not valid UTF-8");
+      const content = bytes.toString("utf-8");
+      if (bound && !content.trim()) throw new Error("empty workflow");
+      return content;
+   } catch (error) {
+      if (bound) throw new Error(`Cannot read bound task workflow ${file}: ${error instanceof Error ? error.message : String(error)}`);
+      return "";
+   }
+}
+
 class TurnContextCache {
    private key: string | null = null;
    private timestamp = 0;
@@ -810,7 +848,25 @@ class TurnContextCache {
 
    get(projectRoot: string, contextKey: string | null): { workflowMsg: string } {
       const now = Date.now();
-      const cacheKey = `${projectRoot}:${contextKey ?? ""}`;
+      const { status, taskDir } = contextKey
+         ? resolveActiveTaskStatus(projectRoot, contextKey)
+         : { status: "no_task", taskDir: null };
+      let unresolvedTask = false;
+      if (contextKey && !taskDir) {
+         try {
+            const session = JSON.parse(readFileSync(join(projectRoot, ".trellis", ".runtime", "sessions", `${contextKey}.json`), "utf-8")) as Record<string, unknown>;
+            unresolvedTask = typeof session.current_task === "string" && Boolean(session.current_task.trim());
+         } catch { /* no current task */ }
+      }
+      const watched = [join(projectRoot, ".trellis", "workflow.md")];
+      if (taskDir) watched.push(join(taskDir, "task.json"), join(taskDir, "workflow.md"));
+      const signature = watched.map((file) => {
+         try {
+            const s = lstatSync(file);
+            return `${s.dev}:${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`;
+         } catch { return "missing"; }
+      }).join(":");
+      const cacheKey = `${projectRoot}:${contextKey ?? ""}:${taskDir ?? ""}:${status}:${unresolvedTask}:${signature}`;
       if (
          this.key === cacheKey &&
          now - this.timestamp < TurnContextCache.TTL_MS
@@ -818,13 +874,15 @@ class TurnContextCache {
          return { workflowMsg: this.workflowMsg };
       }
 
-      const { status } = resolveActiveTaskStatus(projectRoot, contextKey);
-
-      const workflowPath = join(projectRoot, ".trellis", "workflow.md");
       let workflowMd = "";
-      try { workflowMd = readFileSync(workflowPath, "utf-8"); } catch { }
+      let workflowError = "";
+      try {
+         if (unresolvedTask) throw new Error("active task is missing or inaccessible");
+         workflowMd = readTaskWorkflow(projectRoot, taskDir);
+      }
+      catch (error) { workflowError = `Cannot load task workflow: ${error instanceof Error ? error.message : String(error)}`; }
 
-      let workflowBody = "";
+      let workflowBody = workflowError;
       if (workflowMd) {
          const blocks = parseWorkflowStateBlocks(workflowMd);
          const activeBlock = blocks.find((b) => b.status === status);
@@ -954,7 +1012,9 @@ export default function(pi: ExtensionAPI): void {
             });
          }
 
-         const { taskDir } = resolveActiveTaskStatus(projectRoot, contextKey);
+         const { taskDir } = contextKey
+            ? resolveActiveTaskStatus(projectRoot, contextKey)
+            : { taskDir: null };
          if (taskDir) {
             const taskContext = getTaskContext(taskDir, projectRoot);
             if (taskContext) {
@@ -1005,7 +1065,9 @@ export default function(pi: ExtensionAPI): void {
       const contextKey = rememberContextKey(ctx);
 
       const messages = event.messages as { role?: string; customType?: string; content?: string }[];
-      const { taskDir } = resolveActiveTaskStatus(projectRoot, contextKey);
+      const { taskDir } = contextKey || isSubAgent
+         ? resolveActiveTaskStatus(projectRoot, contextKey)
+         : { taskDir: null };
       const currentTaskContext = taskDir ? getTaskContext(taskDir, projectRoot) : "";
       const taskContextIndexes = messages
          .map((message, index) => message.customType === "trellis-task-context" ? index : -1)

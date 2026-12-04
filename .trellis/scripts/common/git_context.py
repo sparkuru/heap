@@ -28,6 +28,7 @@ from .packages_context import (
     get_context_packages_json,
 )
 from .trellis_config import read_trellis_config
+from .task_workflow import TaskWorkflowError
 from .workflow_phase import (
     filter_platform,
     get_phase_index,
@@ -69,8 +70,15 @@ def main() -> None:
         "--platform",
         help="Platform name for --mode phase, e.g. cursor, claude-code. Filters platform-tagged blocks.",
     )
+    parser.add_argument(
+        "--task",
+        help="Explicit task reference for --mode phase when session identity is unavailable.",
+    )
 
     args = parser.parse_args()
+
+    if args.task is not None and args.mode != "phase":
+        parser.error("--task requires --mode phase")
 
     if args.mode == "record":
         if args.json:
@@ -83,7 +91,10 @@ def main() -> None:
         else:
             print(get_context_packages_text())
     elif args.mode == "phase":
-        content = get_step(args.step) if args.step else get_phase_index()
+        try:
+            content = get_step(args.step, args.task) if args.step else get_phase_index(args.task)
+        except (TaskWorkflowError, OSError, UnicodeError) as exc:
+            parser.exit(2, f"Cannot load task workflow: {exc}\n")
         if not content.strip():
             if args.step:
                 parser.exit(2, f"Step not found: {args.step}\n")

@@ -7,7 +7,7 @@ Trellis context injection aims to make AI read the right files at the right time
 | Type | Source | Purpose |
 | --- | --- | --- |
 | session context | `.trellis/scripts/get_context.py` | Current developer, git status, active task, active tasks, journal, packages. |
-| workflow context | `.trellis/workflow.md` | Current Trellis flow and next action. |
+| workflow context | The active task's `workflow.md` snapshot, or `.trellis/workflow.md` | Current Trellis flow and next action. |
 | spec context | `.trellis/spec/` + task JSONL | Specs that must be followed during implementation/checking. |
 | task context | `.trellis/tasks/<task>/prd.md`, `design.md`, `implement.md`, `research/` | Current task requirements, design, execution plan, and research. |
 | platform context | Platform hooks/settings/agents | Lets different AI tools read the files above through their own mechanisms. |
@@ -26,9 +26,9 @@ If the user feels the AI does not know the current task in a new session, first 
 
 ## workflow-state
 
-workflow-state is a lightweight hint injected around each user turn. Based on current task status, it selects a block from `.trellis/workflow.md`, such as `no_task`, `planning`, `in_progress`, or `completed`.
+workflow-state is a lightweight hint injected around each user turn. Based on current task status, it selects a block from the task's workflow snapshot, or the project default when no snapshot is bound.
 
-If the user wants to change "what the AI should do next in a given state," edit the corresponding state block in `.trellis/workflow.md` first.
+If the user wants to change "what the AI should do next in a given state," edit the corresponding state block in the workflow matching the intended scope.
 
 ## sub-agent context
 
@@ -53,14 +53,14 @@ Readers should skip rows without a `file` field (e.g. legacy `_example` placehol
 
 Active task state lives in `.trellis/.runtime/sessions/` and is isolated per session. Hooks try to resolve the context key from platform events, environment variables, transcript paths, or `TRELLIS_CONTEXT_ID`.
 
-If shell commands cannot see the same context key, `task.py current --source` may report no active task. In that case, check whether the platform passes session identity into the shell instead of hand-writing a global current-task file.
+If shell commands cannot see the same context key, `task.py current --source` may report no active task. When the task path is known, pass `--task <task-path>` to phase extraction; also check whether the platform passes session identity into the shell instead of hand-writing a global current-task file.
 
 ## Local Customization Points
 
 | Need | Edit location |
 | --- | --- |
 | Change session-start injected content | The platform's `session-start` hook or plugin file. |
-| Change per-turn workflow-state rules | `[workflow-state:STATUS]` block in `.trellis/workflow.md`. The platform workflow-state hook parses these blocks verbatim and embeds no fallback text. |
+| Change per-turn workflow-state rules | `[workflow-state:STATUS]` block in the selected task workflow or project default. The platform hook parses these blocks verbatim. |
 | Change how sub-agents read context | Platform agent definitions, the `inject-subagent-context` hook, or agent preludes. |
 | Change JSONL validation/display | `.trellis/scripts/common/task_context.py`. |
 | Change active task resolution | `.trellis/scripts/common/active_task.py`. |

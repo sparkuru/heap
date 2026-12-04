@@ -1,10 +1,10 @@
 # Change Local Workflow
 
-When the user wants to change Trellis phases, next-action hints, whether to create tasks, whether to use sub-agents, or when to check/wrap up, edit `.trellis/workflow.md` first.
+When changing phases or routing, determine the intended scope first: `.trellis/workflow.md` is the project default, `.trellis/workflows/<name>.md` is a reusable definition for future tasks, and a bound task's own `workflow.md` is its independent snapshot.
 
 ## Read These Files First
 
-1. `.trellis/workflow.md`
+1. The selected task's `workflow.md` if bound, otherwise `.trellis/workflow.md`
 2. Entry files for the current platform, such as skills/commands/prompts/workflows
 3. The current task's `task.json` and `prd.md`
 
@@ -21,11 +21,11 @@ When the user wants to change Trellis phases, next-action hints, whether to crea
 
 ## Modification Steps
 
-1. Find the relevant section in `.trellis/workflow.md`.
+1. Find the relevant section in the workflow matching the desired scope.
 2. When changing rules, keep explicit trigger conditions and next actions.
 3. If adding or renaming a skill/agent, synchronize the corresponding files in platform directories.
-4. Workflow-state changes only need an edit to the `[workflow-state:STATUS]` block in `.trellis/workflow.md`. The hook is parser-only — it reads whatever you put in the block. Keep the opening and closing tags' STATUS strings identical (`[workflow-state:foo]…[/workflow-state:foo]`); mismatched STATUS pairs are silently dropped.
-5. Make the AI reread `.trellis/workflow.md`; do not keep using rules from the old conversation.
+4. Edit the `[workflow-state:STATUS]` block in that workflow. Hooks read the selected workflow. Keep the opening and closing tags' STATUS strings identical (`[workflow-state:foo]…[/workflow-state:foo]`); mismatched STATUS pairs are silently dropped.
+5. Reload the selected workflow via `get_context.py --mode phase`; when session identity is unavailable, include `--task <task-path>`.
 
 ## Example: Relax Task Creation Requirements
 
@@ -45,7 +45,7 @@ If the user wants only one platform to avoid sub-agents, first confirm whether t
 
 ## `/trellis:continue` Route Table
 
-`/trellis:continue` resumes a task by deciding which phase step to load next. The decision combines `task.json.status` with the presence of artifacts inside the task directory. The mapping is fixed in the command itself; forks that add custom statuses must extend both the workflow.md tag block and this table.
+`/trellis:continue` reads the selected Phase Index and chooses a step using the task status and artifacts. The following table summarizes the native default, not a fixed route for every task workflow.
 
 | `status` | Artifact state | Resume at |
 | --- | --- | --- |
@@ -58,8 +58,8 @@ If the user wants only one platform to avoid sub-agents, first confirm whether t
 | `in_progress` | check passed | Phase 3.3 (spec update) → 3.4 (commit) |
 | `completed` | task is still in active tree | Phase 3.5 (run `/trellis:finish-work` to archive) |
 
-When you add a custom status (e.g. `in-review`), add a `[workflow-state:in-review]` block in `.trellis/workflow.md` for the per-turn breadcrumb AND extend this route table — usually by editing the `/trellis:continue` command file (`.{platform}/commands/trellis/continue.md` or equivalent) to add a row that decides where to resume from. Without the route entry, `/trellis:continue` will fall through to a default branch and the user will not land on the step you intended.
+When adding a custom status (e.g. `in-review`), add a matching `[workflow-state:in-review]` block and explain its continuation route in the selected Phase Index.
 
 ## Notes
 
-`.trellis/workflow.md` is the local project workflow, not an immutable template. The user can adapt it to team habits. After editing it, platform entry files may still contain old descriptions, so inspect them too.
+Definitions may change over time without changing already-created snapshots. Existing task copies are editable, and tasks without a binding continue to use the current project default. After editing a workflow, inspect platform entry files for stale descriptions.

@@ -59,6 +59,7 @@ export const commonPackagesContext = readTemplate(
 export const commonWorkflowPhase = readTemplate(
   "scripts/common/workflow_phase.py",
 );
+export const commonTaskWorkflow = readTemplate("scripts/common/task_workflow.py");
 export const commonTrellisConfig = readTemplate(
   "scripts/common/trellis_config.py",
 );
@@ -113,6 +114,7 @@ export function getAllScripts(): Map<string, string> {
   scripts.set("common/session_context.py", commonSessionContext);
   scripts.set("common/packages_context.py", commonPackagesContext);
   scripts.set("common/workflow_phase.py", commonWorkflowPhase);
+  scripts.set("common/task_workflow.py", commonTaskWorkflow);
   scripts.set("common/trellis_config.py", commonTrellisConfig);
   scripts.set("common/safe_commit.py", commonSafeCommit);
 

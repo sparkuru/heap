@@ -33,8 +33,10 @@ Operations in this document are categorized as:
 First, read the workflow guide to understand the development process:
 
 ```bash
-cat .trellis/workflow.md  # Development process, conventions, and quick start guide
+python3 ./.trellis/scripts/get_context.py --mode phase  # Active task workflow, or the project default
 ```
+
+If session identity is unavailable but the task path is known, add `--task <task-path>`.
 
 ### Step 2: Get Current Status `[AI]`
 
