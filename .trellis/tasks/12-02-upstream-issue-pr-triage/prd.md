@@ -27,7 +27,7 @@
 | 9 | P2 | [忽略本地 hook 配置](../12-02-ignore-local-hook-config/prd.md) | 保护新项目中的机器本地配置；小，需兼顾升级 |
 | 10 | P2 | [对齐研究代理指引](../12-02-fix-research-agent-guidance/prd.md) | 输出约束冲突及不可用的 Exa 引用；小至中 |
 | 11 | P2 | [跟踪 monorepo 各包远程 spec 基线](../archive/2026-12/12-02-track-monorepo-spec-baselines/prd.md) | 已修复并归档；分别保护包级来源与全局 registry 更新 |
-| 12 | P2 | [初始化时跳过通用 spec](../12-02-init-without-generic-specs/prd.md) | 满足非通用项目需求；中，需确定交互和非交互接口 |
+| 12 | P2 | [初始化时跳过通用 spec](../archive/2026-12/12-02-init-without-generic-specs/prd.md) | 已实现并归档，覆盖交互、非交互、重新初始化和更新 |
 | 13 | P3 | [按任务选择 workflow](../12-02-task-specific-workflows/prd.md) | 满足不同工作流并行需求；大，涉及架构和兼容性决策 |
 
 ## 要求与验收
