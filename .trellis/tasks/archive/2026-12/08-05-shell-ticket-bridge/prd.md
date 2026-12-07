@@ -1,5 +1,7 @@
 # Generalize the shell-ticket session bridge
 
+> **Disposition, 2026-12-07:** The user decided not to pursue the remaining Kiro-specific work. The bridge for six additional platforms was implemented in `2e90b149`; Kiro was not implemented or verified. Archival closes the original task with that scope excluded and does not claim every original acceptance item passed. A separate CodeBuddy identity mismatch remains under investigation in the parent session-identity task; see [issue #682](https://github.com/mindfold-ai/Trellis/issues/682) and [PR #684](https://github.com/mindfold-ai/Trellis/pull/684).
+
 ## Goal
 
 Make `task.py start` work on the hook-capable platforms where it currently

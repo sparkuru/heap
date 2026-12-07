@@ -3,7 +3,7 @@
   "name": "shell-ticket-bridge",
   "title": "Generalize the shell-ticket session bridge",
   "description": "",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": "cli",
@@ -11,7 +11,7 @@
   "creator": "taosu",
   "assignee": "taosu",
   "createdAt": "2026-08-05",
-  "completedAt": null,
+  "completedAt": "2026-12-07",
   "branch": null,
   "base_branch": "main",
   "worktree_path": null,
@@ -21,6 +21,6 @@
   "children": [],
   "parent": "08-05-session-identity-propagation",
   "relatedFiles": [],
-  "notes": "",
+  "notes": "Archived after the six-platform implementation; Kiro was declined on 2026-12-07 and a separate CodeBuddy identity mismatch remains under investigation in the parent task.",
   "meta": {}
 }

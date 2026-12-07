@@ -3,7 +3,7 @@
   "name": "benchmark-showcase",
   "title": "Benchmark & Showcase Trellis Capabilities",
   "description": "Catalog Trellis differentiators, design reproducible benchmarks (token/turn/quality) vs vanilla Claude Code & Codex, and produce showcase data + assets.",
-  "status": "planning",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "taosu",
   "assignee": "taosu",
   "createdAt": "2026-06-17",
-  "completedAt": null,
+  "completedAt": "2026-12-07",
   "branch": null,
   "base_branch": "main",
   "worktree_path": null,
@@ -21,6 +21,6 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "Archived by user decision on 2026-12-07; the internal benchmark was declined, not implemented or run.",
   "meta": {}
 }

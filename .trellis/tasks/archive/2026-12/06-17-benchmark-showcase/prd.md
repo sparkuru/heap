@@ -1,5 +1,7 @@
 # Internal Benchmark Harness (Trellis vs Vanilla)
 
+> **Disposition, 2026-12-07:** The user decided not to pursue this internal benchmark. The task is archived as declined; no benchmark results or completed implementation are claimed. The archive command uses the `completed` task status for archived tasks, so this disposition is the authoritative explanation of that status.
+
 > **Internal-only.** Harness, prompts, transcripts, results, and reports live under `tmp/benchmark/` (gitignored). No public blog, no docs-site post, no GitHub artifacts. This task's planning artifacts (this PRD, design.md, implement.md) stay tracked by Trellis but the benchmark code/results never reach git or npm.
 
 ## Goal

@@ -1,5 +1,7 @@
 # Investigate session identity propagation gaps (CodeBuddy, OMP #517)
 
+> **2026-12-07 follow-up:** A newer upstream report challenges the prior CodeBuddy environment-variable conclusion. A local isolated resolver replay confirms an identity mismatch under the reported synthetic environment; [the research note](research/upstream-codebuddy-2026-12-07.md) tracks the evidence, candidate PRs, and remaining validation. The Kiro portion of the shell-ticket child was declined by the user and is not part of this follow-up.
+
 ## Goal
 
 Find out, for every platform Trellis supports, whether the session identity that
