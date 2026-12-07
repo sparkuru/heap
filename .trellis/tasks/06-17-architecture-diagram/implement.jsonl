@@ -1,0 +1,4 @@
+{"file":".trellis/spec/cli/backend/directory-structure.md","reason":"Current repository structure and code locations"}
+{"file":".trellis/spec/cli/backend/platform-integration.md","reason":"Six built-in integrations and shared configuration flow"}
+{"file":".trellis/spec/cli/backend/commands-channel.md","reason":"Channel supervisor and worker architecture"}
+{"file":".trellis/spec/cli/backend/commands-mem.md","reason":"Core memory and CLI boundary"}

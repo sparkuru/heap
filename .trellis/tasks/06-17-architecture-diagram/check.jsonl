@@ -1,0 +1,3 @@
+{"file":".trellis/spec/cli/backend/directory-structure.md","reason":"Verify referenced code paths exist"}
+{"file":".trellis/spec/cli/backend/platform-integration.md","reason":"Verify the six current built-in integrations"}
+{"file":".trellis/spec/cli/backend/commands-channel.md","reason":"Verify channel providers and event store"}

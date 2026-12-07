@@ -86,3 +86,7 @@ Two of the other in-flight tasks depend on this. `community-governance` needs vo
 - None blocking. Should land first of the three parent tasks so vocabulary is available for handoff.
 - After v1 lands: trigger glossary copy into `community-governance` PR template.
 - After v1 lands: create follow-up `promote-architecture-to-docs` task.
+
+## Current context (2026-12-07)
+
+The user authorized this architecture task and later chose six built-in integrations: Claude Code, Codex, GitHub Copilot, OpenCode, DeepSeek Harness and Oh My Pi. Draft against the current code and registry. The earlier internal benchmark has been declined and archived, so it is no longer a dependency. The channel worker-provider registry currently contains Claude and Codex. The framework directory is currently `.trellis/`; its possible rename to `.heap/` is a separate, unanswered question. Do not create a remote PR or make an external handoff merely to obtain a preview.

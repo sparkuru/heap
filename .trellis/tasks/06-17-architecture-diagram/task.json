@@ -12,7 +12,7 @@
   "assignee": "taosu",
   "createdAt": "2026-06-17",
   "completedAt": null,
-  "branch": null,
+  "branch": "main",
   "base_branch": "main",
   "worktree_path": null,
   "commit": null,

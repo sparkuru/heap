@@ -86,3 +86,12 @@ Push back if any of these come up:
 - C4 ceremony.
 - Drawing in draw.io / d2 / excalidraw.
 - Custom palette / accessibility theme.
+
+## Draft progress — 2026-12-07
+
+- [x] Created `tmp/architecture/architecture.md` with the three diagrams, glossary, and twelve source-reading links.
+- [x] Added a Node 20-compatible source reader, `tmp/architecture/scripts/dump-platforms.mjs`; the proposed `tsx` executable is not installed.
+- [x] Verified six platform identities, three diagram blocks, 75 valid repository-relative links, Git ignore behavior, Channel's two registered providers, and its user-level event-store path. See `research/draft-evidence-2026-12-07.md`.
+- [x] Rendered and inspected all three Mermaid blocks in default/light and dark themes offline, saving local screenshots. The reviewer compacted the two drilldowns after identifying unreadable horizontal scaling at 900px.
+- [ ] GitHub's own light and dark preview has not been checked; the saved screenshots are from local Mermaid 11.12.0, not GitHub.
+- [ ] Decide whether and how to promote the draft after review and the planned iteration period. The older community-governance/benchmark handoffs no longer apply because those tasks were archived. No remote PR or new promotion task was created.
