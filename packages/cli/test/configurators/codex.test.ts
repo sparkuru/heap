@@ -93,6 +93,16 @@ describe("extractCodexAgentModelKeys", () => {
       model: "gpt-5.6-luna",
     });
   });
+
+  it("does not promote model keys from nested TOML sections", () => {
+    const content = [
+      'model = "top-level"',
+      "[features]",
+      'model = "nested"',
+    ].join("\n");
+    expect(extractCodexAgentModelKeys(content)).toEqual({ model: "top-level" });
+    expect(extractCodexAgentModelKeys('[features]\nmodel = "nested"\n')).toEqual({});
+  });
 });
 
 // ---------------------------------------------------------------------------

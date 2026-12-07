@@ -1,2 +1,5 @@
 {"file": ".trellis/spec/cli/backend/platform-integration.md", "reason": "Codex dispatch-mode and hook integration contract; default change must update its text"}
 {"file": ".trellis/spec/cli/backend/script-conventions.md", "reason": "Python script conventions for the config.py change"}
+{"file": ".trellis/spec/cli/backend/commands-update.md", "reason": "Update classification and template ownership contract"}
+{"file": ".trellis/spec/cli/unit-test/conventions.md", "reason": "Regression and integration test conventions"}
+{"file": ".trellis/tasks/07-23-codex-inline-default-agent-model/research/model-update-conflict-2026-12-07.md", "reason": "Reproduced model-only customization conflict and its limits"}

@@ -20,6 +20,7 @@ import {
   getPythonCommandForPlatform,
   setResolvedPythonCommand,
 } from "../configurators/shared.js";
+import { codexAgentReceiptOverrides } from "../configurators/codex.js";
 import { AI_TOOLS, type CliFlag } from "../types/ai-tools.js";
 import { DIR_NAMES, FILE_NAMES, PATHS } from "../constants/paths.js";
 import { VERSION } from "../constants/version.js";
@@ -940,7 +941,11 @@ async function handleReinit(
     // Update template hashes. Merge mode: preserve previously-tracked
     // platforms' hashes, layer in the newly-added platform's writes.
     const hashedCount = reinitWritten.size > 0
-      ? initializeHashes(cwd, { trackedPaths: reinitWritten, merge: true })
+      ? initializeHashes(cwd, {
+          trackedPaths: reinitWritten,
+          merge: true,
+          contentOverrides: codexAgentReceiptOverrides(cwd, reinitWritten),
+        })
       : 0;
     if (hashedCount > 0) {
       console.log(
@@ -2164,18 +2169,17 @@ export async function init(options: InitOptions): Promise<void> {
   }
 
   // Initialize template hashes for modification tracking
+  const contentOverrides = codexAgentReceiptOverrides(cwd, writtenPaths);
+  if (isFirstInit && monorepoPackages?.length) {
+    contentOverrides.set(
+      toPosix(path.join(DIR_NAMES.WORKFLOW, "config.yaml")),
+      configYamlTemplate,
+    );
+  }
   const hashedCount = initializeHashes(cwd, {
     trackedPaths: writtenPaths,
     merge: !isFirstInit,
-    contentOverrides:
-      isFirstInit && monorepoPackages?.length
-        ? new Map([
-            [
-              toPosix(path.join(DIR_NAMES.WORKFLOW, "config.yaml")),
-              configYamlTemplate,
-            ],
-          ])
-        : undefined,
+    contentOverrides,
   });
 
   // Project-specific config is not part of the template baseline. Apply it

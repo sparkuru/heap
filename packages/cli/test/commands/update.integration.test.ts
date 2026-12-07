@@ -62,6 +62,7 @@ import { VERSION } from "../../src/constants/version.js";
 import { DIR_NAMES, FILE_NAMES, PATHS } from "../../src/constants/paths.js";
 import { computeHash } from "../../src/utils/template-hash.js";
 import { workflowMdTemplate } from "../../src/templates/trellis/index.js";
+import * as codexTemplates from "../../src/templates/codex/index.js";
 import {
   COPILOT_INSTRUCTIONS_BLOCK_END,
   COPILOT_INSTRUCTIONS_BLOCK_START,
@@ -77,6 +78,7 @@ import {
   collectSkillTemplates,
 } from "../../src/configurators/shared.js";
 import { AI_TOOLS } from "../../src/types/ai-tools.js";
+import { collectPlatformTemplates } from "../../src/configurators/index.js";
 
 // A managed template file that update always handles (Python script)
 const MANAGED_FILE = `${PATHS.SCRIPTS}/get_context.py`;
@@ -742,6 +744,363 @@ describe("update() integration", () => {
 
     // File should be auto-updated back to current template
     expect(fs.readFileSync(targetFull, "utf-8")).toBe(templateContent);
+  });
+
+  describe("Codex model overrides during template updates", () => {
+    const profiles = ["trellis-implement", "trellis-check", "trellis-research"].map(
+      (name) => `.codex/agents/${name}.toml`,
+    );
+    const modelLines = 'model = "test-model"\nmodel_reasoning_effort = "low"\n';
+
+    function withModelOverrides(template: string, values = modelLines): string {
+      const marker = '# model = "gpt-5.6-terra"';
+      expect(template).toContain(marker);
+      return template.replace(marker, values + marker);
+    }
+
+    function previousTemplate(template: string): string {
+      const old = template.replace(
+        /^description = .*$/m,
+        'description = "Previous managed template"',
+      );
+      expect(old).not.toBe(template);
+      return old;
+    }
+
+    async function setupCodexProject(): Promise<Map<string, string>> {
+      await init({ yes: true, codex: true, emptySpec: true, user: "alice" });
+      return new Map(profiles.map((relativePath) => [relativePath, readProjectFile(relativePath)]));
+    }
+
+    function requiredTemplate(templates: Map<string, string>, relativePath: string): string {
+      const template = templates.get(relativePath);
+      if (template === undefined) throw new Error("Missing template " + relativePath);
+      return template;
+    }
+
+    function stageOldProfile(relativePath: string, pristine: string, disk: string): void {
+      writeProjectFile(relativePath, disk);
+      const hashes = readHashesV2(hashFilePath());
+      hashes[relativePath] = computeHash(pristine);
+      writeHashesV2(hashFilePath(), hashes);
+    }
+
+    it("auto-updates all three profiles while preserving model-only overrides and a stable pristine receipt", async () => {
+      const templates = await setupCodexProject();
+      for (const [relativePath, template] of templates) {
+        const old = previousTemplate(template);
+        stageOldProfile(relativePath, old, withModelOverrides(old));
+      }
+
+      await update({ skipAll: true });
+
+      for (const [relativePath, template] of templates) {
+        expect(readProjectFile(relativePath)).toBe(withModelOverrides(template));
+        expect(readHashesV2(hashFilePath())[relativePath]).toBe(computeHash(template));
+      }
+
+      const nextModelLines = 'model = "another-model"\nmodel_reasoning_effort = "high"\n';
+      for (const [relativePath, template] of templates) {
+        writeProjectFile(relativePath, withModelOverrides(template, nextModelLines));
+      }
+      await update({ skipAll: true });
+      for (const [relativePath, template] of templates) {
+        expect(readProjectFile(relativePath)).toBe(withModelOverrides(template, nextModelLines));
+        expect(readHashesV2(hashFilePath())[relativePath]).toBe(computeHash(template));
+      }
+
+      const remainingKey = 'model_reasoning_effort = "high"\n';
+      for (const [relativePath, template] of templates) {
+        writeProjectFile(relativePath, withModelOverrides(template, remainingKey));
+      }
+      await update({ skipAll: true });
+      for (const [relativePath, template] of templates) {
+        expect(readProjectFile(relativePath)).toBe(withModelOverrides(template, remainingKey));
+        expect(readHashesV2(hashFilePath())[relativePath]).toBe(computeHash(template));
+      }
+    });
+
+    it("keeps other user edits and their original receipt on the conflict path", async () => {
+      const templates = await setupCodexProject();
+      const profile = profiles[0];
+      const old = previousTemplate(requiredTemplate(templates, profile));
+      const customized = `${withModelOverrides(old)}\n# user-owned note\n`;
+      stageOldProfile(profile, old, customized);
+
+      await update({ skipAll: true });
+
+      expect(readProjectFile(profile)).toBe(customized);
+      expect(readHashesV2(hashFilePath())[profile]).toBe(computeHash(old));
+    });
+
+    it("auto-updates a profile with top-level model overrides after the multiline instructions", async () => {
+      const templates = await setupCodexProject();
+      const profile = profiles[0];
+      const template = requiredTemplate(templates, profile);
+      const old = previousTemplate(template);
+      stageOldProfile(profile, old, `${old}${modelLines}`);
+
+      await update({ skipAll: true });
+
+      expect(readProjectFile(profile)).toBe(withModelOverrides(template));
+      expect(readHashesV2(hashFilePath())[profile]).toBe(computeHash(template));
+    });
+
+    it("preserves escaped quotes and backslashes in model-only overrides", async () => {
+      const templates = await setupCodexProject();
+      const profile = profiles[0];
+      const template = requiredTemplate(templates, profile);
+      const old = previousTemplate(template);
+      const model = String.raw`model = "quoted\"model\\name"` + "\n";
+      stageOldProfile(profile, old, withModelOverrides(old, model));
+
+      await update({ skipAll: true });
+
+      expect(readProjectFile(profile)).toBe(withModelOverrides(template, model));
+      expect(readHashesV2(hashFilePath())[profile]).toBe(computeHash(template));
+    });
+
+    it("auto-updates a real historical profile containing TOML sections", async () => {
+      const templates = await setupCodexProject();
+      const profile = profiles[0];
+      const template = requiredTemplate(templates, profile);
+      // Verbatim template from commit 404c7fbd, which shipped [features] tables.
+      const old = fs.readFileSync(
+        new URL("../fixtures/codex-404c7fbd-trellis-implement.toml", import.meta.url),
+        "utf-8",
+      );
+      expect(old).toContain("[features.multi_agent_v2]");
+      const customized = old.replace(
+        'sandbox_mode = "workspace-write"\n',
+        'sandbox_mode = "workspace-write"\n' + modelLines,
+      );
+      stageOldProfile(profile, old, customized);
+
+      await update({ skipAll: true });
+
+      expect(readProjectFile(profile)).toBe(withModelOverrides(template));
+      expect(readHashesV2(hashFilePath())[profile]).toBe(computeHash(template));
+    });
+
+    it("does not promote a model field from a historical section during auto-update", async () => {
+      const templates = await setupCodexProject();
+      const profile = profiles[0];
+      const template = requiredTemplate(templates, profile);
+      const old = fs.readFileSync(
+        new URL("../fixtures/codex-404c7fbd-trellis-implement.toml", import.meta.url),
+        "utf-8",
+      ) + 'model = "nested-model"\n';
+      stageOldProfile(profile, old, old);
+
+      await update({ skipAll: true });
+
+      expect(readProjectFile(profile)).toBe(template);
+      expect(readHashesV2(hashFilePath())[profile]).toBe(computeHash(template));
+    });
+
+    it("repairs a legacy customized receipt when the rendered template is unchanged", async () => {
+      const templates = await setupCodexProject();
+      const profile = profiles[0];
+      const template = requiredTemplate(templates, profile);
+      const customized = withModelOverrides(template);
+      stageOldProfile(profile, customized, customized);
+
+      await update({ skipAll: true });
+
+      expect(readProjectFile(profile)).toBe(customized);
+      expect(readHashesV2(hashFilePath())[profile]).toBe(computeHash(template));
+    });
+
+    it("records pristine model baselines when a forced re-init preserves overrides", async () => {
+      const templates = await setupCodexProject();
+      for (const [relativePath, template] of templates) {
+        writeProjectFile(relativePath, withModelOverrides(previousTemplate(template)));
+      }
+
+      await init({ yes: true, codex: true, emptySpec: true, user: "alice", force: true });
+
+      for (const [relativePath, template] of templates) {
+        expect(readProjectFile(relativePath)).toBe(withModelOverrides(template));
+        expect(readHashesV2(hashFilePath())[relativePath]).toBe(computeHash(template));
+      }
+
+      const nextModel = 'model = "different-model"\nmodel_reasoning_effort = "high"\n';
+      for (const [relativePath, template] of templates) {
+        const extraEdit = relativePath === profiles[2] ? "\n# user-owned note\n" : "";
+        writeProjectFile(relativePath, withModelOverrides(template, nextModel) + extraEdit);
+      }
+      const agents = codexTemplates.getAllAgents();
+      vi.spyOn(codexTemplates, "getAllAgents").mockReturnValue(
+        agents.map((agent) => ({
+          ...agent,
+          content: previousTemplate(agent.content),
+        })),
+      );
+
+      await update({ skipAll: true });
+
+      for (const [relativePath, template] of templates) {
+        if (relativePath === profiles[2]) {
+          expect(readProjectFile(relativePath)).toBe(
+            withModelOverrides(template, nextModel) + "\n# user-owned note\n",
+          );
+          expect(readHashesV2(hashFilePath())[relativePath]).toBe(computeHash(template));
+        } else {
+          const nextTemplate = previousTemplate(template);
+          expect(readProjectFile(relativePath)).toBe(withModelOverrides(nextTemplate, nextModel));
+          expect(readHashesV2(hashFilePath())[relativePath]).toBe(computeHash(nextTemplate));
+        }
+      }
+    });
+
+    it("records a pristine baseline when interactively adding Codex over an older profile", async () => {
+      await init({ yes: true, claude: true, emptySpec: true, user: "alice" });
+      const profile = profiles[0];
+      const template = collectPlatformTemplates("codex")?.get(profile);
+      if (template === undefined) throw new Error("Missing Codex agent template");
+      writeProjectFile(profile, withModelOverrides(previousTemplate(template)));
+      writeProjectFile(".trellis/tasks/existing/task.json", "{}\n");
+      const ttyDescriptor = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+      Object.defineProperty(process.stdin, "isTTY", { configurable: true, value: true });
+      vi.mocked(inquirer.prompt).mockResolvedValueOnce({ action: "overwrite-all" });
+      try {
+        await init({ codex: true });
+      } finally {
+        if (ttyDescriptor) Object.defineProperty(process.stdin, "isTTY", ttyDescriptor);
+        else Reflect.deleteProperty(process.stdin, "isTTY");
+      }
+
+      expect(readProjectFile(profile)).toBe(withModelOverrides(template));
+      expect(readHashesV2(hashFilePath())[profile]).toBe(computeHash(template));
+    });
+
+    it("does not modify a model-only upgrade during dry-run", async () => {
+      const templates = await setupCodexProject();
+      const profile = profiles[0];
+      const old = previousTemplate(requiredTemplate(templates, profile));
+      const customized = withModelOverrides(old);
+      stageOldProfile(profile, old, customized);
+
+      await update({ dryRun: true });
+
+      expect(readProjectFile(profile)).toBe(customized);
+      expect(readHashesV2(hashFilePath())[profile]).toBe(computeHash(old));
+      const output = vi.mocked(console.log).mock.calls.flat().join("\n");
+      expect(output).toContain("Template updated (will auto-update)");
+      expect(output).toContain(profile);
+    });
+
+    it("preserves model overrides when force overwrites other edits", async () => {
+      const templates = await setupCodexProject();
+      const profile = profiles[0];
+      const template = requiredTemplate(templates, profile);
+      const old = previousTemplate(template);
+      stageOldProfile(profile, old, withModelOverrides(old) + "\n# user-owned note\n");
+
+      await update({ force: true });
+
+      expect(readProjectFile(profile)).toBe(withModelOverrides(template));
+      expect(readHashesV2(hashFilePath())[profile]).toBe(computeHash(template));
+    });
+
+    it("does not exempt model-like edits in other Codex files", async () => {
+      await setupCodexProject();
+      const relativePath = ".codex/config.toml";
+      const template = readProjectFile(relativePath);
+      const old = template + "\n# earlier managed version\n";
+      const customized = old + 'model = "user-value"\n';
+      stageOldProfile(relativePath, old, customized);
+
+      await update({ skipAll: true });
+
+      expect(readProjectFile(relativePath)).toBe(customized);
+      expect(readHashesV2(hashFilePath())[relativePath]).toBe(computeHash(old));
+    });
+
+    it("does not infer an unrecorded or unrecoverable old model baseline", async () => {
+      const templates = await setupCodexProject();
+      const missing = profiles[0];
+      const legacy = profiles[1];
+      const missingOld = previousTemplate(requiredTemplate(templates, missing));
+      const legacyOld = previousTemplate(requiredTemplate(templates, legacy));
+      const missingCurrent = withModelOverrides(missingOld);
+      const legacyOriginal = withModelOverrides(legacyOld);
+      const legacyCurrent = withModelOverrides(legacyOld, 'model = "new-value"\n');
+      writeProjectFile(missing, missingCurrent);
+      writeProjectFile(legacy, legacyCurrent);
+      const hashes = readHashesV2(hashFilePath());
+      const withoutMissing = removeHashEntry(hashes, missing) as Record<string, string>;
+      withoutMissing[legacy] = computeHash(legacyOriginal);
+      writeHashesV2(hashFilePath(), withoutMissing);
+
+      await update({ skipAll: true });
+
+      expect(readProjectFile(missing)).toBe(missingCurrent);
+      expect(readProjectFile(legacy)).toBe(legacyCurrent);
+      expect(readHashesV2(hashFilePath())[missing]).toBeUndefined();
+      expect(readHashesV2(hashFilePath())[legacy]).toBe(computeHash(legacyOriginal));
+    });
+
+    it.each([
+      ["duplicate keys", 'model = "first"\nmodel = "second"\n'],
+      ["an inline comment", 'model = "test-model" # keep this annotation\n'],
+      ["an unsupported literal", "model = 'test-model'\n"],
+      ["an empty model", 'model = ""\n'],
+    ])("preserves %s as a conflict", async (_label, customLines) => {
+      const templates = await setupCodexProject();
+      const profile = profiles[0];
+      const old = previousTemplate(requiredTemplate(templates, profile));
+      const customized = withModelOverrides(old, customLines);
+      stageOldProfile(profile, old, customized);
+
+      await update({ skipAll: true });
+
+      expect(readProjectFile(profile)).toBe(customized);
+      expect(readHashesV2(hashFilePath())[profile]).toBe(computeHash(old));
+    });
+
+    it("does not treat model-like text in a multiline instruction as an override", async () => {
+      const templates = await setupCodexProject();
+      const profile = profiles[0];
+      const old = previousTemplate(requiredTemplate(templates, profile));
+      const customized = old.replace(
+        'developer_instructions = """\n',
+        'developer_instructions = """\nmodel = "user instruction"\n',
+      );
+      expect(customized).not.toBe(old);
+      stageOldProfile(profile, old, customized);
+
+      await update({ skipAll: true });
+
+      expect(readProjectFile(profile)).toBe(customized);
+      expect(readHashesV2(hashFilePath())[profile]).toBe(computeHash(old));
+    });
+
+    it("does not treat a model field in a TOML section as a top-level override", async () => {
+      const templates = await setupCodexProject();
+      const profile = profiles[0];
+      const old = previousTemplate(requiredTemplate(templates, profile));
+      const customized = `${old}\n[custom]\nmodel = "nested-value"\n`;
+      stageOldProfile(profile, old, customized);
+
+      await update({ skipAll: true });
+
+      expect(readProjectFile(profile)).toBe(customized);
+      expect(readHashesV2(hashFilePath())[profile]).toBe(computeHash(old));
+    });
+
+    it("preserves duplicated model keys across the multiline instructions as a conflict", async () => {
+      const templates = await setupCodexProject();
+      const profile = profiles[0];
+      const old = previousTemplate(requiredTemplate(templates, profile));
+      const customized = `${withModelOverrides(old, 'model = "first"\n')}model = "second"\n`;
+      stageOldProfile(profile, old, customized);
+
+      await update({ skipAll: true });
+
+      expect(readProjectFile(profile)).toBe(customized);
+      expect(readHashesV2(hashFilePath())[profile]).toBe(computeHash(old));
+    });
   });
 
   it("#4b auto-updates legacy untracked AGENTS.md and preserves outside content", async () => {

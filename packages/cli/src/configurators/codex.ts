@@ -33,8 +33,8 @@ export interface CodexAgentModelKeys {
  * Extract user-set `model` / `model_reasoning_effort` top-level keys from an
  * existing `trellis-*.toml` agent profile. Only matches uncommented
  * `key = "value"` lines (the static template's `# model = "..."` hint lines
- * never match). Not a general TOML parser — these files are known-flat with
- * no `[section]` headers.
+ * never match). Not a general TOML parser: a section header ends the
+ * top-level fields, so subsequent assignments must not be promoted.
  */
 export function extractCodexAgentModelKeys(
   existingContent: string,
@@ -51,6 +51,9 @@ export function extractCodexAgentModelKeys(
       if (trimmed.includes('"""')) inMultilineString = false;
       continue;
     }
+
+    // In TOML, a section header changes the scope for all following keys.
+    if (trimmed.startsWith("[")) break;
 
     // Detect the start of a multi-line basic string: `key = """...` where
     // the string isn't also closed on the same line.
@@ -115,6 +118,109 @@ function isCodexAgentTomlPath(filePath: string): boolean {
   return (
     filePath.startsWith(".codex/agents/trellis-") && filePath.endsWith(".toml")
   );
+}
+
+/**
+ * Return the pristine receipt content for a narrowly recognized agent TOML.
+ * Unrecognized syntax stays on the ordinary conflict path: this is a hash
+ * comparison aid, not a general TOML parser or a license to discard edits.
+ */
+export function codexAgentPristineContent(
+  filePath: string,
+  content: string,
+): string | undefined {
+  if (!isCodexAgentTomlPath(filePath.replace(/\\/g, "/"))) return undefined;
+
+  const kept: string[] = [];
+  const keys = new Set<string>();
+  let inInstructions = false;
+  let instructionsClosed = false;
+  let inTable = false;
+
+  for (const line of content.replace(/\r\n/g, "\n").split("\n")) {
+    const trimmed = line.trim();
+    if (inInstructions) {
+      if (trimmed === '"""') {
+        inInstructions = false;
+        instructionsClosed = true;
+      } else if (line.includes('"""')) {
+        return undefined;
+      }
+      kept.push(line);
+      continue;
+    }
+
+    // Historical templates include tables after the top-level fields. Keep
+    // their bytes exactly as they were; their contents still participate in
+    // the pristine-hash comparison and must never be treated as overrides.
+    if (inTable) {
+      kept.push(line);
+      continue;
+    }
+    if (/^\[[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\]\s*(?:#.*)?$/.test(trimmed)) {
+      inTable = true;
+      kept.push(line);
+      continue;
+    }
+
+    if (!trimmed || trimmed.startsWith("#")) {
+      kept.push(line);
+      continue;
+    }
+    if (/^developer_instructions\s*=\s*"""\s*$/.test(trimmed)) {
+      if (instructionsClosed || keys.has("developer_instructions"))
+        return undefined;
+      keys.add("developer_instructions");
+      inInstructions = true;
+      kept.push(line);
+      continue;
+    }
+
+    // Only single-line strings and escapes handled losslessly by the existing
+    // renderer are unambiguous here. Other TOML forms require conflict review.
+    const assignment = line.match(
+      /^[ \t]*([A-Za-z_][A-Za-z0-9_-]*)[ \t]*=[ \t]*"((?:[^"\\]|\\["\\])*)"[ \t]*(#.*)?$/,
+    );
+    if (!assignment) return undefined;
+    const [, key, value, comment] = assignment;
+    if (keys.has(key)) return undefined;
+    keys.add(key);
+    if (key === "model" || key === "model_reasoning_effort") {
+      // The current renderer cannot retain an inline comment or empty value.
+      if (
+        !value ||
+        comment ||
+        [...value].some(
+          (char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127,
+        )
+      ) {
+        return undefined;
+      }
+      continue;
+    }
+    kept.push(line);
+  }
+
+  return instructionsClosed ? kept.join("\n") : undefined;
+}
+
+/** Build receipt overrides only for Codex profiles actually written by init. */
+export function codexAgentReceiptOverrides(
+  cwd: string,
+  writtenPaths: Iterable<string>,
+): Map<string, string> {
+  const overrides = new Map<string, string>();
+  for (const filePath of writtenPaths) {
+    if (!isCodexAgentTomlPath(filePath.replace(/\\/g, "/"))) continue;
+    try {
+      const content = fs.readFileSync(path.join(cwd, filePath), "utf-8");
+      const pristine = codexAgentPristineContent(filePath, content);
+      if (pristine !== undefined) overrides.set(filePath, pristine);
+    } catch {
+      // initializeHashes also skips files that disappeared or cannot be read.
+    }
+  }
+  return overrides;
 }
 
 /**

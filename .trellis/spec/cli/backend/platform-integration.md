@@ -583,10 +583,13 @@ The native hook path calls this resolver with `platform="codex"`,
   `collectTemplateFiles()` (via `preserveCodexAgentModelKeys()` in
   `configurators/codex.ts`) both extract any existing top-level `model` /
   `model_reasoning_effort` lines from the on-disk file and re-insert them
-  after `sandbox_mode` in the freshly rendered template before writing or
-  hashing, so `trellis init` / `trellis update` never clobber a user-pinned
-  model and never flag the pinned lines as a modified-file conflict. Static
-  templates ship these as commented hint lines only.
+  after `sandbox_mode` in the freshly rendered template. Init and update
+  record the pristine template hash for recognized model overrides, and
+  update compares against the same baseline before auto-updating. If a file
+  contains other edits, unsupported syntax, or an old customized receipt
+  whose pristine baseline cannot be recovered, retain the normal conflict
+  behavior instead of assuming it is safe to overwrite. Static templates
+  ship these settings as commented hint lines only.
 
 #### 4. Validation & Error Matrix
 

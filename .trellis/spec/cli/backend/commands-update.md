@@ -137,6 +137,15 @@ as user-managed instead of auto-updating it back to bundled native workflow.
 
 This bucketing is the basis for both the printed plan and the write phase.
 
+For `.codex/agents/trellis-*.toml`, model-only customization is an additional
+safe case: compare the stored hash to the recognized pristine content after
+removing the user's top-level `model` and `model_reasoning_effort` lines.
+Init and update record that pristine baseline when they write these profiles.
+Do not extend the exception to unrelated edits, ambiguous syntax, nested model
+fields, or an absent/unrecoverable old baseline. Those remain conflicts.
+Regression tests must exercise actual init and update, repeated model changes,
+an older template, and a simultaneous non-model edit.
+
 ---
 
 ## Flags Semantics

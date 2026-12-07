@@ -73,7 +73,10 @@ import {
   collectPlatformTemplates,
 } from "../configurators/index.js";
 import { replacePythonCommandLiterals } from "../configurators/shared.js";
-import { preserveCodexAgentModelKeys } from "../configurators/codex.js";
+import {
+  codexAgentPristineContent,
+  preserveCodexAgentModelKeys,
+} from "../configurators/codex.js";
 import { printZcodeSetupHint } from "../configurators/zcode.js";
 import { ensureGitattributes } from "../configurators/workflow.js";
 import { pruneOrphanManifestKeys } from "../utils/manifest-prune.js";
@@ -1057,9 +1060,16 @@ function analyzeChanges(
         // Content differs - check if user modified or template updated
         const storedHash = hashes[relativePath];
         const currentHash = computeHash(existingContent);
+        const codexPristine = codexAgentPristineContent(
+          relativePath,
+          existingContent,
+        );
 
         if (
           (storedHash && storedHash === currentHash) ||
+          (storedHash &&
+            codexPristine !== undefined &&
+            storedHash === computeHash(codexPristine)) ||
           (!storedHash &&
             isKnownUntrackedTemplate(relativePath, existingContent)) ||
           (!storedHash &&
@@ -1069,8 +1079,8 @@ function analyzeChanges(
               newContent,
             ))
         ) {
-          // Either the tracked hash matches, or this is a known pristine template
-          // from before the path was hash-tracked. Safe to auto-update.
+          // The tracked content matches directly or after stripping supported
+          // Codex model overrides, or this is a known untracked template.
           change.status = "changed";
           result.autoUpdateFiles.push(change);
         } else {
@@ -1098,11 +1108,11 @@ function analyzeChanges(
  * not what saves such an entry from going stale; it is precisely what freezes
  * it, because the file never leaves the `unchanged` bucket.
  *
- * Recording the template's hash here cannot bless a local edit. Membership in
- * `unchangedFiles` means the file on disk already *is* the template, byte for
- * byte, so the value written is the one a correct receipt would already hold.
- * A genuinely customized file differs from its template, lands in
- * `changedFiles`, and is never seen by this function.
+ * Membership in `unchangedFiles` means the file on disk matches the rendered
+ * template byte for byte. For Codex agent profiles the render includes
+ * supported model overrides, which are removed before storing the pristine
+ * template hash. Other customizations differ from the render, land in
+ * `changedFiles`, and are never seen by this function.
  *
  * That also leaves the mixed-ownership paths — `AGENTS.md`,
  * `.github/copilot-instructions.md`, `.trellis/config.yaml` — free to differ
@@ -1118,6 +1128,8 @@ function collectUnchangedFileHashRepairs(
   for (const file of changes.unchangedFiles) {
     const key = toPosix(file.relativePath);
     const recorded = hashes[key];
+    const receiptContent =
+      codexAgentPristineContent(key, file.newContent) ?? file.newContent;
 
     if (recorded === undefined) {
       // A missing entry is only an omission for a path the receipt is meant
@@ -1126,7 +1138,7 @@ function collectUnchangedFileHashRepairs(
       // this path in disagreement with `initializeHashes` about what the
       // receipt tracks at all.
       if (!shouldExcludeFromHash(key)) {
-        files.set(key, file.newContent);
+        files.set(key, receiptContent);
       }
       continue;
     }
@@ -1134,8 +1146,8 @@ function collectUnchangedFileHashRepairs(
     // An entry that already exists and disagrees with the file is repaired
     // whatever the path: a wrong value is strictly worse than an absent one,
     // because it reads as a real local modification.
-    if (recorded !== computeHash(file.newContent)) {
-      files.set(key, file.newContent);
+    if (recorded !== computeHash(receiptContent)) {
+      files.set(key, receiptContent);
     }
   }
 
@@ -2862,6 +2874,10 @@ export async function update(options: UpdateOptions): Promise<void> {
         filesToHash.set(file.relativePath, file.newContent);
       }
     }
+  }
+  for (const [relativePath, content] of filesToHash) {
+    const pristine = codexAgentPristineContent(relativePath, content);
+    if (pristine !== undefined) filesToHash.set(relativePath, pristine);
   }
   if (filesToHash.size > 0) {
     updateHashes(cwd, filesToHash);

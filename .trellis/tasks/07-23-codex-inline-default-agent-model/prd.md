@@ -1,5 +1,7 @@
 # PRD: Codex — durable sub-agent model config (auto default KEPT)
 
+> **2026-12-07 verification:** The existing implementation still misclassifies a changed upstream agent template as user-modified when the user's only customization is model configuration. See [the isolated verification record](research/model-update-conflict-2026-12-07.md).
+
 Fixes #459; covers the model-config item of #442. Target release: 0.6.9.
 
 ## Problem
