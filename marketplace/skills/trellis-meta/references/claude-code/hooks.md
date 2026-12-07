@@ -1,6 +1,6 @@
 # Hooks System
 
-Claude Code / iFlow hooks for automatic context injection and quality enforcement, plus task lifecycle hooks configured in config.yaml.
+Claude Code hooks for automatic context injection and quality enforcement, plus task lifecycle hooks configured in config.yaml.
 
 ---
 
@@ -8,7 +8,7 @@ Claude Code / iFlow hooks for automatic context injection and quality enforcemen
 
 There are two types of hooks in Trellis:
 
-1. **Platform hooks** (Claude Code / iFlow) — Intercept AI lifecycle events via `settings.json`
+1. **Platform hooks** (Claude Code) — Intercept AI lifecycle events via `settings.json`
 2. **Task lifecycle hooks** (all platforms) — Shell commands triggered by task.py operations via `config.yaml`
 
 ```

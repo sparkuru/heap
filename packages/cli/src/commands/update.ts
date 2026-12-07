@@ -77,9 +77,14 @@ import {
   codexAgentPristineContent,
   preserveCodexAgentModelKeys,
 } from "../configurators/codex.js";
-import { printZcodeSetupHint } from "../configurators/zcode.js";
 import { ensureGitattributes } from "../configurators/workflow.js";
 import { pruneOrphanManifestKeys } from "../utils/manifest-prune.js";
+import {
+  hasRetiredSharedSkillsPlatform,
+  isRetiredPlatformPath,
+  isSharedSkillsPath,
+  retiredPlatformsInReceipt,
+} from "../utils/retired-platforms.js";
 import {
   fetchRegistrySpecTemplates,
   collectDirectoryFiles,
@@ -708,6 +713,11 @@ function needsCodexUpgrade(cwd: string): boolean {
   // trigger the Codex backfill when a configured non-Codex platform declares
   // the marker paths in its templates.
   const hashes = loadHashes(cwd);
+  // Gemini, Pi and Kimi also wrote the shared skill root. Without a unique
+  // Codex marker, do not install Codex into one of those projects by mistake.
+  // Other retired integrations never wrote these markers and do not prevent
+  // legacy Codex from being detected in a mixed project.
+  if (hasRetiredSharedSkillsPlatform(hashes)) return false;
   const legacyMarkers = [
     ".agents/skills/trellis-continue/SKILL.md",
     ".agents/skills/trellis-finish-work/SKILL.md",
@@ -2239,7 +2249,14 @@ export async function update(options: UpdateOptions): Promise<void> {
   // Load template hashes for modification detection
   let hashes = loadHashes(cwd);
   let prunedHashesPending = false;
-  const zcodeConfigured = getConfiguredPlatforms(cwd).has("zcode");
+  const retiredPlatforms = retiredPlatformsInReceipt(hashes);
+  if (retiredPlatforms.length > 0) {
+    console.log(
+      chalk.yellow(
+        `  These integrations are no longer built in: ${retiredPlatforms.join(", ")}. Their existing files and tracking records will be kept.`,
+      ),
+    );
+  }
   const isFirstHashTracking = Object.keys(hashes).length === 0;
 
   // Handle unknown version - skip regular migrations but safe-file-delete still runs
@@ -2282,7 +2299,7 @@ export async function update(options: UpdateOptions): Promise<void> {
       cwd,
       [...configuredPlatforms],
       hashes,
-      { persist: false },
+      { persist: false, preserveRetired: true },
     );
     if (prune.pruned.length > 0) {
       console.log(
@@ -2339,7 +2356,14 @@ export async function update(options: UpdateOptions): Promise<void> {
 
   // Collect safe-file-delete items from ALL manifests (hash match is the safety net)
   // This runs regardless of version — unknown version still gets safe cleanup
-  const allMigrations = getAllMigrations();
+  // Old platform files are now user-managed. Historical migrations must not
+  // rename or delete them, including shared skills in a legacy project.
+  const retainLegacyFile = (filePath: string): boolean =>
+    isRetiredPlatformPath(filePath) ||
+    (retiredPlatforms.length > 0 && isSharedSkillsPath(filePath));
+  const keepMigration = (item: MigrationItem): boolean =>
+    !retainLegacyFile(item.from) && !(item.to && retainLegacyFile(item.to));
+  const allMigrations = getAllMigrations().filter(keepMigration);
   const safeFileDeletes = collectSafeFileDeletes(
     allMigrations,
     cwd,
@@ -2353,7 +2377,7 @@ export async function update(options: UpdateOptions): Promise<void> {
   // Check for pending regular migrations (skip if unknown version)
   let pendingMigrations = isUnknownVersion
     ? []
-    : getMigrationsForVersion(projectVersion, cliVersion);
+    : getMigrationsForVersion(projectVersion, cliVersion).filter(keepMigration);
 
   // Also check for "orphaned" migrations - where source still exists but version says we shouldn't migrate
   // This handles cases where version was updated but migrations weren't applied
@@ -2551,7 +2575,6 @@ export async function update(options: UpdateOptions): Promise<void> {
         );
       }
     }
-    if (zcodeConfigured) printZcodeSetupHint();
     return;
   }
 
@@ -3025,14 +3048,13 @@ export async function update(options: UpdateOptions): Promise<void> {
         console.log("");
         console.log(
           chalk.gray(
-            "Use AI to help: Ask Claude/Cursor to read the task and fix your custom files.",
+            "Use AI to help: Ask your coding agent to read the task and fix your custom files.",
           ),
         );
       }
     }
   }
 
-  if (zcodeConfigured) printZcodeSetupHint();
 
   // Display breaking change warnings at the very end (so they don't scroll off screen)
   if (cliVsProject > 0 && projectVersion !== "unknown") {

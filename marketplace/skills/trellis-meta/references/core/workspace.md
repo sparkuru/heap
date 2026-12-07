@@ -132,7 +132,7 @@ Overview of all developers and project status.
 ## Developers
 
 - taosu - Last active: 2026-01-31
-- cursor-agent - Last active: 2026-01-30
+- codex-agent - Last active: 2026-01-30
 
 ## Recent Activity
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { collectDshTemplates } from "../../src/configurators/dsh.js";
-import { collectPiTemplates } from "../../src/configurators/pi.js";
+import { collectCodexTemplates } from "../../src/configurators/codex.js";
 
 describe("dsh collectDshTemplates", () => {
   it("writes entry skills under .dsh/skills/ (dsh-native project root)", () => {
@@ -38,14 +38,14 @@ describe("dsh collectDshTemplates", () => {
     );
   });
 
-  it("renders .agents/skills/ files byte-identically to Pi's shared writes", () => {
+  it("renders .agents/skills/ files byte-identically to Codex shared writes", () => {
     const dshFiles = collectDshTemplates();
-    const piFiles = collectPiTemplates();
+    const codexFiles = collectCodexTemplates();
     for (const [key, content] of dshFiles) {
       if (!key.startsWith(".agents/skills/")) continue;
       expect(
-        piFiles.get(key),
-        `${key} must be byte-identical to Pi's shared-skill write`,
+        codexFiles.get(key),
+        `${key} must be byte-identical to Codex shared-skill write`,
       ).toBe(content);
     }
   });

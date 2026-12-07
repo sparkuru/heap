@@ -32,16 +32,8 @@ export type SharedHookName =
 
 export type SharedHookPlatform =
   | "claude"
-  | "cursor"
   | "codex"
-  | "gemini"
-  | "qoder"
-  | "copilot"
-  | "codebuddy"
-  | "droid"
-  | "kiro"
-  | "trae"
-  | "zcode";
+  | "copilot";
 
 /**
  * Which shared hooks each platform actually invokes. Single source of truth
@@ -49,48 +41,19 @@ export type SharedHookPlatform =
  * both `trellis init` and `trellis update` consume the map it returns.
  *
  * Routing rules encoded here:
- * - `session-start.py` — shipped by every platform with a SessionStart
- *   hook event *except* codex + copilot, which bundle a platform-specific
- *   session-start.py under their own template dirs.
- * - `inject-workflow-state.py` — every platform with a UserPromptSubmit
- *   (or equivalent) event. Kiro + codex self-included; platforms without
- *   per-turn main-session hooks are excluded.
- * - `inject-subagent-context.py` — platforms with native sub-agent context
- *   delivery. Most use a PreToolUse prompt mutation; Codex uses its
- *   SubagentStart `additionalContext` event. Class-2 (pull-based) platforms
- *   such as copilot, gemini, qoder, and trae still load context from a
- *   self-loading agent profile.
- * - `inject-shell-session-context.py` — platforms with a hook that fires
- *   *before* a shell command and receives both the session id and the pending
- *   command. That hook is the only channel by which session identity reaches
- *   `task.py`, which runs in the shell child: no platform researched exports a
- *   session id into that child (2026-08-05 audit of 21 platforms). Declaring a
- *   platform here also requires an entry in its own hook config template —
- *   `shared-hooks.test.ts` fails the build when the two disagree, because a
- *   script on disk that nothing invokes is indistinguishable from success.
- *   Kiro is deliberately absent: its two hook surfaces (CLI agent JSON
- *   `hooks.{agentSpawn,userPromptSubmit}` and IDE `.kiro.hook` `when.type`)
- *   publish no pre-tool trigger, and an unknown key in the agent JSON risks
- *   the whole agent failing to load. Settle it by running Kiro and checking
- *   its hook trigger list before adding it.
- * - Kiro supports per-turn + spawn hooks on both surfaces (per the official
- *   docs https://kiro.dev/docs/cli/hooks/): the CLI custom agent declares
- *   `hooks.userPromptSubmit` + `hooks.agentSpawn`, and the IDE declares a
- *   `.kiro.hook` with `when.type=promptSubmit`. So Kiro ships
- *   `session-start.py` (agentSpawn overview), `inject-workflow-state.py`
- *   (per-turn breadcrumb), and `inject-subagent-context.py` (sub-agent
- *   spawn). The scripts emit a plain-text Kiro branch — Kiro adds a hook's
- *   stdout directly to the conversation context (no JSON envelope).
+ * - `session-start.py` — Claude uses this overview hook; Codex and Copilot
+ *   bundle their own session-start adapters.
+ * - `inject-workflow-state.py` — Claude, Codex and Copilot receive per-turn
+ *   breadcrumbs through their respective prompt hooks.
+ * - `inject-subagent-context.py` — Claude and Codex deliver context when
+ *   launching subagents; Copilot profiles load it themselves.
+ * - `inject-shell-session-context.py` is a reusable shell identity bridge for
+ *   project-local integrations. None of the built-in hooks currently use it.
  * - Claude Code `statusLine` is intentionally not installed by default.
  *   Users can add their own statusLine command in `.claude/settings.json`,
  *   or opt in to the Trellis one via `trellis init --with-statusline`
  *   (installed from `templates/claude/hooks/`, not from this table — no
  *   other platform has a statusLine event).
- * - ZCode (3.x) ships a workspace hook config at `.zcode/config.json` covering
- *   SessionStart + UserPromptSubmit in the main session, plus PreToolUse for
- *   `Agent|Task`. Live probing confirmed `hookSpecificOutput.updatedInput`
- *   reaches the sub-agent prompt, so ZCode is class-1 and ships
- *   `inject-subagent-context.py`.
  */
 export const SHARED_HOOKS_BY_PLATFORM: Record<
   SharedHookPlatform,
@@ -101,51 +64,8 @@ export const SHARED_HOOKS_BY_PLATFORM: Record<
     "inject-workflow-state.py",
     "inject-subagent-context.py",
   ],
-  cursor: [
-    "session-start.py",
-    "inject-shell-session-context.py",
-    "inject-subagent-context.py",
-  ],
   codex: ["inject-workflow-state.py", "inject-subagent-context.py"],
-  gemini: [
-    "session-start.py",
-    "inject-shell-session-context.py",
-    "inject-workflow-state.py",
-  ],
-  qoder: [
-    "session-start.py",
-    "inject-shell-session-context.py",
-    "inject-workflow-state.py",
-  ],
   copilot: ["inject-workflow-state.py"],
-  codebuddy: [
-    "session-start.py",
-    "inject-shell-session-context.py",
-    "inject-workflow-state.py",
-    "inject-subagent-context.py",
-  ],
-  droid: [
-    "session-start.py",
-    "inject-shell-session-context.py",
-    "inject-workflow-state.py",
-    "inject-subagent-context.py",
-  ],
-  kiro: [
-    "session-start.py",
-    "inject-workflow-state.py",
-    "inject-subagent-context.py",
-  ],
-  trae: [
-    "session-start.py",
-    "inject-shell-session-context.py",
-    "inject-workflow-state.py",
-  ],
-  zcode: [
-    "session-start.py",
-    "inject-shell-session-context.py",
-    "inject-workflow-state.py",
-    "inject-subagent-context.py",
-  ],
 };
 
 /**

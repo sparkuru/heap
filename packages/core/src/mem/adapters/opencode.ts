@@ -323,9 +323,9 @@ function compactionMarkerSummaryId(
  * summary message is rendered as a boundary marker in place.
  *
  * The marker shape (`{type:"compaction", replace, summaryMessageId}` plus a
- * summary part with `tail_start_id` / `compactBoundary`) is the one ZCode
- * inherited from its OpenCode fork. If OpenCode never writes it, no message is
- * classified as a summary and every turn reads as ordinary dialogue.
+ * summary part with `tail_start_id` / `compactBoundary`) is recognized when
+ * present. Otherwise no message is classified as a summary and every turn
+ * reads as ordinary dialogue.
  */
 function compactSummaryMessageIds(
   messages: readonly OpencodeMessageRow[],

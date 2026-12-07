@@ -107,7 +107,7 @@ Complex task: ask the user if you can create a Trellis task and enter the planni
 - 1.0 Create task `[required · once]`
 - 1.1 Requirement exploration `[required · repeatable]`
 - 1.2 Research `[optional · repeatable]`
-- 1.3 Configure context `[required · once]`  (sub-agent-dispatch platforms only)
+- 1.3 Configure context `[required · once]` — Claude Code, OpenCode, Codex, Copilot, Oh My Pi (sub-agent-dispatch platforms only; inline platforms skip)
 - 1.4 Activate task `[required · once]`
 - 1.5 Completion criteria
 
@@ -171,22 +171,22 @@ Code committed. Run `/trellis:finish-work`; if dirty, return to Phase 3.4 first.
 
 ### Active Task Routing
 
-[Claude Code, Cursor, OpenCode, codex-sub-agent, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi]
+[Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
 
 - Planning or unclear requirements -> `trellis-brainstorm`.
 - `in_progress` implementation -> `trellis channel spawn --agent implement`.
 - `in_progress` quality check -> `trellis channel spawn --agent check`.
 - Repeated debugging -> `trellis-break-loop`; spec updates -> `trellis-update-spec`.
 
-[/Claude Code, Cursor, OpenCode, codex-sub-agent, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi]
+[/Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
 
-[codex-inline, Kilo, Antigravity, Devin]
+[codex-inline, DeepSeek Harness]
 
 - Planning or unclear requirements -> `trellis-brainstorm`.
 - Before editing -> `trellis-before-dev`; after editing -> prefer a channel-driven `check` worker.
 - Repeated debugging -> `trellis-break-loop`; spec updates -> `trellis-update-spec`.
 
-[/codex-inline, Kilo, Antigravity, Devin]
+[/codex-inline, DeepSeek Harness]
 
 ---
 
@@ -258,7 +258,7 @@ Goal: the main session turns reviewed planning artifacts into checked code throu
 
 #### 2.1 Implement `[required · repeatable]`
 
-[Claude Code, Cursor, OpenCode, codex-sub-agent, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi]
+[Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
 
 Use channel-driven implement dispatch:
 
@@ -283,9 +283,9 @@ Omit the `design.md` or `implement.md` `--file` when the file does not exist. Th
 
 Native sub-agent fallback is allowed only when the user explicitly asks for it or a host-only capability is required.
 
-[/Claude Code, Cursor, OpenCode, codex-sub-agent, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi]
+[/Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
 
-[codex-inline, Kilo, Antigravity, Devin]
+[codex-inline, DeepSeek Harness]
 
 1. Load `trellis-before-dev`.
 2. Read `prd.md`, then `design.md` if present, then `implement.md` if present.
@@ -293,11 +293,11 @@ Native sub-agent fallback is allowed only when the user explicitly asks for it o
 4. Small changes may be implemented inline; larger changes should still use a channel worker.
 5. After implementation, enter channel-driven check.
 
-[/codex-inline, Kilo, Antigravity, Devin]
+[/codex-inline, DeepSeek Harness]
 
 #### 2.2 Quality check `[required · repeatable]`
 
-[Claude Code, Cursor, OpenCode, codex-sub-agent, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi]
+[Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
 
 Use channel-driven check dispatch:
 
@@ -330,13 +330,13 @@ trellis channel wait cr-<topic> --as main --kind done --from check-cc,check-cx -
 
 Check workers should directly fix clear issues. The main session reads raw events and makes the final judgment.
 
-[/Claude Code, Cursor, OpenCode, codex-sub-agent, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi]
+[/Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
 
-[codex-inline, Kilo, Antigravity, Devin]
+[codex-inline, DeepSeek Harness]
 
 Load `trellis-check` or use a channel-driven check worker. If issues are found, fix and re-check until green.
 
-[/codex-inline, Kilo, Antigravity, Devin]
+[/codex-inline, DeepSeek Harness]
 
 #### 2.3 Rollback `[on demand]`
 

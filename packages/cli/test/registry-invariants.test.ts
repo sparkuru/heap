@@ -78,7 +78,7 @@ describe("registry internal consistency", () => {
 
   // templateContext.cliFlag mirrors the outer AIToolConfig.cliFlag — the two
   // must stay in sync so {{CLI_FLAG}} substitution in shipped templates
-  // agrees with the --claude/--cursor/--codex CLI flag users invoke.
+  // agrees with the built-in CLI flag users invoke.
   it("templateContext.cliFlag matches AIToolConfig.cliFlag for every platform", () => {
     for (const id of PLATFORM_IDS) {
       const config = AI_TOOLS[id];
@@ -101,29 +101,6 @@ describe("UserPromptSubmit hook wiring", () => {
       event: "UserPromptSubmit",
     },
     {
-      platform: "qoder",
-      path: "qoder/settings.json",
-      event: "UserPromptSubmit",
-    },
-    {
-      platform: "codebuddy",
-      path: "codebuddy/settings.json",
-      event: "UserPromptSubmit",
-    },
-    {
-      platform: "droid",
-      path: "droid/settings.json",
-      event: "UserPromptSubmit",
-    },
-    {
-      // Gemini CLI 0.40+ renamed the per-turn event from `UserPromptSubmit`
-      // (Claude Code naming we initially copied) to `BeforeAgent`. The
-      // schema validator rejects the legacy name — see issue #224.
-      platform: "gemini",
-      path: "gemini/settings.json",
-      event: "BeforeAgent",
-    },
-    {
       platform: "copilot",
       path: "copilot/hooks.json",
       event: "userPromptSubmitted",
@@ -131,11 +108,6 @@ describe("UserPromptSubmit hook wiring", () => {
     {
       platform: "codex",
       path: "codex/hooks.json",
-      event: "UserPromptSubmit",
-    },
-    {
-      platform: "trae",
-      path: "trae/hooks.json",
       event: "UserPromptSubmit",
     },
   ] as const;
@@ -161,48 +133,14 @@ describe("UserPromptSubmit hook wiring", () => {
       expect(raw).toContain("inject-workflow-state.py");
     });
   }
-
-  it("kiro main `trellis` agent wires userPromptSubmit; sub-agents do not", async () => {
-    // Kiro DOES support per-turn hooks (official docs: CLI agent
-    // `hooks.userPromptSubmit`). The main `trellis` agent wires the per-turn
-    // breadcrumb; the 3 sub-agents only inject sub-agent context on spawn.
-    const fs = await import("node:fs");
-    const { dirname, join } = await import("node:path");
-    const { fileURLToPath } = await import("node:url");
-    const __filename = fileURLToPath(import.meta.url);
-    const kiroAgentsDir = join(
-      dirname(__filename),
-      "..",
-      "src",
-      "templates",
-      "kiro",
-      "agents",
-    );
-    for (const entry of fs.readdirSync(kiroAgentsDir)) {
-      if (!entry.endsWith(".json")) continue;
-      const content = fs.readFileSync(join(kiroAgentsDir, entry), "utf-8");
-      const parsed = JSON.parse(content) as {
-        hooks?: Record<string, unknown>;
-      };
-      if (entry === "trellis.json") {
-        expect(Object.keys(parsed.hooks ?? {})).toContain("userPromptSubmit");
-        expect(content).toContain("inject-workflow-state.py");
-      } else {
-        expect(
-          content,
-          `kiro/agents/${entry} (sub-agent) should not wire inject-workflow-state.py`,
-        ).not.toContain("inject-workflow-state.py");
-      }
-    }
-  });
 });
 
 // Every `start` / `continue` command renders phase content with
 // `get_context.py --mode phase --platform {{CLI_FLAG}}`, so a platform id that
 // does not resolve to a label used by workflow.md's marker blocks loses those
 // blocks entirely — filter_platform drops them and returns success, so the
-// symptom is an empty section rather than an error. claude, kimi, omp and dsh
-// all shipped that way until _PLATFORM_MARKER_LABELS was added.
+// symptom is an empty section rather than an error. This previously affected
+// Claude, Oh My Pi and DeepSeek Harness before label mapping was added.
 //
 // This drives the real Python resolver rather than reimplementing its matching
 // rules here: a copy would drift from the code it is meant to protect.

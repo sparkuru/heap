@@ -5,6 +5,7 @@
  *
  * Directory structure:
  *   copilot/
+ *   ├── agents/          # Sub-agent definitions → .github/agents/
  *   ├── prompts/         # Slash-command prompts → .github/prompts/*.prompt.md
  *   ├── hooks/           # Hook scripts → .github/copilot/hooks/
  *   ├── hooks.json       # Hooks config → .github/hooks/trellis.json
@@ -14,9 +15,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createTemplateReader, type AgentTemplate } from "../template-utils.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+const { listMdAgents } = createTemplateReader(import.meta.url);
 
 export const COPILOT_INSTRUCTIONS_PATH = ".github/copilot-instructions.md";
 export const COPILOT_INSTRUCTIONS_BLOCK_START =
@@ -45,6 +48,8 @@ export interface PromptTemplate {
   name: string;
   content: string;
 }
+
+export const getAllAgents = (): AgentTemplate[] => listMdAgents();
 
 export function getAllHooks(): HookTemplate[] {
   const hooks: HookTemplate[] = [];

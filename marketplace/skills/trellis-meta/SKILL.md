@@ -1,98 +1,35 @@
 ---
 name: trellis-meta
-description: "Meta-skill for understanding and customizing Mindfold Trellis — the all-in-one AI workflow system for 11 AI coding platforms (Claude Code, Cursor, OpenCode, iFlow, Codex, Kilo, Kiro, Gemini CLI, Antigravity, Qoder, CodeBuddy). Documents the original Trellis system design including architecture, commands, hooks, multi-agent pipelines, monorepo support, and task lifecycle hooks. Use when understanding Trellis architecture, customizing workflows, adding commands or agents, troubleshooting issues, or adapting Trellis to specific projects. Modifications should be recorded in a project-local trellis-local skill, not here."
+description: "Meta-skill for understanding and customizing the Trellis workflow and its six built-in platform integrations. Documents the original Trellis system design including architecture, commands, hooks, multi-agent pipelines, monorepo support, and task lifecycle hooks. Use when understanding Trellis architecture, customizing workflows, adding commands or agents, troubleshooting issues, or adapting Trellis to specific projects. Modifications should be recorded in a project-local trellis-local skill, not here."
 ---
 
 # Trellis Meta-Skill
 
-## Version Compatibility
-
-| Item                        | Value            |
-| --------------------------- | ---------------- |
-| **Trellis CLI Version**     | 0.4.0-beta.8     |
-| **Skill Last Updated**      | 2026-03-24       |
-| **Min Claude Code Version** | 1.0.0+           |
-| **Min Node.js Version**     | >=18.17.0        |
-
-> ⚠️ **Version Mismatch Warning**: If your Trellis CLI version differs from above, some features may not work as documented. Run `trellis --version` to check.
-
----
-
 ## Platform Compatibility
 
-### Feature Support Matrix
+Heap includes six built-in integrations. Shared workflow data lives under
+`.trellis/`; an unlisted platform can use that data through its own
+project-local instructions and files.
 
-| Feature                     | Claude Code | iFlow   | Cursor     | OpenCode   | Codex         | Kilo       | Kiro       | Gemini CLI | Antigravity  | Qoder      | CodeBuddy  |
-| --------------------------- | ----------- | ------- | ---------- | ---------- | ------------- | ---------- | ---------- | ---------- | ------------ | ---------- | ---------- |
-| **Core Systems**            |             |         |            |            |               |            |            |            |              |            |            |
-| Workspace system            | ✅ Full     | ✅ Full | ✅ Full    | ✅ Full    | ✅ Full       | ✅ Full    | ✅ Full    | ✅ Full    | ✅ Full      | ✅ Full    | ✅ Full    |
-| Task system                 | ✅ Full     | ✅ Full | ✅ Full    | ✅ Full    | ✅ Full       | ✅ Full    | ✅ Full    | ✅ Full    | ✅ Full      | ✅ Full    | ✅ Full    |
-| Spec system                 | ✅ Full     | ✅ Full | ✅ Full    | ✅ Full    | ✅ Full       | ✅ Full    | ✅ Full    | ✅ Full    | ✅ Full      | ✅ Full    | ✅ Full    |
-| Commands/Skills             | ✅ Full     | ✅ Full | ✅ Full    | ✅ Full    | ✅ Skills     | ✅ Full    | ✅ Skills  | ✅ TOML    | ✅ Workflows | ✅ Skills  | ✅ Full    |
-| Agent definitions           | ✅ Full     | ✅ Full | ⚠️ Manual  | ✅ Full    | ✅ TOML       | ⚠️ Manual  | ⚠️ Manual  | ⚠️ Manual  | ⚠️ Manual    | ⚠️ Manual  | ⚠️ Manual  |
-| Shared agent skills         | —           | —       | —          | —          | ✅ Full       | —          | —          | —          | —            | —          | —          |
-| **Hook-Dependent Features** |             |         |            |            |               |            |            |            |              |            |            |
-| SessionStart hook           | ✅ Full     | ✅ Full | ❌ None    | ❌ None    | ⚠️ Optional   | ❌ None    | ❌ None    | ❌ None    | ❌ None      | ❌ None    | ❌ None    |
-| PreToolUse hook             | ✅ Full     | ✅ Full | ❌ None    | ❌ None    | ❌ None       | ❌ None    | ❌ None    | ❌ None    | ❌ None      | ❌ None    | ❌ None    |
-| SubagentStop hook           | ✅ Full     | ✅ Full | ❌ None    | ❌ None    | ❌ None       | ❌ None    | ❌ None    | ❌ None    | ❌ None      | ❌ None    | ❌ None    |
-| Auto context injection      | ✅ Full     | ✅ Full | ❌ Manual  | ❌ Manual  | ❌ Manual     | ❌ Manual  | ❌ Manual  | ❌ Manual  | ❌ Manual    | ❌ Manual  | ❌ Manual  |
-| Ralph Loop                  | ✅ Full     | ✅ Full | ❌ None    | ❌ None    | ❌ None       | ❌ None    | ❌ None    | ❌ None    | ❌ None      | ❌ None    | ❌ None    |
-| **Multi-Agent/Session**     |             |         |            |            |               |            |            |            |              |            |            |
-| Multi-Agent (current dir)   | ✅ Full     | ✅ Full | ⚠️ Limited | ⚠️ Limited | ⚠️ Limited    | ⚠️ Limited | ⚠️ Limited | ⚠️ Limited | ⚠️ Limited   | ⚠️ Limited | ⚠️ Limited |
-| Multi-Session (worktrees)   | ✅ Full     | ✅ Full | ❌ None    | ❌ None    | ❌ None       | ❌ None    | ❌ None    | ❌ None    | ❌ None      | ❌ None    | ❌ None    |
+| Platform | Init flag | Main project files |
+| --- | --- | --- |
+| Claude Code | `--claude` | `.claude/` |
+| Codex | `--codex` | `.codex/`, `.agents/skills/` |
+| GitHub Copilot | `--copilot` | `.github/copilot/`, `.github/agents/`, `.github/prompts/`, `.github/skills/` |
+| OpenCode | `--opencode` | `.opencode/` |
+| DeepSeek Harness (dsh) | `--dsh` | `.dsh/skills/`, `.agents/skills/` |
+| Oh My Pi | `--omp` | `.omp/` |
 
-### Legend
+Each integration uses the platform's own skills, commands, agents, hooks, or
+extension points. Codex hooks require activation in the user's Codex config;
+dsh loads skills and executes the workflow inline. Use `trellis init --help`
+for current options or `--core-only` to install just the shared workflow.
 
-- ✅ **Full**: Feature works as documented
-- ⚠️ **Limited/Manual**: Works but requires manual steps
-- ❌ **None/Manual**: Not supported or requires manual workaround
+Existing files from integrations that are no longer built in remain in the
+project when updating. Project-local customizations should be maintained in
+project-owned files.
 
-### Platform Categories
-
-#### Full Hook Support (Claude Code, iFlow)
-
-All features work as documented. Hooks provide automatic context injection and quality enforcement. iFlow shares the same Python hook system as Claude Code.
-
-#### Partial Hook Support (Codex)
-
-- **Works**: Workspace, tasks, specs, skills (`.codex/skills/` + `.agents/skills/` shared layer), TOML agent definitions (`.codex/agents/`), optional SessionStart hook
-- **Doesn't work**: PreToolUse, SubagentStop, Ralph Loop, Multi-Session
-- **Note**: SessionStart hook requires `codex_hooks = true` in `~/.codex/config.toml`
-
-#### Commands Only (Cursor, OpenCode, Kilo, Kiro, Gemini CLI, Antigravity, Qoder, CodeBuddy)
-
-- **Works**: Workspace, tasks, specs, commands/skills (platform-specific format)
-- **Doesn't work**: Hooks, auto-injection, Ralph Loop, Multi-Session
-- **Workaround**: Manually read spec files at session start; no automatic quality gates
-- **Note**: Each platform uses its own command format (Kiro/Qoder use Skills, Gemini uses TOML, Antigravity uses Workflows, CodeBuddy uses nested Markdown commands)
-
-### Designing for Portability
-
-When customizing Trellis, consider platform compatibility:
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                 PORTABLE (All 11 Platforms)                  │
-│  - .trellis/workspace/    - .trellis/tasks/                 │
-│  - .trellis/spec/         - Platform commands/skills        │
-│  - File-based configs     - JSONL context files             │
-│  - config.yaml            - Monorepo packages support       │
-└─────────────────────────────────────────────────────────────┘
-                              │
-┌─────────────────────────────▼───────────────────────────────┐
-│         SHARED AGENT SKILLS (agentskills.io standard)       │
-│  - .agents/skills/          (Codex + universal agent CLIs)  │
-└─────────────────────────────┬───────────────────────────────┘
-                              │
-┌─────────────────────────────▼───────────────────────────────┐
-│              HOOK-CAPABLE (Claude Code + iFlow)              │
-│  - .claude/hooks/ or .iflow/hooks/                          │
-│  - settings.json hook configuration                         │
-│  - Auto context injection   - SubagentStop control          │
-│  - Ralph Loop               - Multi-Session worktrees       │
-│  - Task lifecycle hooks     - Dynamic spec discovery        │
-└─────────────────────────────────────────────────────────────┘
-```
+See `references/meta/platform-compatibility.md` for more detail.
 
 ---
 
@@ -335,7 +272,7 @@ Maintain coding standards that get injected to agents. Supports both single-repo
 
 Automatically inject context and enforce quality.
 
-**Claude Code / iFlow Hooks** (settings.json):
+**Claude Code Hooks** (settings.json):
 
 | Hook                  | When                           | Purpose                                    |
 | --------------------- | ------------------------------ | ------------------------------------------ |
@@ -417,7 +354,7 @@ Reference documents are organized by platform compatibility:
 
 ```
 references/
-├── core/              # All Platforms (Claude Code, Cursor, etc.)
+├── core/              # Shared core systems
 ├── claude-code/       # Claude Code Only
 ├── how-to-modify/     # Modification Guides
 └── meta/              # Documentation & Templates

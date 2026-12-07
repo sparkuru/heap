@@ -31,11 +31,13 @@ they provide guidance rather than a separate executable state machine.
 - [ ] pick some useful commits to impl.
 - [ ] my changes
     - [x] `.trellis/` -> `.heap/`
-    - [ ] a migration tool to upgrade existing `.trellis/`.
+    - [ ] a migration tool to upgrade existing `.trellis/`
+    - [ ] trimmed the platform list down to a few built-in platforms: `codex`, `claude code`, `github copilot`, `opencode`, `deepseek harness`, `oh my pi`
 - [ ] my designs
     - [ ] impl `trellis todo` to quick append/show some ideas while a task is in progress.
     - [ ] impl `trellis plus` [procedure](https://github.com/sparkuru/genshin/tree/main/tsuki/21-agent-skills/share/trellis-plus) into `trellis init`
     - [ ] better `trellis init` UX
+      - [ ] the anonying `00-bootstrap-guidelines/`
     - [ ] MCPs
     - [ ] IAC (Inter-Agent Communication), for example, some works codex wont do, then request codex design the handoff, another agent will continue.
 - [ ] impl `workflow mode`: learning, discussion, and creative work. each with its own process and completion criteria.

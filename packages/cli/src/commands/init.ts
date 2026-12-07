@@ -432,7 +432,7 @@ listed in per-task jsonl manifests. Empty spec = sub-agents write generic
 code. Real spec = sub-agents match the team's actual patterns.
 
 Don't dump instructions. Open with a short greeting, figure out if the repo
-has any existing convention docs (CLAUDE.md, .cursorrules, etc.), and drive
+has any existing convention docs (AGENTS.md, CLAUDE.md, etc.), and drive
 the rest conversationally.
 
 ---
@@ -494,14 +494,9 @@ usually much faster than documenting from scratch.
 |------|------|
 | \`CLAUDE.md\` / \`CLAUDE.local.md\` | Claude Code |
 | \`AGENTS.md\` | Codex / Claude Code / agent-compatible tools |
-| \`.cursorrules\` | Cursor |
-| \`.cursor/rules/*.mdc\` | Cursor (rules directory) |
-| \`.windsurfrules\` | Windsurf |
-| \`.clinerules\` | Cline |
-| \`.roomodes\` | Roo Code |
 | \`.github/copilot-instructions.md\` | GitHub Copilot |
 | \`.vscode/settings.json\` → \`github.copilot.chat.codeGeneration.instructions\` | VS Code Copilot |
-| \`CONVENTIONS.md\` / \`.aider.conf.yml\` | aider |
+| \`CONVENTIONS.md\` | Project conventions |
 | \`CONTRIBUTING.md\` | General project conventions |
 | \`.editorconfig\` | Editor formatting rules |
 
@@ -557,7 +552,7 @@ After archive, every new developer who joins this project will get a
 "Welcome to Trellis! Your init just set me up to help you fill the project
 spec — a one-time setup so every future AI session follows the team's
 conventions instead of writing generic code. Before we start, do you have
-any existing convention docs (CLAUDE.md, .cursorrules, CONTRIBUTING.md,
+any existing convention docs (AGENTS.md, CLAUDE.md, CONTRIBUTING.md,
 etc.) I can pull from, or should I scan the codebase from scratch?"
 `;
 
@@ -692,7 +687,7 @@ they engage.
 
 ### 1. What Trellis is + the workflow
 
-Trellis is a workflow layer over Claude Code / Cursor / etc. that keeps AI
+Trellis is a workflow layer for coding agents that keeps AI
 agents consistent with project-specific conventions instead of writing generic
 code every session.
 
@@ -1039,30 +1034,13 @@ async function maybePromptStatuslineOptIn(
 }
 
 interface InitOptions {
-  cursor?: boolean;
   claude?: boolean;
   opencode?: boolean;
   codex?: boolean;
-  kilo?: boolean;
-  kiro?: boolean;
-  gemini?: boolean;
-  antigravity?: boolean;
-  devin?: boolean;
-  /** Deprecated alias for `devin` — Windsurf was renamed to Devin. */
-  windsurf?: boolean;
-  qoder?: boolean;
-  codebuddy?: boolean;
   copilot?: boolean;
-  droid?: boolean;
   dsh?: boolean;
-  pi?: boolean;
-  reasonix?: boolean;
-  zcode?: boolean;
-  trae?: boolean;
   omp?: boolean;
-  grok?: boolean;
-  kimi?: boolean;
-  snow?: boolean;
+  coreOnly?: boolean;
   yes?: boolean;
   user?: string;
   force?: boolean;
@@ -1157,15 +1135,14 @@ export async function init(options: InitOptions): Promise<void> {
   if (options.emptySpec && (options.template || options.overwrite || options.append)) {
     throw new Error("--empty-spec cannot be combined with --template, --overwrite, or --append.");
   }
-  let emptySpec = options.emptySpec ?? false;
-
-  // Deprecated alias: --windsurf → --devin (Windsurf was renamed to Devin).
-  // Normalize here too so programmatic callers (not just the CLI action) map
-  // correctly. The CLI action prints the deprecation notice.
-  if (options.windsurf) {
-    options.devin = true;
-    delete options.windsurf;
+  if (
+    options.coreOnly &&
+    (options.withStatusline ||
+      getInitToolChoices().some((tool) => options[tool.key]))
+  ) {
+    throw new Error("--core-only cannot be combined with a platform flag or --with-statusline.");
   }
+  let emptySpec = options.emptySpec ?? false;
 
   const cwd = process.cwd();
   const isFirstInit = !fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW));
@@ -1181,7 +1158,7 @@ export async function init(options: InitOptions): Promise<void> {
   console.log(chalk.cyan(`\n${banner.trimEnd()}`));
   console.log(
     chalk.gray(
-      "\n   All-in-one AI framework & toolkit for Claude Code & Cursor\n",
+      "\n   AI-assisted development workflow framework\n",
     ),
   );
 
@@ -1579,11 +1556,13 @@ export async function init(options: InitOptions): Promise<void> {
 
   let tools: string[];
 
-  if (explicitTools.length > 0) {
+  if (options.coreOnly) {
+    tools = [];
+  } else if (explicitTools.length > 0) {
     // Explicit flags take precedence (works with or without -y)
     tools = explicitTools;
   } else if (options.yes) {
-    // No explicit tools + -y: default to Cursor and Claude
+    // No explicit tools + -y: use the registry defaults.
     tools = TOOLS.filter((t) => t.defaultChecked).map((t) => t.key);
   } else {
     // Interactive mode
@@ -1605,13 +1584,6 @@ export async function init(options: InitOptions): Promise<void> {
   // Treat unknown project type as fullstack
   const projectType: ProjectType =
     detectedType === "unknown" ? "fullstack" : detectedType;
-
-  if (tools.length === 0) {
-    console.log(
-      chalk.yellow("No tools selected. At least one tool is required."),
-    );
-    return;
-  }
 
   // Opt-in Claude Code statusLine: confirm interactively when the flag wasn't passed
   await maybePromptStatuslineOptIn(options, tools);

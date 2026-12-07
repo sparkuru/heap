@@ -70,7 +70,7 @@ Note that `force` / `skipAll` / `createNew` are mutually exclusive in spirit but
 | Per-platform files | `configurators/index.ts:collectPlatformTemplates` for each detected platform via `configurators/index.ts:getConfiguredPlatforms` |
 | `.claude/settings.json` `statusLine` | preserved through `commands/update.ts:preserveExistingClaudeStatusLine` |
 
-Platforms are auto-discovered by directory existence in `cwd`. There is one exception: if `commands/update.ts:needsCodexUpgrade` returns true (legacy Trellis tracked `.agents/skills/` but no `.codex/` exists yet), `commands/update.ts:update` passes `extraPlatforms: new Set(["codex"])` to force Codex template collection so the upgrade can create `.codex/`.
+Platforms are detected from receipt entries that match a current platform's collected templates within its private config directory; a directory alone is not sufficient. There is one exception: if `commands/update.ts:needsCodexUpgrade` recognizes an unambiguous legacy Codex installation (tracked command-as-skill markers but no `.codex/`), `commands/update.ts:update` passes `extraPlatforms: new Set(["codex"])` to force Codex template collection so the upgrade can create `.codex/`.
 
 After collection, `collectTemplateFiles` runs two final passes:
 
@@ -136,6 +136,16 @@ as user-managed instead of auto-updating it back to bundled native workflow.
 | `changedFiles` | disk differs from template; stored hash absent or stale → user edited; needs decision |
 
 This bucketing is the basis for both the printed plan and the write phase.
+
+### Retired integrations
+
+Update recognizes historical retired-platform paths only to preserve their
+files and receipt entries and to display a notice. Those entries are inert:
+historical renames and safe-file-deletes must not act on them, and removal
+planners must not treat them as authority to delete files. Retained platforms
+continue to update. Shared `.agents/skills/` records in a legacy project also
+remain available; do not infer an old Codex installation solely from shared
+skills when a retired integration could have written the same files.
 
 For `.codex/agents/trellis-*.toml`, model-only customization is an additional
 safe case: compare the stored hash to the recognized pristine content after
@@ -384,15 +394,15 @@ Migrations are forward-only. A user who downgrades while staying on the same maj
 
 ### Codex two-layer upgrade
 
-Old Trellis used `.agents/skills/` as the Codex configDir; current Trellis uses `.codex/` plus a shared `.agents/skills/` layer. `commands/update.ts:needsCodexUpgrade` detects the legacy state by looking for command-as-skill marker entries (`trellis-continue/SKILL.md`, `trellis-finish-work/SKILL.md`) in the hash file, then excludes any configured non-Codex platform whose current template collector declares those same marker paths. Current non-Codex platforms with a private command surface, such as ZCode, must not declare those marker paths under `.agents/skills`; this keeps combined installs from producing hash churn and keeps the Codex legacy detector unambiguous. When legacy Codex is detected, `update()` injects `codex` into `extraPlatforms` so `collectTemplateFiles` produces the missing `.codex/` files.
+Old Trellis used `.agents/skills/` as the Codex configDir; current Trellis uses `.codex/` plus a shared `.agents/skills/` layer. `commands/update.ts:needsCodexUpgrade` detects the legacy state by looking for command-as-skill marker entries (`trellis-continue/SKILL.md`, `trellis-finish-work/SKILL.md`) in the hash file, then excludes any configured non-Codex platform whose current collector declares those paths. Old Gemini, Pi, and Kimi integrations also owned the shared root, so their tracked presence makes the old Codex markers ambiguous and suppresses automatic Codex backfill. Other retired integrations do not suppress it. When legacy Codex is detected, `update()` adds `codex` to `extraPlatforms` so collection produces the missing `.codex/` files.
 
 General platform detection also uses template hashes, but with a stricter
 ownership intersection: a platform counts only when the manifest contains a
 path declared by that platform's current `collectTemplates()` output and the
 path is under its private `configDir`. Shared `.agents/skills/` entries cannot
-activate Codex, Gemini, Pi, or Kimi, and native platform directories cannot
-activate themselves. Keep both filters; dropping either one can create bogus
-platform detections and unsafe update/uninstall plans.
+by themselves activate a current platform, and native platform directories
+cannot activate themselves. Keep both filters; dropping either one can create
+bogus platform detections and unsafe update or ablation plans.
 
 ### Things that look like bugs but aren't
 

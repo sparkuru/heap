@@ -1,5 +1,5 @@
 /**
- * Shared ownership-aware removal planning used by `uninstall` and `ablate`.
+ * Ownership-aware removal planning used by `ablate`.
  *
  * The template hash manifest is the ownership boundary. This module deliberately
  * keeps planning pure with respect to mutations: it reads manifest-listed files,
@@ -9,8 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { DIR_NAMES, FILE_NAMES } from "../constants/paths.js";
-import { ALL_MANAGED_DIRS } from "../configurators/index.js";
+import { FILE_NAMES } from "../constants/paths.js";
 import {
   COPILOT_INSTRUCTIONS_BLOCK_END,
   COPILOT_INSTRUCTIONS_BLOCK_START,
@@ -21,11 +20,9 @@ import {
   scrubHooksJson,
   scrubManagedMarkdownBlock,
   scrubOpencodePackageJson,
-  scrubPiSettings,
   type ScrubResult,
 } from "./uninstall-scrubbers.js";
 import {
-  cleanupEmptyDirs,
   TRELLIS_BLOCK_END,
   TRELLIS_BLOCK_START,
 } from "./managed-paths.js";
@@ -157,8 +154,8 @@ export function assertSafeManagedPath(
 }
 
 /**
- * Build the one structured-file registry shared by permanent uninstall and
- * reversible ablation. Keep path ownership here; scrubber behavior remains in
+ * Build the structured-file registry for reversible ablation. Keep path
+ * ownership here; scrubber behavior remains in
  * `uninstall-scrubbers.ts`.
  */
 export function buildStructuredFileSpecs(): Map<string, StructuredFileSpec> {
@@ -166,12 +163,7 @@ export function buildStructuredFileSpecs(): Map<string, StructuredFileSpec> {
     ...(
       [
         ".claude/settings.json",
-        ".gemini/settings.json",
-        ".factory/settings.json",
-        ".codebuddy/settings.json",
-        ".qoder/settings.json",
         ".codex/hooks.json",
-        ".trae/hooks.json",
       ] as const
     ).map(
       (posixPath): StructuredFileSpec => ({
@@ -181,7 +173,7 @@ export function buildStructuredFileSpecs(): Map<string, StructuredFileSpec> {
           scrubHooksJson(content, deletedPaths, "nested"),
       }),
     ),
-    ...([".cursor/hooks.json", ".github/copilot/hooks.json"] as const).map(
+    ...([".github/copilot/hooks.json"] as const).map(
       (posixPath): StructuredFileSpec => ({
         posixPath,
         reason: "Strip trellis hooks; preserve user fields",
@@ -193,12 +185,6 @@ export function buildStructuredFileSpecs(): Map<string, StructuredFileSpec> {
       posixPath: ".opencode/package.json",
       reason: "Remove @opencode-ai/plugin dep; preserve other deps",
       scrub: (content) => scrubOpencodePackageJson(content),
-    },
-    {
-      posixPath: ".pi/settings.json",
-      reason:
-        "Strip trellis extension/skills/prompts entries; preserve user fields",
-      scrub: (content) => scrubPiSettings(content),
     },
     {
       posixPath: ".codex/config.toml",
@@ -300,76 +286,4 @@ export function buildManagedRemovalPlan(
     removeTrellisDir: true,
     allPosixPaths,
   };
-}
-
-/**
- * Preserve the uninstall execution semantics after planner extraction. Ablate
- * uses the same plan but applies its own backup/rollback transaction around it.
- */
-export function executeManagedRemovalPlan(
-  cwd: string,
-  plan: ManagedRemovalPlan,
-): { deletedFiles: number; modifiedFiles: number; deletedDirs: number } {
-  let deletedFiles = 0;
-  let modifiedFiles = 0;
-
-  for (const modification of plan.modifications) {
-    fs.writeFileSync(modification.absPath, modification.result.content);
-    modifiedFiles += 1;
-  }
-
-  const deletedDirCandidates = new Set<string>();
-  for (const deletion of plan.deletions) {
-    if (deletion.missing) continue;
-    try {
-      fs.unlinkSync(deletion.absPath);
-      deletedFiles += 1;
-      deletedDirCandidates.add(path.posix.dirname(deletion.posixPath));
-    } catch {
-      // Preserve uninstall's best-effort behavior for individual unlink errors.
-    }
-  }
-
-  let deletedDirs = 0;
-  if (plan.removeTrellisDir) {
-    const trellisDir = path.join(cwd, DIR_NAMES.WORKFLOW);
-    if (lstatIfPresent(trellisDir)) {
-      fs.rmSync(trellisDir, { recursive: true, force: true });
-      deletedDirs += 1;
-    }
-  }
-
-  for (const dirPosix of deletedDirCandidates) {
-    if (dirPosix === "." || dirPosix === "") continue;
-    cleanupEmptyDirs(cwd, dirPosix);
-  }
-
-  const sortedManagedDirs = [...ALL_MANAGED_DIRS]
-    .filter((dir) => dir !== DIR_NAMES.WORKFLOW)
-    .sort((left, right) => right.split("/").length - left.split("/").length);
-  for (const managedDir of sortedManagedDirs) {
-    const abs = path.join(cwd, ...managedDir.split("/"));
-    if (!fs.existsSync(abs)) continue;
-    try {
-      const stat = fs.statSync(abs);
-      if (!stat.isDirectory()) continue;
-      if (fs.readdirSync(abs).length !== 0) continue;
-      fs.rmdirSync(abs);
-      deletedDirs += 1;
-
-      let parentPosix = path.posix.dirname(managedDir);
-      while (parentPosix !== "." && parentPosix.length > 0) {
-        const parentAbs = path.join(cwd, ...parentPosix.split("/"));
-        if (!fs.existsSync(parentAbs)) break;
-        if (fs.readdirSync(parentAbs).length !== 0) break;
-        fs.rmdirSync(parentAbs);
-        deletedDirs += 1;
-        parentPosix = path.posix.dirname(parentPosix);
-      }
-    } catch {
-      // Preserve uninstall's best-effort directory cleanup semantics.
-    }
-  }
-
-  return { deletedFiles, modifiedFiles, deletedDirs };
 }

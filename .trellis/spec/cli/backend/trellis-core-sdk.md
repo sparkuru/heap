@@ -200,6 +200,6 @@ Rule of thumb when changing task behavior:
   writers together.
 - New **behavior** on existing fields (flags, rendering, warnings) → Python
   (template + dogfood copies) only; core needs nothing.
-- The only template code with a genuine dual implementation is sub-agent context
-  injection (Python shared hook ↔ Pi extension) — see the Context Injection
-  Limits Contract in platform-integration.md.
+- Sub-agent context injection has separate shared Python, OpenCode, and OMP
+  implementations — see the Context Injection Limits Contract in
+  platform-integration.md for their common limits and format differences.

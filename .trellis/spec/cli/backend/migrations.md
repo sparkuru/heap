@@ -95,7 +95,7 @@ src/migrations/
 - 自动批量更新 hash 追踪
 - 移动后自动清理空的源目录
 - 嵌套目录按深度优先处理（避免父目录先移动导致子目录找不到）
-- 目标目录不存在时，是否自动执行取决于归属：只有当 manifest 记录了 `from` 目录下的文件（即这个目录是 trellis 自己建的）才会 `auto`；否则视为可能是用户自建的同名目录（例如真实的 `.windsurf/` 编辑器配置），路由到 `skip`（即使 `--force` 也不执行）。详见下方分类逻辑与 [Filesystem Safety](./filesystem-safety.md)。
+- 目标目录不存在时，是否自动执行取决于归属：只有当 manifest 记录了 `from` 目录下的文件才会 `auto`；否则视为可能是用户自建的同名目录，路由到 `skip`（即使 `--force` 也不执行）。退役平台路径在分类前被过滤，不受此规则授权。详见下方分类逻辑与 [Filesystem Safety](./filesystem-safety.md)。
 
 ### safe-file-delete 示例
 
@@ -111,7 +111,7 @@ src/migrations/
 **工作机制**：
 - **无需 `--migrate`** — 在每次 `trellis update` 时自动执行
 - **Hash 校验** — 只有当文件内容的 SHA256 匹配 `allowed_hashes` 中的某个值时才删除
-- **版本无关** — 从所有 manifest 收集 safe-file-delete 条目，不受版本范围限制
+- **版本无关** — 从所有 manifest 收集符合条件的 safe-file-delete 条目，不受版本范围限制；退役平台路径及存在退役平台时的共享 skills 路径会先被排除
 - 删除后自动清理 hash 记录和空目录
 
 **分类逻辑**：
@@ -180,7 +180,7 @@ src/migrations/
 update:
   skip:
     - .claude/commands/trellis/my-custom.md
-    - .cursor/commands/
+    - .codex/agents/
 ```
 
 - 支持文件路径和目录路径（目录路径以 `/` 结尾，匹配所有子文件）
@@ -196,7 +196,7 @@ update:
 
 ### Manifest ownership contract (CRITICAL — data loss prevention)
 
-`.template-hashes.json` is the **single source of truth** for `trellis uninstall`. Every key listed there gets `fs.unlinkSync`'d at uninstall time. Therefore the manifest must contain **only files trellis actually wrote during init / update — never files that merely happen to exist under a managed directory**.
+`.template-hashes.json` records template baselines used by `trellis update` and the ownership-aware `trellis ablate` planner. It must contain only files Trellis actually wrote during init/update, never files that merely happen to exist under a managed directory. `trellis uninstall` does not select files from this receipt: it removes the framework directory and its managed `AGENTS.md` block only.
 
 #### Why this matters
 
@@ -206,7 +206,7 @@ update:
 - `.claude/projects/<sanitized-cwd>/*.jsonl` — Claude Code conversation history
 - User-added `.codex/skills/<name>/`, `.claude/agents/<name>/`
 
-If `initializeHashes` walks these dirs and hashes everything, uninstall faithfully deletes user data. Real reported incidents: GitHub Issue #221 (`.codex/sessions/` wiped), PR #271 (pre-existing `AGENTS.md` wiped).
+If `initializeHashes` walks these dirs and hashes everything, later receipt-driven update or ablation can treat user data as managed. Older uninstall behavior also deleted such data; reported incidents include GitHub Issue #221 (`.codex/sessions/` wiped) and PR #271 (pre-existing `AGENTS.md` wiped).
 
 #### Required contract
 
@@ -279,16 +279,18 @@ Tests must cover fresh and existing monorepos; skip, append, overwrite and repea
 
 #### Self-heal contract: `pruneOrphanManifestKeys`
 
-Existing users may have poisoned manifests from older trellis versions. `pruneOrphanManifestKeys(cwd, configuredPlatforms, hashes, opts)` runs at the top of both `trellis update` AND `trellis uninstall` (before plan classification) and prunes orphan keys.
+Existing users may have poisoned manifests from older Trellis versions. `pruneOrphanManifestKeys(cwd, configuredPlatforms, hashes, opts)` runs before update and ablation planning. Uninstall does not read or prune the receipt.
 
 **Preserve set** (a key is kept iff one of):
 
 1. Starts with `.trellis/` (walk-managed)
 2. Path appears in `PLATFORM_FUNCTIONS[id].collectTemplates()` output for ANY configured platform
-3. Path appears in `from` or `to` of ANY migration manifest entry (across all `migrations/manifests/*.json`, not just pending) — must preserve so rename/delete migration logic still has a hash to compare against
+3. Path appears in `from` or `to` of a migration manifest entry (across all `migrations/manifests/*.json`, not just pending), subject to the retired-platform rules below
 4. Path is `AGENTS.md` AND the file on disk contains `TRELLIS_BLOCK_START` + `TRELLIS_BLOCK_END` markers, OR the file is missing. Files lacking markers are treated as user-owned and pruned.
 
-`options.persist: false` for dry-run paths (e.g. `uninstall --dry-run`).
+Retired-platform paths are preserved only for update via `preserveRetired`, so their records survive without authorizing destructive operations. When a retired integration is present, update also preserves shared skill records; ablation keeps a shared-skill entry only if a configured retained platform's collector owns it. Historical migration entries do not override these guards.
+
+Use `options.persist: false` when the caller must not rewrite the receipt, including dry-run planning.
 
 #### Wrong vs Correct
 
@@ -315,7 +317,7 @@ Even with the manifest contract above, `trellis init` and `trellis uninstall` re
 
 - Integration: pre-populate user files under `.codex/`, `.claude/`, `.opencode/`, run init+uninstall, assert user data preserved.
 - Integration: pre-existing `AGENTS.md` (skip-existing path), uninstall preserves it.
-- Integration: poisoned manifest (manually injected key) → update OR uninstall prunes it, user file survives.
+- Integration: poisoned manifest (manually injected key) → update prunes it and the user file survives; uninstall leaves all platform files intact without using the receipt.
 - Unit: `recordWrite` instrumentation — new/overwrite recorded, identical/skip/append NOT recorded.
 - Unit: `pruneOrphanManifestKeys` — preserves all four classes above; rewrites manifest only when pruned.length > 0.
 - Unit: `isCwdHomedir` — symlinked home matches; subdirectory does NOT match; Windows case-insensitive.

@@ -1,11 +1,11 @@
 import { AI_TOOLS } from "../types/ai-tools.js";
 import {
   COPILOT_INSTRUCTIONS_PATH,
+  getAllAgents,
   getAllHooks,
   getCopilotInstructions,
   getHooksConfig,
 } from "../templates/copilot/index.js";
-import { getAllAgents as getCursorAgents } from "../templates/cursor/index.js";
 import {
   resolvePlaceholders,
   resolveCommands,
@@ -51,10 +51,9 @@ export function collectCopilotTemplates(): Map<string, string> {
   for (const [k, v] of collectSharedHooks(".github/copilot/hooks", "copilot")) {
     files.set(k, v);
   }
-  // Agents: reuse Cursor content + prepend pull-based prelude, then
-  // normalize Cursor's Claude-style tools frontmatter for Copilot.
+  // Agents use a pull-based prelude and Copilot-compatible tools frontmatter.
   for (const agent of applyPullBasedPreludeMarkdown(
-    normalizeCopilotMarkdownAgents(getCursorAgents()),
+    normalizeCopilotMarkdownAgents(getAllAgents()),
   )) {
     files.set(`.github/agents/${agent.name}.agent.md`, agent.content);
   }

@@ -7,7 +7,7 @@
  *   - init's manifest only contains paths trellis actually wrote
  *   - uninstall does not touch user-owned files under platform-managed dirs
  *   - homedir guard refuses init/uninstall in $HOME
- *   - poisoned-manifest self-heal works on both update and uninstall entry
+ *   - update prunes poisoned receipt entries and uninstall ignores them
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -192,16 +192,15 @@ describe("init + uninstall: manifest accuracy + homedir guard", () => {
     expect(after).toContain("Always rebase.");
   });
 
-  it("#R1.7 uninstall still deletes a tracked AGENTS.md that is only the Trellis block", async () => {
-    // Normal case: user never edited AGENTS.md, so once the block is stripped
-    // nothing user-authored remains and the file is removed.
+  it("#R1.7 uninstall leaves AGENTS.md when it only contains the Trellis block", async () => {
     await init({ yes: true, claude: true, force: true });
     const agentsPath = path.join(tmpDir, "AGENTS.md");
     expect(fs.existsSync(agentsPath)).toBe(true);
 
     await uninstall({ yes: true });
 
-    expect(fs.existsSync(agentsPath)).toBe(false);
+    expect(fs.existsSync(agentsPath)).toBe(true);
+    expect(fs.readFileSync(agentsPath, "utf-8").trim()).toBe("");
   });
 
   // ----- R3: poisoned-manifest self-heal -----
@@ -232,10 +231,8 @@ describe("init + uninstall: manifest accuracy + homedir guard", () => {
     expect(fs.existsSync(userFile)).toBe(true);
   });
 
-  it("#R3.2 uninstall self-heals + preserves user file even without prior update", async () => {
-    // Most catastrophic path: user has poisoned manifest from old install
-    // and runs `trellis uninstall` directly. Prune must fire before plan
-    // build, otherwise the user file gets unlinked.
+  it("#R3.2 uninstall preserves user file even with a poisoned receipt", async () => {
+    // The receipt is not authority to remove platform files on uninstall.
     await init({ yes: true, claude: true, force: true });
 
     const userFile = path.join(

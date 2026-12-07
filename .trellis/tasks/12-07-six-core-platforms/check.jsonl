@@ -1,0 +1,6 @@
+{"file":".trellis/spec/cli/backend/platform-integration.md","reason":"Retained platform integration contract"}
+{"file":".trellis/spec/cli/backend/commands-update.md","reason":"Upgrade and receipt safety"}
+{"file":".trellis/spec/cli/backend/filesystem-safety.md","reason":"Project file ownership and safe mutation"}
+{"file":".trellis/spec/cli/unit-test/conventions.md","reason":"Test behavior and repository verification conventions"}
+{"file":".trellis/spec/cli/unit-test/integration-patterns.md","reason":"Real CLI and filesystem integration checks"}
+{"file":".trellis/tasks/12-07-six-core-platforms/research/platform-cutover-inventory.md","reason":"Existing dependencies and pre-change observations"}

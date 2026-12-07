@@ -99,19 +99,11 @@ Both regexes MUST use the `\1` backreference variant — `[workflow-state:([A-Za
    for that turn.
 
    `hookEventName` MUST echo the host's per-turn event name or the host's
-   schema validator will reject the payload. The shared hook detects the
-   platform via `_detect_platform()` and emits the matching value:
-
-   | Detected platform | `hookEventName` value |
-   |---|---|
-   | gemini | `BeforeAgent` |
-   | all others (claude, cursor, codex, qoder, codebuddy, droid, copilot, kiro) | `UserPromptSubmit` |
-
-   When adding a new hook-capable platform whose per-turn event name is not
-   `UserPromptSubmit`, extend `_detect_platform()` and the `hook_event_name`
-   selector in `inject-workflow-state.py` (and the OpenCode `.js` plugin if
-   the new platform shares its transform envelope). Do NOT hardcode
-   `UserPromptSubmit` at any new emission site.
+   schema validator will reject the payload. The shared Python hook emits
+   `UserPromptSubmit` for Claude, Codex, and Copilot. `_detect_platform()`
+   resolves their session identity; an explicit platform value may also be
+   supplied by project-local integrations. OpenCode and OMP use their own
+   plugin or extension event formats instead of this Python envelope.
 
 ---
 
@@ -381,17 +373,16 @@ rely on categorical breadcrumb invisibility inside sub-agents.
 | `inject-subagent-context` (`implement.jsonl`/`check.jsonl` + task artifact injection) | ❌ | ✅ | ❌ | ❌ |
 | Pull-based prelude (`shared.ts:buildPullBasedPrelude`) | N/A | N/A | ✅ | fallback |
 
-Hook-inject platforms: claude, cursor, codebuddy, droid, kiro (`agentSpawn`), opencode (JS plugin).
-Pull-prelude platforms: codex, gemini, qoder, copilot.
-Extension-backed platforms: pi.
-Hookless: kilo, antigravity, devin.
+Hook-inject integrations: Claude, Codex (native `SubagentStart`), and OpenCode
+(JS plugin). Copilot uses a pull-based prelude; Codex also has a marker-gated
+pull fallback. OMP uses its extension, and dsh loads workflow skills inline.
 
 **Implication**: sub-agent-required guidance must still be propagated through
 `inject-subagent-context` for hook-inject platforms, `buildPullBasedPrelude` for
-pull-prelude platforms, or the Pi extension's prompt builder for
-extension-backed platforms. All paths must use the same task artifact order:
-jsonl entries -> `prd.md` -> `design.md if present` -> `implement.md if
-present`. Breadcrumb text must additionally be safe if a sub-agent sees it:
+pull-prelude platforms, or OMP's task-context builder. Shared Python and
+OpenCode load JSONL entries before PRD, optional design, and implementation
+artifacts; OMP currently loads `prd.md`, optional `info.md`, then JSONL entries.
+Breadcrumb text must additionally be safe if a sub-agent sees it:
 main-session dispatch guidance must self-exempt `trellis-implement` /
 `trellis-check` readers so they implement or check directly instead of spawning
 nested Trellis sub-agents.

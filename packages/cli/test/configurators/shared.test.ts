@@ -33,13 +33,13 @@ const codexCtx: TemplateContext = {
   cliFlag: "codex",
 };
 
-const cursorCtx: TemplateContext = {
+const noAgentCtx: TemplateContext = {
   cmdRefPrefix: "/trellis-",
   executorAI: "Bash scripts or file reads",
   userActionLabel: "Slash commands",
   agentCapable: false,
   hasHooks: false,
-  cliFlag: "cursor",
+  cliFlag: "opencode",
 };
 
 // ---------------------------------------------------------------------------
@@ -194,7 +194,7 @@ describe("resolvePlaceholders", () => {
     it("resolves with /trellis- prefix (Cursor)", () => {
       const result = resolvePlaceholders(
         "Use {{CMD_REF:finish-work}} when done",
-        cursorCtx,
+        noAgentCtx,
       );
       expect(result).toBe("Use /trellis-finish-work when done");
     });
@@ -274,7 +274,7 @@ describe("resolvePlaceholders", () => {
       });
 
       it("removes block when agentCapable=false", () => {
-        const result = resolvePlaceholders(template, cursorCtx);
+        const result = resolvePlaceholders(template, noAgentCtx);
         expect(result).not.toContain("Call Implement Agent");
         expect(result).toContain("Before");
         expect(result).toContain("After");
@@ -294,7 +294,7 @@ describe("resolvePlaceholders", () => {
       });
 
       it("includes block when agentCapable=false", () => {
-        const result = resolvePlaceholders(template, cursorCtx);
+        const result = resolvePlaceholders(template, noAgentCtx);
         expect(result).toContain("Implement the changes directly");
       });
     });
@@ -354,8 +354,8 @@ describe("resolvePlaceholders", () => {
         expect(result).not.toContain("No agents");
       });
 
-      it("Cursor (no agent, no hooks): inline only", () => {
-        const result = resolvePlaceholders(template, cursorCtx);
+      it("No agent or hooks: inline only", () => {
+        const result = resolvePlaceholders(template, noAgentCtx);
         expect(result).not.toContain("Agents available");
         expect(result).not.toContain("Hook injection");
         expect(result).toContain("No agents, do it inline");
@@ -371,7 +371,7 @@ describe("resolvePlaceholders", () => {
     it("collapses 3+ consecutive blank lines to 2", () => {
       const template =
         "A\n\n{{#AGENT_CAPABLE}}\nRemoved\n{{/AGENT_CAPABLE}}\n\nB";
-      const result = resolvePlaceholders(template, cursorCtx);
+      const result = resolvePlaceholders(template, noAgentCtx);
       expect(result).not.toMatch(/\n{3,}/);
       expect(result).toContain("A");
       expect(result).toContain("B");
@@ -391,7 +391,7 @@ describe("resolvePlaceholders", () => {
       const input = "--platform {{CLI_FLAG}}";
       expect(resolvePlaceholders(input, claudeCtx)).toBe("--platform claude");
       expect(resolvePlaceholders(input, codexCtx)).toBe("--platform codex");
-      expect(resolvePlaceholders(input, cursorCtx)).toBe("--platform cursor");
+      expect(resolvePlaceholders(input, noAgentCtx)).toBe("--platform opencode");
     });
 
     it("substitutes multiple occurrences in one string", () => {
@@ -451,9 +451,9 @@ describe("resolvePlaceholdersNeutral", () => {
       "Run {{CMD_REF:check}} then {{CMD_REF:finish-work}} after coding.";
     const claudeOut = resolvePlaceholdersNeutral(input, claudeCtx);
     const codexOut = resolvePlaceholdersNeutral(input, codexCtx);
-    const cursorOut = resolvePlaceholdersNeutral(input, cursorCtx);
+    const noAgentOut = resolvePlaceholdersNeutral(input, noAgentCtx);
     expect(claudeOut).toBe(codexOut);
-    expect(codexOut).toBe(cursorOut);
+    expect(codexOut).toBe(noAgentOut);
   });
 
   it("still resolves {{PYTHON_CMD}}", () => {
@@ -497,7 +497,7 @@ describe("resolvePlaceholdersNeutral", () => {
     expect(resolvePlaceholdersNeutral(template, claudeCtx)).toContain(
       "Spawn agent",
     );
-    expect(resolvePlaceholdersNeutral(template, cursorCtx)).toContain(
+    expect(resolvePlaceholdersNeutral(template, noAgentCtx)).toContain(
       "Inline edit",
     );
   });
@@ -518,20 +518,20 @@ describe("resolvePlaceholdersNeutral", () => {
 // ---------------------------------------------------------------------------
 
 describe("resolveSkillsNeutral / resolveAllAsSkillsNeutral", () => {
-  it("resolveSkillsNeutral produces byte-identical output for Codex and Gemini", () => {
+  it("resolveSkillsNeutral produces byte-identical output for Codex and DeepSeek Harness", () => {
     const codexSkills = resolveSkillsNeutral(AI_TOOLS.codex.templateContext);
-    const geminiSkills = resolveSkillsNeutral(AI_TOOLS.gemini.templateContext);
-    expect(codexSkills.length).toBe(geminiSkills.length);
+    const dshSkills = resolveSkillsNeutral(AI_TOOLS.dsh.templateContext);
+    expect(codexSkills.length).toBe(dshSkills.length);
     for (let i = 0; i < codexSkills.length; i++) {
-      expect(codexSkills[i].name).toBe(geminiSkills[i].name);
-      expect(codexSkills[i].content).toBe(geminiSkills[i].content);
+      expect(codexSkills[i].name).toBe(dshSkills[i].name);
+      expect(codexSkills[i].content).toBe(dshSkills[i].content);
     }
   });
 
   it("resolveSkillsNeutral renders CMD_REF without platform-specific prefix", () => {
     // The neutral output must not contain platform-prefixed tokens for any
     // command that CMD_REF references in the shared skills (Codex `$name`,
-    // Claude `/trellis:name`, Cursor `/trellis-name`).
+    // Claude `/trellis:name`, dsh `trellis-name`).
     const neutral = resolveSkillsNeutral(AI_TOOLS.codex.templateContext);
     const cmdRefNames = [
       "start",

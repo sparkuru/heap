@@ -31,7 +31,8 @@ trellis restore [--dry-run] [-y|--yes]
 
 This differs from:
 
-- `trellis uninstall`: permanent, best-effort removal with no recovery state;
+- `trellis uninstall`: permanently removes the framework directory and its root
+  `AGENTS.md` block, leaving platform files in place;
 - `TRELLIS_HOOKS=0`: disables supported hooks only, leaving skills, agents,
   commands, specs, workflow, and memory present;
 - `no-trellis`: a prompt convention, not filesystem subtraction;
@@ -42,9 +43,9 @@ This differs from:
 
 The v2 `.trellis/.template-hashes.json` manifest remains authoritative. Before
 planning, the command calls `getConfiguredPlatforms()` unchanged and prunes
-orphan manifest keys in memory. The one structured-file registry in
-`utils/managed-removal.ts` is shared with uninstall and dispatches the existing
-scrubbers for mixed JSON, TOML, and Markdown files.
+orphan manifest keys in memory. The structured-file registry in
+`utils/managed-removal.ts` dispatches scrubbers for mixed JSON, TOML, and
+Markdown files for ablation. Uninstall does not use this removal plan.
 
 Full ablation removes/scrubs:
 

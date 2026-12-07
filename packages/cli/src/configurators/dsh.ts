@@ -8,15 +8,15 @@
  * (rank 100) and `<projectRoot>/.agents/skills` (rank 200). Two output
  * paths:
  * - `.agents/skills/` — workflow + bundled skills, written via the NEUTRAL
- *   resolver so the files stay byte-identical to Codex/Gemini/Pi/Kimi
+ *   resolver so the files stay byte-identical to Codex
  *   writes into the same shared root.
  * - `.dsh/skills/` — dsh-private user-invocable entry skills
  *   (`trellis-start` / `trellis-continue` / `trellis-finish-work`),
  *   platform-resolved (`--platform dsh`, `trellis-<name>` skill refs), in
  *   dsh's own highest-rank project skill root.
  * - `.dsh/DSH.md` — operator guide; also gives the platform a
- *   configDir-owned tracked file so `trellis platforms` / `uninstall`
- *   can detect and scope dsh.
+ *   configDir-owned tracked file so `trellis platforms` and update
+ *   can detect dsh.
  *
  * dsh ships no project-level sub-agent definition surface, so no
  * trellis-implement / trellis-check / trellis-research agent prompts are
@@ -61,7 +61,7 @@ export function collectDshTemplates(): Map<string, string> {
   const files = new Map<string, string>();
 
   // 1. Workflow + bundled skills → shared `.agents/skills/` (neutral
-  //    rendering, byte-identical to Codex/Gemini/Pi/Kimi writes).
+  //    rendering, byte-identical to Codex writes).
   for (const [filePath, content] of collectSkillTemplates(
     ".agents/skills",
     resolveSkillsNeutral(ctx),

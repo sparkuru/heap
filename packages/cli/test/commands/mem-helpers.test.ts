@@ -69,21 +69,9 @@ describe("buildFilter", () => {
     expect(f.until).toBeUndefined();
   });
 
-  it("accepts pi as a platform filter", () => {
-    const f = buildFilter({ platform: "pi", global: true });
-    expect(f.platform).toBe("pi");
-    expect(f.cwd).toBeUndefined();
-  });
-
-  it("accepts zcode as a platform filter", () => {
-    const f = buildFilter({ platform: "zcode", global: true });
-    expect(f.platform).toBe("zcode");
-    expect(f.cwd).toBeUndefined();
-  });
-
-  it("accepts devin as a platform filter", () => {
-    const f = buildFilter({ platform: "devin", global: true });
-    expect(f.platform).toBe("devin");
+  it.each(["claude", "codex", "opencode"])("accepts %s as a platform filter", (platform) => {
+    const f = buildFilter({ platform, global: true });
+    expect(f.platform).toBe(platform);
     expect(f.cwd).toBeUndefined();
   });
 

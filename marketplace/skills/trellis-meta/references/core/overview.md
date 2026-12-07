@@ -1,6 +1,6 @@
 # Core Systems Overview
 
-These systems work on **all 11 platforms** (Claude Code, Cursor, OpenCode, iFlow, Codex, Kilo, Kiro, Gemini CLI, Antigravity, Qoder, CodeBuddy).
+These file-based systems are shared by the six built-in integrations: Claude Code, Codex, GitHub Copilot, OpenCode, DeepSeek Harness, and Oh My Pi. Other platforms can use the files through project-local instructions.
 
 ---
 
@@ -53,17 +53,13 @@ All core systems are **file-based**:
 
 All core systems work automatically with hook integration.
 
-### iFlow
-
-All core systems work automatically with hook integration (same as Claude Code).
-
 ### Codex
 
-Core systems work with optional SessionStart hook and TOML agents. See `meta/platform-compatibility.md`.
+Core systems work with shared skills, TOML agents, and optional hooks. See `meta/platform-compatibility.md`.
 
-### Cursor, OpenCode, Kilo, Kiro, Gemini CLI, Antigravity, Qoder, CodeBuddy
+### GitHub Copilot, OpenCode, DeepSeek Harness, and Oh My Pi
 
-Read files manually at session start:
+Use the installed prompts, commands, skills, or agents for the selected integration. If automatic context loading is unavailable, read these files at session start:
 
 1. Read `.trellis/workflow.md`
 2. Read relevant specs from `.trellis/spec/`

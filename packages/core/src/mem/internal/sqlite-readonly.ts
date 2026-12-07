@@ -4,7 +4,7 @@
  * `@mindfoldhq/trellis-core` is intentionally free of runtime dependencies —
  * `better-sqlite3` was tried for the OpenCode adapter and reverted because its
  * native build chain broke `npm install` on Windows + restricted networks. This
- * parser is the minimum viable reader needed by the ZCode `mem` adapter: list
+ * parser supports the `mem` adapter's needs: list
  * tables, full-scan one table, return rows as `{ [columnName]: value }`. It is
  * NOT a SQL engine: no WHERE pushdown, no index lookup, no writes.
  *
@@ -12,13 +12,13 @@
  *   - Database header (page size, db size, text encoding, WAL flag)
  *   - Table b-tree leaf (0x0d) + interior (0x05) traversal
  *   - Record decode for TEXT / INTEGER / NULL / float64 / BLOB(serial only)
- *   - Overflow page chains (long TEXT rows like ZCode `message.data`)
+ *   - Overflow page chains (long TEXT rows)
  *   - WAL replay: stable main/WAL snapshot, WAL-index `mxFrame` end mark, and
  *     cumulative header/frame checksum verification.
  *
  * Out of scope:
  *   - WITHOUT ROWID tables (return [] — their rows live in index b-trees,
- *     which this parser doesn't walk). ZCode's tables are normal rowid tables.
+ *     which this parser doesn't walk).
  *
  * Format references:
  *   - https://www.sqlite.org/fileformat2.html
@@ -149,7 +149,7 @@ function readVarint(
  * Like `readVarint`, this accumulates via multiplication (`* 256`) rather than
  * `<<`, which would wrap to int32 past 2³¹. For n=8 (serial type 6, the full
  * 64-bit INTEGER) values beyond 2⁵³ still lose precision — this is inherent to
- * JS numbers and acceptable here (ZCode never stores such large integers).
+ * JS numbers and acceptable for the session metadata currently read here.
  */
 function readSignedBE(buf: Uint8Array, off: number, n: number): number {
   let val = 0;
@@ -938,7 +938,7 @@ function isConstraintKeyword(id: string): boolean {
 }
 
 /** Strip `-- line comments` so a comma on the previous line still reveals
- * the next column. Live Devin CLI `CREATE TABLE` SQL uses that layout. */
+ * the next column. */
 export function stripSqlLineComments(sql: string): string {
   return sql.replace(/--[^\n]*/g, " ");
 }
@@ -947,8 +947,8 @@ export function stripSqlLineComments(sql: string): string {
 
 /**
  * Open a SQLite database file for read-only access. Automatically loads the
- * sibling `<db>-wal` file when present so active WAL-mode databases (e.g.
- * ZCode's running store) return their latest committed data.
+ * sibling `<db>-wal` file when present so active WAL-mode databases return
+ * their latest committed data.
  *
  * Throws `SqliteParseError` if `mainPath` is not a SQLite file or is too
  * corrupted to read the header. Adapters should catch and degrade.
@@ -1061,7 +1061,7 @@ export function openSqliteReadOnly(mainPath: string): SqliteReadOnly {
       // Match "INTEGER PRIMARY KEY" anywhere in this column definition (case-
       // insensitive). The trailing \b guards against a false positive on
       // something like `PRIMARY KEYDESC`. This is a heuristic; WITHOUT ROWID
-      // and other edge cases are out of scope (ZCode tables don't use them).
+      // and other edge cases are out of scope.
       if (/integer\s+primary\s+key\b/i.test(trimmed)) {
         return idx;
       }

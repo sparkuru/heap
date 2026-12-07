@@ -4,12 +4,10 @@ import os from "node:os";
 import path from "node:path";
 
 /**
- * Three sites used to hand a template's raw bytes to `writeFile` while
- * `collectPlatformTemplates` ran the whole map through the python3 → python
- * rewrite: `.snow/SNOW.md` (snow.ts), `.github/copilot-instructions.md`
- * (copilot.ts) and `.reasonix/skills/<agent>/SKILL.md` (reasonix.ts). The two
- * paths agreed only because those four template files happen to contain no
- * `python3` literal — adding one would have produced a permanent phantom
+ * Copilot instructions used to be written as raw bytes while
+ * `collectPlatformTemplates` rewrote python3 → python. The two paths agreed
+ * only because the instructions had no `python3` literal — adding one
+ * would have produced a permanent phantom
  * `trellis update` diff on Windows and nowhere else.
  *
  * Converging `configure` onto `collectTemplates` routes them through the same
@@ -20,15 +18,6 @@ const { PYTHON3_LINE } = vi.hoisted(() => ({
   PYTHON3_LINE:
     "\n\nRun `python3 ./.trellis/scripts/task.py current` before starting.\n",
 }));
-
-vi.mock("../../src/templates/snow/index.js", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../src/templates/snow/index.js")>();
-  return {
-    ...actual,
-    getSnowGuide: () => `${actual.getSnowGuide()}${PYTHON3_LINE}`,
-  };
-});
 
 vi.mock("../../src/templates/copilot/index.js", async (importOriginal) => {
   const actual =
@@ -42,20 +31,6 @@ vi.mock("../../src/templates/copilot/index.js", async (importOriginal) => {
   };
 });
 
-vi.mock("../../src/templates/reasonix/index.js", async (importOriginal) => {
-  const actual =
-    await importOriginal<
-      typeof import("../../src/templates/reasonix/index.js")
-    >();
-  return {
-    ...actual,
-    getAllAgents: () =>
-      actual
-        .getAllAgents()
-        .map((agent) => ({ ...agent, content: agent.content + PYTHON3_LINE })),
-  };
-});
-
 const {
   collectPlatformTemplates,
   configurePlatform,
@@ -65,11 +40,9 @@ const { resetResolvedPythonCommand, setResolvedPythonCommand } = await import(
   "../../src/configurators/shared.js"
 );
 
-/** The previously-raw write sites, one file each. */
+/** The previously-raw write site. */
 const RAW_WRITE_SITES = [
-  ["snow", ".snow/SNOW.md"],
   ["copilot", ".github/copilot-instructions.md"],
-  ["reasonix", ".reasonix/skills/trellis-implement/SKILL.md"],
 ] as const;
 
 async function configureInto(

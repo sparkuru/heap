@@ -1,28 +1,22 @@
 ---
 name: mem-recall
-description: Search and recall past AI conversations across Claude Code, Codex, Devin CLI, Grok, OpenCode, Pi and ZCode via the `trellis mem` CLI. Use whenever the user asks to remember, find, or look up anything discussed in previous AI sessions — across platforms, projects, or time. Triggers on phrases like "我之前跟 Claude/Codex 讨论过 X", "上次怎么处理 Y", "翻一下历史对话", "我们当时怎么决定 X 的", "为什么我们选了 X 而不是 Y", "find what I said about Z", "what did I discuss last week", "the rationale for choosing X", "find the brainstorm where we picked Z over alternatives". Use even when the user doesn't say "history" or "recall" — any reference to past AI-conversation content should trigger this skill. The tool reads sessions directly from each platform's local storage; nothing is uploaded.
+description: Search and recall past Claude Code, Codex, and OpenCode conversations via the `trellis mem` CLI. Use when the user asks to remember, find, or look up discussions from past AI sessions. The tool reads local session storage; nothing is uploaded.
 ---
 
 # Mem Recall
 
-Cross-platform conversation memory for Claude Code, Codex CLI, Devin CLI, Grok, OpenCode, Pi and ZCode. The `trellis mem` command reads each platform's local session storage, cleans the dialogue (strips system prompts, tool noise, hook injections, compact summaries handled correctly), and exposes a focused 5-command CLI for recall workflows. Devin CLI is `--platform devin` reading `~/.local/share/devin/cli/sessions.db` — not `trellis init --devin` (Desktop/Cascade) and not Factory Droid.
+Conversation memory for Claude Code, Codex CLI, and OpenCode. The `trellis mem` command reads each platform's local session storage, cleans the dialogue, and exposes a 5-command CLI for recall workflows.
 
 ## Prerequisite
 
-Trellis CLI **0.6.17 or later** installed globally:
+An installed heap CLI with `trellis mem` available:
 
 ```bash
-npm install -g @mindfoldhq/trellis@latest
 trellis --version
+trellis mem --help
 ```
 
-`trellis mem` ships bundled with the CLI; no extra setup. 0.6.17 adds
-Cognition Devin CLI (`--platform devin`, `~/.local/share/devin/cli/sessions.db`).
-This is not `trellis init --devin` (Desktop/Cascade) and not Factory Droid.
-0.6.14 added Grok and kept pre-compaction turns; 0.6.16 restored OpenCode.
-
-OpenCode was restored in 0.6.16 via the zero-dependency SQLite reader.
-`--platform opencode` reads `~/.local/share/opencode/opencode.db`.
+`trellis mem` ships with the CLI. `--platform opencode` reads the local OpenCode SQLite database.
 
 ## When to use this skill
 
@@ -172,8 +166,6 @@ trellis mem extract 4cda3c7f --phase implement
 |----------|------------------------------------|
 | Claude | Native — boundary detection on raw JSONL `tool_use` Bash blocks |
 | Codex | Native — boundary detection on `function_call` (`exec_command`) events |
-| Devin | Native — boundary detection on `exec` tool_calls along the `main_chain_id` walk |
-| Pi | Native — boundary detection on active-branch session entries |
 | OpenCode | Degrades — returns full dialogue + `opencode-phase-unsupported` warning |
 
 **Edge cases handled gracefully**:
@@ -195,7 +187,7 @@ OpenCode child sessions show `↳ child of <parent-id>` annotation.
 ## Flags reference
 
 ```
---platform claude|codex|devin|grok|opencode|pi|zcode|all   default all
+--platform claude|codex|opencode|all   default all
 --since YYYY-MM-DD                     inclusive lower bound
 --until YYYY-MM-DD                     inclusive upper bound
 --global                               include all projects (default: cwd-scoped)
@@ -205,7 +197,7 @@ OpenCode child sessions show `↳ child of <parent-id>` annotation.
 --turns N                              context: top-N hit turns (default 3)
 --around N                             context: surrounding turns per hit (default 1)
 --max-chars N                          context: char budget (default 6000)
---phase brainstorm|implement|all       extract: slice by [task.py create, start) (default all; Claude, Codex, Devin & Pi)
+--phase brainstorm|implement|all       extract: slice by [task.py create, start) (default all; Claude and Codex)
 --include-children                     search / context: merge OpenCode sub-agent sessions into parent
 --json                                 emit JSON
 --help, -h                             show help
@@ -221,9 +213,6 @@ The tool reads these locations directly. No daemon, no index, no upload.
 |---|---|---|
 | **Claude Code** | `~/.claude/projects/<sanitized-cwd>/*.jsonl` | One JSONL per session; cwd path encoded in dirname (`/` and `_` → `-`) |
 | **Codex** | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` | One JSONL per session; cwd in `session_meta` payload of first event |
-| **Devin CLI** | `~/.local/share/devin/cli/sessions.db` | Cognition Devin CLI (WAL SQLite). `--platform devin`. Not `trellis init --devin` (Desktop/Cascade) and not Factory Droid |
-| **Grok** | `~/.grok/sessions/<url-encoded-cwd>/<session-id>/chat_history.jsonl` | cwd is URL-encoded in the directory name; `session_search.sqlite` is only an index and is not read |
-| **Pi** | Default `~/.pi/agent/sessions/`; env overrides; global `~/.pi/agent/settings.json`; scoped project `.pi/settings.json` | One JSONL per session; relative `sessionDir` values resolve from the settings file directory. Project-local settings are discovered for the current cwd or `--cwd`, not by an unrestricted `--global` scan. Only the active `id`/`parentId` branch is extracted. |
 | **OpenCode** | `~/.local/share/opencode/opencode.db` | SQLite `session`/`message`/`part` tables (0.6.16+) |
 
 ## Cleaning rules (what's stripped from raw data)
@@ -233,7 +222,7 @@ The tool extracts only real human-AI dialogue and strips:
 - **System / prompt injections**: `<system-reminder>`, `<workflow-state>`, `<INSTRUCTIONS>`, `<environment_context>`, `<permissions instructions>`, `<collaboration_mode>`, etc. (case-insensitive)
 - **Bootstrap turns**: Codex injects AGENTS.md preamble as the first user message — entire turn is dropped, not just the tags
 - **Tool calls and their results**: only `text` blocks are kept
-Turns from before a compaction are **kept**, with a marker showing where the compaction happened (0.6.14 and later; earlier versions dropped them). Content a platform does not store readably is reported rather than silently omitted — Codex encrypts messages between agents, and Grok keeps pre-compaction turns as rendered markdown under `<session>/compaction/`.
+Turns from before a compaction are **kept**, with a marker showing where the compaction happened. Content a platform does not store readably is reported rather than silently omitted.
 
 This means search hits are reliable signals of "the actual conversation discussed this", not "the keyword appeared in some hook injection".
 
@@ -243,8 +232,6 @@ This means search hits are reliable signals of "the actual conversation discusse
 |---|---|---|
 | Claude | Same JSONL — main agent's `Agent`/`Task` tool_use logs the prompt; tool_result has the final output. **Sub-agent's internal turns are NOT recorded** | Only prompt + final result |
 | Codex | **New rollout JSONL per `codex exec` spawn**, no `parent_id` field | Treated as independent session |
-| Devin | Forest in `sessions.db` (`message_nodes`); walk `main_chain_id` / `parent_node_id`. Forks and reverts dropped | Active main chain |
-| Pi | Single JSONL per session; abandoned branches dropped from the active branch, but each abandoned branch's `branch_summary` entry is kept as one summary turn | Active branch + abandoned-branch summaries |
 | OpenCode | `session.parent_id` links a sub-agent chain | `--include-children` merges descendants into the parent |
 
 `--include-children` only meaningfully changes behavior for OpenCode searches — other platforms have no native `parent_id` to merge on.

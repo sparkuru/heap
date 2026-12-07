@@ -19,7 +19,7 @@ Common Trellis customization scenarios and what files need to be modified.
 | [Add core script](#add-core-script)               | scripts/, trellis-local              | All      |
 | [Change task types](#change-task-types)           | task.py, jsonl templates             | All      |
 
-**Platform**: `All` = All 11 platforms | `CC` = Claude Code + iFlow (hook-capable)
+**Platform**: `All` = shared workflow files used across integrations | `CC` = Claude Code
 
 ---
 
@@ -33,14 +33,13 @@ Common Trellis customization scenarios and what files need to be modified.
 
 ```
 .claude/commands/trellis/my-command.md    # Create: Command prompt
-.cursor/commands/my-command.md            # Create: Mirror for Cursor (optional)
 .trellis-local/SKILL.md                   # Update: Document the change
 ```
 
 **Steps**:
 
 1. Create command file with YAML frontmatter
-2. Mirror to Cursor if needed
+2. Add the command in another platform's native format if needed
 3. Document in trellis-local
 
 → See `add-command.md` for details.

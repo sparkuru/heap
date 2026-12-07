@@ -1,5 +1,5 @@
 /**
- * Scrubbers for structured config files during `trellis uninstall`.
+ * Scrubbers for structured config files during `trellis ablate`.
  *
  * Each scrubber takes the file content (and any context it needs) and returns
  * `{ content, fullyEmpty }`:
@@ -7,9 +7,8 @@
  * - `fullyEmpty` is true when, after stripping every trellis-managed value,
  *   nothing meaningful is left. The caller deletes the file in that case.
  *
- * Manifest path matching (for hooks.json scrubbers) uses substring containment
- * on the resolved `command` string. The leading `python3 ` / `python ` prefix
- * does not matter — we just look for the manifest-relative file path.
+ * Hook scrubbers compare the final command token against managed paths; an
+ * incidental mention elsewhere in a user command is not ownership evidence.
  */
 
 import { getConfigTemplate as getCodexConfigTemplate } from "../templates/codex/index.js";
@@ -231,90 +230,6 @@ export function scrubOpencodePackageJson(content: string): ScrubResult {
       delete root.dependencies;
     } else {
       root.dependencies = depsObj;
-    }
-  }
-
-  const fullyEmpty = Object.keys(root).length === 0;
-  return {
-    content: JSON.stringify(root, null, 2) + "\n",
-    fullyEmpty,
-  };
-}
-
-/**
- * Trellis-specific values written by the Pi configurator.
- *
- * The `extensions`/`skills`/`prompts` arrays are paths relative to `.pi/`. We
- * remove the exact entries that the Pi configurator emits.
- */
-const PI_TRELLIS_EXTENSION = "./extensions/trellis/index.ts";
-const PI_TRELLIS_SKILLS = "./skills";
-const PI_TRELLIS_PROMPTS = "./prompts";
-const PI_SUBAGENTS_PACKAGE = "npm:pi-subagents";
-
-function isTrellisPiEntry(value: unknown, target: string): boolean {
-  return typeof value === "string" && value === target;
-}
-
-/**
- * Scrub `.pi/settings.json`:
- * - drop `enableSkillCommands` (trellis-flagged)
- * - remove trellis entries from `extensions`/`skills`/`prompts` arrays
- * - remove trellis-managed `packages["npm:pi-subagents"]` isolation override
- * - drop arrays that become empty
- */
-export function scrubPiSettings(content: string): ScrubResult {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(content);
-  } catch {
-    return { content, fullyEmpty: false };
-  }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return { content, fullyEmpty: false };
-  }
-
-  const root = parsed as Record<string, unknown>;
-
-  if ("enableSkillCommands" in root) {
-    delete root.enableSkillCommands;
-  }
-
-  const arrayCleanups: [string, string][] = [
-    ["extensions", PI_TRELLIS_EXTENSION],
-    ["skills", PI_TRELLIS_SKILLS],
-    ["prompts", PI_TRELLIS_PROMPTS],
-  ];
-  for (const [key, target] of arrayCleanups) {
-    const arr = root[key];
-    if (!Array.isArray(arr)) continue;
-    const filtered = arr.filter((v) => !isTrellisPiEntry(v, target));
-    if (filtered.length === 0) {
-      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-      delete root[key];
-    } else {
-      root[key] = filtered;
-    }
-  }
-
-  const packagesValue = root.packages;
-  if (Array.isArray(packagesValue)) {
-    const filtered = packagesValue.filter((entry) => {
-      if (
-        entry !== null &&
-        typeof entry === "object" &&
-        !Array.isArray(entry)
-      ) {
-        const obj = entry as Record<string, unknown>;
-        return obj.source !== PI_SUBAGENTS_PACKAGE;
-      }
-      // String entries — keep unless they exactly match the package name
-      return entry !== PI_SUBAGENTS_PACKAGE;
-    });
-    if (filtered.length === 0) {
-      delete root.packages;
-    } else {
-      root.packages = filtered;
     }
   }
 

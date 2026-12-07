@@ -174,7 +174,7 @@ Define interfaces for structured data:
 ```typescript
 // Good: Interface for options
 interface InitOptions {
-  cursor?: boolean;
+  copilot?: boolean;
   claude?: boolean;
   yes?: boolean;
   user?: string;
@@ -193,7 +193,7 @@ Use type aliases for unions and computed types:
 
 ```typescript
 // Good: Type alias for union
-export type AITool = "claude-code" | "cursor" | "opencode";
+export type AITool = "claude-code" | "codex" | "copilot" | "opencode" | "dsh" | "omp";
 export type WriteMode = "ask" | "force" | "skip" | "append";
 export type ProjectType = "frontend" | "backend" | "fullstack" | "unknown";
 
@@ -403,13 +403,13 @@ When a CLI has both explicit flags (`--tool`) and convenience flags (`-y`), expl
 ```typescript
 // Bad: -y overrides explicit flags
 if (options.yes) {
-  tools = ["cursor", "claude"]; // Ignores --codex, --opencode!
-} else if (options.cursor || options.codex) {
+  tools = ["claude"]; // Ignores --codex, --opencode!
+} else if (options.copilot || options.codex) {
   // Build from flags...
 }
 
 // Good: Check explicit flags first
-const hasExplicitTools = options.cursor || options.codex || options.opencode;
+const hasExplicitTools = options.copilot || options.codex || options.opencode;
 if (hasExplicitTools) {
   // Build from explicit flags (works with or without -y)
 } else if (options.yes) {
@@ -500,14 +500,14 @@ When handling multiple similar options, use arrays with metadata instead of repe
 
 ```typescript
 // Bad: Repetitive if-else
-if (options.cursor) tools.push("cursor");
+if (options.copilot) tools.push("copilot");
 if (options.claude) tools.push("claude");
 if (options.codex) tools.push("codex");
 // ... repeated logic, easy to miss one
 
 // Good: Data-driven approach
 const TOOLS = [
-  { key: "cursor", name: "Cursor", defaultChecked: true },
+  { key: "copilot", name: "GitHub Copilot", defaultChecked: false },
   { key: "claude", name: "Claude Code", defaultChecked: true },
   { key: "codex", name: "Codex", defaultChecked: false },
 ] as const;

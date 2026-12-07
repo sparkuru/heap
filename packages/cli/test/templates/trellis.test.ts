@@ -171,39 +171,28 @@ describe("trellis template constants", () => {
     // whenever a project hook is unavailable or untrusted.
     const block = inProgressBreadcrumb();
     expect(block).toContain("Active task:");
-    expect(workflowMdTemplate).toContain("native Codex `SubagentStart`");
-    expect(workflowMdTemplate).toContain("child-side pull fallback");
+    expect(workflowMdTemplate).toContain("Codex uses native context injection with a pull fallback");
+    expect(stepSection("2.1")).toContain("`SubagentStart` supplies native context injection");
+    expect(stepSection("2.1")).toContain("the agent profile keeps child-side loading as the fallback");
   });
 
   it("[codex-native-subagents] Codex uses the native hook implement block, while class-2 platforms stay pull-based", () => {
     const implement = stepSection("2.1");
     const hookAutoBlock = platformBlock(
       implement,
-      "[Claude Code, Cursor, OpenCode, codex-sub-agent, CodeBuddy, Droid, Pi, ZCode, Snow, Oh My Pi]",
+      "[Claude Code, OpenCode, codex-sub-agent, Oh My Pi]",
     );
-    const pullBasedMarker =
-      "[Gemini, Qoder, Copilot, Reasonix, Trae, Grok, Kimi Code]";
+    const pullBasedMarker = "[Copilot]";
     const pullBasedBlock = platformBlock(implement, pullBasedMarker);
 
     const workflowLabelByPlatform: Partial<Record<AITool, string>> = {
-      gemini: "Gemini",
-      qoder: "Qoder",
       copilot: "Copilot",
-      trae: "Trae",
-      grok: "Grok",
-      kimi: "Kimi Code",
     };
-    // Pi templates keep a pull-based fallback, but workflow 2.1 routes Pi
-    // through the extension-backed context path.
-    const extensionBackedPreludeFallbackPlatforms = new Set<AITool>(["pi"]);
     // Codex retains a child-side prelude as a compatibility fallback, but
     // its primary workflow route is the native SubagentStart hook block.
     const nativePushPreludeFallbackPlatforms = new Set<AITool>(["codex"]);
     const generatedPullBasedLabels = PLATFORM_IDS.flatMap((id) => {
-      if (
-        extensionBackedPreludeFallbackPlatforms.has(id) ||
-        nativePushPreludeFallbackPlatforms.has(id)
-      ) {
+      if (nativePushPreludeFallbackPlatforms.has(id)) {
         return [];
       }
       const templates = collectPlatformTemplates(id);
@@ -225,8 +214,8 @@ describe("trellis template constants", () => {
       return [label as string];
     });
 
-    const pullBasedLabels = [...generatedPullBasedLabels, "Reasonix"];
-    for (const label of pullBasedLabels) {
+    expect(generatedPullBasedLabels).toEqual(["Copilot"]);
+    for (const label of generatedPullBasedLabels) {
       expect(pullBasedBlock, `${label} must use pull-based 2.1 guidance`).toContain(
         label,
       );

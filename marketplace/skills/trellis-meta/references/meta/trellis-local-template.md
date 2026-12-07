@@ -84,14 +84,14 @@ Quick reference of what's been modified:
 
 ## Agents
 
-> **Note**: Agent auto-loading is [CC] (Claude Code only). On Cursor, agents are read manually.
+> **Note**: Platform agent-loading behavior varies. Check the selected platform's agent files and capabilities.
 
 ### Added Agents
 
 <!-- Template for new agent:
 #### agent-name [CC]
 - **File**: `.claude/agents/agent-name.md`
-- **Platform**: [CC] (auto-load) or [ALL] (manual read works on Cursor)
+- **Platform**: [CC] (Claude Code) or [ALL] (shared instructions)
 - **Purpose**: [what it does]
 - **Tools**: [allowed tools]
 - **Added**: YYYY-MM-DD
@@ -116,7 +116,7 @@ Quick reference of what's been modified:
 
 ## Hooks [CC]
 
-> **Claude Code Only**: Hooks require Claude Code's hook system. Not available on Cursor.
+> **Claude Code Example**: These hook files use Claude Code's native hook system.
 
 ### Modified Hooks
 

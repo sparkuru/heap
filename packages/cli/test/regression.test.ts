@@ -504,7 +504,7 @@ describe("regression: Windows path separator (beta.12)", () => {
   it("[beta.12] isManagedPath handles Windows backslash paths", () => {
     expect(isManagedPath(".claude\\commands\\foo.md")).toBe(true);
     expect(isManagedPath(".trellis\\spec\\backend")).toBe(true);
-    expect(isManagedPath(".cursor\\commands\\start.md")).toBe(true);
+    expect(isManagedPath(".codex\\agents\\trellis-check.toml")).toBe(true);
     expect(isManagedPath(".opencode\\config.json")).toBe(true);
     expect(isManagedPath(".github\\copilot\\hooks\\session-start.py")).toBe(
       true,
@@ -2196,23 +2196,11 @@ describe("regression: update only configured platforms (beta.16)", () => {
   it("[beta.16] collectPlatformTemplates returns Map for platforms with tracking", () => {
     const withTracking = [
       "claude-code",
-      "cursor",
       "opencode",
       "codex",
-      "kilo",
-      "kiro",
-      "gemini",
-      "antigravity",
-      "devin",
-      "qoder",
-      "codebuddy",
       "copilot",
-      "droid",
-      "pi",
-      "zcode",
+      "dsh",
       "omp",
-      "grok",
-      "kimi",
     ] as const;
     for (const id of withTracking) {
       const result = collectPlatformTemplates(id);
@@ -3722,143 +3710,9 @@ describe("regression: current-task path normalization", () => {
     expect(context.current_task).toBe(".trellis/tasks/issue-106");
   });
 
-  it("[zcode-session-key] hook input and shell env resolve the same runtime key", () => {
-    setupTaskRepo();
-    const probePath = path.join(tmpDir, "zcode-context-key-probe.py");
-    writeProjectFile(
-      "zcode-context-key-probe.py",
-      [
-        "import json",
-        "import sys",
-        `sys.path.insert(0, ${JSON.stringify(path.join(tmpDir, ".trellis", "scripts"))})`,
-        "from common.active_task import resolve_context_key",
-        'value = "sess-zcode-review"',
-        "print(json.dumps({",
-        '  "hook": resolve_context_key({"session_id": value}, platform="zcode"),',
-        '  "shell": resolve_context_key(),',
-        "}))",
-      ].join("\n"),
-    );
 
-    const result = JSON.parse(
-      execSync(`${pythonCmd} ${JSON.stringify(probePath)}`, {
-        cwd: tmpDir,
-        encoding: "utf-8",
-        env: sessionEnv({ CLAUDE_SESSION_ID: "sess-zcode-review" }),
-      }),
-    ) as { hook: string; shell: string };
 
-    expect(result).toEqual({
-      hook: "claude_sess-zcode-review",
-      shell: "claude_sess-zcode-review",
-    });
-  });
 
-  it("[grok] Python CLIAdapter executes Grok paths, commands, and detection", () => {
-    setupTaskRepo();
-    fs.mkdirSync(path.join(tmpDir, ".grok"), { recursive: true });
-    const probe = `
-import json
-import sys
-from pathlib import Path
-
-root = Path.cwd()
-sys.path.insert(0, str(root / ".trellis" / "scripts"))
-from common.cli_adapter import CLIAdapter, detect_platform
-
-adapter = CLIAdapter("grok")
-print(json.dumps({
-    "config_dir_name": adapter.config_dir_name,
-    "commands_path": adapter.get_commands_path(root, "trellis", "start.md").relative_to(root).as_posix(),
-    "command_path": adapter.get_trellis_command_path("start"),
-    "run": adapter.build_run_command("implement", "test prompt"),
-    "resume": adapter.build_resume_command("ignored-session-id"),
-    "detected": detect_platform(root),
-}))
-`;
-
-    const result = spawnSync(pythonCmd, ["-c", probe], {
-      cwd: tmpDir,
-      encoding: "utf-8",
-      env: sessionEnv(),
-    });
-    expect(result.status, result.stderr).toBe(0);
-    expect(JSON.parse(result.stdout)).toEqual({
-      config_dir_name: ".grok",
-      commands_path: ".grok/commands/trellis-start.md",
-      command_path: ".grok/commands/trellis-start.md",
-      run: ["grok", "-p", "test prompt", "--yolo"],
-      resume: ["grok", "-c"],
-      detected: "grok",
-    });
-  });
-
-  it("[kimi] Python CLIAdapter executes Kimi paths, commands, and detection", () => {
-    setupTaskRepo();
-    fs.mkdirSync(path.join(tmpDir, ".kimi-code"), { recursive: true });
-    const probe = `
-import json
-import sys
-from pathlib import Path
-
-root = Path.cwd()
-sys.path.insert(0, str(root / ".trellis" / "scripts"))
-from common.cli_adapter import CLIAdapter, detect_platform
-
-adapter = CLIAdapter("kimi")
-print(json.dumps({
-    "config_dir_name": adapter.config_dir_name,
-    "commands_path": adapter.get_commands_path(root, "trellis", "start.md").relative_to(root).as_posix(),
-    "command_path": adapter.get_trellis_command_path("start"),
-    "run": adapter.build_run_command("implement", "test prompt"),
-    "resume": adapter.build_resume_command("session-abc"),
-    "detected": detect_platform(root),
-}))
-`;
-
-    const result = spawnSync(pythonCmd, ["-c", probe], {
-      cwd: tmpDir,
-      encoding: "utf-8",
-      env: sessionEnv(),
-    });
-    expect(result.status, result.stderr).toBe(0);
-    expect(JSON.parse(result.stdout)).toEqual({
-      config_dir_name: ".kimi-code",
-      commands_path: ".kimi-code/skills/trellis-start/SKILL.md",
-      command_path: ".kimi-code/skills/trellis-start/SKILL.md",
-      run: ["kimi", "-p", "test prompt", "--yolo"],
-      resume: ["kimi", "--session", "session-abc"],
-      detected: "kimi",
-    });
-  });
-
-  it("[grok] task.py start ignores GROK_SESSION_ID and enters degraded mode", () => {
-    // GROK_SESSION_ID is a real Grok Build env var, but it is only injected
-    // into hook script processes (confirmed against docs.x.ai and a real
-    // `grok -p` run: the bash-tool subprocess that actually runs task.py only
-    // sees GROK_AGENT=1). Grok therefore has no usable env session key, same
-    // as ZCode/Reasonix, and correctly degrades instead of pretending to
-    // resolve a session that was never available to this process.
-    setupTaskRepo();
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
-
-    const output = execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".trellis/tasks/issue-106")}`,
-      {
-        cwd: tmpDir,
-        encoding: "utf-8",
-        env: sessionEnv({ GROK_SESSION_ID: "native-a" }),
-      },
-    );
-
-    expect(output).toContain("Session identity not available");
-    expect(output).toContain("degraded");
-    expect(output).not.toContain("session:grok_native-a");
-    const sessionsDir = path.join(tmpDir, ".trellis", ".runtime", "sessions");
-    expect(fs.existsSync(path.join(sessionsDir, "grok_native-a.json"))).toBe(
-      false,
-    );
-  });
 
   it("[session-current-task] task.py start uses Codex Desktop CODEX_THREAD_ID", () => {
     setupTaskRepo();
@@ -4006,39 +3860,13 @@ print(json.dumps({
     return JSON.parse(result.stdout);
   }
 
-  // [platform, env var name] pairs deleted from active_task.py on 2026-08-05.
+  // Names with no documented shell-session identity for retained platforms.
   const PURGED_ENV_NAMES: readonly (readonly [string, string])[] = [
-    // Verified absent from a live Claude Code 2.1.221 bash child and from
-    // code.claude.com/docs/en/env-vars. CLAUDE_CODE_SESSION_ID survives.
     ["claude", "CLAUDE_SESSION_ID"],
-    // Verified absent from a live `codex exec` env. CODEX_THREAD_ID survives.
     ["codex", "CODEX_SESSION_ID"],
-    // Empty in a live cursor-agent shell. Cursor keeps CURSOR_CONVERSATION_ID
-    // and the beforeShellExecution ticket.
-    ["cursor", "CURSOR_SESSION_ID"],
-    // Zero hits in OpenCode 1.18.13 source; none among the 59 OPENCODE_*
-    // literals in the 1.17.18 binary. The plugin's command prefix is the
-    // real channel.
     ["opencode", "OPENCODE_SESSION_ID"],
     ["opencode", "OPENCODE_SESSIONID"],
     ["opencode", "OPENCODE_RUN_ID"],
-    // Absent from Factory's docs and from droid 0.100.0's binary (the only
-    // SESSION_ID strings in it are OpenSSL error constants).
-    ["droid", "FACTORY_SESSION_ID"],
-    ["droid", "DROID_SESSION_ID"],
-    // Absent from codebuddy.ai's env-vars and hooks references; its hooks get
-    // only CODEBUDDY_PROJECT_DIR / CODEBUDDY_PLUGIN_ROOT / CLAUDE_PROJECT_DIR.
-    ["codebuddy", "CODEBUDDY_SESSION_ID"],
-    // Absent from docs.trae.cn's hook reference; hooks get TRAE_PROJECT_DIR,
-    // CLAUDE_PROJECT_DIR and TRAE_ENV_FILE.
-    ["trae", "TRAE_SESSION_ID"],
-    // Pi builds its bash env as `{...process.env, PATH}` only; no PI_* session
-    // var exists. The Pi extension's `export TRELLIS_CONTEXT_ID=…` command
-    // prefix is the real channel.
-    ["pi", "PI_SESSION_ID"],
-    ["pi", "PI_SESSIONID"],
-    // Transcript-table inventions, both checked: absent from docs and from
-    // live envs.
     ["claude", "CLAUDE_TRANSCRIPT_PATH"],
     ["codex", "CODEX_TRANSCRIPT_PATH"],
   ];
@@ -4076,22 +3904,11 @@ print(json.dumps({
     for (const [platform, name] of PURGED_ENV_NAMES) {
       expected[`${platform}:${name}`] = { scoped: null, unscoped: null };
     }
-    // One deliberate exception: CLAUDE_SESSION_ID is gone from the *claude*
-    // entry but retained as ZCode's fallback, so an unscoped scan still finds
-    // it there — and _CONTEXT_KEY_PLATFORM_ALIASES canonicalizes zcode to
-    // claude, which is why the key reads `claude_`. Deleting it outright would
-    // take away ZCode's only remaining candidate.
-    expected["claude:CLAUDE_SESSION_ID"].unscoped = "claude_purge-probe";
-
     expect(result).toEqual(expected);
   });
 
   it("[env-name-purge] a platform absent from an env table yields no keys and does not raise", () => {
-    // Purging left five platforms with no session-table entry at all. This is
-    // the code path that makes that safe: _iter_env_keys filters by name, so an
-    // absent platform produces an empty tuple and the caller's loop never runs.
     setupTaskRepo();
-
     const result = runActiveTaskProbe(
       "absent-platform-probe.py",
       [
@@ -4105,126 +3922,42 @@ print(json.dumps({
         "    }",
         "print(json.dumps(out))",
       ],
-      ["opencode", "pi", "trae", "droid", "codebuddy", "cursor", "no-such-cli"],
+      ["opencode", "omp", "no-such-cli"],
     );
-
-    expect(result).toEqual({
-      // Gone from every table — identity arrives via the plugin/extension
-      // command prefix (opencode, pi) or not at all (trae).
-      opencode: {
-        session: [],
-        conversation: [],
-        transcript: [],
-        resolved: null,
-      },
-      pi: { session: [], conversation: [], transcript: [], resolved: null },
-      trae: { session: [], conversation: [], transcript: [], resolved: null },
-      // Session entry gone; their never-researched transcript names stay.
-      droid: {
-        session: [],
-        conversation: [],
-        transcript: ["droid"],
-        resolved: null,
-      },
-      codebuddy: {
-        session: [],
-        conversation: [],
-        transcript: ["codebuddy"],
-        resolved: null,
-      },
-      // Cursor keeps the conversation and transcript rows; its session row is
-      // gone. `resolved` is null because no cursor shell ticket exists here.
-      cursor: {
-        session: [],
-        conversation: ["cursor"],
-        transcript: ["cursor"],
-        resolved: null,
-      },
-      // A platform no table has ever heard of behaves identically.
-      "no-such-cli": {
-        session: [],
-        conversation: [],
-        transcript: [],
-        resolved: null,
-      },
-    });
+    const absent = { session: [], conversation: [], transcript: [], resolved: null };
+    expect(result).toEqual({ opencode: absent, omp: absent, "no-such-cli": absent });
   });
 
   it("[env-name-purge] every surviving env var name still resolves for its platform", () => {
-    // The mirror image of the purge test: proof that the deletions did not
-    // take a working name with them, and that ZCode now prefers Claude Code's
-    // real variable over the historical invented one.
     setupTaskRepo();
-
     const result = runActiveTaskProbe(
       "surviving-env-names-probe.py",
       [
         "out = {}",
         "for label, env, platform in payload:",
-        "    for key in list(env):",
+        "    for key in env:",
         "        os.environ[key] = env[key]",
         "    try:",
         "        out[label] = resolve_context_key(None, platform=platform)",
         "    finally:",
-        "        for key in list(env):",
+        "        for key in env:",
         "            os.environ.pop(key, None)",
         "print(json.dumps(out))",
       ],
       [
         ["claude", { CLAUDE_CODE_SESSION_ID: "probe" }, "claude"],
         ["codex", { CODEX_THREAD_ID: "probe" }, "codex"],
-        ["gemini", { GEMINI_SESSION_ID: "probe" }, "gemini"],
-        ["qoder", { QODER_SESSION_ID: "probe" }, "qoder"],
-        ["kiro", { KIRO_SESSION_ID: "probe" }, "kiro"],
         ["copilot", { COPILOT_SESSION_ID: "probe" }, "copilot"],
         ["copilot-alt", { COPILOT_SESSIONID: "probe" }, "copilot"],
-        ["snow", { SNOW_SESSION_ID: "probe" }, "snow"],
-        ["cursor-conversation", { CURSOR_CONVERSATION_ID: "probe" }, "cursor"],
-        [
-          "cursor-transcript",
-          { CURSOR_TRANSCRIPT_PATH: "/tmp/t.md" },
-          "cursor",
-        ],
-        // ZCode: the real Claude Code name, the historical fallback, and both
-        // at once — the last one pins the ordering.
-        ["zcode-real", { CLAUDE_CODE_SESSION_ID: "probe" }, "zcode"],
-        ["zcode-legacy", { CLAUDE_SESSION_ID: "probe" }, "zcode"],
-        [
-          "zcode-prefers-real",
-          { CLAUDE_CODE_SESSION_ID: "real", CLAUDE_SESSION_ID: "legacy" },
-          "zcode",
-        ],
         ["dsh", { DSH_SESSION_ID: "probe" }, "dsh"],
-        // DSH ships no hook, so the shell path resolves with no platform hint
-        // and walks the whole table. A DSH launched from Codex inherits
-        // CODEX_THREAD_ID; without DSH sitting first this returned a foreign
-        // `codex_outer` pointer (reported by @SajoLuo against DSH 0.1.0-rc.6).
-        [
-          "dsh-inherits-codex",
-          { DSH_SESSION_ID: "own", CODEX_THREAD_ID: "outer" },
-          null,
-        ],
+        ["dsh-inherits-codex", { DSH_SESSION_ID: "own", CODEX_THREAD_ID: "outer" }, null],
       ],
     );
-
     expect(result).toEqual({
       claude: "claude_probe",
       codex: "codex_probe",
-      gemini: "gemini_probe",
-      qoder: "qoder_probe",
-      kiro: "kiro_probe",
       copilot: "copilot_probe",
       "copilot-alt": "copilot_probe",
-      snow: "snow_probe",
-      "cursor-conversation": "cursor_probe",
-      "cursor-transcript": expect.stringMatching(
-        /^cursor_transcript_[0-9a-f]{24}$/,
-      ),
-      // zcode keys canonicalize to `claude_` via _CONTEXT_KEY_PLATFORM_ALIASES
-      // so the hook path and the shell path land on the same runtime file.
-      "zcode-real": "claude_probe",
-      "zcode-legacy": "claude_probe",
-      "zcode-prefers-real": "claude_real",
       dsh: "dsh_probe",
       "dsh-inherits-codex": "dsh_own",
     });
@@ -4887,86 +4620,9 @@ print(json.dumps({
     expect(context).toContain("<task-status>");
   });
 
-  it("[session-current-task] Cursor beforeShellExecution bridges conversation_id into task.py shell commands", () => {
-    setupTaskRepo();
-    const shellBridgeScript = getSharedHookScripts().find(
-      (hook) => hook.name === "inject-shell-session-context.py",
-    )?.content;
-    writeProjectFile(
-      path.join(".cursor", "hooks", "inject-shell-session-context.py"),
-      expectTemplateContent(shellBridgeScript, "cursor shell bridge"),
-    );
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
-    const unicodeProbe = "测试质量。\n第二行";
-    const hookOutput = runPythonWithLegacyStdinLocale(
-      path.join(".cursor", "hooks", "inject-shell-session-context.py"),
-      JSON.stringify({
-        cursor_version: "3.1.17",
-        conversation_id: "cursor-shell-a",
-        generation_id: "gen-a",
-        cwd: tmpDir,
-        command: `${pythonCmd} ./.trellis/scripts/task.py start .trellis/tasks/issue-106 && ${pythonCmd} ./.trellis/scripts/task.py current --source && echo '${unicodeProbe}'`,
-        hook_event_name: "beforeShellExecution",
-      }),
-    );
-    expect(JSON.parse(hookOutput) as { permission?: string }).toMatchObject({
-      permission: "allow",
-    });
-    // Ticket directory renamed cursor-shell -> shell-tickets when the bridge
-    // stopped being Cursor-only. Every Cursor-observable assertion in this
-    // test (permission allow, context key, session file) is unchanged.
-    const [ticketName] = fs.readdirSync(
-      path.join(tmpDir, ".trellis", ".runtime", "shell-tickets"),
-    );
-    const ticket = JSON.parse(
-      fs.readFileSync(
-        path.join(tmpDir, ".trellis", ".runtime", "shell-tickets", ticketName),
-        "utf-8",
-      ),
-    ) as { command: string };
-    expect(ticket.command).toContain(unicodeProbe);
-
-    const startOutput = execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".trellis/tasks/issue-106")}`,
-      {
-        cwd: tmpDir,
-        encoding: "utf-8",
-        env: sessionEnv(),
-      },
-    );
-    expect(startOutput).toContain("Source: session:cursor_cursor-shell-a");
-
-    const currentOutput = execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} current --source`,
-      {
-        cwd: tmpDir,
-        encoding: "utf-8",
-        env: sessionEnv(),
-      },
-    );
-    expect(currentOutput).toContain("Current task: .trellis/tasks/issue-106");
-    expect(currentOutput).toContain("Source: session:cursor_cursor-shell-a");
-
-    const contextPath = path.join(
-      tmpDir,
-      ".trellis",
-      ".runtime",
-      "sessions",
-      "cursor_cursor-shell-a.json",
-    );
-    const context = JSON.parse(fs.readFileSync(contextPath, "utf-8")) as {
-      current_task: string;
-      platform: string;
-    };
-    expect(context.current_task).toBe(".trellis/tasks/issue-106");
-    expect(context.platform).toBe("cursor");
-  });
-
-  // Every platform that declares the shell-session hook must actually resolve
-  // identity, not merely have the script on disk. Both the platform list and
-  // each platform's hook install path are derived from the registry, so
-  // platform #8 gets this coverage by being added to the table.
+  // A project-local integration can opt into the shell-session hook. If a
+  // built-in platform declares it, exercise that platform's wiring as well.
   //
   // NOTE: none of these hosts is installed in CI. "End to end" here means the
   // real hook script and the real task.py driven with a simulated payload of
@@ -5031,9 +4687,28 @@ print(json.dumps({
       );
     }
 
-    it("at least one platform declares the shell-session hook", () => {
-      // Guards the loop below from silently becoming a no-op.
-      expect(declaringPlatforms.length).toBeGreaterThan(0);
+    it("a project-local hook bridges its own session into task.py", () => {
+      setupTaskRepo();
+      const hookPath = path.join(".custom", "hooks", SHELL_HOOK);
+      writeSharedHook(hookPath, SHELL_HOOK);
+      const command = `${pythonCmd} ./.trellis/scripts/task.py start .trellis/tasks/issue-106`;
+      const result = spawnSync(pythonCmd, [path.join(tmpDir, hookPath)], {
+        cwd: tmpDir,
+        input: JSON.stringify({
+          session_id: "own-session",
+          cwd: tmpDir,
+          tool_name: "Bash",
+          tool_input: { command },
+        }),
+        encoding: "utf-8",
+        env: hookEnv(),
+      });
+      expect(result.status, result.stderr).toBe(0);
+      const startOutput = execSync(
+        `${pythonCmd} ${JSON.stringify(path.join(tmpDir, ".trellis", "scripts", "task.py"))} start ${JSON.stringify(".trellis/tasks/issue-106")}`,
+        { cwd: tmpDir, encoding: "utf-8", env: hookEnv() },
+      );
+      expect(startOutput).toContain("Source: session:custom_own-session");
     });
 
     for (const platform of declaringPlatforms) {
@@ -5150,9 +4825,7 @@ print(json.dumps({
 
     it("a ticket from another session never resolves for this one", () => {
       setupTaskRepo();
-      const platform = declaringPlatforms[0];
-      const files = templatesFor(platform);
-      const hookPath = requireInstallPath(files, SHELL_HOOK, platform);
+      const hookPath = path.join(".custom", "hooks", SHELL_HOOK);
       writeSharedHook(hookPath, SHELL_HOOK);
       const command = `${pythonCmd} ./.trellis/scripts/task.py start .trellis/tasks/issue-106`;
 
@@ -5195,12 +4868,7 @@ print(json.dumps({
       // or a stderr splat blocks the tool call, so an unrecognized payload
       // must cost nothing.
       setupTaskRepo();
-      const platform = declaringPlatforms[0];
-      const hookPath = requireInstallPath(
-        templatesFor(platform),
-        SHELL_HOOK,
-        platform,
-      );
+      const hookPath = path.join(".custom", "hooks", SHELL_HOOK);
       writeSharedHook(hookPath, SHELL_HOOK);
 
       const payloads = [
@@ -5244,225 +4912,10 @@ print(json.dumps({
       ).toBe(false);
     });
 
-    it("tickets left in the pre-0.6.13 cursor-shell directory are still honored", () => {
-      // Migration decision: write the new directory, read both. An upgrade
-      // mid-command would otherwise drop one command into degraded mode on
-      // Cursor — the one platform this bridge already worked for.
-      setupTaskRepo();
-      const now = Date.now() / 1000;
-      writeProjectFile(
-        path.join(".trellis", ".runtime", "cursor-shell", "legacy.json"),
-        JSON.stringify({
-          platform: "cursor",
-          context_key: "cursor_legacy-window",
-          cwd: tmpDir,
-          command: "task.py start .trellis/tasks/issue-106",
-          subcommands: [
-            { name: "start", task_ref: ".trellis/tasks/issue-106" },
-          ],
-          created_at_epoch: now,
-          expires_at_epoch: now + 30,
-        }),
-      );
-
-      const startOutput = execSync(
-        `${pythonCmd} ${JSON.stringify(path.join(tmpDir, ".trellis", "scripts", "task.py"))} start ${JSON.stringify(".trellis/tasks/issue-106")}`,
-        { cwd: tmpDir, encoding: "utf-8", env: hookEnv() },
-      );
-      expect(startOutput).toContain("Source: session:cursor_legacy-window");
-    });
   });
 
-  it("[session-current-task] Cursor preToolUse injects context for custom Task subagents", () => {
-    setupTaskRepo();
-    writeProjectFile(path.join(".git", "HEAD"), "ref: refs/heads/main\n");
-    const injectSubagentContextScript = getSharedHookScripts().find(
-      (hook) => hook.name === "inject-subagent-context.py",
-    )?.content;
-    writeProjectFile(
-      path.join(".cursor", "hooks", "inject-subagent-context.py"),
-      expectTemplateContent(
-        injectSubagentContextScript,
-        "inject-subagent-context hook",
-      ),
-    );
-    writeProjectFile(
-      path.join(".trellis", ".runtime", "sessions", "cursor_parent-a.json"),
-      JSON.stringify(
-        {
-          current_task: ".trellis/tasks/issue-106",
-          current_run: null,
-          platform: "cursor",
-        },
-        null,
-        2,
-      ),
-    );
 
-    const unicodePrompt = "检查测试质量。\n第二行 TOKEN_CURSOR_HOOK_TEST";
-    const hookOutput = runPythonWithLegacyStdinLocale(
-      path.join(".cursor", "hooks", "inject-subagent-context.py"),
-      JSON.stringify({
-        cursor_version: "3.2.11",
-        hook_event_name: "preToolUse",
-        tool_name: "Subagent",
-        tool_input: {
-          prompt: unicodePrompt,
-          subagent_type: {
-            custom: {
-              name: "trellis-implement",
-            },
-          },
-        },
-        conversation_id: "parent-a",
-        cwd: tmpDir,
-      }),
-    );
 
-    const parsed = JSON.parse(hookOutput) as {
-      permission?: string;
-      updated_input?: { prompt?: string };
-      hookSpecificOutput?: { updatedInput?: { prompt?: string } };
-    };
-    const prompt = parsed.updated_input?.prompt ?? "";
-
-    expect(parsed.permission).toBe("allow");
-    expect(prompt).toContain(
-      "=== .trellis/tasks/issue-106/prd.md (Requirements) ===",
-    );
-    expect(prompt).toContain(unicodePrompt);
-    expect(parsed.hookSpecificOutput?.updatedInput?.prompt).toBe(prompt);
-  });
-
-  it("[session-current-task] CodeBuddy preToolUse injects context for subagent_name Task subagents", () => {
-    // CodeBuddy's Task tool names its sub-agent parameter `subagent_name`
-    // (not `subagent_type`). The shared hook must accept both spellings.
-    setupTaskRepo();
-    writeProjectFile(path.join(".git", "HEAD"), "ref: refs/heads/main\n");
-    const injectSubagentContextScript = getSharedHookScripts().find(
-      (hook) => hook.name === "inject-subagent-context.py",
-    )?.content;
-    writeProjectFile(
-      path.join(".codebuddy", "hooks", "inject-subagent-context.py"),
-      expectTemplateContent(
-        injectSubagentContextScript,
-        "inject-subagent-context hook",
-      ),
-    );
-    writeProjectFile(
-      path.join(".trellis", ".runtime", "sessions", "codebuddy_parent-a.json"),
-      JSON.stringify(
-        {
-          current_task: ".trellis/tasks/issue-106",
-          current_run: null,
-          platform: "codebuddy",
-        },
-        null,
-        2,
-      ),
-    );
-    // Decoy: CodeBuddy exports CLAUDE_PROJECT_DIR as a compatibility alias
-    // alongside its own variable, so a hook that probes the alias first
-    // resolves the key `claude_parent-a` and reads THIS pointer instead. Both
-    // files use the same session id on purpose — that is what the real host
-    // produces, and it is why the collision is invisible without a decoy.
-    writeProjectFile(
-      path.join(".trellis", "tasks", "issue-999", "prd.md"),
-      "# Wrong task\n\nTOKEN_WRONG_TASK_MUST_NOT_APPEAR\n",
-    );
-    writeProjectFile(
-      path.join(".trellis", ".runtime", "sessions", "claude_parent-a.json"),
-      JSON.stringify(
-        {
-          current_task: ".trellis/tasks/issue-999",
-          current_run: null,
-          platform: "claude",
-        },
-        null,
-        2,
-      ),
-    );
-
-    const unicodePrompt =
-      "检查测试质量。\n第二行 TOKEN_CODEBUDDY_HOOK_TEST";
-    const hookOutput = runPython(
-      path.join(".codebuddy", "hooks", "inject-subagent-context.py"),
-      JSON.stringify({
-        hook_event_name: "preToolUse",
-        tool_name: "task",
-        tool_input: {
-          prompt: unicodePrompt,
-          subagent_name: "trellis-implement",
-        },
-        session_id: "parent-a",
-        cwd: tmpDir,
-      }),
-      // Both variables are set, as CodeBuddy really does. Setting only
-      // CODEBUDDY_PROJECT_DIR would keep the test hermetic but let a wrong
-      // probe order pass, which is how the ordering bug survived here after
-      // it was fixed in the other two shared hooks.
-      { CODEBUDDY_PROJECT_DIR: tmpDir, CLAUDE_PROJECT_DIR: tmpDir },
-    );
-
-    const parsed = JSON.parse(hookOutput) as {
-      permission?: string;
-      updated_input?: { prompt?: string };
-      hookSpecificOutput?: { updatedInput?: { prompt?: string } };
-    };
-    const prompt = parsed.updated_input?.prompt ?? "";
-
-    expect(parsed.permission).toBe("allow");
-    expect(prompt).toContain(
-      "=== .trellis/tasks/issue-106/prd.md (Requirements) ===",
-    );
-    expect(prompt).not.toContain("TOKEN_WRONG_TASK_MUST_NOT_APPEAR");
-    expect(prompt).toContain(unicodePrompt);
-    expect(parsed.hookSpecificOutput?.updatedInput?.prompt).toBe(prompt);
-  });
-
-  it("[session-current-task] Cursor generic subagents do not receive Trellis jsonl injection", () => {
-    setupTaskRepo();
-    writeProjectFile(path.join(".git", "HEAD"), "ref: refs/heads/main\n");
-    const injectSubagentContextScript = getSharedHookScripts().find(
-      (hook) => hook.name === "inject-subagent-context.py",
-    )?.content;
-    writeProjectFile(
-      path.join(".cursor", "hooks", "inject-subagent-context.py"),
-      expectTemplateContent(
-        injectSubagentContextScript,
-        "inject-subagent-context hook",
-      ),
-    );
-    writeProjectFile(
-      path.join(".trellis", ".runtime", "sessions", "cursor_parent-a.json"),
-      JSON.stringify(
-        {
-          current_task: ".trellis/tasks/issue-106",
-          current_run: null,
-          platform: "cursor",
-        },
-        null,
-        2,
-      ),
-    );
-
-    const hookOutput = runPython(
-      path.join(".cursor", "hooks", "inject-subagent-context.py"),
-      JSON.stringify({
-        cursor_version: "3.2.11",
-        hook_event_name: "preToolUse",
-        tool_name: "Subagent",
-        tool_input: {
-          prompt: "Report whether TOKEN_CURSOR_HOOK_TEST is visible.",
-          subagent_type: "generalPurpose",
-        },
-        conversation_id: "parent-a",
-        cwd: tmpDir,
-      }),
-    );
-
-    expect(hookOutput.trim()).toBe("");
-  });
 
   it("[codex-native-subagents] SubagentStart injects a marker and the valid parent task", () => {
     setupTaskRepo();
@@ -5763,55 +5216,6 @@ print(json.dumps({
     expect(output.trim()).toBe("");
   });
 
-  it("[session-current-task] Cursor hook uses conversation_id when transcript_path is null", () => {
-    setupTaskRepo();
-    writeLegacyCurrentTask(".trellis/tasks/issue-106");
-    writeWorkflowStateHook();
-    writeProjectFile(
-      path.join(".trellis", "tasks", "cursor-task", "task.json"),
-      JSON.stringify(
-        {
-          id: "cursor-task",
-          title: "Cursor task",
-          status: "in_progress",
-        },
-        null,
-        2,
-      ),
-    );
-    writeProjectFile(
-      path.join(".trellis", ".runtime", "sessions", "cursor_cursor-a.json"),
-      JSON.stringify(
-        {
-          current_task: ".trellis/tasks/cursor-task",
-          platform: "cursor",
-        },
-        null,
-        2,
-      ),
-    );
-
-    const parsed = JSON.parse(
-      runInjectWorkflowStateWithInput({
-        cwd: tmpDir,
-        cursor_version: "3.1.17",
-        conversation_id: "cursor-a",
-        transcript_path: null,
-      }),
-    ) as {
-      hookSpecificOutput: { additionalContext: string };
-    };
-
-    expect(parsed.hookSpecificOutput.additionalContext).toContain(
-      "Task: cursor-task (in_progress)",
-    );
-    expect(parsed.hookSpecificOutput.additionalContext).not.toContain(
-      "Source:",
-    );
-    expect(parsed.hookSpecificOutput.additionalContext).not.toContain(
-      "issue-106",
-    );
-  });
 
   it("[session-current-task] OpenCode resolver ignores legacy .current-task and uses plugin sessionID", () => {
     setupTaskRepo();
@@ -6921,51 +6325,7 @@ print(json.dumps({
     expect(result.stderr).toContain("get_context.py --mode packages");
   });
 
-  it("[grok] task.py create creates empty jsonl when Grok is the only sub-agent platform", () => {
-    setupTaskRepo();
-    fs.mkdirSync(path.join(tmpDir, ".grok"), { recursive: true });
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
-    execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} create "grok task" --description "regression fixture" --slug grok-task --assignee test-dev`,
-      { cwd: tmpDir, encoding: "utf-8", env: sessionEnv() },
-    );
 
-    const tasksDir = path.join(tmpDir, ".trellis", "tasks");
-    const taskName = fs
-      .readdirSync(tasksDir)
-      .find((name) => name.includes("grok-task"));
-    expect(taskName).toBeDefined();
-    const taskDir = path.join(tasksDir, taskName as string);
-
-    for (const jsonlName of ["implement.jsonl", "check.jsonl"]) {
-      const jsonlPath = path.join(taskDir, jsonlName);
-      expect(fs.existsSync(jsonlPath), `${jsonlName} should exist`).toBe(true);
-      expect(fs.readFileSync(jsonlPath, "utf-8"), jsonlName).toBe("");
-    }
-  });
-
-  it("[kimi] task.py create creates empty jsonl when Kimi is the only sub-agent platform", () => {
-    setupTaskRepo();
-    fs.mkdirSync(path.join(tmpDir, ".kimi-code"), { recursive: true });
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
-    execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} create "kimi task" --description "regression fixture" --slug kimi-task --assignee test-dev`,
-      { cwd: tmpDir, encoding: "utf-8", env: sessionEnv() },
-    );
-
-    const tasksDir = path.join(tmpDir, ".trellis", "tasks");
-    const taskName = fs
-      .readdirSync(tasksDir)
-      .find((name) => name.includes("kimi-task"));
-    expect(taskName).toBeDefined();
-    const taskDir = path.join(tasksDir, taskName as string);
-
-    for (const jsonlName of ["implement.jsonl", "check.jsonl"]) {
-      const jsonlPath = path.join(taskDir, jsonlName);
-      expect(fs.existsSync(jsonlPath), `${jsonlName} should exist`).toBe(true);
-      expect(fs.readFileSync(jsonlPath, "utf-8"), jsonlName).toBe("");
-    }
-  });
 
   it("[issue-373] task.py create does NOT seed jsonl for Codex inline mode", () => {
     setupTaskRepo();
@@ -7410,24 +6770,14 @@ print(len(entries))
     const agentFiles = [
       "claude/agents/trellis-implement.md",
       "claude/agents/trellis-check.md",
-      "codebuddy/agents/trellis-implement.md",
-      "codebuddy/agents/trellis-check.md",
       "codex/agents/trellis-implement.toml",
       "codex/agents/trellis-check.toml",
-      "cursor/agents/trellis-implement.md",
-      "cursor/agents/trellis-check.md",
-      "gemini/agents/trellis-implement.md",
-      "gemini/agents/trellis-check.md",
-      "kiro/agents/trellis-implement.json",
-      "kiro/agents/trellis-check.json",
+      "copilot/agents/trellis-implement.md",
+      "copilot/agents/trellis-check.md",
       "opencode/agents/trellis-implement.md",
       "opencode/agents/trellis-check.md",
-      "pi/agents/trellis-implement.md",
-      "pi/agents/trellis-check.md",
-      "qoder/agents/trellis-implement.md",
-      "qoder/agents/trellis-check.md",
-      "kimi/agents/trellis-implement.md",
-      "kimi/agents/trellis-check.md",
+      "omp/agents/trellis-implement.md",
+      "omp/agents/trellis-check.md",
     ];
 
     for (const relativePath of agentFiles) {
@@ -7710,33 +7060,6 @@ print(len(entries))
     expect(output).not.toContain("before-dev takes under a minute");
   });
 
-  it("[pi] --mode phase --platform pi uses sub-agent routing", () => {
-    writeTrellisScripts();
-    writeProjectFile(path.join(".trellis", ".developer"), "name=test\n");
-    writeProjectFile(
-      path.join(".trellis", "workflow.md"),
-      templateWorkflowMd(),
-    );
-
-    const contextScript = path.join(
-      tmpDir,
-      ".trellis",
-      "scripts",
-      "get_context.py",
-    );
-    const output = execSync(
-      `${pythonCmd} ${JSON.stringify(contextScript)} --mode phase --platform pi`,
-      { cwd: tmpDir, encoding: "utf-8" },
-    );
-
-    expect(output).toContain("trellis-implement");
-    expect(output).toContain("implement.jsonl");
-    expect(output).not.toContain(
-      "| About to write code / start implementing | trellis-before-dev |",
-    );
-    expect(output).not.toContain("before-dev takes under a minute");
-  });
-
   it("[workflow-v2] step 2.1 for Codex describes native hook injection with child-side fallback", () => {
     writeTrellisScripts();
     writeProjectFile(path.join(".trellis", ".developer"), "name=test\n");
@@ -7762,31 +7085,6 @@ print(len(entries))
     expect(output).not.toContain(
       "The pull-based sub-agent definition auto-handles",
     );
-    expect(output).not.toContain("Load the `trellis-before-dev` skill");
-  });
-
-  it("[pi] step 2.1 describes extension-backed sub-agent context path", () => {
-    writeTrellisScripts();
-    writeProjectFile(path.join(".trellis", ".developer"), "name=test\n");
-    writeProjectFile(
-      path.join(".trellis", "workflow.md"),
-      templateWorkflowMd(),
-    );
-
-    const contextScript = path.join(
-      tmpDir,
-      ".trellis",
-      "scripts",
-      "get_context.py",
-    );
-    const output = execSync(
-      `${pythonCmd} ${JSON.stringify(contextScript)} --mode phase --step 2.1 --platform pi`,
-      { cwd: tmpDir, encoding: "utf-8" },
-    );
-
-    expect(output).toContain("The platform hook/plugin auto-handles");
-    expect(output).toContain("Reads `implement.jsonl`");
-    expect(output).not.toContain("The Codex sub-agent definition auto-handles");
     expect(output).not.toContain("Load the `trellis-before-dev` skill");
   });
 
@@ -8888,83 +8186,15 @@ describe("regression: platform additions (beta.9, beta.13, beta.16)", () => {
     expect(AI_TOOLS.opencode.configDir).toBe(".opencode");
   });
 
-  it("[beta.13] Cursor platform is registered", () => {
-    expect(AI_TOOLS).toHaveProperty("cursor");
-    expect(AI_TOOLS.cursor.configDir).toBe(".cursor");
-  });
-
   it("[codex] Codex platform is registered", () => {
     expect(AI_TOOLS).toHaveProperty("codex");
     expect(AI_TOOLS.codex.configDir).toBe(".codex");
     expect(AI_TOOLS.codex.supportsAgentSkills).toBe(true);
   });
 
-  it("[kiro] Kiro platform is registered", () => {
-    expect(AI_TOOLS).toHaveProperty("kiro");
-    expect(AI_TOOLS.kiro.configDir).toBe(".kiro/skills");
-  });
-
-  it("[gemini] Gemini CLI platform is registered", () => {
-    expect(AI_TOOLS).toHaveProperty("gemini");
-    expect(AI_TOOLS.gemini.configDir).toBe(".gemini");
-  });
-
-  it("[antigravity] Antigravity platform is registered", () => {
-    expect(AI_TOOLS).toHaveProperty("antigravity");
-    expect(AI_TOOLS.antigravity.configDir).toBe(".agent/workflows");
-  });
-
-  it("[devin] Devin platform is registered (formerly Windsurf)", () => {
-    expect(AI_TOOLS).toHaveProperty("devin");
-    expect(AI_TOOLS.devin.configDir).toBe(".devin/workflows");
-    expect(AI_TOOLS.devin.name).toBe("Devin");
-    // Windsurf was renamed to Devin — the old key must be gone.
-    expect(AI_TOOLS).not.toHaveProperty("windsurf");
-  });
-
-  it("[qoder] Qoder platform is registered", () => {
-    expect(AI_TOOLS).toHaveProperty("qoder");
-    expect(AI_TOOLS.qoder.configDir).toBe(".qoder");
-  });
-
-  it("[codebuddy] CodeBuddy platform is registered", () => {
-    expect(AI_TOOLS).toHaveProperty("codebuddy");
-    expect(AI_TOOLS.codebuddy.configDir).toBe(".codebuddy");
-  });
-
   it("[copilot] Copilot platform is registered", () => {
     expect(AI_TOOLS).toHaveProperty("copilot");
     expect(AI_TOOLS.copilot.configDir).toBe(".github/copilot");
-  });
-
-  it("[droid] Factory Droid platform is registered", () => {
-    expect(AI_TOOLS).toHaveProperty("droid");
-    expect(AI_TOOLS.droid.configDir).toBe(".factory");
-    expect(AI_TOOLS.droid.cliFlag).toBe("droid");
-  });
-
-  it("[pi] Pi Agent platform is registered", () => {
-    expect(AI_TOOLS).toHaveProperty("pi");
-    expect(AI_TOOLS.pi.configDir).toBe(".pi");
-    expect(AI_TOOLS.pi.cliFlag).toBe("pi");
-    expect(AI_TOOLS.pi.hasPythonHooks).toBe(false);
-    expect(AI_TOOLS.pi.templateContext.agentCapable).toBe(true);
-    expect(AI_TOOLS.pi.templateContext.hasHooks).toBe(true);
-  });
-
-  it("[zcode] ZCode platform is registered with hook support", () => {
-    // ZCode 3.x ships a workspace hook config (.zcode/config.json,
-    // SessionStart + UserPromptSubmit + PreToolUse) reusing the shared Python
-    // hook scripts. It is class-1 for sub-agent context because PreToolUse
-    // Agent/Task can mutate the sub-agent prompt.
-    expect(AI_TOOLS).toHaveProperty("zcode");
-    expect(AI_TOOLS.zcode.configDir).toBe(".zcode");
-    expect(AI_TOOLS.zcode.cliFlag).toBe("zcode");
-    expect(AI_TOOLS.zcode.hasPythonHooks).toBe(true);
-    expect(AI_TOOLS.zcode.templateContext.agentCapable).toBe(true);
-    expect(AI_TOOLS.zcode.templateContext.hasHooks).toBe(true);
-    // .zcode/hooks is now a managed path (written by configureZcode).
-    expect(AI_TOOLS.zcode.extraManagedPaths).toContain(".zcode/hooks");
   });
 
   it("[omp] Oh My Pi platform is registered", () => {
@@ -8974,28 +8204,6 @@ describe("regression: platform additions (beta.9, beta.13, beta.16)", () => {
     expect(AI_TOOLS.omp.hasPythonHooks).toBe(false);
     expect(AI_TOOLS.omp.templateContext.agentCapable).toBe(true);
     expect(AI_TOOLS.omp.templateContext.hasHooks).toBe(true);
-  });
-
-  it("[grok] Grok Build platform is registered as pull-based class-2", () => {
-    expect(AI_TOOLS).toHaveProperty("grok");
-    expect(AI_TOOLS.grok.configDir).toBe(".grok");
-    expect(AI_TOOLS.grok.cliFlag).toBe("grok");
-    expect(AI_TOOLS.grok.hasPythonHooks).toBe(false);
-    expect(AI_TOOLS.grok.templateContext.agentCapable).toBe(true);
-    expect(AI_TOOLS.grok.templateContext.hasHooks).toBe(false);
-    expect(AI_TOOLS.grok.templateContext.cmdRefPrefix).toBe("/trellis-");
-  });
-
-  it("[kimi] Kimi Code platform is registered as pull-based class-2", () => {
-    expect(AI_TOOLS).toHaveProperty("kimi");
-    expect(AI_TOOLS.kimi.name).toBe("Kimi Code");
-    expect(AI_TOOLS.kimi.configDir).toBe(".kimi-code");
-    expect(AI_TOOLS.kimi.cliFlag).toBe("kimi");
-    expect(AI_TOOLS.kimi.supportsAgentSkills).toBe(true);
-    expect(AI_TOOLS.kimi.hasPythonHooks).toBe(false);
-    expect(AI_TOOLS.kimi.templateContext.agentCapable).toBe(true);
-    expect(AI_TOOLS.kimi.templateContext.hasHooks).toBe(false);
-    expect(AI_TOOLS.kimi.templateContext.cmdRefPrefix).toBe("/skill:trellis-");
   });
 
   it("[beta.9] all platforms have consistent required fields", () => {
@@ -9018,10 +8226,6 @@ describe("regression: cli_adapter platform support (beta.9, beta.13, beta.16)", 
     expect(commonCliAdapter).toContain(".opencode");
   });
 
-  it("[beta.13] cli_adapter.py supports cursor platform", () => {
-    expect(commonCliAdapter).toContain('"cursor"');
-    expect(commonCliAdapter).toContain(".cursor");
-  });
 
   it("[codex] cli_adapter.py supports codex platform", () => {
     expect(commonCliAdapter).toContain('"codex"');
@@ -9029,128 +8233,28 @@ describe("regression: cli_adapter platform support (beta.9, beta.13, beta.16)", 
     expect(commonCliAdapter).toContain(".codex");
   });
 
-  it("[kiro] cli_adapter.py supports kiro platform", () => {
-    expect(commonCliAdapter).toContain('"kiro"');
-    expect(commonCliAdapter).toContain(".kiro");
-  });
 
-  it("[gemini] cli_adapter.py supports gemini platform", () => {
-    expect(commonCliAdapter).toContain('"gemini"');
-    expect(commonCliAdapter).toContain(".gemini");
-  });
 
-  it("[antigravity] cli_adapter.py supports antigravity platform", () => {
-    expect(commonCliAdapter).toContain('"antigravity"');
-    expect(commonCliAdapter).toContain(".agent");
-  });
 
-  it("[devin] cli_adapter.py supports devin platform (formerly windsurf)", () => {
-    expect(commonCliAdapter).toContain('"devin"');
-    expect(commonCliAdapter).toContain(".devin");
-    // Legacy .windsurf/ is still recognized for back-compat detection.
-    expect(commonCliAdapter).toContain(".windsurf");
-  });
 
-  it("[qoder] cli_adapter.py supports qoder platform", () => {
-    expect(commonCliAdapter).toContain('"qoder"');
-    expect(commonCliAdapter).toContain(".qoder");
-  });
 
-  it("[codebuddy] cli_adapter.py supports codebuddy platform", () => {
-    expect(commonCliAdapter).toContain('"codebuddy"');
-    expect(commonCliAdapter).toContain(".codebuddy");
-  });
 
   it("[copilot] cli_adapter.py supports copilot platform", () => {
     expect(commonCliAdapter).toContain('"copilot"');
     expect(commonCliAdapter).toContain(".github/copilot");
   });
 
-  it("[droid] cli_adapter.py supports droid platform", () => {
-    expect(commonCliAdapter).toContain('"droid"');
-    expect(commonCliAdapter).toContain(".factory");
-  });
 
-  it("[pi] cli_adapter.py supports pi platform", () => {
-    expect(commonCliAdapter).toContain('"pi"');
-    expect(commonCliAdapter).toContain(".pi");
-    expect(commonCliAdapter).toContain('cmd = ["pi", "-p", prompt]');
-    expect(commonCliAdapter).toContain('return ["pi", "-c", session_id]');
-    expect(commonCliAdapter).toContain(
-      'return f".pi/prompts/trellis-{name}.md"',
-    );
-  });
 
   it("[omp] cli_adapter.py supports omp platform", () => {
     expect(commonCliAdapter).toContain('"omp"');
     expect(commonCliAdapter).toContain(".omp");
   });
 
-  it("[grok] cli_adapter.py supports grok platform", () => {
-    expect(commonCliAdapter).toContain('"grok"');
-    expect(commonCliAdapter).toContain(".grok");
-    // omp and grok share one branch for the trellis-command path (see the
-    // Python-execution test above for the resolved ".grok/commands/..." path).
-    expect(commonCliAdapter).toContain(
-      'elif self.platform in ("omp", "grok"):',
-    );
-    expect(commonCliAdapter).toContain(
-      'cmd = ["grok", "-p", prompt, "--yolo"]',
-    );
-  });
 
-  it("[kimi] cli_adapter.py supports kimi platform", () => {
-    expect(commonCliAdapter).toContain('"kimi"');
-    expect(commonCliAdapter).toContain(".kimi-code");
-    expect(commonCliAdapter).toContain(
-      'cmd = ["kimi", "-p", prompt, "--yolo"]',
-    );
-    expect(commonCliAdapter).toContain(
-      'return ["kimi", "--session", session_id]',
-    );
-    expect(commonCliAdapter).toContain(
-      'return f".kimi-code/skills/trellis-{name}/SKILL.md"',
-    );
-  });
 
-  it("[droid] cli_adapter.py treats droid as commands-only (no CLI run/resume yet)", () => {
-    expect(commonCliAdapter).toContain(
-      "Factory Droid CLI agent run is not yet supported.",
-    );
-    expect(commonCliAdapter).toContain(
-      "Factory Droid CLI resume is not yet supported.",
-    );
-    expect(commonCliAdapter).toContain('elif self.platform == "droid":');
-    expect(commonCliAdapter).toContain('return "droid"');
-    expect(commonCliAdapter).toContain(
-      'return f".factory/commands/trellis/{name}.md"',
-    );
-  });
 
-  it("[droid] cli_adapter.py has explicit droid branches in all key methods", () => {
-    expect(commonCliAdapter).toMatch(
-      /def get_trellis_command_path[\s\S]*?elif self\.platform == "droid":[\s\S]*?\.factory\/commands\/trellis\//,
-    );
-    expect(commonCliAdapter).toMatch(
-      /def get_non_interactive_env[\s\S]*?elif self\.platform == "droid":[\s\S]*?return \{\}/,
-    );
-    expect(commonCliAdapter).toMatch(
-      /def build_run_command[\s\S]*?elif self\.platform == "droid":[\s\S]*?CLI agent run is not yet supported/,
-    );
-    expect(commonCliAdapter).toMatch(
-      /def build_resume_command[\s\S]*?elif self\.platform == "droid":[\s\S]*?CLI resume is not yet supported/,
-    );
-    expect(commonCliAdapter).toMatch(
-      /def cli_name[\s\S]*?elif self\.platform == "droid":[\s\S]*?return "droid"/,
-    );
-  });
 
-  it("[droid] cli_adapter.py detect_platform handles .factory directory", () => {
-    expect(commonCliAdapter).toContain('return "droid"');
-    expect(commonCliAdapter).toMatch(
-      /detect_platform[\s\S]*?\.factory[\s\S]*?return "droid"/,
-    );
-  });
 
   it("[beta.9] cli_adapter.py has detect_platform function", () => {
     expect(commonCliAdapter).toContain("def detect_platform");
@@ -9171,21 +8275,12 @@ describe("regression: cli_adapter platform support (beta.9, beta.13, beta.16)", 
     );
   });
 
-  it("[migrate-flow-bugs] get_trellis_command_path kiro branch uses trellis- prefix", () => {
-    expect(commonCliAdapter).toMatch(
-      /def get_trellis_command_path[\s\S]*?elif self\.platform == "kiro":[\s\S]*?return f"\.kiro\/skills\/trellis-\{name\}\/SKILL\.md"/,
-    );
-    expect(commonCliAdapter).not.toMatch(
-      /def get_trellis_command_path[\s\S]*?elif self\.platform == "kiro":[\s\S]*?return f"\.kiro\/skills\/\{name\}\/SKILL\.md"/,
-    );
-  });
 
   // Regression for 04-22-migrate-flow-bugs Bug B: .agents/skills/ is a shared
   // layer (Codex writes, Amp/Cline consume via agentskills.io standard) — not
   // a single-platform config dir. Previously included in
-  // _ALL_PLATFORM_CONFIG_DIRS, which caused Kiro / Antigravity / Windsurf
-  // detection to fail whenever .agents/ existed (codex had already excluded
-  // it, other platforms had not).
+  // _ALL_PLATFORM_CONFIG_DIRS, which caused platform detection to fail when
+  // the shared layer was present alongside a built-in platform directory.
   it("[migrate-flow-bugs] _ALL_PLATFORM_CONFIG_DIRS excludes .agents (shared layer, not platform-specific)", () => {
     expect(commonCliAdapter).toMatch(/_ALL_PLATFORM_CONFIG_DIRS\s*=\s*\(/);
     const tupleMatch = commonCliAdapter.match(
@@ -9197,7 +8292,8 @@ describe("regression: cli_adapter platform support (beta.9, beta.13, beta.16)", 
     // Must still include actual platform dirs
     expect(tupleBody).toContain('".claude"');
     expect(tupleBody).toContain('".codex"');
-    expect(tupleBody).toContain('".kiro"');
+    expect(tupleBody).toContain('".dsh"');
+    expect(tupleBody).toContain('".omp"');
   });
 
   it("[migrate-flow-bugs] detect_platform has codex shared-skills fallback guarded by no-other-platform-dir check", () => {
@@ -9260,10 +8356,8 @@ describe("regression: cli_adapter platform support (beta.9, beta.13, beta.16)", 
     expect(taskStore as string).toMatch(/_SUBAGENT_CONFIG_DIRS/);
     expect(taskStore as string).toContain('".claude"');
     expect(taskStore as string).toContain('".github/copilot"');
-    expect(taskStore as string).toContain('".pi"');
-    expect(taskStore as string).toContain('".zcode"');
-    expect(taskStore as string).toContain('".grok"');
-    expect(taskStore as string).toContain('".kimi-code"');
+    expect(taskStore as string).toContain('".opencode"');
+    expect(taskStore as string).toContain('".omp"');
     expect(taskStore as string).toContain('_CODEX_CONFIG_DIR = ".codex"');
     expect(taskStore as string).toContain(
       'get_codex_dispatch_mode(repo_root) == "auto"',
@@ -9356,18 +8450,10 @@ describe("regression: cli_adapter platform support (beta.9, beta.13, beta.16)", 
   it("[beta.12] cli_adapter.py has config_dir_name property for each platform", () => {
     expect(commonCliAdapter).toContain("config_dir_name");
     expect(commonCliAdapter).toContain(".claude");
-    expect(commonCliAdapter).toContain(".cursor");
     expect(commonCliAdapter).toContain(".opencode");
     expect(commonCliAdapter).toContain(".codex");
-    expect(commonCliAdapter).toContain(".kiro");
-    expect(commonCliAdapter).toContain(".gemini");
-    expect(commonCliAdapter).toContain(".agent");
-    expect(commonCliAdapter).toContain(".devin");
-    expect(commonCliAdapter).toContain(".qoder");
-    expect(commonCliAdapter).toContain(".codebuddy");
     expect(commonCliAdapter).toContain(".github/copilot");
-    expect(commonCliAdapter).toContain(".factory");
-    expect(commonCliAdapter).toContain(".pi");
+    expect(commonCliAdapter).toContain(".dsh");
     expect(commonCliAdapter).toContain(".omp");
   });
 
@@ -9665,7 +8751,7 @@ describe("regression: migration manifest consistency", () => {
 
 describe("regression: collectTemplates paths match init directory structure (0.3.1)", () => {
   it("[0.3.1] all platforms with commands use consistent trellis/ subdirectory", () => {
-    const platformsWithCommands = ["claude-code", "gemini"] as const;
+    const platformsWithCommands = ["claude-code", "opencode"] as const;
     for (const id of platformsWithCommands) {
       const templates = collectPlatformTemplates(id);
       if (!templates) continue;
@@ -9678,33 +8764,6 @@ describe("regression: collectTemplates paths match init directory structure (0.3
           `${id} command path should include trellis/ subdirectory: ${key}`,
         ).toContain("/commands/trellis/");
       }
-    }
-  });
-
-  it("[0.3.4] kilo uses workflows/ for commands and skills/ for skills", () => {
-    const templates = collectPlatformTemplates("kilo");
-    expect(templates).toBeInstanceOf(Map);
-    if (!templates) return;
-    const keys = [...templates.keys()];
-    for (const key of keys) {
-      expect(
-        key.startsWith(".kilocode/workflows/") ||
-          key.startsWith(".kilocode/skills/"),
-        `kilo path should use workflows/ or skills/: ${key}`,
-      ).toBe(true);
-    }
-  });
-
-  it("[devin] devin uses workflows/ instead of commands/trellis/", () => {
-    const templates = collectPlatformTemplates("devin");
-    expect(templates).toBeInstanceOf(Map);
-    if (!templates) return;
-    const keys = [...templates.keys()];
-    for (const key of keys) {
-      expect(
-        key.startsWith(".devin/workflows/") || key.startsWith(".devin/skills/"),
-        `devin path should use workflows/ or skills/: ${key}`,
-      ).toBe(true);
     }
   });
 
@@ -9738,24 +8797,6 @@ describe("regression: collectTemplates paths match init directory structure (0.3
     );
     expect(keys).toContain(".github/copilot/hooks.json");
     expect(keys).toContain(".github/hooks/trellis.json");
-  });
-
-  it("[zcode] collectTemplates tracks hooks + config.json and filters start command", () => {
-    const templates = collectPlatformTemplates("zcode");
-    expect(templates).toBeInstanceOf(Map);
-    if (!templates) return;
-
-    const keys = [...templates.keys()];
-    // Shared hooks written to .zcode/hooks/
-    expect(keys).toContain(".zcode/hooks/session-start.py");
-    expect(keys).toContain(".zcode/hooks/inject-workflow-state.py");
-    expect(keys).toContain(".zcode/hooks/inject-subagent-context.py");
-    // Workspace hook registration
-    expect(keys).toContain(".zcode/config.json");
-    // agentCapable && hasHooks → start command is filtered out.
-    expect(keys).not.toContain(".zcode/commands/trellis/start.md");
-    expect(keys).toContain(".zcode/commands/trellis/finish-work.md");
-    expect(keys).toContain(".zcode/commands/trellis/continue.md");
   });
 });
 
@@ -9976,29 +9017,11 @@ describe("regression: cross-platform-thinking-guide dead code removed (0.3.1)", 
 // =============================================================================
 
 describe("regression: class-2 platforms use pull-based sub-agent context", () => {
-  // Class 2: gemini, qoder, copilot — hooks can't reliably inject
-  // sub-agent prompts, so sub-agents Read jsonl/prd themselves.
+  // Copilot hooks cannot reliably inject sub-agent prompts, so its
+  // sub-agents read jsonl/prd themselves.
   // implement/check get the pull-based prelude; research does not (it
   // searches the spec tree and has no task-level context dependency).
   const class2 = [
-    {
-      id: "qoder" as const,
-      hooksDir: ".qoder/hooks",
-      preludeAgents: [
-        ".qoder/agents/trellis-implement.md",
-        ".qoder/agents/trellis-check.md",
-      ],
-      nonPreludeAgents: [".qoder/agents/trellis-research.md"],
-    },
-    {
-      id: "gemini" as const,
-      hooksDir: ".gemini/hooks",
-      preludeAgents: [
-        ".gemini/agents/trellis-implement.md",
-        ".gemini/agents/trellis-check.md",
-      ],
-      nonPreludeAgents: [".gemini/agents/trellis-research.md"],
-    },
     {
       id: "copilot" as const,
       hooksDir: ".github/copilot/hooks",
@@ -10072,8 +9095,6 @@ describe("regression: class-2 platforms use pull-based sub-agent context", () =>
 
       it("hook config does not reference inject-subagent-context.py", () => {
         const configPaths = [
-          ".qoder/settings.json",
-          ".gemini/settings.json",
           ".github/copilot/hooks.json",
           ".github/hooks/trellis.json",
         ];
@@ -10220,47 +9241,6 @@ describe("regression: copilot agents use YAML tools frontmatter", () => {
   });
 });
 
-describe("regression: pi uses TypeScript extension assets instead of Python hooks", () => {
-  let tmpDir: string;
-
-  beforeEach(async () => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-pi-"));
-    setWriteMode("force");
-    await configurePlatform("pi", tmpDir);
-  });
-
-  afterEach(() => {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  });
-
-  it("installs no Python hook files under .pi", () => {
-    const templates = collectPlatformTemplates("pi");
-    expect(templates).toBeInstanceOf(Map);
-    const keys = [...(templates ?? new Map()).keys()];
-    expect(keys.some((key) => key.endsWith(".py"))).toBe(false);
-    expect(fs.existsSync(path.join(tmpDir, ".pi", "hooks"))).toBe(false);
-  });
-
-  it("installs a subagent-capable extension and pull-based agent context", () => {
-    const extension = fs.readFileSync(
-      path.join(tmpDir, ".pi", "extensions", "trellis", "index.ts"),
-      "utf-8",
-    );
-    expect(extension).toContain('name: "trellis_subagent"');
-    expect(extension).toContain('pi.on?.("before_agent_start"');
-    expect(extension).toContain('pi.on?.("tool_call"');
-
-    for (const agent of ["trellis-implement.md", "trellis-check.md"]) {
-      const content = fs.readFileSync(
-        path.join(tmpDir, ".pi", "agents", agent),
-        "utf-8",
-      );
-      expect(content).toContain("Required: Load Trellis Context First");
-      expect(content).toContain("task.py current --source");
-    }
-  });
-});
-
 // =============================================================================
 // Research agent must persist findings (0.5)
 // =============================================================================
@@ -10277,10 +9257,7 @@ describe("regression: research agent persists findings to task dir", () => {
   // replies, which got compacted away.
   const markdownPlatforms = [
     "packages/cli/src/templates/claude/agents/trellis-research.md",
-    "packages/cli/src/templates/cursor/agents/trellis-research.md",
-    "packages/cli/src/templates/qoder/agents/trellis-research.md",
-    "packages/cli/src/templates/codebuddy/agents/trellis-research.md",
-    "packages/cli/src/templates/droid/droids/trellis-research.md",
+    "packages/cli/src/templates/copilot/agents/trellis-research.md",
   ];
 
   const __dirname2 = path.dirname(fileURLToPath(import.meta.url));
@@ -10300,21 +9277,6 @@ describe("regression: research agent persists findings to task dir", () => {
     });
   }
 
-  // Gemini CLI 0.40+ rejects the comma-separated `tools:` line that other
-  // platforms accept (Zod expects an array or omission). Trellis omits the
-  // line entirely so the sub-agent inherits parent tools — see issue #224
-  // and research/agent-tools-frontmatter.md. The persist contract still
-  // applies (body references {TASK_DIR}/research/ and the PERSIST keyword).
-  it("[packages/cli/src/templates/gemini/agents/trellis-research.md] omits tools line + has persist instruction", () => {
-    const rel = "packages/cli/src/templates/gemini/agents/trellis-research.md";
-    const content = fs.readFileSync(path.join(repoRoot, rel), "utf-8");
-    const fm = content.split("---\n")[1] ?? "";
-    expect(fm).not.toMatch(/^tools:/m);
-    expect(content).toContain("{TASK_DIR}/research/");
-    expect(content).toMatch(/PERSIST|[Pp]ersist/);
-    expect(content).not.toMatch(/^- Modify any files\s*$/m);
-  });
-
   it("codex research.toml uses workspace-write sandbox and persist instruction", () => {
     const content = fs.readFileSync(
       path.join(
@@ -10326,23 +9288,6 @@ describe("regression: research agent persists findings to task dir", () => {
     expect(content).toMatch(/sandbox_mode\s*=\s*"workspace-write"/);
     expect(content).toContain("{TASK_DIR}/research/");
     expect(content).toMatch(/persist|Persist/);
-  });
-
-  it("kiro research.json includes write tool and persist instruction", () => {
-    const content = fs.readFileSync(
-      path.join(
-        repoRoot,
-        "packages/cli/src/templates/kiro/agents/trellis-research.json",
-      ),
-      "utf-8",
-    );
-    const data = JSON.parse(content) as {
-      tools: string[];
-      prompt: string;
-    };
-    expect(data.tools).toContain("write");
-    expect(data.prompt).toContain("{TASK_DIR}/research/");
-    expect(data.prompt).toMatch(/PERSIST|persist/);
   });
 
   it("opencode research.md grants write/edit permission and has persist instruction", () => {
@@ -10441,91 +9386,6 @@ describe("regression: opencode plugin files have only export default (#212)", ()
 describe("regression: Gemini CLI 0.40.x template compatibility (#224)", () => {
   const __dirname2 = path.dirname(fileURLToPath(import.meta.url));
   const repoRoot = path.resolve(__dirname2, "../../..");
-  const geminiAgentsDir = path.resolve(
-    __dirname2,
-    "../src/templates/gemini/agents",
-  );
-
-  it("[#224] gemini agent .md files do NOT carry a comma-separated tools line", () => {
-    // Gemini CLI 0.40+ Zod schema rejects `tools: a, b, c` with
-    // "tools: Expected array, received string". Trellis omits the line so
-    // sub-agents inherit parent tools (per research/agent-tools-frontmatter.md).
-    for (const entry of fs.readdirSync(geminiAgentsDir)) {
-      if (!entry.endsWith(".md")) continue;
-      const content = fs.readFileSync(
-        path.join(geminiAgentsDir, entry),
-        "utf-8",
-      );
-      const fm = content.split("---\n")[1] ?? "";
-      expect(
-        fm,
-        `gemini/agents/${entry} must NOT include a tools: line — Gemini CLI 0.40+ rejects the comma-separated form`,
-      ).not.toMatch(/^tools:/m);
-    }
-  });
-
-  it("[#224] gemini settings.json uses BeforeAgent (not UserPromptSubmit)", () => {
-    const settingsPath = path.resolve(
-      repoRoot,
-      "packages/cli/src/templates/gemini/settings.json",
-    );
-    const raw = fs.readFileSync(settingsPath, "utf-8");
-    const parsed = JSON.parse(raw) as { hooks?: Record<string, unknown> };
-    expect(parsed.hooks).toBeDefined();
-    expect(Object.keys(parsed.hooks ?? {})).toContain("BeforeAgent");
-    expect(Object.keys(parsed.hooks ?? {})).not.toContain("UserPromptSubmit");
-  });
-
-  it("[#224] inject-workflow-state.py emits BeforeAgent for gemini, UserPromptSubmit otherwise", () => {
-    const hookPath = path.resolve(
-      repoRoot,
-      "packages/cli/src/templates/shared-hooks/inject-workflow-state.py",
-    );
-    const content = fs.readFileSync(hookPath, "utf-8");
-    // The platform branch: `"BeforeAgent" if platform == "gemini"`
-    expect(content).toContain("platform = _detect_platform(data)");
-    expect(content).toMatch(
-      /"BeforeAgent"\s+if\s+platform\s*==\s*"gemini"\s+else\s+"UserPromptSubmit"/,
-    );
-  });
-
-  it("[#224] configurePlatform('gemini') writes shared skills to .agents/skills, NOT .gemini/skills", async () => {
-    const tmpDir = fs.mkdtempSync(
-      path.join(os.tmpdir(), "trellis-gemini-issue224-"),
-    );
-    try {
-      setWriteMode("force");
-      await configurePlatform("gemini", tmpDir);
-      expect(fs.existsSync(path.join(tmpDir, ".agents", "skills"))).toBe(true);
-      expect(fs.existsSync(path.join(tmpDir, ".gemini", "skills"))).toBe(false);
-    } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
-      setWriteMode("ask");
-    }
-  });
-
-  it("[#224] codex + gemini render byte-identical content for shared `.agents/skills/` files", () => {
-    const codexFiles = collectPlatformTemplates("codex");
-    const geminiFiles = collectPlatformTemplates("gemini");
-    expect(codexFiles).toBeInstanceOf(Map);
-    expect(geminiFiles).toBeInstanceOf(Map);
-    if (!codexFiles || !geminiFiles) return;
-
-    let overlapCount = 0;
-    for (const [filePath, codexContent] of codexFiles) {
-      if (!filePath.startsWith(".agents/skills/")) continue;
-      const geminiContent = geminiFiles.get(filePath);
-      if (geminiContent === undefined) continue;
-      overlapCount++;
-      expect(
-        geminiContent,
-        `Codex and Gemini disagree on ${filePath} — last-writer-wins would corrupt the shared skill`,
-      ).toBe(codexContent);
-    }
-    // At least the shared common skills + bundled trellis-meta files must
-    // overlap. If this drops to 0 the assertion above is silently passing.
-    expect(overlapCount).toBeGreaterThan(0);
-  });
 
   it("[trellis-hooks-env] all hook templates honor TRELLIS_HOOKS=0 / TRELLIS_DISABLE_HOOKS=1", () => {
     // All shipped hook scripts must early-return when the operator sets
@@ -10704,8 +9564,7 @@ describe("regression: sub-agent context injection fallback (0.5.3)", () => {
     expect(matches.length).toBeGreaterThanOrEqual(3);
   });
 
-  // 6 markdown class-1 platforms × 2 agents = 12 markdown files.
-  // Kiro is a JSON file (separate test below).
+  // Claude Code and OpenCode carry the marker-gated fallback protocol.
   const CLASS1_MD_AGENT_FILES: {
     platform: string;
     rel: string;
@@ -10722,26 +9581,6 @@ describe("regression: sub-agent context injection fallback (0.5.3)", () => {
       agent: "check",
     },
     {
-      platform: "cursor",
-      rel: "packages/cli/src/templates/cursor/agents/trellis-implement.md",
-      agent: "implement",
-    },
-    {
-      platform: "cursor",
-      rel: "packages/cli/src/templates/cursor/agents/trellis-check.md",
-      agent: "check",
-    },
-    {
-      platform: "codebuddy",
-      rel: "packages/cli/src/templates/codebuddy/agents/trellis-implement.md",
-      agent: "implement",
-    },
-    {
-      platform: "codebuddy",
-      rel: "packages/cli/src/templates/codebuddy/agents/trellis-check.md",
-      agent: "check",
-    },
-    {
       platform: "opencode",
       rel: "packages/cli/src/templates/opencode/agents/trellis-implement.md",
       agent: "implement",
@@ -10749,26 +9588,6 @@ describe("regression: sub-agent context injection fallback (0.5.3)", () => {
     {
       platform: "opencode",
       rel: "packages/cli/src/templates/opencode/agents/trellis-check.md",
-      agent: "check",
-    },
-    {
-      platform: "droid",
-      rel: "packages/cli/src/templates/droid/droids/trellis-implement.md",
-      agent: "implement",
-    },
-    {
-      platform: "droid",
-      rel: "packages/cli/src/templates/droid/droids/trellis-check.md",
-      agent: "check",
-    },
-    {
-      platform: "zcode",
-      rel: "packages/cli/src/templates/zcode/agents/trellis-implement.md",
-      agent: "implement",
-    },
-    {
-      platform: "zcode",
-      rel: "packages/cli/src/templates/zcode/agents/trellis-check.md",
       agent: "check",
     },
   ];
@@ -10802,94 +9621,6 @@ describe("regression: sub-agent context injection fallback (0.5.3)", () => {
     });
   }
 
-  for (const agent of ["implement", "check"] as const) {
-    it(`kiro/${agent} JSON agent carries marker + fallback protocol in prompt`, () => {
-      // 0.5.7 (#247): Kiro CLI renamed `instructions` → `prompt` in agent JSON.
-      const filePath = path.join(
-        repoRootFb,
-        `packages/cli/src/templates/kiro/agents/trellis-${agent}.json`,
-      );
-      const json = JSON.parse(fs.readFileSync(filePath, "utf-8"));
-      const prompt: string = json.prompt ?? "";
-      expect(prompt).toContain(HOOK_INJECTED_MARKER);
-      expect(prompt).toContain("Trellis Context Loading Protocol");
-      expect(prompt).toContain("Active task:");
-      expectTaskArtifactContract(prompt);
-      const expectedJsonl =
-        agent === "implement" ? "implement.jsonl" : "check.jsonl";
-      expect(prompt).toContain(expectedJsonl);
-    });
-  }
-
-  const GEMINI_QODER_AGENT_FILES = [
-    "packages/cli/src/templates/gemini/agents/trellis-implement.md",
-    "packages/cli/src/templates/gemini/agents/trellis-check.md",
-    "packages/cli/src/templates/qoder/agents/trellis-implement.md",
-    "packages/cli/src/templates/qoder/agents/trellis-check.md",
-  ];
-
-  for (const rel of GEMINI_QODER_AGENT_FILES) {
-    it(`${rel} references task artifacts`, () => {
-      const content = fs.readFileSync(path.join(repoRootFb, rel), "utf-8");
-      expectTaskArtifactContract(content);
-    });
-  }
-
-  for (const agent of ["implement", "check"] as const) {
-    it(`pi/${agent} agent references task artifacts`, () => {
-      const content = fs.readFileSync(
-        path.join(
-          repoRootFb,
-          `packages/cli/src/templates/pi/agents/trellis-${agent}.md`,
-        ),
-        "utf-8",
-      );
-      expectTaskArtifactContract(content);
-    });
-  }
-
-  it("[issue-247] kiro agent JSON files use Kiro CLI's current schema (prompt / hooks-object)", () => {
-    // Kiro CLI rejected Trellis's pre-0.5.7 agent JSON with "invalid agent"
-    // because the schema drifted: `instructions` → `prompt`, `tools` field
-    // gained a sibling `allowedTools`, and `hooks` switched from an array of
-    // `{on, command, timeout_ms}` entries to an object keyed by event name.
-    // See https://kiro.dev/docs/cli/custom-agents/configuration-reference.
-    for (const agent of ["implement", "check", "research"] as const) {
-      const filePath = path.join(
-        repoRootFb,
-        `packages/cli/src/templates/kiro/agents/trellis-${agent}.json`,
-      );
-      const data = JSON.parse(fs.readFileSync(filePath, "utf-8")) as {
-        prompt?: unknown;
-        instructions?: unknown;
-        tools?: unknown;
-        allowedTools?: unknown;
-        hooks?: unknown;
-      };
-
-      expect(data.prompt, `${agent}: prompt field present`).toBeTypeOf(
-        "string",
-      );
-      expect(
-        data.instructions,
-        `${agent}: instructions field removed`,
-      ).toBeUndefined();
-      expect(Array.isArray(data.tools), `${agent}: tools is array`).toBe(true);
-      expect(
-        Array.isArray(data.allowedTools),
-        `${agent}: allowedTools is array`,
-      ).toBe(true);
-
-      // hooks must be an OBJECT keyed by event name, not an array.
-      expect(
-        data.hooks !== null &&
-          typeof data.hooks === "object" &&
-          !Array.isArray(data.hooks),
-        `${agent}: hooks is object (not array)`,
-      ).toBe(true);
-    }
-  });
-
   it("workflow.md dispatch protocol covers all platforms (not class-2 only)", () => {
     const workflowPath = path.join(
       repoRootFb,
@@ -10900,10 +9631,9 @@ describe("regression: sub-agent context injection fallback (0.5.3)", () => {
     // trellis-research carve-out as of 0.5.8 — research sub-agents need the
     // task path to know which `{task_dir}/research/` to write into).
     expect(wf).toContain("Sub-agent dispatch protocol");
-    expect(wf).toContain("all platforms");
-    expect(wf).toContain("all sub-agents");
+    expect(wf).toContain("all built-in sub-agent platforms");
+    expect(wf).toContain("every dispatch prompt");
     expect(wf).not.toContain("EXCEPT trellis-research");
-    expect(wf).toContain("trellis-research");
     expect(wf).toContain("Active task:");
     // Must NOT scope the rule to class-2 only — that was the pre-0.5.3 limit.
     expect(wf).not.toMatch(
@@ -11818,41 +10548,47 @@ describe("regression: .trellis/scripts stays byte-identical to templates/trellis
 });
 
 describe("regression: compat alias must not win platform detection", () => {
-  // CodeBuddy, ZCode and Trae all set CLAUDE_PROJECT_DIR beside their own
-  // variable. `_detect_platform` walks the map in insertion order, so a
-  // CLAUDE_PROJECT_DIR entry placed before the vendor keys detects every one
-  // of those hosts as `claude`. The context key then becomes
-  // `claude_<their-session-id>`, which never matches the session file
-  // `task.py start` wrote under the host's real name — every turn reports
-  // no_task while the pointer sits on disk.
-  //
-  // Observed on CodeBuddy IDE 4.10.4: `codebuddy_ae54840e….json` in
-  // .trellis/.runtime/sessions/ next to `update-check-claude_ae54840e….marker`
-  // — same session id, two different platform prefixes.
-  const HOOKS_WITH_DETECTION = ["inject-workflow-state.py", "session-start.py"];
+  const hooks = ["inject-workflow-state.py", "session-start.py"];
+  const pythonCmd = process.platform === "win32" ? "python" : "python3";
 
-  for (const hook of HOOKS_WITH_DETECTION) {
-    it(`${hook} checks CLAUDE_PROJECT_DIR after every vendor key`, () => {
-      const source = fs.readFileSync(
-        path.join(
-          path.resolve(__dirname, ".."),
-          "src/templates/shared-hooks",
-          hook,
-        ),
-        "utf-8",
+  for (const hook of hooks) {
+    it(`${hook} detects the actual platform when Claude's compatibility variable is present`, () => {
+      const hookPath = path.join(
+        path.resolve(__dirname, ".."),
+        "src/templates/shared-hooks",
+        hook,
       );
-      const block = /env_map\s*=\s*\{([\s\S]*?)\}/.exec(source);
-      expect(block, `${hook}: no env_map found`).not.toBeNull();
-
-      const keys = [
-        ...(block?.[1] ?? "").matchAll(/"([A-Z_]+_PROJECT_DIR)"/g),
-      ].map((m) => m[1]);
-      expect(keys.length).toBeGreaterThan(3);
-      expect(
-        keys.indexOf("CLAUDE_PROJECT_DIR"),
-        `${hook}: CLAUDE_PROJECT_DIR is a compat alias several hosts also set; ` +
-          `it must be checked last or they are all detected as claude`,
-      ).toBe(keys.length - 1);
+      const probe = `
+import json, runpy, sys
+module = runpy.run_path(sys.argv[1], run_name="hook_detection_probe")
+detect = module["_detect_platform"]
+sys.argv[0] = "/project/.github/copilot/hooks/example.py"
+copilot_path = detect({})
+sys.argv[0] = "/project/.codex/hooks/example.py"
+codex_path = detect({})
+sys.argv[0] = "/project/hooks/example.py"
+copilot_env = detect({})
+sys.argv[0] = "/project/.claude/hooks/example.py"
+explicit = detect({"_trellis_platform": "copilot"})
+print(json.dumps({"copilot_path": copilot_path, "codex_path": codex_path,
+                  "copilot_env": copilot_env, "explicit": explicit}))
+`;
+      const result = spawnSync(pythonCmd, ["-c", probe, hookPath], {
+        encoding: "utf-8",
+        env: {
+          ...process.env,
+          TRELLIS_PLATFORM: "",
+          CLAUDE_PROJECT_DIR: "/project",
+          COPILOT_PROJECT_DIR: "/project",
+        },
+      });
+      expect(result.status, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual({
+        copilot_path: "copilot",
+        codex_path: "codex",
+        copilot_env: "copilot",
+        explicit: "copilot",
+      });
     });
   }
 });

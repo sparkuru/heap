@@ -198,7 +198,7 @@ taosu
 
 **Injected by**: `session-start.py` hook (Claude Code)
 
-**For Cursor**: Read manually at session start.
+**Without automatic context loading**: Read manually at session start.
 
 ---
 
@@ -357,7 +357,6 @@ These files are managed by `trellis update`:
 | `.claude/hooks/*.py`           | Hook scripts               |
 | `.claude/commands/trellis/*.md` | Slash commands (17 files) |
 | `.claude/agents/*.md`          | Agent definitions (6 files) |
-| `.cursor/commands/*.md`        | Cursor commands            |
 | `.agents/skills/*/SKILL.md`    | Shared agent skills        |
 | Platform-specific dirs          | Per-platform templates     |
 

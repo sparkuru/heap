@@ -68,7 +68,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--platform",
-        help="Platform name for --mode phase, e.g. cursor, claude-code. Filters platform-tagged blocks.",
+        help="Platform name for --mode phase, e.g. codex, claude-code. Filters platform-tagged blocks.",
     )
     parser.add_argument(
         "--task",

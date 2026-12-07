@@ -40,9 +40,9 @@ function create(repo: string, session: string | null, slug: string, name?: strin
 }
 
 function runHook(repo: string, session: string, hook: string) {
-  return spawnSync("python3", [path.join(TEMPLATES, hook), ...(hook.startsWith("snow/") ? ["session"] : [])], {
+  return spawnSync("python3", [path.join(TEMPLATES, hook)], {
     cwd: repo,
-    env: { ...process.env, TRELLIS_CONTEXT_ID: session, SNOW_CWD: repo },
+    env: { ...process.env, TRELLIS_CONTEXT_ID: session },
     input: JSON.stringify({ cwd: repo }),
     encoding: "utf-8",
   });
@@ -97,7 +97,6 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
     "codex/hooks/session-start.py",
     "copilot/hooks/session-start.py",
     "shared-hooks/inject-workflow-state.py",
-    "snow/hooks/write-trellis-context.py",
   ])("injects the selected workflow for the exact session in %s", (hook) => {
     expect(create(repo, "session-a", "feature-task", "feature").status).toBe(0);
     expect(create(repo, "session-b", "bugfix-task", "bugfix").status).toBe(0);
@@ -123,12 +122,11 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
     { hook: "shared-hooks/inject-workflow-state.py", platform: "claude", inputKey: "session_id" },
     { hook: "codex/hooks/session-start.py", platform: "codex", inputKey: "session_id" },
     { hook: "copilot/hooks/session-start.py", platform: "copilot", inputKey: "session_id" },
-    { hook: "snow/hooks/write-trellis-context.py", platform: "snow", inputKey: "sessionId" },
   ])("resolves task workflow from the native $platform event in $hook", ({ hook, platform, inputKey }) => {
     const sessionId = "event-session";
     const task = create(repo, `${platform}_${sessionId}`, "event-task", "feature");
     expect(task.status, task.stderr).toBe(0);
-    const result = spawnSync("python3", [path.join(TEMPLATES, hook), ...(platform === "snow" ? ["session"] : [])], {
+    const result = spawnSync("python3", [path.join(TEMPLATES, hook)], {
       cwd: repo,
       encoding: "utf-8",
       input: JSON.stringify({ cwd: repo, [inputKey]: sessionId }),
@@ -137,8 +135,6 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
         TRELLIS_CONTEXT_ID: "",
         CODEX_THREAD_ID: "",
         CLAUDE_CODE_SESSION_ID: "",
-        SNOW_SESSION_ID: "",
-        SNOW_CWD: repo,
         ...(platform === "claude" ? { CLAUDE_PROJECT_DIR: repo } : {}),
       },
     });
@@ -184,7 +180,6 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
     "codex/hooks/session-start.py",
     "copilot/hooks/session-start.py",
     "shared-hooks/inject-workflow-state.py",
-    "snow/hooks/write-trellis-context.py",
   ])("makes a missing task workflow visible in %s", (hook) => {
     const task = create(repo, "broken-session", "broken", "feature");
     expect(task.status, task.stderr).toBe(0);

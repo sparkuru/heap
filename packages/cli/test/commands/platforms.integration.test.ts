@@ -55,9 +55,16 @@ describe("trellis platforms (#396)", () => {
 
   it("--json reports configured platforms with id, displayName, configDir", () => {
     fs.mkdirSync(path.join(tmpDir, ".claude"), { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, ".codex"), { recursive: true });
+    // A retired platform's files and receipt may still exist in old projects.
     fs.mkdirSync(path.join(tmpDir, ".cursor"), { recursive: true });
     writeTrackedPlatforms(tmpDir, [
       ".claude/commands/trellis/continue.md",
+      ".codex/agents/trellis-check.toml",
+      ".github/copilot/hooks.json",
+      ".dsh/DSH.md",
+      ".omp/extensions/trellis/index.ts",
+      ".opencode/plugins/session-start.js",
       ".cursor/commands/trellis-continue.md",
     ]);
 
@@ -68,7 +75,9 @@ describe("trellis platforms (#396)", () => {
       platforms: { id: string; displayName: string; configDir: string }[];
     };
     const ids = parsed.platforms.map((p) => p.id).sort();
-    expect(ids).toEqual(["claude-code", "cursor"]);
+    expect(ids).toEqual([
+      "claude-code", "codex", "copilot", "dsh", "omp", "opencode",
+    ]);
 
     const claude = parsed.platforms.find((p) => p.id === "claude-code");
     expect(claude).toEqual({
@@ -76,6 +85,21 @@ describe("trellis platforms (#396)", () => {
       displayName: "Claude Code",
       configDir: ".claude",
     });
+    expect(parsed.platforms.find((p) => p.id === "codex")).toEqual({
+      id: "codex",
+      displayName: "Codex (also writes .agents/skills/)",
+      configDir: ".codex",
+    });
+    for (const [id, name, configDir] of [
+      ["copilot", "GitHub Copilot", ".github/copilot"],
+      ["dsh", "DeepSeek Harness (dsh)", ".dsh"],
+      ["omp", "Oh My Pi", ".omp"],
+      ["opencode", "OpenCode", ".opencode"],
+    ]) {
+      expect(parsed.platforms.find((p) => p.id === id)).toEqual({
+        id, displayName: name, configDir,
+      });
+    }
   });
 
   it("--json reports an empty list when no platform is configured", () => {

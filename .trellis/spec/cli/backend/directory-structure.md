@@ -6,7 +6,7 @@
 
 ## Overview
 
-This project is a **TypeScript monorepo** using ES modules. It publishes a CLI package (`@mindfoldhq/trellis`) and a reusable core package (`@mindfoldhq/trellis-core`). The source code also follows a **dogfooding architecture** - Trellis uses its own configuration files (`.cursor/`, `.claude/`, `.trellis/`) as templates for new projects.
+This project is a **TypeScript monorepo** using ES modules. It publishes a CLI package (`@mindfoldhq/trellis`) and a reusable core package (`@mindfoldhq/trellis-core`). New projects use the bundled sources in `packages/cli/src/templates/`. The repository also has its own generated configuration under `.trellis/` and platform directories; some runtime scripts are maintained in both places, but the build does not copy those local project directories.
 
 ---
 
@@ -41,85 +41,57 @@ packages/
     └── package.json
 ```
 
-### Dogfooding Directories (Project Root)
+### Repository-local Configuration
 
-These directories are copied to `dist/` during build and used as templates:
+These directories configure this repository and are not copied to `dist/`:
 
 ```
-.cursor/                 # Cursor configuration (dogfooded)
-├── commands/            # Slash commands for Cursor
-│   ├── start.md
-│   ├── finish-work.md
-│   └── ...
-
-.claude/                 # Claude Code configuration (dogfooded)
+.claude/                 # Claude Code configuration for this repository
 ├── commands/            # Slash commands
 ├── agents/              # Multi-agent pipeline agents
 ├── hooks/               # Context injection hooks
 └── settings.json        # Hook configuration
 
-.trellis/                # Trellis workflow (partially dogfooded)
-├── scripts/             # Python scripts (dogfooded)
+.trellis/                # This repository's Trellis workflow
+├── scripts/             # Python scripts (maintained alongside the templates)
 │   ├── common/          # Shared utilities (paths.py, developer.py, cli_adapter.py, etc.)
 │   ├── hooks/           # Lifecycle hook scripts (project-specific, NOT dogfooded)
 │   └── *.py             # Main scripts (task.py, get_context.py, etc.)
 ├── workspace/           # Developer progress tracking
-│   └── index.md         # Index template (dogfooded)
-├── spec/                # Project guidelines (NOT dogfooded)
+│   └── index.md         # Developer index
+├── spec/                # Project guidelines
 │   ├── cli/             # CLI package specs (backend/, unit-test/)
 │   ├── docs-site/       # Docs package specs (docs/)
 │   └── guides/          # Thinking guides
-├── workflow.md          # Workflow documentation (dogfooded)
-└── .gitignore           # Git ignore rules (dogfooded)
+├── workflow.md          # This project's workflow, possibly customized
+└── .gitignore           # Git ignore rules
 ```
 
 ---
 
-## Dogfooding Architecture
+## Bundled Templates and Dogfooding
 
-### What is Dogfooded
-
-Files that are copied directly from Trellis project to user projects:
-
-| Source | Destination | Description |
-|--------|-------------|-------------|
-| `.cursor/` | `.cursor/` | Entire directory copied |
-| `.claude/` | `.claude/` | Entire directory copied |
-| `.trellis/scripts/` | `.trellis/scripts/` | All scripts copied |
-| `.trellis/workflow.md` | `.trellis/workflow.md` | Direct copy |
-| `.trellis/.gitignore` | `.trellis/.gitignore` | Direct copy |
-| `.trellis/workspace/index.md` | `.trellis/workspace/index.md` | Direct copy |
-
-### What is NOT Dogfooded
-
-Files that use generic templates (in `src/templates/`):
-
-| Template Source | Destination | Reason |
-|----------------|-------------|--------|
-| `src/templates/markdown/spec/**/*.md.txt` | `.trellis/spec/**/*.md` | User fills with project-specific content |
-| `src/templates/markdown/agents.md` | `AGENTS.md` | Project root file |
+`packages/cli/src/templates/` is the source for generated project files.
+`trellis/` holds shared runtime templates, the six platform directories hold
+their integration assets, and `markdown/spec/` holds project-neutral spec
+stubs. The repository's `.trellis/spec/` and platform settings are local project
+configuration, not templates. When a runtime script has a repository-local twin
+under `.trellis/scripts/`, keep it synchronized with its bundled counterpart.
 
 ### Build Process
 
 ```bash
-# scripts/copy-templates.js copies dogfooding sources to dist/
+# scripts/copy-templates.js copies generic source assets to dist/
 pnpm build
 
 # Result:
 dist/
-├── .cursor/           # From project root .cursor/
-├── .claude/           # From project root .claude/
-├── .trellis/          # From project root .trellis/ (filtered)
-│   ├── scripts/       # All scripts (no multi_agent/)
-│   ├── workspace/
-│   │   └── index.md   # Only index.md, no developer subdirs
-│   ├── workflow.md
-│   └── .gitignore
-└── templates/         # From src/templates/ (no .ts files)
+├── migrations/manifests/ # From src/migrations/manifests/
+└── templates/         # From src/templates/ (no .ts or cache artifacts)
     ├── common/        # Shared command + skill templates
     ├── shared-hooks/  # Platform-independent hook scripts
-    ├── claude/        # Claude-specific templates
-    ├── {platform}/    # Other platform templates
+    ├── trellis/       # Shared framework runtime and config
+    ├── claude/, codex/, copilot/, opencode/, dsh/, omp/
     └── markdown/
         └── spec/      # Generic spec templates
 ```
@@ -150,44 +122,27 @@ returning `Map<relPath, content>` — the single description of what that
 platform installs. `configure` is derived from it in the registry.
 
 ```typescript
-// configurators/cursor.ts
-export function collectCursorTemplates(): Map<string, string> {
-  const files = collectBothTemplates(
-    AI_TOOLS.cursor.templateContext,
-    (n) => `.cursor/commands/trellis-${n}.md`,
-    ".cursor/skills",
-  );
-  for (const agent of getAllAgents()) {
-    files.set(`.cursor/agents/${agent.name}.md`, agent.content);
-  }
-  for (const [k, v] of collectSharedHooks(".cursor/hooks", "cursor")) {
-    files.set(k, v);
-  }
-  files.set(".cursor/hooks.json", resolvePlaceholders(getHooksConfig()));
-  return files;
-}
-
 // configurators/index.ts
-cursor: fromTemplates(collectCursorTemplates),
+copilot: fromTemplates(collectCopilotTemplates),
 ```
 
-Full contract — map key/value rules, the three platforms that also need a
+Full contract — map key/value rules, the platforms that also need a custom
 `configure`, and the parity oracle — in `configurator-shared.md` →
 "Template maps".
 
 ### Template Extraction
 
-`extract.ts` provides utilities for reading dogfooded files:
+`extract.ts` provides utilities for reading bundled files:
 
 ```typescript
-// Get path to .trellis/ (works in dev and production)
+// Get path to the bundled Trellis template (works in dev and production)
 getTrellisSourcePath(): string
 
 // Read file from .trellis/
 readTrellisFile(relativePath: string): string
 
 // Copy directory from .trellis/ with executable scripts
-copyTrellisDir(srcRelativePath: string, destPath: string, options?: { executable?: boolean }): void
+copyTrellisDir(srcRelativePath: string, destPath: string, options?: { executable?: boolean }): Promise<void>
 ```
 
 ---
@@ -404,17 +359,17 @@ Packages that received a remote template download (tracked via `remoteSpecPackag
 
 ### DO
 
-- Dogfood from project's own config files when possible
+- Maintain generic sources under `packages/cli/src/templates/`
 - Describe a platform's file set exactly once, in its `collect<Platform>Templates()`
 - Keep generic templates in `src/templates/markdown/`
 - Use `.md.txt` or `.yaml.txt` for template files
-- Update dogfooding sources (`.cursor/`, `.claude/`, `.trellis/scripts/`) when making changes
+- Keep mirrored project-local runtime scripts synchronized with their bundled sources
 - Always use `python3` explicitly when documenting script invocation (Windows compatibility)
 
 ### DON'T
 
 - Don't hardcode file lists - copy entire directories instead
-- Don't duplicate content between templates and dogfooding sources
+- Don't copy project-specific platform configuration into the package
 - Don't put project-specific content in generic templates
 - Don't use dogfooding for spec/ (users fill these in)
 

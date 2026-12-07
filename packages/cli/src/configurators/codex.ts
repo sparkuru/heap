@@ -253,8 +253,8 @@ export function preserveCodexAgentModelKeys(
  * - .agents/skills/ — shared skills from common source, rendered with the
  *   neutral placeholder resolver so the auto-triggered skill templates from
  *   `common/skills/` are byte-identical regardless of which platform writes
- *   them (Gemini CLI 0.40+ and Pi target `.agents/skills/` too, and
- *   last-writer-wins is only safe when both writers produce identical output).
+ *   them (dsh also targets `.agents/skills/`, and last-writer-wins is only
+ *   safe when both writers produce identical output).
  * - .codex/agents/ — custom agent profiles. Native Codex SubagentStart hooks
  *   push role-specific context; each profile also carries a marker-gated pull
  *   fallback for untrusted or unavailable hooks, so no unconditional prelude.

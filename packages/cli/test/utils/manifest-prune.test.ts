@@ -62,6 +62,32 @@ describe("pruneOrphanManifestKeys", () => {
     );
   });
 
+  it("keeps retired entries as inert history for update, not for removal", () => {
+    const hashes = {
+      ".kiro/agents/trellis.json": "legacy-agent",
+      ".cursor/commands/trellis-start.md": "legacy-migration",
+      ".agents/skills/legacy-skill/SKILL.md": "shared-legacy",
+      ".codex/sessions/private.jsonl": "poisoned",
+    };
+
+    const update = pruneOrphanManifestKeys(tmpDir, [], hashes, {
+      persist: false,
+      preserveRetired: true,
+    });
+    expect(update.hashes).toEqual({
+      ".kiro/agents/trellis.json": "legacy-agent",
+      ".cursor/commands/trellis-start.md": "legacy-migration",
+      ".agents/skills/legacy-skill/SKILL.md": "shared-legacy",
+    });
+    expect(update.pruned).toEqual([".codex/sessions/private.jsonl"]);
+
+    const removal = pruneOrphanManifestKeys(tmpDir, [], hashes, {
+      persist: false,
+    });
+    expect(removal.hashes).toEqual({});
+    expect(removal.pruned).toHaveLength(4);
+  });
+
   it("keeps entries that any configured platform's collectTemplates owns", () => {
     // Claude configurator owns .claude/settings.json — should survive prune
     // even though it's in the manifest pre-prune.

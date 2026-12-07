@@ -7,11 +7,10 @@
  * `AGENTS.md`, user-added `.codex/skills/<custom>/`, …). On uninstall, every
  * manifest entry is unlinked, which silently deletes user data.
  *
- * `pruneOrphanManifestKeys` removes any manifest entry that no current
- * platform configurator owns. The two entry points that consume it are
- * `trellis update` (before migration classification) and `trellis uninstall`
- * (before plan building). Together they ensure existing poisoned manifests
- * self-correct on the next routine command.
+ * `pruneOrphanManifestKeys` removes entries that no current configurator or
+ * applicable migration owns. Update preserves former platform entries for
+ * compatibility; destructive planners do not treat those entries as proof of
+ * ownership. Uninstall does not use the manifest to select files for deletion.
  *
  * Rules:
  *   - `.trellis/*` entries are ALWAYS kept. `trellis uninstall` removes
@@ -40,6 +39,11 @@ import { getAllMigrations } from "../migrations/index.js";
 import { saveHashes } from "./template-hash.js";
 import { toPosix } from "./posix.js";
 import { TRELLIS_BLOCK_END, TRELLIS_BLOCK_START } from "./managed-paths.js";
+import {
+  isRetiredPlatformPath,
+  isSharedSkillsPath,
+  retiredPlatformsInReceipt,
+} from "./retired-platforms.js";
 import type { AITool } from "../types/ai-tools.js";
 import type { TemplateHashes } from "../types/migration.js";
 
@@ -107,6 +111,11 @@ export interface PruneOptions {
    * (dry-run, change-analysis passes).
    */
   persist?: boolean;
+  /**
+   * Keep retired-platform records as inert history during update. Do not enable
+   * for removal planners: legacy receipts may contain over-hashed user files.
+   */
+  preserveRetired?: boolean;
 }
 
 /**
@@ -128,11 +137,33 @@ export function pruneOrphanManifestKeys(
 ): PruneResult {
   const persist = options.persist ?? true;
   const known = buildKnownKeys(configuredPlatforms);
+  const hasRetiredPlatforms = retiredPlatformsInReceipt(hashes).length > 0;
+  const ownedPlatformKeys = new Set<string>();
+  if (hasRetiredPlatforms && !options.preserveRetired) {
+    for (const id of configuredPlatforms) {
+      for (const key of collectPlatformTemplates(id)?.keys() ?? []) {
+        ownedPlatformKeys.add(toPosix(key));
+      }
+    }
+  }
   const pruned: string[] = [];
   const kept: TemplateHashes = {};
 
   for (const [rawKey, value] of Object.entries(hashes)) {
     const key = toPosix(rawKey);
+    // Historical migration lists also contain retired paths. Their receipt
+    // entries are retained for updates, never used by destructive planners.
+    if (isRetiredPlatformPath(key)) {
+      if (options.preserveRetired) kept[key] = value;
+      else pruned.push(key);
+      continue;
+    }
+    if (hasRetiredPlatforms && isSharedSkillsPath(key)) {
+      if (options.preserveRetired || ownedPlatformKeys.has(key))
+        kept[key] = value;
+      else pruned.push(key);
+      continue;
+    }
     // Always preserve .trellis/ entries — they're for the workflow tree
     // which uninstall removes wholesale and which update needs for
     // modified-file detection.

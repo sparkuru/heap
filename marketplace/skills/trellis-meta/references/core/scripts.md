@@ -344,7 +344,7 @@ from common.log import info, warn, error     # Colored logging
 
 ### Multi-Platform (`common/cli_adapter.py`)
 
-Abstracts CLI differences between all 11 platforms for the multi-agent pipeline.
+Abstracts supported CLI differences for the multi-agent pipeline.
 
 ```python
 from common.cli_adapter import get_cli_adapter  # Get platform-specific adapter

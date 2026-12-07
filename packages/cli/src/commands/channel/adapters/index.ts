@@ -1,7 +1,7 @@
 /**
  * Worker adapter factory.
  *
- * Each provider (claude, codex, future: opencode, gemini, …) implements a
+ * Each registered provider (Claude or Codex) implements a
  * `WorkerAdapter` describing how to:
  *
  *   - launch the worker CLI (`buildArgs`)

@@ -1,5 +1,5 @@
 /**
- * Shared SQLite adapter kit for mem readers (OpenCode, ZCode, Devin CLI).
+ * SQLite adapter helpers for mem readers.
  *
  * Schema contract, structured warnings, one-slot prepare/release, and a
  * scan visitor that never retains raw rows. Platform files own path, table
@@ -33,7 +33,7 @@ export class SqliteSchemaError extends SqliteParseError {
 export interface SqliteWarningCopy {
   unreadableCode: string;
   snapshotUnstableCode: string;
-  /** Omit for ZCode: schema errors degrade to `unreadableCode`. */
+  /** Optional separate warning for incompatible database schemas. */
   schemaUnsupportedCode?: string;
   writingMessage: (dbPath: string) => string;
   unreadableMessage: (dbPath: string, error: SqliteParseError) => string;
@@ -73,9 +73,8 @@ export function findTable(db: SqliteReadOnly, name: string): SqliteTableInfo {
   return table;
 }
 
-/** True when `CREATE TABLE` sql declares a column of this exact name.
- * Line comments (`-- ...`) sit between columns in some live schemas (Devin
- * CLI) and must not hide the next name. */
+/** True when `CREATE TABLE` SQL declares a column of this exact name.
+ * Line comments (`-- ...`) between columns must not hide the next name. */
 export function declaresColumn(table: SqliteTableInfo, name: string): boolean {
   const sql = stripSqlLineComments(table.sql);
   const pattern = new RegExp(
@@ -124,18 +123,6 @@ export function requireRowColumns(
       `table ${tableName} is missing column(s): ${missing.join(", ")}`,
     );
   }
-}
-
-/** Visit every row and always return false so `scanTable` retains nothing. */
-export function scanAndDiscard(
-  db: SqliteReadOnly,
-  tableName: string,
-  visit: (row: SqliteRow) => void,
-): void {
-  db.scanTable(tableName, (row) => {
-    visit(row);
-    return false;
-  });
 }
 
 export function withSqliteDb<T>(

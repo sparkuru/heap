@@ -3,7 +3,7 @@
  *
  * dsh is a class-2 pull-based, skills-only platform:
  * - Workflow + bundled skills go to the shared `.agents/skills/` root via
- *   the neutral resolver (byte-identical to Codex/Gemini/Pi/Kimi writes).
+ *   the neutral resolver (byte-identical to Codex writes).
  * - User-invocable entry points (`trellis-start` / `trellis-continue` /
  *   `trellis-finish-work`, loaded by the dsh agent through its skill-loader
  *   tool) live under `.dsh/skills/<name>/SKILL.md` — dsh's own highest-rank

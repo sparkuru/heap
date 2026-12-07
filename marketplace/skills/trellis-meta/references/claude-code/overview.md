@@ -1,6 +1,6 @@
 # Claude Code Features Overview
 
-These features require **Claude Code** (or **iFlow**, which shares the same hook system) and don't work on other platforms.
+This section describes the Claude Code integration. Other built-in platforms have their own capabilities and file formats.
 
 ---
 
