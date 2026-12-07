@@ -7,6 +7,7 @@ Let people quickly capture and review project-wide ideas while working, includin
 ## Confirmed requirements
 
 - Provide a `trellis todo` entry point for adding and viewing ideas in one project-level inbox. It must work whether or not the caller has an active Trellis task.
+- Include a `done` operation in the first version to mark an entry handled while retaining it. Handled means the inbox entry has been addressed, which may include implementation, transfer to another task, or a decision not to proceed; it does not itself assert that a feature was implemented.
 - Store inbox contents as project data intended to be shared through Git. Writing an idea does not itself stage, commit, or push the file; normal branch and worktree synchronization rules apply.
 - An agent records an idea only when the user explicitly asks it to do so. The agent may mention a possible idea in conversation, but must not add it on its own.
 - When the user refers to an idea in conversation, the agent condenses the relevant context into an independently understandable entry while preserving the user's meaning. It must not present an unresolved proposal as an established decision.
@@ -17,6 +18,7 @@ Let people quickly capture and review project-wide ideas while working, includin
 ## Acceptance criteria
 
 - [ ] In an initialized project with no active task, a person can add an idea with `trellis todo add "..."` and see it with `trellis todo`; the same commands work while a task is active and do not alter that task.
+- [ ] A person can mark a specific entry handled with `trellis todo done <id>`. The entry remains available in the full list, while the default view shows pending entries; an unknown or ambiguous identifier does not change an entry.
 - [ ] Added ideas persist across CLI invocations as project-owned, Git-shareable data; the command performs no automatic Git staging, commit, or push.
 - [ ] Given an explicit request to record a discussion, an agent saves a concise, self-contained entry and reports the saved text. Merely discussing a possible idea does not cause a write.
 - [ ] Empty or failed writes report an error rather than success and do not silently damage existing entries.
@@ -32,10 +34,6 @@ Let people quickly capture and review project-wide ideas while working, includin
 - Automatic injection of the complete inbox into every agent session, or real-time synchronization across branches or worktrees.
 - Implementing the `.trellis/` to `.heap/` migration as part of this feature.
 
-## Open product decision
-
-- Should the first version include a command to mark an entry handled? The discussed recommendation is `trellis todo done <id>`, retaining the entry and treating “done” as “handled in the inbox,” which may mean implemented, moved to another task, or deliberately declined. The narrower alternative is add and view only, with lifecycle handling deferred.
-
 ## Planning status
 
-The user requested a planning task and a commit of its artifacts; implementation has not been authorized. The Markdown storage layout, stable identifier format, and detailed command syntax in `design.md` are proposed technical choices, not additional user-confirmed requirements.
+The user requested a planning task and a commit of its artifacts and confirmed inclusion of `done`; implementation has not been authorized. The Markdown storage layout, stable identifier format, and remaining command details in `design.md` are proposed technical choices, not additional user-confirmed requirements.

@@ -1,6 +1,6 @@
 # Project TODO inbox: proposed design
 
-This design records the discussion and identifies technical decisions to validate during planning. It does not authorize implementation or settle the open product decision in `prd.md`.
+This design records the discussion and identifies technical choices to validate during planning. It does not authorize implementation.
 
 ## Boundaries and data flow
 
@@ -17,9 +17,11 @@ The existing task resolver is session-scoped (`.trellis/scripts/common/active_ta
 trellis todo add "Review data preservation during migration"
 trellis todo
 trellis todo list
+trellis todo done <id>
+trellis todo list --all
 ```
 
-The assistant also proposed `trellis todo done <id>` and `trellis todo list --all`; these depend on the open lifecycle decision in `prd.md`. If included, `done` means the inbox entry was handled, not necessarily that a feature was implemented.
+`done` marks the inbox entry as handled and retains it; the default list shows pending entries, and the full list also shows handled entries. Handling an entry does not necessarily mean a feature was implemented.
 
 The preferred initial storage is a human-readable Markdown file under the configured workflow root, currently `.trellis/todo.md`, with one checkbox entry per idea and a stable unique identifier. For example, a machine-readable HTML comment could carry a full UUID while the CLI displays an unambiguous short prefix. The exact format and multiline-input behavior require design validation; arbitrary hand-edited content must not be silently discarded or rewritten.
 
