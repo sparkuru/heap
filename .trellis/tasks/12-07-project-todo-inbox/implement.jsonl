@@ -1,0 +1,5 @@
+{"file":".trellis/spec/cli/backend/index.md","reason":"CLI guideline index; read relevant update, platform, and quality sections on demand"}
+{"file":".trellis/spec/cli/backend/filesystem-safety.md","reason":"Durable user data, atomic writes, metadata, and concurrency limits"}
+{"file":".trellis/spec/cli/backend/commands-uninstall.md","reason":"Include inbox data in uninstall warning and guard behavior"}
+{"file":".trellis/spec/cli/unit-test/conventions.md","reason":"Test isolation and meaningful regression coverage"}
+{"file":".trellis/spec/guides/cross-platform-thinking-guide.md","reason":"Cross-platform paths, persistence, and CLI behavior"}

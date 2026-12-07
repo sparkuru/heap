@@ -1,0 +1,5 @@
+{"file":".trellis/spec/cli/backend/index.md","reason":"CLI review index; read relevant update, platform, and quality sections on demand"}
+{"file":".trellis/spec/cli/backend/filesystem-safety.md","reason":"Verify user data preservation, concurrency boundaries, and atomicity"}
+{"file":".trellis/spec/cli/backend/commands-uninstall.md","reason":"Review uninstall warning and guard behavior"}
+{"file":".trellis/spec/cli/unit-test/conventions.md","reason":"Review test value, coverage, and isolation"}
+{"file":".trellis/spec/guides/cross-platform-thinking-guide.md","reason":"Review cross-platform support and documented limitations"}
