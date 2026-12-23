@@ -10,15 +10,15 @@
 
 ## README 需求
 
+07 已合并至 [04 的 heap init --private](../12-23-heap-init/prd.md)，08 MCP 已否决。09 仅通过 handoff.md 异步交接。Trellis 计入完成数的 07、08 均为归档记录，不代表功能交付。
+
 - 01 [上游修复与提交筛选](../12-23-heap-upstream/prd.md) — 解决 URL 重复打开问题，筛选对 Heap 有价值的上游变更。
 - 02 [统一 heap 命令和 .heap 目录](../12-23-heap-identity/prd.md) — 新安装仅提供 heap 命令，所有项目运行数据以 .heap/ 为根。
 - 03 [迁移现有 Trellis 项目](../12-23-heap-migration/prd.md) — 在新布局稳定后提供迁移指南和迁移工具。
 - 04 [让 heap init 适应项目阶段](../12-23-heap-init/prd.md) — 融合 Trellis Plus 的项目检查、PRD 导入、规则和主线建立，减少 00-bootstrap-guidelines 的人工处理。
 - 05 [前端项目初始化](../12-23-heap-frontend/prd.md) — 让前端项目选择设计参考、交互规范及浏览器验证能力。
 - 06 [随手记录和处理项目想法](../12-23-heap-todo/prd.md) — 通过 heap todo add、heap todo 和 heap todo done <id> 记录、查看和处理想法。
-- 07 [本地追踪与项目历史隐私](../12-23-heap-privacy/prd.md) — 允许持续记录工作，同时控制哪些历史进入共享仓库。
-- 08 [明确 Heap 的 MCP 能力](../12-23-heap-mcp/prd.md) — 确定 Heap 与 MCP 的交互对象及首个可验证场景。
-- 09 [跨 Agent 交接与续作](../12-23-heap-iac/prd.md) — 当前 Agent 无法继续时，允许另一个 Agent 根据交接记录接手。
+- 09 [文件式跨 Agent 交接](../12-23-heap-handoff/prd.md) — 当前 Agent 无法继续时，允许另一个 Agent 根据交接记录接手。
 - 10 [允许关闭测试流程](../12-23-heap-testing/prd.md) — 让不需要测试阶段的工作显式跳过相应步骤。
 - 11 [无人值守执行](../12-23-heap-unattended/prd.md) — 允许 Agent 在预先确定的范围内连续推进工作。
 - 12 [维护 fork 差异并辅助同步](../12-23-heap-fork/prd.md) — 自动维护本地变更记录，在请求同步上游时支持保留、适配、丢弃和跟踪剩余工作。

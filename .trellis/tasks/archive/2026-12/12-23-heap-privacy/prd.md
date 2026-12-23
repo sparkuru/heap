@@ -1,3 +1,5 @@
+> 07 已合并到 04 heap-init 的 --private 模式。 以下为历史提案。
+
 # 本地追踪与项目历史隐私
 
 允许持续记录工作，同时控制哪些历史进入共享仓库。
@@ -15,4 +17,4 @@
 
 建议共享规范与需求，本地保留日志和会话。任务、归档及 todo 是否也默认私有？
 
-[集中决策](../12-23-heap-roadmap/decisions.md) · 来源 [README](../../../readme.md)
+[集中决策](../../../12-23-heap-roadmap/decisions.md) · 来源 [README](../../../../../readme.md)

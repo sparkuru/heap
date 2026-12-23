@@ -1,3 +1,5 @@
+> 08 已否决，移出 Heap 路线图。 以下为历史提案。
+
 # 明确 Heap 的 MCP 能力
 
 确定 Heap 与 MCP 的交互对象及首个可验证场景。
@@ -15,4 +17,4 @@
 
 优先做服务端、客户端还是两者？首版只读还是需要写入？
 
-[集中决策](../12-23-heap-roadmap/decisions.md) · 来源 [README](../../../readme.md)
+[集中决策](../../../12-23-heap-roadmap/decisions.md) · 来源 [README](../../../../../readme.md)

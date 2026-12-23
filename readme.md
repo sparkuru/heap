@@ -37,9 +37,9 @@ they provide guidance rather than a separate executable state machine.
     - [ ] impl `trellis todo` to quick append/show some ideas while a task is in progress.
     - [ ] impl `trellis plus` [procedure](https://github.com/sparkuru/genshin/tree/main/tsuki/21-agent-skills/share/trellis-plus) into `trellis init`
     - [ ] better `trellis init` UX
+      - [ ] keep project history local with `heap init --private` and disable automatic commits
       - [ ] the anonying `00-bootstrap-guidelines/`
-    - [ ] MCPs
-    - [ ] IAC (Inter-Agent Communication), for example, some works codex wont do, then request codex design the handoff, another agent will continue.
+    - [ ] use `heap handoff` and `heap continue` to resume work across agents through a task-local `handoff.md`
 - [ ] impl `workflow mode`: learning, discussion, and creative work. each with its own process and completion criteria.
 
 ## refers

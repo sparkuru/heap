@@ -1,8 +1,8 @@
 {
-  "id": "heap-iac",
-  "name": "heap-iac",
-  "title": "跨 Agent 交接与续作",
-  "description": "当前 Agent 无法继续时，允许另一个 Agent 根据交接记录接手。",
+  "id": "heap-handoff",
+  "name": "heap-handoff",
+  "title": "文件式跨 Agent 交接",
+  "description": "通过任务目录中的 handoff.md 让另一个 Agent 异步接续工作。",
   "status": "planning",
   "dev_type": null,
   "scope": null,

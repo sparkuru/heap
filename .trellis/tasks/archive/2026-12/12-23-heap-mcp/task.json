@@ -1,9 +1,9 @@
 {
-  "id": "heap-privacy",
-  "name": "heap-privacy",
-  "title": "本地追踪与项目历史隐私",
-  "description": "允许持续记录工作，同时控制哪些历史进入共享仓库。",
-  "status": "planning",
+  "id": "heap-mcp",
+  "name": "heap-mcp",
+  "title": "明确 Heap 的 MCP 能力",
+  "description": "确定 Heap 与 MCP 的交互对象及首个可验证场景。",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "wkyuu",
   "assignee": "wkyuu",
   "createdAt": "2026-12-23",
-  "completedAt": null,
+  "completedAt": "2026-12-23",
   "branch": null,
   "base_branch": "main",
   "worktree_path": null,
@@ -21,6 +21,6 @@
   "children": [],
   "parent": "12-23-heap-roadmap",
   "relatedFiles": [],
-  "notes": "",
+  "notes": "08 已否决，移出 Heap 路线图。 归档不代表已实现。",
   "meta": {}
 }
