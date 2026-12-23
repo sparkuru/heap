@@ -3,7 +3,7 @@
   "name": "six-core-platforms",
   "title": "Six built-in platforms and user-managed integrations",
   "description": "Keep six built-in platforms, allow independent project-local integrations, and restrict uninstall to framework-owned content.",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "wkyuu",
   "assignee": "wkyuu",
   "createdAt": "2026-12-07",
-  "completedAt": null,
+  "completedAt": "2026-12-23",
   "branch": "main",
   "base_branch": "main",
   "worktree_path": null,
@@ -21,6 +21,6 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "\nSuperseded by 12-23-heap-roadmap. Archived for consolidation, not proof of delivery.",
   "meta": {}
 }

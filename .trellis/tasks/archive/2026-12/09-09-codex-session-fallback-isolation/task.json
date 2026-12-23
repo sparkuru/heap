@@ -3,7 +3,7 @@
   "name": "codex-session-fallback-isolation",
   "title": "Isolate Codex main-session active-task resolution",
   "description": "Fix missing-session single-session fallback isolation; downstream acceptance tracked by castbox/guru-trellis#378.",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": "cli",
@@ -11,7 +11,7 @@
   "creator": "wumengye",
   "assignee": "wumengye",
   "createdAt": "2026-09-09",
-  "completedAt": null,
+  "completedAt": "2026-12-23",
   "branch": "codex/fix-codex-session-fallback",
   "base_branch": "main",
   "worktree_path": null,
@@ -21,6 +21,6 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "\nSuperseded by 12-23-heap-roadmap. Archived for consolidation, not proof of delivery.",
   "meta": {}
 }

@@ -3,7 +3,7 @@
   "name": "architecture-diagram",
   "title": "Trellis System Architecture Diagram",
   "description": "High-level + drill-down architecture diagrams for Trellis (CLI/templates/configurators/hooks/skills/scripts/migrations) to onboard contributors and new teammates.",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "taosu",
   "assignee": "taosu",
   "createdAt": "2026-06-17",
-  "completedAt": null,
+  "completedAt": "2026-12-23",
   "branch": "main",
   "base_branch": "main",
   "worktree_path": null,
@@ -21,6 +21,6 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "\nSuperseded by 12-23-heap-roadmap. Archived for consolidation, not proof of delivery.",
   "meta": {}
 }

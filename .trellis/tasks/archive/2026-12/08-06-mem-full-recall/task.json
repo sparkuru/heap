@@ -1,9 +1,9 @@
 {
-  "id": "converge-platform-templates",
-  "name": "converge-platform-templates",
-  "title": "Derive platform template collection from a single description",
+  "id": "mem-full-recall",
+  "name": "mem-full-recall",
+  "title": "Recover full conversations across compaction; add Grok adapter",
   "description": "",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": "cli",
@@ -11,7 +11,7 @@
   "creator": "taosu",
   "assignee": "taosu",
   "createdAt": "2026-08-06",
-  "completedAt": null,
+  "completedAt": "2026-12-23",
   "branch": null,
   "base_branch": "main",
   "worktree_path": null,
@@ -21,6 +21,6 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "\nSuperseded by 12-23-heap-roadmap. Archived for consolidation, not proof of delivery.",
   "meta": {}
 }

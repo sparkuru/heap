@@ -3,7 +3,7 @@
   "name": "codex-inline-default-agent-model",
   "title": "Codex: revert dispatch default to inline + sub-agent model config",
   "description": "Fix #459: revert codex dispatch_mode default from auto to inline (0.6.8 regression: sub-agents silently inherit the expensive main-session model); add codex.agents.model / model_reasoning_effort config rendered into the three trellis-*.toml so opt-in sub-agent users can route sub-agents to a cheaper model (also covers the model-config item of #442). Ship as 0.6.9.",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": "cli",
@@ -11,7 +11,7 @@
   "creator": "taosu",
   "assignee": "taosu",
   "createdAt": "2026-07-23",
-  "completedAt": null,
+  "completedAt": "2026-12-23",
   "branch": "main",
   "base_branch": "main",
   "worktree_path": null,
@@ -21,6 +21,6 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "\nSuperseded by 12-23-heap-roadmap. Archived for consolidation, not proof of delivery.",
   "meta": {}
 }

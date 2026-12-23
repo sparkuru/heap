@@ -3,7 +3,7 @@
   "name": "project-todo-inbox",
   "title": "Add project TODO inbox",
   "description": "Capture and review project-wide ideas through trellis todo with explicit agent requests and Git sharing.",
-  "status": "planning",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "wkyuu",
   "assignee": "wkyuu",
   "createdAt": "2026-12-07",
-  "completedAt": null,
+  "completedAt": "2026-12-23",
   "branch": null,
   "base_branch": "main",
   "worktree_path": null,
@@ -21,6 +21,6 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "\nSuperseded by 12-23-heap-roadmap. Archived for consolidation, not proof of delivery.",
   "meta": {}
 }
