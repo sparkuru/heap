@@ -1,0 +1,4 @@
+{"file":".trellis/spec/cli/backend/filesystem-safety.md","reason":"Task evidence and safe workflow reuse"}
+{"file":".trellis/spec/cli/backend/script-conventions.md","reason":"Task evidence and safe workflow reuse"}
+{"file":".trellis/spec/cli/backend/workflow-state-contract.md","reason":"Task evidence and safe workflow reuse"}
+{"file":".trellis/spec/cli/backend/platform-integration.md","reason":"Task evidence and safe workflow reuse"}

@@ -1,0 +1,4 @@
+{"file":".trellis/spec/cli/backend/filesystem-safety.md","reason":"Batch permissions and checkpoint safety"}
+{"file":".trellis/spec/cli/backend/script-conventions.md","reason":"Batch permissions and checkpoint safety"}
+{"file":".trellis/spec/cli/backend/workflow-state-contract.md","reason":"Batch permissions and checkpoint safety"}
+{"file":".trellis/spec/cli/backend/platform-integration.md","reason":"Batch permissions and checkpoint safety"}
