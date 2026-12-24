@@ -24,7 +24,7 @@
 
 - 06 [随手记录和处理项目想法](../archive/2026-12/12-23-p3-heap-todo/prd.md) — 通过 heap todo add、heap todo 和 heap todo done <id> 记录、查看和处理想法。
 - 09 [文件式跨 Agent 交接](../archive/2026-12/12-23-p3-heap-handoff/prd.md) — 当前 Agent 无法继续时，允许另一个 Agent 根据交接记录接手。
-- 10 [允许关闭测试流程](../12-23-p3-heap-testing/prd.md) — 让不需要测试阶段的工作显式跳过相应步骤。
+- 10 [允许关闭测试流程](../archive/2026-12/12-23-p3-heap-testing/prd.md) — 让不需要测试阶段的工作显式跳过相应步骤。
 
 ## P4 差异化能力
 
@@ -73,3 +73,4 @@
 05 implemented · 704366ec · [前端增强验收](../archive/2026-12/12-23-p2-heap-frontend/verification.md)。P2 两项完成，私有保护和项目数据边界供 P3 复用。P0 URL 仍待复现。继续 06。
 06 implemented · ba17d806 · [收件箱并发与卸载验收](../archive/2026-12/12-23-p3-heap-todo/verification.md)。继续 09。
 09 implemented · 4760ef6f · [双会话交接与授权边界](../archive/2026-12/12-23-p3-heap-handoff/verification.md)。继续 10。
+10 implemented · fc897cfc · [六平台策略及证据验收](../archive/2026-12/12-23-p3-heap-testing/verification.md)。P3 三项完成。P4 复用任务结果与交接上下文，P0 URL 仍待复现。继续 12。

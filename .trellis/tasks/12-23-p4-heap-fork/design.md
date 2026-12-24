@@ -13,3 +13,11 @@ Derive per-commit facts and changed paths from Git, including renames and remova
 Generate a persistent, resumable report of upstream-only, local-only, shared paths and local deletions. Preserve prior unresolved entries even across baseline advances. Include interfaces, call sites and tests for cross-path analysis. Surface possible independently implemented features and behavioral conflicts as candidates with evidence and uncertainty. The agent must compare the original purposes and current applicability before proposing changes. Use the PRD table and seven recommendation categories. A path match or absence of one cannot establish equivalence or safety.
 
 Retain separate proposed, authorized and verified facts. Each decision cites the relevant revisions, task, evidence, rationale and any expiry condition. Rejected features must remain visible to future reviewers. Require explicit user scope for a batch. The agent only changes the approved subset and records results with verification, failures, deferrals or dropped work. The CLI never executes a merge, applies a patch or modifies the index. For confirmed synchronization, check that the report still applies and that open items remain addressable. Resume from recorded evidence after interruption. Do not imply that an editable file grants permission.
+
+## Command contract
+
+- heap fork init --base <ref> --upstream <local-ref> records original commits for the selected line of work. Keep the upstream ref for later resolution. Never fetch.
+- heap fork capture [--task <dir>] [--reason <text>] catches up committed changes. A task attribution must not be blindly applied to unrelated historical commits. Preserve earlier decisions.
+- heap fork review creates or resumes comparison against the current local and upstream tips. Report stable IDs, evidence and pending decisions. Repeat runs preserve local notes.
+- heap fork decide <id> --action <merge|keep|adapt|replace|rewrite|drop|defer> --reason <text> records an explicit decision. Allow recording a scope-limited approval and the outcome with verification separately. No command performs the underlying integration.
+- heap fork sync-point records a confirmed pair only after review and explicit confirmation. Do not clear or forget pending items.
