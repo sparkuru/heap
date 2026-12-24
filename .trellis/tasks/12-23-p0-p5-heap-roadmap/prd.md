@@ -22,7 +22,7 @@
 
 ## P3 日常工作体验
 
-- 06 [随手记录和处理项目想法](../12-23-p3-heap-todo/prd.md) — 通过 heap todo add、heap todo 和 heap todo done <id> 记录、查看和处理想法。
+- 06 [随手记录和处理项目想法](../archive/2026-12/12-23-p3-heap-todo/prd.md) — 通过 heap todo add、heap todo 和 heap todo done <id> 记录、查看和处理想法。
 - 09 [文件式跨 Agent 交接](../12-23-p3-heap-handoff/prd.md) — 当前 Agent 无法继续时，允许另一个 Agent 根据交接记录接手。
 - 10 [允许关闭测试流程](../12-23-p3-heap-testing/prd.md) — 让不需要测试阶段的工作显式跳过相应步骤。
 
@@ -57,7 +57,7 @@
 - [08-06-mem-full-recall](../archive/2026-12/08-06-mem-full-recall/prd.md) → [heap-recall](../archive/2026-12/12-23-heap-recall/prd.md)
 - [08-06-purge-stale-references](../archive/2026-12/08-06-purge-stale-references/prd.md) → [heap-platforms](../archive/2026-12/12-23-p0-heap-platforms/prd.md)
 - [09-09-codex-session-fallback-isolation](../archive/2026-12/09-09-codex-session-fallback-isolation/prd.md) → [heap-sessions](../archive/2026-12/12-23-p0-heap-sessions/prd.md)
-- [12-07-project-todo-inbox](../archive/2026-12/12-07-project-todo-inbox/prd.md) → [heap-todo](../12-23-p3-heap-todo/prd.md)
+- [12-07-project-todo-inbox](../archive/2026-12/12-07-project-todo-inbox/prd.md) → [heap-todo](../archive/2026-12/12-23-p3-heap-todo/prd.md)
 - [12-07-six-core-platforms](../archive/2026-12/12-07-six-core-platforms/prd.md) → [heap-platforms](../archive/2026-12/12-23-p0-heap-platforms/prd.md)
 
 ## 实施进度
@@ -71,3 +71,4 @@
 03 implemented · bda3e818 · [真实项目迁移、回滚与平台限制](../archive/2026-12/12-23-p1-heap-migration/verification.md)。P1 两项完成，项目独立使用 heap，本仓库保留原调度框架。P0 URL 仍待复现。继续 04。
 04 implemented · 9f65bcba · [按需引导、私有模式及兼容限制](../archive/2026-12/12-23-p2-heap-init/verification.md)。继续 05。
 05 implemented · 704366ec · [前端增强验收](../archive/2026-12/12-23-p2-heap-frontend/verification.md)。P2 两项完成，私有保护和项目数据边界供 P3 复用。P0 URL 仍待复现。继续 06。
+06 implemented · ba17d806 · [收件箱并发与卸载验收](../archive/2026-12/12-23-p3-heap-todo/verification.md)。继续 09。

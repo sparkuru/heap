@@ -1,0 +1,4 @@
+{"file":".trellis/spec/cli/backend/filesystem-safety.md","reason":"Shared test policy for installed workflows"}
+{"file":".trellis/spec/cli/backend/script-conventions.md","reason":"Shared test policy for installed workflows"}
+{"file":".trellis/spec/cli/backend/workflow-state-contract.md","reason":"Shared test policy for installed workflows"}
+{"file":".trellis/spec/cli/backend/platform-integration.md","reason":"Shared test policy for installed workflows"}
