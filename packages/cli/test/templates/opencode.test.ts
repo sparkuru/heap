@@ -768,7 +768,7 @@ describe("opencode subagent helper", () => {
   });
 });
 
-describe("opencode TrellisContext single-session fallback", () => {
+describe("opencode TrellisContext session isolation", () => {
   let dir: string;
 
   beforeEach(() => {
@@ -779,13 +779,14 @@ describe("opencode TrellisContext single-session fallback", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("returns the only session file when exactly one exists", () => {
+  it("ignores an unrelated session even when it is the only one", () => {
     writeSessionFile(dir, "opencode_sole", ".trellis/tasks/demo-task");
     const ctx = new TrellisContext(dir);
     const active = ctx.getActiveTask({ sessionID: "missing-key" });
 
-    expect(active.taskPath).toBe(".trellis/tasks/demo-task");
-    expect(active.source).toBe("session-fallback:opencode_sole");
+    expect(ctx._resolveSingleSessionFallback()).toBeNull();
+    expect(active.taskPath).toBeNull();
+    expect(active.source).toBe("none");
     expect(active.stale).toBe(false);
   });
 
@@ -808,17 +809,14 @@ describe("opencode TrellisContext single-session fallback", () => {
     expect(active.source).toBe("none");
   });
 
-  it("prefers an exact context-key match over the fallback", () => {
-    writeSessionFile(dir, "opencode_session_exact", ".trellis/tasks/demo-task");
-    writeSessionFile(dir, "opencode_other", ".trellis/tasks/demo-task");
+  it("uses an exact context-key match with multiple sessions", () => {
+    writeSessionFile(dir, "opencode_exact", ".trellis/tasks/demo-task");
+    writeSessionFile(dir, "opencode_other", ".trellis/tasks/another-task");
     const ctx = new TrellisContext(dir);
     const active = ctx.getActiveTask({ sessionID: "exact" });
 
-    // sessionID="exact" maps to "opencode_exact" via buildContextKey; we
-    // wrote "opencode_session_exact" so the exact lookup misses, but the
-    // presence of ≥2 files means fallback should also refuse — proving
-    // exact match is attempted first.
-    expect(active.taskPath).toBeNull();
+    expect(active.taskPath).toBe(".trellis/tasks/demo-task");
+    expect(active.source).toBe("session:opencode_exact");
   });
 });
 
@@ -839,7 +837,7 @@ describe("opencode inject-subagent-context (issue #264)", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("mutates implement prompt using single-session fallback when sessionID misses", async () => {
+  it("injects only when the session owns the task", async () => {
     writeSessionFile(dir, "opencode_sole", ".trellis/tasks/demo-task");
     const output: TaskToolOutput = {
       args: {
@@ -850,6 +848,12 @@ describe("opencode inject-subagent-context (issue #264)", () => {
 
     await hooks["tool.execute.before"](
       { tool: "task", sessionID: "stranger" },
+      output,
+    );
+    expect(output.args.prompt).toBe("do the implementation");
+
+    await hooks["tool.execute.before"](
+      { tool: "task", sessionID: "sole" },
       output,
     );
 
@@ -884,7 +888,7 @@ describe("opencode inject-subagent-context (issue #264)", () => {
     };
 
     await hooks["tool.execute.before"](
-      { tool: "task", sessionID: "stranger" },
+      { tool: "task", sessionID: "sole" },
       output,
     );
 
@@ -895,8 +899,6 @@ describe("opencode inject-subagent-context (issue #264)", () => {
   });
 
   it("mutates check prompt using Active task hint when runtime resolution fails", async () => {
-    // No session file → both session lookup and single-session fallback miss.
-    // Hint is the only resolver.
     const output: TaskToolOutput = {
       args: {
         subagent_type: "trellis-check",
@@ -914,9 +916,7 @@ describe("opencode inject-subagent-context (issue #264)", () => {
     expect(output.args.prompt).toContain("Demo PRD");
   });
 
-  it("Active task hint takes precedence over single-session fallback", async () => {
-    // Set up TWO matches: a session file pointing at demo-task AND a hint
-    // pointing at a different task path. Hint should win.
+  it("honors an explicit hint with an unrelated session on disk", async () => {
     writeSessionFile(dir, "opencode_sole", ".trellis/tasks/another-task");
     const hintTask = join(dir, ".trellis", "tasks", "hint-task");
     mkdirSync(hintTask, { recursive: true });
@@ -1332,7 +1332,7 @@ describe("opencode context injection limits (issue #441)", () => {
       },
     };
     await hooks["tool.execute.before"](
-      { tool: "task", sessionID: "stranger" },
+      { tool: "task", sessionID: "sole" },
       output,
     );
     return output.args.prompt ?? "";

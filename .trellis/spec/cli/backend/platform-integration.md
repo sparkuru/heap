@@ -41,9 +41,8 @@ def resolve_active_task(
 ) -> ActiveTask: ...
 ```
 
-The native hook path calls this resolver with `platform="codex"`,
-`allow_single_session_fallback=False`, and
-`allow_environment_context=False`. Other callers retain the strict fallback default unless they explicitly opt in.
+The native hook path calls this resolver with `platform="codex"` and
+`allow_environment_context=False`. The legacy `allow_single_session_fallback` argument is accepted for installed hooks and ignored even if true.
 
 #### 3. Contracts
 
@@ -128,7 +127,7 @@ The native hook path calls this resolver with `platform="codex"`,
 #### 7. Wrong vs Correct
 
 **Wrong:** call the ordinary resolver with defaults from `SubagentStart`; its
-environment override and single-session compatibility fallback can select a
+environment override can select a
 different parent task.
 
 **Correct:** make the strict native call explicit while preserving the defaults
@@ -154,7 +153,7 @@ Generated `.codex/hooks.json` registers `UserPromptSubmit` and `SubagentStart` c
 
 The Codex launcher walks the actual process cwd and its ancestors, chooses the nearest `.trellis` directory, and invokes the corresponding hook with the same Python interpreter. It does not use the JSON payload to select the executable. Without any `.trellis`, it falls back to cwd. The hook path remains the final argument so managed uninstall can recognize it. The child inherits stdin, stdout, and stderr and its exit status is returned. A nearer installation with a missing hook fails instead of silently selecting an outer one. `{{PYTHON_CMD}}` supports the configured host interpreter, including `python` or `py -3` on Windows.
 
-The shared subagent hook resolves its task root from the event cwd, regardless of nested `.git` directories or worktree `.git` files, and accepts a `.trellis` directory symlink. Native Codex still requires the exact parent session and never uses the single-session fallback. Non-Codex implement/check retain their compatibility fallback; research never uses it to select a write destination.
+The shared subagent hook resolves its task root from the event cwd, regardless of nested `.git` directories or worktree `.git` files, and accepts a `.trellis` directory symlink. Native Codex still requires the exact parent session and never uses the single-session fallback. All roles require a matching binding or explicit task context. OMP prioritizes TRELLIS_CONTEXT_ID over session ID and transcript path. Missing or unmatched identity yields no task even with a single runtime record.
 
 Codex hashes the project hook command declaration, so changing it can require renewed `/hooks` approval. The host does not supply an authenticated source-config path to the command. A parent-approved launcher can execute a nearer nested hook, and the shared hook imports Python from the selected event root; the user explicitly chose nearest-installation behavior after this risk was reproduced. Trust the selected nested project and its Trellis runtime. This is not an execution isolation mechanism.
 
@@ -213,12 +212,11 @@ if (isTrellisSubagent(platformInput)) {
 **Sub-agent task resolution order** in `inject-subagent-context.js` `tool.execute.before` (only later steps run when earlier ones miss):
 
 1. Exact session runtime context lookup for `input.sessionID` (writes a `session:<key>` source)
-2. `Active task: <path>` line parsed from `args.prompt` first non-empty line (source `prompt-hint`) — explicit per-dispatch override, beats single-session inference so multi-window users can disambiguate
-3. Single-session fallback in `TrellisContext._resolveSingleSessionFallback()` — only when exactly 1 file exists in `.trellis/.runtime/sessions/`; refuses to guess when 0 or ≥2 files exist (source `session-fallback:<context_key>`). Mirrors Python `_resolve_single_session_fallback` (`active_task.py:497-519`).
+2. `Active task: <path>` line parsed from `args.prompt` first non-empty line (source `prompt-hint`). If neither lookup succeeds, leave the task unbound.
 
 `buildPrompt()` for implement / check / finish / research **must** prepend `<!-- trellis-hook-injected -->` so generated agent definitions in `.opencode/agents/*.md` can detect a successful injection (Trellis-internal contract; OpenCode itself ignores the marker).
 
-`getActiveTask()` in `lib/trellis-context.js` retains a single-session fallback for compatibility consumers. A sole runtime record does not prove that an unmatched caller owns that task. The research prompt injector therefore does not use this fallback when selecting a write destination; other consumers retain their existing behavior.
+A sole runtime record never establishes ownership. Test unknown and unmatched sessions against a single unrelated file and verify its bytes remain unchanged.
 
 #### OpenCode v1/v2 plugin entrypoints
 
@@ -239,7 +237,7 @@ The shared Python hook's `validated_research_task(repo_root, task_dir)` and Open
 #### Contracts
 
 - A valid active task must exist within the resolved `.trellis/tasks` tree. Support a symlinked `.trellis`, normalize supported task aliases, and reject outside/stale paths, control characters, backticks, and a `research` path that is a symlink or a non-directory.
-- Never use the sole-other-session fallback to select a research write destination, even when the caller has no identity. Exact session context and an explicit context-key override remain valid; OpenCode also accepts a validated `Active task:` dispatch hint. Implement/check compatibility fallback is unchanged.
+- Never use the sole-other-session fallback to select a research write destination, even when the caller has no identity. Exact session context and an explicit context-key override remain valid; OpenCode also accepts a validated `Active task:` dispatch hint. The same rule applies to implement and check.
 - If a target is valid, direct the researcher to persist findings only under that task's `research/`; forbid modifying code, specs, other task files, or other paths. If no valid target exists, instruct it to ask the caller to establish a task or explicitly authorize a location before writing. Native Codex emits no context when its strict parent session has no valid task, so the agent definition remains its fallback.
 - These are instructions, not filesystem authorization or protection against later symlink changes. A platform's sandbox and permissions remain responsible for enforcing actual writes.
 - Refer to available, configured search and documentation tools without assuming Exa. OpenCode agent templates must not contain obsolete `mcp__exa__*` permission entries or introduce a blanket MCP allow; retain other pre-existing permissions and respect user policy.

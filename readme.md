@@ -20,7 +20,7 @@ Heap
 ├── Manage work
 │   ├── Tasks            Create subtasks, attach context and archive work
 │   ├── Journals         Record progress across sessions
-│   ├── [P0] Sessions    Keep parallel agents on separate tasks
+│   ├── Sessions         Keep parallel agents on separate tasks
 │   ├── [P3] Todo        Capture and close ideas without switching tasks
 │   └── [P3] Handoff     Resume with another agent using HANDOFF.md
 ├── Run a workflow

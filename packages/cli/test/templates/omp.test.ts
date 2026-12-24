@@ -21,7 +21,7 @@ type OmpExtension = (pi: {
   sendMessage?: (message: unknown) => Promise<void>;
 }) => void;
 
-function loadOmpExtension(): OmpExtension {
+function loadOmpExtension(env: NodeJS.ProcessEnv = {}): OmpExtension {
   const compiled = ts.transpileModule(getExtensionTemplate(), {
     compilerOptions: {
       esModuleInterop: true,
@@ -34,6 +34,7 @@ function loadOmpExtension(): OmpExtension {
   const sandboxProcess = Object.create(process) as NodeJS.Process;
   const sandboxEnv = { ...process.env };
   delete sandboxEnv.TRELLIS_CONTEXT_ID;
+  Object.assign(sandboxEnv, env);
   Object.defineProperty(sandboxProcess, "env", { value: sandboxEnv });
   const sandbox = vm.createContext({
     Buffer,
@@ -71,10 +72,10 @@ function makeOmpProject(): { root: string; taskDir: string; sessionId: string } 
   return { root, taskDir, sessionId };
 }
 
-async function runSessionStart(root: string, sessionId: string): Promise<string> {
+async function runSessionStart(root: string, sessionId: string, env?: NodeJS.ProcessEnv): Promise<string> {
   const messages: { customType?: string; content?: string }[] = [];
   const handlers = new Map<string, OmpEventHandler>();
-  loadOmpExtension()({
+  loadOmpExtension(env)({
     on: (event, handler) => handlers.set(event, handler),
     sendMessage: async (message: { customType?: string; content?: string }) => {
       messages.push(message);
@@ -189,16 +190,22 @@ describe("omp templates", () => {
     expect(extension).toContain("readFilePrefix(targetPath");
     expect(extension).toContain("if (!key) return null;");
     expect(extension).toContain("return key;");
-    expect(extension).toContain(`if (existsSync(candidate)) {
-         sessionFilePath = candidate;
-      } else {
-         return { status: "no_task", taskDir: null, taskTitle: null };
-      }
-   } else {`);
-    expect(extension).toContain(
-      "No identity: use single-session fallback only when there is exactly one session file.",
-    );
     expect(extension).not.toContain("currentContextKey");
+  });
+
+  it("requires a matching identity or explicit binding for sub-agent context", async () => {
+    const project = makeOmpProject();
+    const env = { PI_BLOCKED_AGENT: "trellis-implement" };
+    try {
+      fs.writeFileSync(path.join(project.taskDir, "prd.md"), "private requirements");
+      expect(await runSessionStart(project.root, "", env)).toBe("");
+      expect(await runSessionStart(project.root, "other", env)).toBe("");
+      expect(await runSessionStart(project.root, "other", {
+        ...env, TRELLIS_CONTEXT_ID: "omp_context_limits",
+      })).toContain("private requirements");
+    } finally {
+      fs.rmSync(project.root, { recursive: true, force: true });
+    }
   });
 
   it("injects the derived context key into the original Bash params", () => {

@@ -794,7 +794,7 @@ a `.current-task` fallback or a Python hook directory.
 - Hook/statusline/plugin tests proving the resolver source is surfaced.
 - Stale session tests proving no `.current-task` fallback occurs when the session task
   path is stale.
-- Finish regression tests for exact-match deletion, sole-fallback deletion,
+- Finish regression tests for exact-match deletion, unmatched sole-session preservation,
   ambiguous multi-session no-op behavior, and malformed/empty exact-session
   no-op behavior. Exact-match coverage must prove a sibling session for the
   same task remains untouched.
@@ -829,8 +829,7 @@ previous = resolve_active_task(repo_root, platform_input, platform)
 context_path = _context_path(repo_root, resolve_context_key(platform_input, platform))
 ```
 
-This leaves a sole fallback file active when the process key and resolved
-source key differ.
+Resolving the key again can target a different session if the input changes.
 
 ###### Correct
 
@@ -868,7 +867,7 @@ Environment variable names are platform-scoped and must be grounded in an
 actual host contract or documented probe, not inferred from naming patterns.
 Current session entries are `DSH_SESSION_ID`, `CLAUDE_CODE_SESSION_ID`,
 `CODEX_THREAD_ID`, and Copilot's `COPILOT_SESSION_ID` /
-`COPILOT_SESSIONID`. OpenCode and OMP supply context through their plugin
+`COPILOT_SESSIONID`. Both Copilot entries are retained for compatibility pending a native shell probe. OpenCode and OMP supply context through their plugin
 or extension. Test identity precedence, payload shapes, expired and
 ambiguous tickets, repository and subcommand mismatches, and legacy reads.
 

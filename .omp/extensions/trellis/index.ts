@@ -1,5 +1,5 @@
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
-import { closeSync, existsSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync, realpathSync, statSync, readSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, lstatSync, openSync, readFileSync, realpathSync, statSync, readSync } from "node:fs";
 import { join, dirname, basename, isAbsolute, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -41,6 +41,8 @@ function buildContextKey(platformName: string, kind: string, value: string): str
 }
 
 function deriveContextKey(ctx?: { sessionManager?: { getSessionId?: () => string | undefined; getSessionFile?: () => string | undefined } }): string | null {
+   const override = process.env.TRELLIS_CONTEXT_ID?.trim();
+   if (override) return sanitizeKey(override) || hashValue(override);
    const sessionId = ctx?.sessionManager?.getSessionId?.();
    if (sessionId) {
       return buildContextKey("omp", "session", sessionId);
@@ -49,8 +51,7 @@ function deriveContextKey(ctx?: { sessionManager?: { getSessionId?: () => string
    if (sessionFile) {
       return buildContextKey("omp", "transcript", sessionFile);
    }
-   const override = process.env.TRELLIS_CONTEXT_ID?.trim();
-   return override ? sanitizeKey(override) || hashValue(override) : null;
+   return null;
 }
 
 function isInsideRoot(root: string, candidate: string): boolean {
@@ -203,35 +204,9 @@ function resolveActiveTaskStatus(
    projectRoot: string,
    contextKey: string | null,
 ): { status: string; taskDir: string | null; taskTitle: string | null } {
-   const sessionsDir = join(projectRoot, ".trellis", ".runtime", "sessions");
-   if (!existsSync(sessionsDir)) return { status: "no_task", taskDir: null, taskTitle: null };
+   if (!contextKey) return { status: "no_task", taskDir: null, taskTitle: null };
+   const sessionFilePath = join(projectRoot, ".trellis", ".runtime", "sessions", `${contextKey}.json`);
 
-   // --- 通过 context key 解析 session 文件 ---
-   let sessionFilePath: string | null = null;
-
-   if (contextKey) {
-      const candidate = join(sessionsDir, `${contextKey}.json`);
-      if (existsSync(candidate)) {
-         sessionFilePath = candidate;
-      } else {
-         return { status: "no_task", taskDir: null, taskTitle: null };
-      }
-   } else {
-      // No identity: use single-session fallback only when there is exactly one session file.
-      let sessionFiles: string[];
-      try {
-         sessionFiles = readdirSync(sessionsDir).filter((f) => f.endsWith(".json"));
-      } catch {
-         return { status: "no_task", taskDir: null, taskTitle: null };
-      }
-      if (sessionFiles.length === 1) {
-         sessionFilePath = join(sessionsDir, sessionFiles[0]);
-      } else {
-         return { status: "no_task", taskDir: null, taskTitle: null };
-      }
-   }
-
-   // --- 读取 session 数据 ---
    let sessionData: Record<string, unknown>;
    try {
       sessionData = JSON.parse(readFileSync(sessionFilePath, "utf-8"));

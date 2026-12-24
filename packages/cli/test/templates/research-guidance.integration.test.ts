@@ -100,6 +100,21 @@ describe("research output and tools", () => {
     }
   });
 
+  it.each(["trellis-implement", "trellis-check"])(
+    "only injects Claude %s context for the matching session",
+    (role) => {
+      session(root, "claude_parent", taskRef);
+      fs.writeFileSync(path.join(root, taskRef, "prd.md"), "private task content");
+      const invoke = (session_id?: string) => runPythonHook(root, "claude", {
+        cwd: root, session_id, tool_name: "Task",
+        tool_input: { subagent_type: role, prompt: "Work on the task" },
+      });
+      expect(invoke()).toBe("");
+      expect(invoke("unrelated")).toBe("");
+      expect(invoke("parent")).toContain("private task content");
+    },
+  );
+
   it("does not borrow a sole other session's task for Claude research", () => {
     session(root, "claude_other", taskRef);
     const prompt = claudePrompt(root, "missing");

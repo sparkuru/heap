@@ -149,7 +149,7 @@ function loadBreadcrumbs(ctx, platformInput) {
  * Get (taskId, status) from active task, or null if no active task.
  */
 function getActiveTask(ctx, platformInput = null) {
-  const active = ctx.getActiveTask(platformInput, { allowSingleSessionFallback: false })
+  const active = ctx.getActiveTask(platformInput)
   const taskRef = active.taskPath
   if (!taskRef) return null
   const taskDir = ctx.resolveTaskDir(taskRef)

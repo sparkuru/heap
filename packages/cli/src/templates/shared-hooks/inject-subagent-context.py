@@ -115,7 +115,6 @@ def get_current_task(
     input_data: dict,
     *,
     platform: str | None = None,
-    allow_single_session_fallback: bool = True,
     allow_environment_context: bool = True,
     require_existing: bool = False,
 ) -> str | None:
@@ -132,7 +131,6 @@ def get_current_task(
         Path(repo_root),
         input_data,
         platform=platform or _detect_platform(input_data),
-        allow_single_session_fallback=allow_single_session_fallback,
         allow_environment_context=allow_environment_context,
     )
     if require_existing and active.stale:
@@ -926,9 +924,7 @@ Active task: {task_dir}
 def _handle_codex_subagent_start(input_data: dict) -> None:
     """Emit Codex developer context for a recognised native Trellis subagent.
 
-    The event supplies the parent session id. Disabling the generic
-    single-session fallback is essential here: native starts must never borrow
-    a task from another Codex window when that parent id is absent or stale.
+    Bind to the parent session in the event, ignoring the child environment.
     """
     subagent_type = _codex_subagent_type(input_data)
     parent_session_id = _string_value(input_data.get("session_id"))
@@ -951,7 +947,6 @@ def _handle_codex_subagent_start(input_data: dict) -> None:
         repo_root,
         {"session_id": parent_session_id},
         platform="codex",
-        allow_single_session_fallback=False,
         allow_environment_context=False,
         require_existing=True,
     )
@@ -1136,7 +1131,6 @@ def main():
     task_dir = get_current_task(
         repo_root,
         input_data,
-        allow_single_session_fallback=subagent_type != AGENT_RESEARCH,
         require_existing=subagent_type == AGENT_RESEARCH,
     )
     if subagent_type == AGENT_RESEARCH:

@@ -64,8 +64,6 @@ class ActiveTask:
         """Human-readable source label."""
         if self.source_type == "session" and self.context_key:
             return f"session:{self.context_key}"
-        if self.source_type == "session-fallback" and self.context_key:
-            return f"session-fallback:{self.context_key}"
         return self.source_type
 
 
@@ -537,10 +535,9 @@ def resolve_active_task(
 ) -> ActiveTask:
     """Resolve the active task from session runtime state only.
 
-    A stale session task is returned as stale. Missing context identity or a
-    Missing or unmatched session identity does not infer ownership from the
-    number of session files. Pull-based child-agent callers that cannot inherit
-    a parent identity must opt into the compatibility fallback explicitly.
+    Missing or unmatched identities cannot borrow another session's task.
+    Older installed hooks can still pass allow_single_session_fallback, but
+    the flag is ignored even when explicitly enabled.
     """
     context_key = resolve_context_key(
         platform_input,
@@ -553,11 +550,6 @@ def resolve_active_task(
         active = _active_from_ref(task_ref, repo_root, "session", context_key)
         if active:
             return active
-
-    if allow_single_session_fallback:
-        fallback = _resolve_single_session_fallback(repo_root)
-        if fallback is not None:
-            return fallback
 
     return ActiveTask(None, "none", context_key)
 
@@ -577,31 +569,6 @@ def find_active_task_conflict(task_path: str, repo_root: Path) -> ActiveTask | N
     if task_data and task_data.get("status") in ("completed", "done"):
         return None
     return active
-
-
-def _resolve_single_session_fallback(repo_root: Path) -> ActiveTask | None:
-    """Return the task pointed at by the sole session file, if exactly one exists.
-
-    Used when context-key resolution fails (typical for class-2 platform
-    sub-agents). Returns None if 0 or ≥2 session files are present — refuses
-    to pick across windows so 04-21's multi-session isolation contract holds.
-    """
-    sessions_dir = _runtime_sessions_dir(repo_root)
-    if not sessions_dir.is_dir():
-        return None
-
-    session_files = sorted(sessions_dir.glob("*.json"))
-    if len(session_files) != 1:
-        return None
-
-    session_file = session_files[0]
-    context = _read_json(session_file) or {}
-    task_ref = _string_value(context.get("current_task"))
-    if not task_ref:
-        return None
-
-    fallback_key = session_file.stem
-    return _active_from_ref(task_ref, repo_root, "session-fallback", fallback_key)
 
 
 def _utc_now() -> str:

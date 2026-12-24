@@ -40,7 +40,7 @@ function hasCuratedJsonlEntry(jsonlPath) {
 }
 
 function getTaskStatus(ctx, platformInput = null) {
-  const active = ctx.getActiveTask(platformInput, { allowSingleSessionFallback: false })
+  const active = ctx.getActiveTask(platformInput)
   const taskRef = active.taskPath
   if (!taskRef) {
     return (
@@ -310,7 +310,7 @@ function buildCompactCurrentState(ctx, platformInput, specIndexPaths) {
     .filter(line => line.trim()).length
   lines.push(`Git: branch ${branch}; ${dirtyCount === 0 ? "clean" : `dirty ${dirtyCount} paths`}.`)
 
-  const active = ctx.getActiveTask(platformInput, { allowSingleSessionFallback: false })
+  const active = ctx.getActiveTask(platformInput)
   if (active.taskPath) {
     const taskDir = ctx.resolveTaskDir(active.taskPath)
     let status = "unknown"
