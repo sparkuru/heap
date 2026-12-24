@@ -16,7 +16,7 @@ Heap
 │   │                    DeepSeek Harness and Oh My Pi
 │   ├── Setup            Record PRD sources and available checks
 │   ├── Private          Keep work history local and disable auto-commits
-│   └── [P2] Frontend    Choose design tools and browser checks
+│   └── Frontend         Choose design tools and browser checks
 ├── Manage work
 │   ├── Tasks            Create subtasks, attach context and archive work
 │   ├── Journals         Record progress across sessions
@@ -71,6 +71,8 @@ Run `heap init` in the project root. A root `prd.md` stays in place. When Heap f
 Use `heap init --private` for a fresh local installation. Heap keeps work records under `.heap/`, disables archive and journal auto-commits and adds local Git exclusions for that directory and individual agent files. Re-running init and update retains the mode. Review existing tracked or conflicting files before proceeding. Shared Git worktrees need a separate clone for this mode. Use local specs or `--empty-spec` with private setup. Remote spec installation is unavailable in this mode.
 
 Outside Git, review the listed files and run init again immediately after `git init`, before staging anything. Verify the exclusions with `git status -uall`. Ignore rules do not erase Git history or prevent forced staging. Review `.git/info/exclude` after uninstall before reusing these paths.
+
+Use `heap init --frontend-tools impeccable,playwright` to generate `.heap/frontend-tools.md` with guidance, local evidence and gaps for selected tools. See `heap init --help` for all six choices. This option uses local specs and the native workflow. It installs nothing and leaves browser access for the agent to verify. If the guide already differs, Heap prints the new text for manual review.
 
 ## uninstall
 

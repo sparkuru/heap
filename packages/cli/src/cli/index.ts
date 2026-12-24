@@ -3,6 +3,7 @@ import path from "node:path";
 import chalk from "chalk";
 import { Command } from "commander";
 import { migrate } from "../commands/migrate.js";
+import { frontendToolsHelp } from "../commands/frontend-tools.js";
 import { init } from "../commands/init.js";
 import { update } from "../commands/update.js";
 import { upgrade } from "../commands/upgrade.js";
@@ -81,6 +82,12 @@ program
   .option("--copilot", "Include GitHub Copilot hooks")
   .option("--dsh", "Include DeepSeek Harness (dsh) skills")
   .option("--omp", "Include Oh My Pi extension assets")
+  .option(
+    "--frontend-tools <names>",
+    frontendToolsHelp,
+    (value: string, previous?: string) =>
+      previous === undefined ? value : `${previous},${value}`,
+  )
   .option("--private", "Keep Heap files local and disable automatic commits")
   .option("--core-only", "Initialize shared framework files without a built-in platform")
   .option(

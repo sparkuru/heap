@@ -25,6 +25,7 @@ import {
 import { codexAgentReceiptOverrides } from "../configurators/codex.js";
 import { AI_TOOLS, type CliFlag } from "../types/ai-tools.js";
 import { DIR_NAMES, FILE_NAMES, PATHS } from "../constants/paths.js";
+import { prepareFrontendGuide } from "./frontend-tools.js";
 import { inspectProject } from "./project-stage.js";
 import { VERSION } from "../constants/version.js";
 import { agentsMdContent } from "../templates/markdown/index.js";
@@ -550,7 +551,7 @@ async function handleReinit(
 
   // No explicit flags → show menu
   if (!doAddPlatforms && !doAddDeveloper) {
-    if (options.yes) {
+    if (options.yes || options.frontendTools) {
       protectInit(cwd, options, []);
       console.log(chalk.gray(`Already initialized with: ${configuredNames}`));
       console.log(
@@ -764,6 +765,7 @@ async function maybePromptStatuslineOptIn(
 }
 
 interface InitOptions {
+  frontendTools?: string;
   private?: boolean;
   claude?: boolean;
   opencode?: boolean;
@@ -944,6 +946,15 @@ export async function init(options: InitOptions): Promise<void> {
 
   const cwd = process.cwd();
   assertHeapProjectRoot(cwd);
+  const saveFrontendGuide = prepareFrontendGuide(cwd, options.frontendTools);
+  const workflow = options.workflow?.trim();
+  if (
+    saveFrontendGuide &&
+    ((!emptySpec && (options.template || options.registry)) ||
+      (workflow && workflow !== NATIVE_WORKFLOW_ID))
+  ) {
+    throw new Error("--frontend-tools requires local specs and the native workflow.");
+  }
   options = {
     ...options,
     private: options.private === true || isPrivateProject(cwd),
@@ -1043,6 +1054,7 @@ export async function init(options: InitOptions): Promise<void> {
     if (reinitDone) {
       // Git checkouts can omit the empty tasks directory.
       fs.mkdirSync(tasksDir, { recursive: true });
+      saveFrontendGuide?.();
       return;
     }
     // reinitDone === false means user chose "full re-initialize" → fall through
@@ -1249,7 +1261,7 @@ export async function init(options: InitOptions): Promise<void> {
         remoteSpecPackages = new Set<string>();
         if (!isFirstInit) preflightMonorepoConfig(cwd, writeMode);
 
-        if (!emptySpec && !options.yes && !options.template) {
+        if (!emptySpec && !options.yes && !options.template && !saveFrontendGuide) {
           const { specMode } = await inquirer.prompt<{ specMode: string }>([
             {
               type: "list",
@@ -1266,7 +1278,7 @@ export async function init(options: InitOptions): Promise<void> {
         }
 
         // Per-package template selection (unless -y mode: all use blank spec)
-        if (!emptySpec && !options.yes && !options.template) {
+        if (!emptySpec && !options.yes && !options.template && !saveFrontendGuide) {
           for (const pkg of detected) {
             const { specSource } = await inquirer.prompt<{
               specSource: string;
@@ -1416,7 +1428,7 @@ export async function init(options: InitOptions): Promise<void> {
       }
       fetchedTemplates = probeResult.templates;
     }
-  } else if (!options.yes) {
+  } else if (!options.yes && !saveFrontendGuide) {
     // Interactive mode: show template selection
     const timeoutSec = TIMEOUTS.INDEX_FETCH_MS / 1000;
     const sourceLabel = registry ? registry.gigetSource : TEMPLATE_INDEX_URL;
@@ -2029,6 +2041,7 @@ export async function init(options: InitOptions): Promise<void> {
       }
     }
   }
+  saveFrontendGuide?.();
 }
 
 /**
