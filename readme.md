@@ -21,7 +21,7 @@ Heap
 │   ├── Tasks            Create subtasks, attach context and archive work
 │   ├── Journals         Record progress across sessions
 │   ├── Sessions         Keep parallel agents on separate tasks
-│   ├── [P3] Todo        Capture and close ideas without switching tasks
+│   ├── Todo             Capture and close ideas without switching tasks
 │   └── [P3] Handoff     Resume with another agent using HANDOFF.md
 ├── Run a workflow
 │   ├── Templates        Reuse a saved workflow for a new task
@@ -74,10 +74,14 @@ Outside Git, review the listed files and run init again immediately after `git i
 
 Use `heap init --frontend-tools impeccable,playwright` to generate `.heap/frontend-tools.md` with guidance, local evidence and gaps for selected tools. See `heap init --help` for all six choices. This option uses local specs and the native workflow. It installs nothing and leaves browser access for the agent to verify. If the guide already differs, Heap prints the new text for manual review.
 
+## Project ideas
+
+Use `heap todo add "Review keyboard shortcuts"` to record an idea without switching tasks. `heap todo` lists pending ideas. `heap todo done <id>` uses the full ID and keeps the entry in `heap todo list --all`. Handled ideas can include proposals you declined. Files in `.heap/todo/` can be shared through Git in ordinary projects. Heap never stages them during capture.
+
 ## uninstall
 
 `heap uninstall` deletes the entire `.heap/` directory, including specs,
-tasks, journals and memory. Back up anything you want to keep first.
+tasks, the todo inbox, journals and memory. Back up anything you want to keep first.
 It removes managed blocks from the root `AGENTS.md` and keeps platform files.
 Review any remaining hooks that refer to scripts under `.heap/`.
 

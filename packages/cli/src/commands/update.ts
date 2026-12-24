@@ -146,9 +146,17 @@ const LEGACY_UNTRACKED_AGENTS_MD_BLOCK_HASHES = new Set<string>([
   "c1f511b1cfc1902f2147da159f09cc51f380b0c9e341cdb3ac5dea5233f3e307",
 ]);
 
+const TODO_DIR = `${DIR_NAMES.WORKFLOW}/todo`;
+
+function isTodoPath(filePath: string): boolean {
+  const normalized = path.posix.normalize(filePath.replace(/\\/g, "/"));
+  return normalized === TODO_DIR || normalized.startsWith(`${TODO_DIR}/`);
+}
+
 // Paths that should never be touched (true user data)
 // spec/ is user-customized content created during init; update should never modify it
 const PROTECTED_PATHS = [
+  TODO_DIR,
   `${DIR_NAMES.WORKFLOW}/${DIR_NAMES.WORKSPACE}`, // workspace/
   `${DIR_NAMES.WORKFLOW}/${DIR_NAMES.TASKS}`, // tasks/
   `${DIR_NAMES.WORKFLOW}/${DIR_NAMES.SPEC}`, // spec/
@@ -329,6 +337,7 @@ function isSafeUntrackedCopilotInstructionsMerge(
  * Check if a path is blocked by PROTECTED_PATHS
  */
 function isProtectedPath(filePath: string): boolean {
+  if (isTodoPath(filePath)) return true;
   return PROTECTED_PATHS.some(
     (pp) =>
       filePath === pp || filePath.startsWith(pp.endsWith("/") ? pp : pp + "/"),
@@ -990,6 +999,10 @@ async function collectTemplateFiles(
     console.log(chalk.gray("Registry spec update skipped independently installed package specs."));
   }
 
+  for (const filePath of files.keys()) {
+    if (isTodoPath(filePath)) files.delete(filePath);
+  }
+
   // Apply update.skip from config.yaml (unless bypassed for breaking release)
   if (!bypassUpdateSkip) {
     const skipPaths = loadUpdateSkipPaths(cwd);
@@ -1364,6 +1377,7 @@ export function shouldExcludeFromBackup(relativePath: string): boolean {
   // project copies) and explode the scan. Same normalization pattern
   // used by `isManagedPath` in configurators/index.ts.
   const normalized = relativePath.replace(/\\/g, "/");
+  if (isTodoPath(normalized)) return true;
   for (const pattern of BACKUP_EXCLUDE_PATTERNS) {
     if (normalized.includes(pattern)) {
       return true;
@@ -1627,7 +1641,7 @@ export function classifyMigrations(
     if (item.type === "safe-file-delete") continue;
 
     // Enforce PROTECTED_PATHS — never migrate FROM protected paths (prevents moving/deleting user data)
-    if (isProtectedPath(item.from)) {
+    if (isProtectedPath(item.from) || (item.to && isTodoPath(item.to))) {
       result.skip.push(item);
       continue;
     }
@@ -2270,6 +2284,14 @@ export async function update(options: UpdateOptions): Promise<void> {
       hashes,
       { persist: false, preserveRetired: true },
     );
+    // General pruning retains all workflow keys, including stale inbox claims.
+    const inboxKeys = Object.keys(prune.hashes).filter(isTodoPath);
+    if (inboxKeys.length > 0) {
+      prune.pruned.push(...inboxKeys);
+      prune.hashes = Object.fromEntries(
+        Object.entries(prune.hashes).filter(([key]) => !isTodoPath(key)),
+      );
+    }
     // Private ownership must survive edits to AGENTS.md and the opt-in
     // statusline, which is intentionally absent from update templates.
     if (privateMode) {

@@ -33,3 +33,7 @@ The existing metadata-preserving atomic writer captures the file identity and ac
 Run real init/uninstall integration tests covering built-in and user-added platform files, a retired platform directory, an empty platform directory, an unmarked or block-only `AGENTS.md`, a missing receipt, dry-run, declined confirmation, malformed markers, and concurrent `AGENTS.md` edits. Keep the Git-backed dirty-data guard tests. Verify platform files remain byte-identical, not just present.
 
 Wrong: derive platform files to delete from `.template-hashes.json`. Correct: the uninstall plan contains only the framework directory and the managed `AGENTS.md` block.
+
+## Heap inbox
+
+For Heap, use the product root `.heap/`. Treat `.heap/todo/` as user data, including completion records. Report permanent deletion before removing the root. Reject unattended uninstall when the inbox has ignored or uncommitted data or Git status cannot be verified. Respect the existing explicit dirty-data override and interactive confirmation. Recommend a separate backup, especially for private projects. Update must never claim inbox paths as template files, migration destinations or backup contents.

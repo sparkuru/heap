@@ -1131,6 +1131,33 @@ describe("update() integration", () => {
     expect(backupDirs.length).toBeGreaterThanOrEqual(1);
   });
 
+  it("keeps the todo inbox outside forced updates, receipts and backups", async () => {
+    await setupProject();
+    const item = ".heap/todo/idea.md";
+    const done = ".heap/todo/history/idea.json";
+    writeProjectFile(item, "private idea");
+    writeProjectFile(done, "handled");
+    writeProjectFile(MANAGED_FILE, "customized");
+    writeHashesV2(hashFilePath(), {
+      ...readHashesV2(hashFilePath()),
+      [item]: computeHash("private idea"),
+    });
+
+    await update({ force: true, migrate: true });
+
+    expect(readProjectFile(item)).toBe("private idea");
+    expect(readProjectFile(done)).toBe("handled");
+    expect(Object.keys(readHashesV2(hashFilePath())).some(
+      (key) => key.startsWith(".heap/todo/"),
+    )).toBe(false);
+    const backups = fs.readdirSync(projectFile(".heap"))
+      .filter((name) => name.startsWith(".backup-"));
+    expect(backups.length).toBeGreaterThan(0);
+    for (const backup of backups) {
+      expect(fs.existsSync(projectFile(`.heap/${backup}/.heap/todo`))).toBe(false);
+    }
+  });
+
   it("#10 downgrade protection prevents update when CLI is older", async () => {
     await setupProject();
 

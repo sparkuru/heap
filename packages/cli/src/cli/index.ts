@@ -3,6 +3,7 @@ import path from "node:path";
 import chalk from "chalk";
 import { Command } from "commander";
 import { migrate } from "../commands/migrate.js";
+import { registerTodoCommand } from "../commands/todo.js";
 import { frontendToolsHelp } from "../commands/frontend-tools.js";
 import { init } from "../commands/init.js";
 import { update } from "../commands/update.js";
@@ -59,6 +60,7 @@ function checkForUpdates(cwd: string): void {
 const cwd = process.cwd();
 if (
   process.argv[2] !== "migrate" &&
+  process.argv[2] !== "todo" &&
   fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW))
 ) {
   checkForUpdates(cwd);
@@ -390,6 +392,7 @@ program
     }
   });
 
+registerTodoCommand(program);
 registerChannelCommand(program);
 
 program.parse();

@@ -79,6 +79,21 @@ function planAgentsChange(cwd: string): AgentsChange | null {
 /** List uncommitted user-authored framework data before removing the directory. */
 export function collectUncommittedTrellisData(cwd: string): string[] {
   const w = DIR_NAMES.WORKFLOW;
+  const inbox = `${w}/todo`;
+  const risks: string[] = [];
+  // Include private data without exposing individual inbox filenames.
+  if (fs.lstatSync(path.join(cwd, inbox), { throwIfNoEntry: false })) {
+    try {
+      const status = execFileSync(
+        "git",
+        ["-C", cwd, "status", "--porcelain", "--ignored", "--untracked-files=all", "--", inbox],
+        { encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] },
+      );
+      if (status) risks.push(inbox);
+    } catch {
+      risks.push(`${inbox} (Git status unavailable)`);
+    }
+  }
   const userDataDirs = [
     `${w}/${DIR_NAMES.SPEC}`,
     `${w}/${DIR_NAMES.TASKS}`,
@@ -90,13 +105,14 @@ export function collectUncommittedTrellisData(cwd: string): string[] {
       ["-C", cwd, "status", "--porcelain", "--", ...userDataDirs],
       { encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] },
     );
-    return out
+    const paths = out
       .split("\n")
       .map((line) => line.trim())
       .filter(Boolean)
       .map((line) => line.replace(/^\S+\s+/, "").replace(/^.*\s->\s/, ""));
+    return risks.concat(paths);
   } catch {
-    return [];
+    return risks;
   }
 }
 
@@ -138,6 +154,9 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
       `  - ${DIR_NAMES.WORKFLOW}/ (including specs, tasks, journals, and memory)`,
     ),
   );
+  console.log(
+    chalk.red(`  - ${DIR_NAMES.WORKFLOW}/todo/ inbox and completion history will be permanently deleted without backup.`),
+  );
   if (agents)
     console.log(
       chalk.yellow(`  ~ ${FILE_NAMES.AGENTS} (remove heap-managed block)`),
@@ -148,7 +167,7 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
   if (uncommitted.length > 0) {
     console.warn(
       chalk.red.bold(
-        `\n⚠ ${uncommitted.length} uncommitted file(s) under ${DIR_NAMES.WORKFLOW}/ (spec/tasks/workspace) will be permanently deleted with no backup:`,
+        `\n⚠ ${uncommitted.length} uncommitted, ignored or unverified path(s) under ${DIR_NAMES.WORKFLOW}/ (spec/tasks/workspace/todo) will be permanently deleted with no backup:`,
       ),
     );
     for (const file of uncommitted.slice(0, 20))
@@ -156,7 +175,7 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
     if (uncommitted.length > 20)
       console.warn(chalk.red(`    … and ${uncommitted.length - 20} more`));
     console.warn(
-      chalk.yellow("Commit or stash them first if you want to keep them.\n"),
+      chalk.yellow("Back up any data you want to keep outside the project.\n"),
     );
   }
   if (options.dryRun) {
@@ -170,7 +189,7 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
   ) {
     console.error(
       chalk.red(
-        `Refusing to uninstall with --yes while ${DIR_NAMES.WORKFLOW}/ has uncommitted user data (spec/tasks/workspace). Commit or stash it, re-run without --yes to confirm interactively, or set TRELLIS_ALLOW_DIRTY_UNINSTALL=1 to override.`,
+        `Refusing to uninstall with --yes while ${DIR_NAMES.WORKFLOW}/ has uncommitted, ignored or unverified user data (spec/tasks/workspace/todo). Back it up, re-run without --yes to confirm interactively, or set TRELLIS_ALLOW_DIRTY_UNINSTALL=1 to override.`,
       ),
     );
     process.exit(1);
