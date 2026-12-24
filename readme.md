@@ -3,6 +3,17 @@ engineering an engineering project like a heap management.
 
 fork from [mindfold-ai/Trellis](https://github.com/mindfold-ai/Trellis.git) v0.6.17.
 
+## architecture
+
+```mermaid
+flowchart TD
+    CLI["Heap CLI (trellis)"] -->|init / update| Config["Platform configuration"]
+    CLI -->|init / update| Core[".trellis/ — workflow, scripts and specs"]
+    Config --> Agent["Coding agent"]
+    Agent -->|follows| Core
+    Agent -->|tracks work in| Data[".trellis/tasks/ and .trellis/workspace/"]
+```
+
 ## Workflows for individual tasks
 
 Save a marketplace workflow as a reusable definition without changing the project default, then choose it when creating a task:

@@ -1,9 +1,9 @@
 {
-  "id": "heap-architecture",
-  "name": "heap-architecture",
-  "title": "更新并发布架构图",
-  "description": "候选文档工作。决定是否将本地 Mermaid 草稿转成可维护的 Heap 文档。",
-  "status": "planning",
+  "id": "heap-recall",
+  "name": "heap-recall",
+  "title": "压缩后恢复可用会话记录",
+  "description": "候选维护工作。恢复保留平台可读取的历史，明确缺失片段。",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "wkyuu",
   "assignee": "wkyuu",
   "createdAt": "2026-12-23",
-  "completedAt": null,
+  "completedAt": "2026-12-24",
   "branch": null,
   "base_branch": "main",
   "worktree_path": null,
@@ -21,6 +21,6 @@
   "children": [],
   "parent": "12-23-heap-roadmap",
   "relatedFiles": [],
-  "notes": "",
+  "notes": "17 已取消新增恢复能力，保留现有 mem 功能。",
   "meta": {}
 }

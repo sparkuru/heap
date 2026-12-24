@@ -1,6 +1,6 @@
 # Heap 路线图
 
-依据 [README](../../../readme.md) 的 project fixtures 和 todo，2026-12-23 整理。所有子任务都在规划中，编号用于讨论，不表示优先级。先看[统一决策清单](decisions.md)。
+依据 [README](../../../readme.md) 的 project fixtures 和 todo，2026-12-23 整理。2026-12-24 更新，14 项独立需求仍在规划中，编号用于讨论，不表示优先级。先看[统一决策清单](decisions.md)。
 
 已交付基线包括 OpenCode 兼容、六平台精简（Codex、Claude Code、GitHub Copilot、OpenCode、DeepSeek Harness、Oh My Pi）及 Codex 模型覆盖保留。12 月 4 日已归档的上游批次不重新打开。
 
@@ -25,25 +25,25 @@
 - 13 [从完成的项目提炼可分发蓝图](../12-23-heap-blueprint/prd.md) — 把已验证流程打包给其他项目，用于里程碑、开发计划和进度追踪。
 - 14 [学习、讨论与创作工作流](../12-23-heap-modes/prd.md) — 为三类工作分别定义过程和完成条件。
 
-## 旧任务候选，待决定是否继续
+## 继承需求与处理结果
 
-- 15 [六平台维护与安全卸载](../12-23-heap-platforms/prd.md) — 候选维护工作。保留六平台和项目自定义集成，收尾模板一致性、过期引用与卸载。
-- 16 [隔离会话和活动任务](../12-23-heap-sessions/prd.md) — 候选维护工作。验证六平台真实会话标识，防止并行会话串用任务。
-- 17 [压缩后恢复可用会话记录](../12-23-heap-recall/prd.md) — 候选维护工作。恢复保留平台可读取的历史，明确缺失片段。
-- 18 [更新并发布架构图](../12-23-heap-architecture/prd.md) — 候选文档工作。决定是否将本地 Mermaid 草稿转成可维护的 Heap 文档。
+- 15 [六平台维护与安全卸载](../12-23-heap-platforms/prd.md) — 保留六平台和项目自定义集成，收尾模板一致性、过期引用与卸载。
+- 16 [隔离会话和活动任务](../12-23-heap-sessions/prd.md) — 验证六平台真实会话标识，防止并行会话串用任务。
+- 17 已取消压缩后对话恢复的新增需求，保留现有 mem。
+- 18 已完成 [README 架构简图](../../../readme.md#architecture)。
 
 ## 旧任务去向
 
 归档状态 completed 表示旧记录已关闭，未验收内容以新 PRD 为准。原始设计与历史结论仍可查阅。
 
-- [06-17-architecture-diagram](../archive/2026-12/06-17-architecture-diagram/prd.md) → [heap-architecture](../12-23-heap-architecture/prd.md)
+- [06-17-architecture-diagram](../archive/2026-12/06-17-architecture-diagram/prd.md) → [heap-architecture](../archive/2026-12/12-23-heap-architecture/prd.md)
 - [07-23-codex-inline-default-agent-model](../archive/2026-12/07-23-codex-inline-default-agent-model/prd.md) → [heap-platforms](../12-23-heap-platforms/prd.md)
 - [08-05-opencode-shell-env](../archive/2026-12/08-05-opencode-shell-env/prd.md) → [heap-sessions](../12-23-heap-sessions/prd.md)
 - [08-05-purge-fake-env-names](../archive/2026-12/08-05-purge-fake-env-names/prd.md) → [heap-sessions](../12-23-heap-sessions/prd.md)
 - [08-05-session-identity-hardening](../archive/2026-12/08-05-session-identity-hardening/prd.md) → [heap-sessions](../12-23-heap-sessions/prd.md)
 - [08-05-session-identity-propagation](../archive/2026-12/08-05-session-identity-propagation/prd.md) → [heap-sessions](../12-23-heap-sessions/prd.md)
 - [08-06-converge-platform-templates](../archive/2026-12/08-06-converge-platform-templates/prd.md) → [heap-platforms](../12-23-heap-platforms/prd.md)
-- [08-06-mem-full-recall](../archive/2026-12/08-06-mem-full-recall/prd.md) → [heap-recall](../12-23-heap-recall/prd.md)
+- [08-06-mem-full-recall](../archive/2026-12/08-06-mem-full-recall/prd.md) → [heap-recall](../archive/2026-12/12-23-heap-recall/prd.md)
 - [08-06-purge-stale-references](../archive/2026-12/08-06-purge-stale-references/prd.md) → [heap-platforms](../12-23-heap-platforms/prd.md)
 - [09-09-codex-session-fallback-isolation](../archive/2026-12/09-09-codex-session-fallback-isolation/prd.md) → [heap-sessions](../12-23-heap-sessions/prd.md)
 - [12-07-project-todo-inbox](../archive/2026-12/12-07-project-todo-inbox/prd.md) → [heap-todo](../12-23-heap-todo/prd.md)

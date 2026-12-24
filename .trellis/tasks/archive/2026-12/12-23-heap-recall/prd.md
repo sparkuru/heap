@@ -1,3 +1,5 @@
+> 17 已取消新增恢复能力，保留现有 mem 功能。 以下为原始提案。
+
 # 压缩后恢复可用会话记录
 
 候选维护工作。恢复保留平台可读取的历史，明确缺失片段。
@@ -15,4 +17,4 @@
 
 继续维护完整恢复还是仅依赖交接摘要？旧 Grok 适配与六平台范围冲突，建议不恢复。
 
-[集中决策](../12-23-heap-roadmap/decisions.md) · 来源 [08-06-mem-full-recall](../archive/2026-12/08-06-mem-full-recall/prd.md)
+[集中决策](../../../12-23-heap-roadmap/decisions.md) · 来源 [08-06-mem-full-recall](../08-06-mem-full-recall/prd.md)

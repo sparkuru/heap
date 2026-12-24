@@ -1,3 +1,5 @@
+> 18 已完成，仅在 [README](../../../../../readme.md#architecture) 提供一张简图。 以下为原始提案。
+
 # 更新并发布架构图
 
 候选文档工作。决定是否将本地 Mermaid 草稿转成可维护的 Heap 文档。
@@ -15,4 +17,4 @@
 
 保留本地草稿、纳入仓库文档，还是停止维护？
 
-[集中决策](../12-23-heap-roadmap/decisions.md) · 来源 [06-17-architecture-diagram](../archive/2026-12/06-17-architecture-diagram/prd.md)
+[集中决策](../../../12-23-heap-roadmap/decisions.md) · 来源 [06-17-architecture-diagram](../06-17-architecture-diagram/prd.md)
