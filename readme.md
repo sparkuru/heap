@@ -3,6 +3,42 @@ engineering an engineering project like a heap management.
 
 fork from [mindfold-ai/Trellis](https://github.com/mindfold-ai/Trellis.git) v0.6.17.
 
+## features
+
+Unmarked features are available today through Trellis. Tags [P0] through
+[P5] mark planned work in the [Heap roadmap](.trellis/tasks/12-23-p0-p5-heap-roadmap/prd.md).
+
+```text
+Heap
+├── Set up a project
+│   ├── Init             Generate project rules and configure coding agents
+│   ├── Platforms        Codex, Claude Code, GitHub Copilot, OpenCode,
+│   │                    DeepSeek Harness and Oh My Pi
+│   ├── [P2] Setup       Build a work plan from an existing PRD
+│   ├── [P2] Private     Keep work history local and disable auto-commits
+│   └── [P2] Frontend    Choose design tools and browser checks
+├── Manage work
+│   ├── Tasks            Create subtasks, attach context and archive work
+│   ├── Journals         Record progress across sessions
+│   ├── [P0] Sessions    Keep parallel agents on separate tasks
+│   ├── [P3] Todo        Capture and close ideas without switching tasks
+│   └── [P3] Handoff     Resume with another agent using HANDOFF.md
+├── Run a workflow
+│   ├── Templates        Reuse a saved workflow for a new task
+│   ├── [P3] Testing     Skip the test step when appropriate
+│   ├── [P4] Modes       Define when learning, discussion or creative work is done
+│   ├── [P5] Unattended  Run approved steps until blocked
+│   └── [P5] Blueprint   Turn a finished project into a reusable plan
+│       └── [P5] Import  Set milestones and track progress in another project
+└── Maintain a project
+    ├── Update           Refresh installed templates
+    ├── [P0] Cleanup     Preserve user configuration during uninstall
+    ├── [P1] Migrate     Move Trellis projects to the heap CLI and .heap/
+    └── [P4] Fork        Track local changes across upstream syncs
+        ├── [P4] Review  Choose what to keep, adapt or drop
+        └── [P4] Record  List unresolved changes for the next sync
+```
+
 ## architecture
 
 `trellis init` uses the CLI templates to set up a project. Coding agents
