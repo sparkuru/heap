@@ -17,4 +17,4 @@
 
 继续维护完整恢复还是仅依赖交接摘要？旧 Grok 适配与六平台范围冲突，建议不恢复。
 
-[集中决策](../../../12-23-heap-roadmap/decisions.md) · 来源 [08-06-mem-full-recall](../08-06-mem-full-recall/prd.md)
+[集中决策](../../../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [08-06-mem-full-recall](../08-06-mem-full-recall/prd.md)

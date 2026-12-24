@@ -17,4 +17,4 @@
 
 优先做服务端、客户端还是两者？首版只读还是需要写入？
 
-[集中决策](../../../12-23-heap-roadmap/decisions.md) · 来源 [README](../../../../../readme.md)
+[集中决策](../../../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [README](../../../../../readme.md)

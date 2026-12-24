@@ -5,13 +5,24 @@ fork from [mindfold-ai/Trellis](https://github.com/mindfold-ai/Trellis.git) v0.6
 
 ## architecture
 
-```mermaid
-flowchart TD
-    CLI["Heap CLI (trellis)"] -->|init / update| Config["Platform configuration"]
-    CLI -->|init / update| Core[".trellis/ — workflow, scripts and specs"]
-    Config --> Agent["Coding agent"]
-    Agent -->|follows| Core
-    Agent -->|tracks work in| Data[".trellis/tasks/ and .trellis/workspace/"]
+`trellis init` uses the CLI templates to set up a project. Coding agents
+read the project workflow and specs, then record progress in the same project.
+
+```text
+packages/cli/src/             # Heap source
+├── cli/                      # register commands and flags
+├── commands/                 # run init, update and uninstall
+├── configurators/            # set up the workflow and selected platforms
+└── templates/                # files shipped with the CLI
+
+your-project/                 # after init, with Codex as an example
+├── .codex/                   # platform-specific instructions and hooks
+└── .trellis/                 # shared across agents
+    ├── workflow.md           # how to work on a task
+    ├── spec/                 # project conventions
+    ├── scripts/              # manage tasks and session context
+    ├── tasks/                # requirements, plans and archived tasks
+    └── workspace/            # developer journals
 ```
 
 ## Workflows for individual tasks

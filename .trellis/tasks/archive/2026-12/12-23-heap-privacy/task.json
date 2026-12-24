@@ -19,7 +19,7 @@
   "pr_url": null,
   "subtasks": [],
   "children": [],
-  "parent": "12-23-heap-roadmap",
+  "parent": "12-23-p0-p5-heap-roadmap",
   "relatedFiles": [],
   "notes": "07 已合并到 04 heap-init 的 --private 模式。 归档不代表已实现。",
   "meta": {}

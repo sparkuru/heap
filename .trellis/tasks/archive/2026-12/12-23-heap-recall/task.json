@@ -19,7 +19,7 @@
   "pr_url": null,
   "subtasks": [],
   "children": [],
-  "parent": "12-23-heap-roadmap",
+  "parent": "12-23-p0-p5-heap-roadmap",
   "relatedFiles": [],
   "notes": "17 已取消新增恢复能力，保留现有 mem 功能。",
   "meta": {}
