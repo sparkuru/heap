@@ -77,9 +77,11 @@ it.each([
       (heading) => heading + "\n" + answers[index++],
     );
     expect(index).toBe(answers.length);
+    const lastAnswer = answers[answers.length - 1];
+    if (lastAnswer === undefined) throw new Error("Missing final answer");
     fs.writeFileSync(
       file,
-      filled.replace(answers[answers.length - 1]!, "<!-- incomplete -->"),
+      filled.replace(lastAnswer, "<!-- incomplete -->"),
     );
     expect(run([...archive, "--skip-branch-validation"], false)).toContain(
       "MODE.md",
