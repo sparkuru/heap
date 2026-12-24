@@ -60,6 +60,8 @@ const proof = note.refine(
       s,
     ),
 );
+const dependencyReview =
+  "Sequential dependencies are suggestions. Review dependsOn before export.";
 const draft = z.strictObject({
   kind: z.literal("heap-draft"),
   version,
@@ -69,10 +71,12 @@ const draft = z.strictObject({
         task: dirName,
         fingerprint: z.string(),
         evidence: proof,
+        unassignedAcceptance: z.array(prose).max(0).optional(),
       }),
     )
     .min(1)
     .max(100),
+  dependencyReview: z.literal(dependencyReview).optional(),
   plan: content,
 });
 const progress = z.strictObject({
@@ -188,12 +192,17 @@ interface Candidate {
   fingerprint: string;
   title: string;
   goals: string[];
+  goalCount: number;
   acceptance: string[];
   workflow: string[];
   choices: string[];
   reasons: string[];
 }
 function source(home: string, name: string): Candidate {
+  check(
+    !/[\\/]/.test(name),
+    "Use the archived task short name, e.g. --task 12-24-last-time, without a path",
+  );
   const task = parse(dirName, name);
   check(task === name, "Expected exact task directory");
   const tasks = path.join(home, "tasks"),
@@ -290,6 +299,8 @@ function source(home: string, name: string): Candidate {
   const fingerprint = digest(
     JSON.stringify([folder, privateMode, raw, testing, docs]),
   );
+  const goalKeys = ["milestones", "里程碑", "goal", "目标"];
+  let goalCount = 0;
   const sections = new Map<string, string[]>();
   for (const doc of docs) {
     let section = "",
@@ -318,6 +329,7 @@ function source(home: string, name: string): Candidate {
         /^\[ \]|rejected|cancelled|deferred|未通过|取消|拒绝/i.test(match[1])
       )
         continue;
+      if (goalKeys.includes(section)) goalCount++;
       const text = prose.safeParse(match[1]);
       if (!text.success) continue;
       const entries = sections.get(section) ?? [];
@@ -332,7 +344,8 @@ function source(home: string, name: string): Candidate {
     task,
     fingerprint,
     skipReason,
-    goals: values("milestones", "里程碑", "goal", "目标"),
+    goals: values(...goalKeys),
+    goalCount,
     title: !privateMode && title.success ? title.data : "",
     acceptance: values("acceptance", "acceptance criteria", "验收", "验收条件"),
     workflow: values("workflow", "steps", "工作流", "实施步骤"),
@@ -356,7 +369,7 @@ export function makeDraft(root: string, names: string[], out: string): void {
   );
   const sources = names.map((n) => source(home, n));
   const plan: Plan = { workflow: [], architecture: [], milestones: [] };
-  for (const s of sources) {
+  const reviewedSources = sources.map((s) => {
     const goals = s.goals.length ? s.goals : [s.title];
     plan.workflow.push(...(s.workflow.length ? s.workflow : goals));
     for (let i = 0; i < Math.max(1, s.choices.length, s.reasons.length); i++) {
@@ -365,16 +378,35 @@ export function makeDraft(root: string, names: string[], out: string): void {
         rationale: s.reasons[i] ?? "",
       });
     }
-    for (const goal of goals) {
+    const assigned = goals.map((): string[] => []);
+    const unassignedAcceptance = new Set<string>();
+    for (const criterion of s.acceptance) {
+      const tagged = /^\[([^\]]+)\]\s+(.+)$/.exec(criterion);
+      const owner = tagged ? goals.indexOf(tagged[1]) : -1;
+      if (tagged && owner >= 0 && goals.lastIndexOf(tagged[1]) === owner) {
+        assigned[owner].push(tagged[2]);
+      } else if (!criterion.startsWith("[") && s.goalCount <= 1) {
+        assigned[0].push(criterion);
+      } else {
+        unassignedAcceptance.add(criterion);
+      }
+    }
+    for (const [index, goal] of goals.entries()) {
       const previous = plan.milestones.at(-1);
       plan.milestones.push({
         id: "m" + String(plan.milestones.length + 1),
         goal,
         dependsOn: previous ? [previous.id] : [],
-        acceptance: s.acceptance.length ? s.acceptance : [""],
+        acceptance: assigned[index],
       });
     }
-  }
+    return {
+      task: s.task,
+      fingerprint: s.fingerprint,
+      evidence: "",
+      unassignedAcceptance: [...unassignedAcceptance],
+    };
+  });
   check(
     plan.workflow.length <= 100 &&
       plan.architecture.length <= 64 &&
@@ -384,11 +416,8 @@ export function makeDraft(root: string, names: string[], out: string): void {
   publish(output(root, out), {
     kind: "heap-draft",
     version: 1,
-    sources: sources.map(({ task, fingerprint }) => ({
-      task,
-      fingerprint,
-      evidence: "",
-    })),
+    sources: reviewedSources,
+    dependencyReview,
     plan,
   });
 }
@@ -402,9 +431,19 @@ export function exportPlan(
   const home = heap(root);
   check(reviewed, "Review the draft and pass --reviewed");
   const result = draft.safeParse(document(local(root, input)));
+  if (
+    !result.success &&
+    result.error.issues.some((issue) =>
+      issue.path.includes("unassignedAcceptance"),
+    )
+  ) {
+    throw new Error(
+      "Review sources[].unassignedAcceptance. Move each criterion to its milestone acceptance and clear the list before export.",
+    );
+  }
   check(
     result.success,
-    "Fill each source evidence with reviewed delivery proof and complete safe plan fields",
+    "Fill each source evidence with reviewed delivery proof and complete safe plan fields including acceptance for every milestone",
   );
   const { sources, plan } = result.data;
   check(

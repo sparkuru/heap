@@ -56,7 +56,7 @@ beforeEach(() => {
   });
   fs.writeFileSync(
     path.join(folder, "prd.md"),
-    "## Blueprint Milestones\n- Model orders\n- Publish orders\n## Blueprint Acceptance\n- [x] Reject duplicates\n- [ ] PRIVATE\n- /home/PRIVATE\n- token: PRIVATE\n## Journal\n- PRIVATE",
+    "## Blueprint Milestones\n- Model orders\n- Publish orders\n## Blueprint Acceptance\n- [x] [Publish orders] Confirm publication\n- [Model orders] Reject duplicates\n- [ ] PRIVATE\n- /home/PRIVATE\n- token: PRIVATE\n## Journal\n- PRIVATE",
   );
   fs.writeFileSync(
     path.join(folder, "design.md"),
@@ -263,3 +263,70 @@ it.each([
   write(path.join(folder, "testing.json"), { history });
   expect(() => makeDraft(source, ["source-only"], draft)).toThrow();
 });
+
+it("keeps ambiguous acceptance local until assigned and reviewed", () => {
+  fs.appendFileSync(
+    path.join(folder, "prd.md"),
+    "\n## Acceptance\n- Verify totals\n- Verify totals\n- [Missing] Check receipts",
+  );
+  makeDraft(source, ["source-only"], draft);
+  review();
+  const data = JSON.parse(read(draft));
+  expect(data.dependencyReview).toContain("suggestions");
+  expect(data.plan.milestones).toMatchObject([
+    { acceptance: ["Reject duplicates"] },
+    { acceptance: ["Confirm publication"] },
+  ]);
+  expect(data.sources[0].unassignedAcceptance).toEqual([
+    "Verify totals",
+    "[Missing] Check receipts",
+  ]);
+  expect(() => exportPlan(source, draft, bundle, true)).toThrow(
+    /unassignedAcceptance/,
+  );
+  expect(fs.existsSync(bundle)).toBe(false);
+  data.plan.milestones[0].acceptance.push("Verify totals");
+  data.plan.milestones[1].acceptance.push("Check receipts");
+  data.sources[0].unassignedAcceptance = [];
+  write(draft, data);
+  exportPlan(source, draft, bundle, true);
+  expect(read(bundle)).not.toMatch(/dependencyReview|unassignedAcceptance/);
+});
+it("does not pair equal length lists by position", () => {
+  fs.writeFileSync(
+    path.join(folder, "prd.md"),
+    "## Milestones\n- A\n- B\n## Acceptance\n- One\n- Two",
+  );
+  makeDraft(source, ["source-only"], draft);
+  const data = JSON.parse(read(draft));
+  expect(data.sources[0].unassignedAcceptance).toEqual(["One", "Two"]);
+  expect(data.plan.milestones).toMatchObject([
+    { acceptance: [] },
+    { acceptance: [] },
+  ]);
+});
+it("exports legacy single-goal drafts as v1", () => {
+  fs.writeFileSync(
+    path.join(folder, "prd.md"),
+    "## Goal\n- Ship\n## Acceptance\n- Check delivery",
+  );
+  makeDraft(source, ["source-only"], draft);
+  review();
+  const data = JSON.parse(read(draft));
+  delete data.dependencyReview;
+  delete data.sources[0].unassignedAcceptance;
+  write(draft, data);
+  exportPlan(source, draft, bundle, true);
+  expect(JSON.parse(read(bundle))).toMatchObject({
+    version: 1,
+    plan: { milestones: [{ acceptance: ["Check delivery"] }] },
+  });
+});
+it.each(["archive/month/name", "archive\\month\\name"])(
+  "explains short names for %s",
+  (name) => {
+    expect(() => makeDraft(source, [name], draft)).toThrow(
+      /--task 12-24-last-time/,
+    );
+  },
+);

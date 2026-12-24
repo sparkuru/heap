@@ -64,7 +64,7 @@ export function selectContextTurns(
     const ranked: { idx: number; role: DialogueRole; hits: number }[] = [];
     for (let i = 0; i < turns.length; i++) {
       const turn = turns[i];
-      if (!turn) continue;
+      if (!turn || turn.kind === "marker") continue;
       const h = tokens.length === 0 ? 0 : matchCount(turn.text);
       if (h > 0) ranked.push({ idx: i, role: turn.role, hits: h });
     }

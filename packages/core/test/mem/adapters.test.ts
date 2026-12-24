@@ -801,6 +801,55 @@ describe("codexListSessions / codexExtractDialogue", () => {
     ]);
   });
 
+  it("keeps tool records out of search and grep and attributes agent text to the assistant", async () => {
+    const { selectContextTurns } = await import("../../src/mem/context.js");
+    const message = (text: string) => ({
+      type: "message",
+      role: "user",
+      content: [{ type: "input_text", text }],
+    });
+    const tool = message("probe private-output");
+    writeJsonl(sessionFile, [
+      { payload: { id: sessionId, cwd: projectCwd } },
+      { payload: message("probe function_call") },
+      { type: "function_call_output", payload: tool },
+      { type: "tool_call", payload: tool },
+      { type: "response_item", payload: { ...tool, type: "function_call" } },
+      {
+        type: "response_item",
+        payload: { ...tool, type: "function_call_output" },
+      },
+      {
+        type: "response_item",
+        payload: {
+          ...message("Message Type: MESSAGE\nPayload:\nprobe agent"),
+          type: "agent_message",
+        },
+      },
+      {
+        type: "compacted",
+        payload: { replacement_history: [{ ...tool, type: "tool_result" }] },
+      },
+    ]);
+    const session = codexListSessions(mkFilter()).find((x) => x.id === sessionId);
+    expect(session).toBeDefined();
+    if (!session) return;
+    expect(codexSearch(session, "probe")).toMatchObject({
+      count: 2,
+      userCount: 1,
+      excerpts: [
+        expect.objectContaining({ role: "user" }),
+        expect.objectContaining({ role: "assistant" }),
+      ],
+    });
+    const turns = codexExtractDialogue(session);
+    expect(selectContextTurns(turns, "probe", 10, 0, 1000).turns).toMatchObject([
+      { role: "user", text: "probe function_call" },
+      { role: "assistant", text: "probe agent" },
+    ]);
+    expect(selectContextTurns(turns, "compacted", 10, 0, 1000).totalHitTurns).toBe(0);
+  });
+
   it("codexSearch returns SearchHit with correct counts", () => {
     writeJsonl(sessionFile, [
       {

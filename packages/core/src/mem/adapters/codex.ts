@@ -260,7 +260,6 @@ class CodexTurnPool {
 const AGENT_ENVELOPE_KIND = /^Message Type:\s*(\S+)/;
 
 interface CodexAgentEnvelope {
-  kind: string;
   /** Plaintext payload; empty when Codex encrypted it. */
   body: string;
   encrypted: boolean;
@@ -290,16 +289,7 @@ function parseCodexAgentEnvelope(
   if (!kind) return null;
   const marker = header.indexOf("Payload:");
   const body = marker === -1 ? "" : header.slice(marker + "Payload:".length);
-  return { kind, body: body.trim(), encrypted };
-}
-
-/**
- * A `FINAL_ANSWER` travels sub-agent → parent, so from the reading session's
- * point of view it is assistant output; every other envelope is an instruction
- * flowing towards an agent, i.e. the user side.
- */
-function agentEnvelopeRole(kind: string): DialogueRole {
-  return kind === "FINAL_ANSWER" ? "assistant" : "user";
+  return { body: body.trim(), encrypted };
 }
 
 const WARN_ENCRYPTED_INTER_AGENT = "codex-inter-agent-encrypted";
@@ -386,7 +376,8 @@ export function collectCodexTurnsAndEvents(
       }
       const cleaned = stripInjectionTags(envelope.body);
       if (!cleaned) return;
-      pool.push({ role: agentEnvelopeRole(envelope.kind), text: cleaned });
+      // Even instructions sent to another agent are model-authored.
+      pool.push({ role: "assistant", text: cleaned });
       return;
     }
 
@@ -411,6 +402,13 @@ export function collectCodexTurnsAndEvents(
     }
 
     if (p.type !== "message") return;
+    // Older rollouts omit the outer type. A tool event wrapping a message
+    // must never promote its payload to a human turn.
+    if (
+      obj.type !== undefined &&
+      obj.type !== "response_item" &&
+      obj.type !== "message"
+    ) return;
     const role = parseDialogueRole(p.role);
     if (!role) return;
     const turn = buildTurnFromMessage(role, p.content);

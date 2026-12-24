@@ -37,9 +37,13 @@ export function registerBlueprint(program: Command): void {
     .description(
       "Create a private draft. Review ordering, fill blanks and add delivery evidence for every source",
     )
+    .addHelpText(
+      "after",
+      "\nUnder Acceptance, use '- [Exact milestone text] Criterion' for a unique milestone in this task. Move sources[].unassignedAcceptance entries to the matching milestones and clear the list. Sequential dependencies are suggestions.",
+    )
     .requiredOption(
-      "--task <dir>",
-      "Archived task directory, repeat in proposed order",
+      "--task <name>",
+      "Archived task short name only, e.g. --task 12-24-last-time. Repeat in proposed order",
       (task: string, previous: string[] = []) => [...previous, task],
     )
     .requiredOption("--out <file>", "New local draft JSON")
