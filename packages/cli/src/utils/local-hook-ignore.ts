@@ -52,12 +52,16 @@ export function localHookGitChoice(cwd: string): GitChoice {
 }
 
 export function localHookChoiceWarning(choice: GitChoice): string | undefined {
+  const tracking = `\`git ls-files -- ${HOOK_CONFIG}\``;
+  const ignore = `\`git check-ignore -v --no-index -- ${HOOK_CONFIG}\``;
   if (choice === "tracked")
-    return `${HOOK_CONFIG} is already tracked by Git; ignore rules do not untrack it. Its existing tracking and ignore rules were preserved.`;
+    return `${HOOK_CONFIG} is already tracked by Git. Ignore rules do not untrack it. Verify with ${tracking}.`;
   if (choice === "negated")
-    return `${HOOK_CONFIG} has an effective Git negation; the existing choice was preserved.`;
-  if (choice === "unavailable" || choice === "not-repo")
-    return `Could not verify Git ignore rules for ${HOOK_CONFIG}; existing ignore rules were left unchanged. Check the file manually.`;
+    return `${HOOK_CONFIG} has an effective Git negation. The existing choice was preserved. Inspect the rule with ${ignore}.`;
+  if (choice === "not-repo")
+    return `Could not verify Git ignore rules for ${HOOK_CONFIG} outside a Git work tree. Existing rules were preserved. Check the project directory with \`git rev-parse --is-inside-work-tree\`.`;
+  if (choice === "unavailable")
+    return `Could not verify Git ignore rules for ${HOOK_CONFIG}. Existing rules were preserved. When Git is available, run ${tracking} and ${ignore}.`;
   return undefined;
 }
 

@@ -7609,7 +7609,7 @@ print(len(entries))
 
   it("[issue-codex-dispatch-mode] codex hook injects <codex-mode> banner reflecting dispatch_mode", () => {
     setupTaskRepo();
-    writeSessionContext("session_workflow-a", ".heap/tasks/issue-106");
+    writeSessionContext("codex_workflow-a", ".heap/tasks/issue-106");
     const codexHookPath = path.join(
       ".codex",
       "hooks",
@@ -7632,6 +7632,9 @@ print(len(entries))
       ),
     ) as { hookSpecificOutput: { additionalContext: string } };
     expect(defaultRun.hookSpecificOutput.additionalContext).toContain(
+      "Task: issue-106 (in_progress)",
+    );
+    expect(defaultRun.hookSpecificOutput.additionalContext).toContain(
       "<codex-mode>auto: implement/check work defaults to heap sub-agents; native Codex context injection is preferred and child-side loading is the fallback. The main session still coordinates, clarifies, updates specs, commits, and finishes.</codex-mode>",
     );
 
@@ -7643,6 +7646,9 @@ print(len(entries))
         JSON.stringify({ cwd: tmpDir, session_id: "workflow-a" }),
       ),
     ) as { hookSpecificOutput: { additionalContext: string } };
+    expect(subAgentRun.hookSpecificOutput.additionalContext).toContain(
+      "Task: issue-106 (in_progress)",
+    );
     expect(subAgentRun.hookSpecificOutput.additionalContext).toContain(
       "<codex-mode>auto: implement/check work defaults to heap sub-agents; native Codex context injection is preferred and child-side loading is the fallback. The main session still coordinates, clarifies, updates specs, commits, and finishes.</codex-mode>",
     );

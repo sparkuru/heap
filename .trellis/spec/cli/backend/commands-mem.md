@@ -167,9 +167,13 @@ merges results sorted by `updated ?? created` descending; the same module's
   first event lacks `timestamp`.
 - **Metadata**: read from the first JSONL event's `payload` (id, cwd).
 - **Cleaning** (`core/mem/adapters/codex.ts:codexExtractDialogue`):
-  - Real turns: top-level event with `payload.type === "message"` and
+  - Real turns: `response_item`, `message` or legacy untyped envelopes with
+    `payload.type === "message"` and
     `payload.role` parseable to `user` / `assistant` (drops `developer` /
     `system`).
+  - Never count tool wrappers, calls or results as user instructions. Plaintext
+    Codex inter-agent messages are assistant text. Report unavailable encrypted
+    messages without guessing their contents. Exclude boundary markers from grep hits.
   - Each `payload.content[]` part is kept iff `type` is `input_text` or
     `output_text`. Other types ignored.
   - **Compaction**: keep previously read turns, merge non-duplicate retained

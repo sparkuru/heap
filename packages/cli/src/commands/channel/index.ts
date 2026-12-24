@@ -44,6 +44,10 @@ export function registerChannelCommand(program: Command): void {
     .command("channel")
     .description(
       "Multi-agent collaboration runtime — spawn / coordinate / interrupt worker agents through a shared event log",
+    )
+    .addHelpText(
+      "after",
+      "\nSet TRELLIS_CHANNEL_ROOT to override the channel directory (default: ~/.trellis/channels).",
     );
 
   channel

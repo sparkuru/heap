@@ -330,6 +330,7 @@ program
     "Custom marketplace source (e.g., gh:myorg/myrepo/marketplace)",
   )
   .option("--list", "List available workflow templates and exit")
+  .option("--offline", "With --list, show only bundled workflows without contacting the marketplace")
   .option("--save-as <name>", "Save a reusable workflow for task creation without switching the project workflow")
   .option("-f, --force", "Overwrite a modified project workflow or existing saved definition")
   .option(
@@ -342,6 +343,7 @@ program
         template: options.template as string | undefined,
         marketplace: options.marketplace as string | undefined,
         list: options.list as boolean | undefined,
+        offline: options.offline as boolean | undefined,
         saveAs: options.saveAs as string | undefined,
         force: options.force as boolean | undefined,
         createNew: options.createNew as boolean | undefined,

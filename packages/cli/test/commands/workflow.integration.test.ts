@@ -102,6 +102,23 @@ describe("heap workflow integration", () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
+  it("skips marketplace lookup only for an offline listing", async () => {
+    stubMarketplaceFetch();
+    fs.mkdirSync(path.join(tmpDir, ".heap"));
+    await runWorkflowCommand({ list: true, offline: true });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining("native"));
+
+    await expect(runWorkflowCommand({ offline: true })).rejects.toThrow(
+      "--offline requires --list",
+    );
+    expect(fetch).not.toHaveBeenCalled();
+
+    await runWorkflowCommand({ list: true });
+    expect(fetch).toHaveBeenCalled();
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining("tdd"));
+  });
+
   it("init --workflow native keeps workflow.md hash-tracked", async () => {
     stubMarketplaceFetch();
     await init({ yes: true });

@@ -138,7 +138,7 @@ export function requireSupportedPython(command: string): string {
       chalk.yellow(
         `⚠ Python version check skipped — sandboxed environment blocked ` +
           `child_process spawn (EPERM/EACCES). Assuming "${command}" is on ` +
-          `PATH. If init fails later, re-run on the host or set ` +
+          `PATH. Verify Python ≥ 3.9 on the host with \`${command} --version\`. To skip the probe, set ` +
           `TRELLIS_SKIP_PYTHON_CHECK=1.`,
       ),
     );
@@ -224,7 +224,7 @@ export function resolveSupportedPython(): {
         chalk.yellow(
           `⚠ Python version check skipped — sandboxed environment blocked ` +
             `child_process spawn (EPERM/EACCES). Assuming "${candidate}" is ` +
-            `on PATH. If init fails later, re-run on the host or set ` +
+            `on PATH. Verify Python ≥ 3.9 on the host with \`${candidate} --version\`. To skip the probe, set ` +
             `TRELLIS_SKIP_PYTHON_CHECK=1.`,
         ),
       );

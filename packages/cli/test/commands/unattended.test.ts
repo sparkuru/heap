@@ -33,11 +33,40 @@ afterEach(() => {
   vi.restoreAllMocks();
   fs.rmSync(root, { recursive: true, force: true });
 });
+it.each(["before", "after"])(
+  "accepts --brief %s init and next with positional root options",
+  (position) => {
+    vi.spyOn(process, "cwd").mockReturnValue(root);
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    function brief(...args: string[]) {
+      const program = new Command().enablePositionalOptions().exitOverride();
+      registerUnattended(program);
+      if (position === "before") args.unshift("--brief");
+      else args.push("--brief");
+      program.parse(["unattended", ...args], { from: "user" });
+      return JSON.parse(String(log.mock.calls.at(-1)?.[0]));
+    }
+    const started = brief(
+      "init",
+      "--task",
+      "a",
+      "--source",
+      "chat 3",
+      "--scope",
+      "docs",
+      "--allow",
+      "plan",
+    );
+    expect(started.next).toEqual({ dir: "a", action: "plan" });
+    expect(started.state).not.toHaveProperty("tasks");
+    expect(brief("next")).toEqual(started);
+  },
+);
 it("parses repeated tasks and keeps next read-only across command instances", () => {
   vi.spyOn(process, "cwd").mockReturnValue(root);
   const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
   function cli(...args: string[]) {
-    const program = new Command();
+    const program = new Command().enablePositionalOptions().exitOverride();
     registerUnattended(program);
     program.parse(["unattended", ...args], { from: "user" });
   }
@@ -62,6 +91,21 @@ it("parses repeated tasks and keeps next read-only across command instances", ()
   expect(
     fs.readdirSync(path.join(root, ".heap/.runtime/unattended")),
   ).toHaveLength(1);
+  cli("begin", "b", "plan", "--brief");
+  const summary = JSON.parse(String(log.mock.calls[2][0]));
+  expect(summary).toMatchObject({
+    stop: "Reconcile active claim",
+    next: null,
+    blocked: [{ dir: "b", reason: expect.stringContaining("Reconcile") }],
+    instructions: expect.stringContaining("host permission"),
+    state: {
+      source: "chat 3",
+      scope: "docs",
+      allow: ["plan"],
+      claims: [{ dir: "b" }],
+    },
+  });
+  expect(summary.state).not.toHaveProperty("tasks");
 });
 it("isolates missing tasks and dependencies, retains claims across restart", () => {
   init();

@@ -4,6 +4,9 @@ import { unattended, type Options } from "../utils/unattended.js";
 export function registerUnattended(program: Command): void {
   const group = program
     .command("unattended")
+    // Allow group options on either side of the batch subcommand.
+    .enablePositionalOptions(false)
+    .option("--brief", "Show JSON summary without the full task list")
     .description(
       "Inspect and checkpoint an approved local batch. Never executes actions. Use only non-secret references.",
     );
@@ -14,13 +17,16 @@ export function registerUnattended(program: Command): void {
     action?: string,
   ): void {
     try {
-      console.log(
-        JSON.stringify(
-          unattended(process.cwd(), operation, o, dir, action),
-          null,
-          2,
-        ),
-      );
+      const report = unattended(process.cwd(), operation, o, dir, action);
+      if (!group.opts().brief) {
+        console.log(JSON.stringify(report, null, 2));
+        return;
+      }
+      const { tasks, ...approval } = report.state;
+      const claims = tasks
+        .filter((task) => task.claim)
+        .map(({ dir, claim }) => ({ dir, claim }));
+      console.log(JSON.stringify({ ...report, state: { ...approval, claims } }));
     } catch (error) {
       group.error(error instanceof Error ? error.message : "Checkpoint failed");
     }

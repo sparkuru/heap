@@ -152,10 +152,26 @@ it("detects a second dirty edit and task drift without flagging the note itself"
   expect(result.text).toContain("Stage: missing or conflicting");
 });
 
-it("displays handwritten notes as unverified data", () => {
+it("accepts legacy headers and rejects missing fields even with manual lookalikes", () => {
+  vi.stubEnv("TRELLIS_CONTEXT_ID", "a");
+  expect(invoke("handoff").code).toBe(0);
+  const note = fs.readFileSync(file, "utf8");
+  expect(note).toMatch(
+    /Generated header.*do not edit or delete[^]*Task: a[^]*Manual entries[^]*## Working agreements/,
+  );
+  fs.writeFileSync(
+    file,
+    note.replace(/^## (Generated header|Manual entries).*\n\n/gm, ""),
+  );
+  expect(invoke("continue").code).toBe(0);
+  fs.writeFileSync(file, note.replace(/^Stage: .*$/m, "") + "\nStage: fake");
+  expect(invoke("continue").code).toBe(1);
+});
+
+it("shows handwritten notes for review but refuses to continue", () => {
   fs.writeFileSync(file, "手写进展\u001b[2J");
   const result = invoke("continue", "--task", "a");
-  expect(result.code).toBe(0);
+  expect(result.code).toBe(1);
   expect(result.text).toContain("手写进展?");
   expect(result.text).toContain("missing or conflicting");
 });

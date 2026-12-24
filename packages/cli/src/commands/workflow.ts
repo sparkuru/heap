@@ -52,6 +52,7 @@ export interface WorkflowCommandOptions {
   template?: string;
   marketplace?: string;
   list?: boolean;
+  offline?: boolean;
   saveAs?: string;
   force?: boolean;
   createNew?: boolean;
@@ -267,8 +268,16 @@ export async function runWorkflowCommand(
     }
   }
 
+  if (options.offline && !options.list) {
+    throw new WorkflowCommandError("--offline requires --list.");
+  }
+
   // List mode — print and exit.
   if (options.list) {
+    if (options.offline) {
+      printListing([await resolveWorkflowTemplate(NATIVE_WORKFLOW_ID)]);
+      return;
+    }
     const { templates, errorMessage } = await listWorkflowTemplates({
       source: options.marketplace,
     });

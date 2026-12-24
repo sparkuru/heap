@@ -61,7 +61,7 @@ from typing import Optional
 # get the full SessionStart overview; this short reminder points the main session
 # at the start skill once and leaves the per-turn state block compact.
 CODEX_NO_TASK_BOOTSTRAP_NOTICE = """<trellis-bootstrap>
-If you have not already loaded heap context this session, read the `trellis-start` skill once.
+Read `trellis-start` once per session if context is missing.
 </trellis-bootstrap>"""
 
 
@@ -288,7 +288,7 @@ def _resolve_codex_dispatch_mode(config: dict) -> str:
     return mode
 
 
-def _codex_mode_banner(config: dict) -> str:
+def _codex_mode_banner(config: dict, *, compact: bool = False) -> str:
     """Emit a `<codex-mode>` banner for the additionalContext payload.
 
     Reads `codex.dispatch_mode` from .heap/config.yaml; defaults to
@@ -304,6 +304,8 @@ def _codex_mode_banner(config: dict) -> str:
     workflow-state tells AI what step it's at.
     """
     mode = _resolve_codex_dispatch_mode(config)
+    if compact and mode == "auto":
+        return "<codex-mode>auto: default to heap sub-agents for implement/check.</codex-mode>"
     if mode == "auto":
         meaning = (
             "auto: implement/check work defaults to heap sub-agents; native Codex "
@@ -449,7 +451,7 @@ def main() -> int:
         if task is None:
             parts.append(CODEX_NO_TASK_BOOTSTRAP_NOTICE)
         if task is None or task[3] in (None, "development"):
-            parts.append(_codex_mode_banner(config))
+            parts.append(_codex_mode_banner(config, compact=task is None))
         parts.append(breadcrumb)
         breadcrumb = "\n\n".join(parts)
 

@@ -25,6 +25,10 @@ This spec applies when editing:
 
 CLI signatures:
 
+Heap supports `heap workflow --list --offline` for bundled templates only.
+This path must skip registry access entirely. Reject `--offline` without
+`--list`. Keep the ordinary list behavior available.
+
 ```text
 trellis workflow
 trellis workflow --list
