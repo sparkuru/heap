@@ -1,0 +1,145 @@
+#!/usr/bin/python3 -IS
+"""Host-side harness for a fresh PROJECT/prepare CLONE fixture."""
+import ctypes
+import errno
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+base = Path(__file__).resolve().parent
+a, b = base / "project", base / "B"
+if not re.fullmatch(r"/tmp/heap-p8\.[A-Za-z0-9]{6}", str(base)) or (
+    base / "sample"
+).read_text().strip() != "CLONE":
+    sys.exit("Run PROJECT/prepare CLONE first")
+
+env = dict(PATH="/usr/bin", HOME="/home/bob", USER="bob", LANG="C.UTF-8",
+           GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null",
+           GIT_ALLOW_PROTOCOL="", PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1")
+for key in ("CONFIG", "CACHE", "DATA", "STATE", "RUNTIME"):
+    env[f"XDG_{key}_{'DIR' if key == 'RUNTIME' else 'HOME'}"] = "/home/bob/" + key.lower()
+for role in ("AUTHOR", "COMMITTER"):
+    env[f"GIT_{role}_NAME"] = "bob"
+    env[f"GIT_{role}_EMAIL"] = "bob@example.invalid"
+
+
+def check_tree():
+    if b.is_symlink() or not (b / ".git").is_dir():
+        sys.exit("Expected independent B checkout")
+    for p in b.rglob("*"):
+        if p.is_symlink() or p.name == "node_modules" or (
+            p.is_file() and p.stat().st_nlink != 1
+        ):
+            sys.exit(f"Unsafe B path: {p}")
+    if (b / ".git/objects/info/alternates").exists():
+        sys.exit("Shared Git object store")
+
+
+def clone():
+    if a.is_symlink() or not (a / ".git").is_dir() or (a / ".git").is_symlink():
+        sys.exit("Missing local A repository")
+    b.mkdir()
+    with tempfile.TemporaryDirectory(dir=base) as home:
+        local = dict(env, HOME=home, GIT_ALLOW_PROTOCOL="file")
+        subprocess.run(["git", "clone", "--no-local", "--", str(a), str(b)],
+                       env=local, check=True)
+        check_tree()
+        subprocess.run(["git", "remote", "remove", "origin"], cwd=b,
+                       env=local, check=True)
+    (base / "bob").mkdir(mode=0o700)
+
+
+def offline(fd):
+    # Pass a compiled filter to bwrap, inherited by all child processes.
+    lib = ctypes.CDLL("libseccomp.so.2")
+    lib.seccomp_init.restype = ctypes.c_void_p
+    ctx = ctypes.c_void_p(lib.seccomp_init(0x7fff0000))  # SCMP_ACT_ALLOW
+    if not ctx:
+        sys.exit("seccomp unavailable")
+    for name in (b"socket", b"io_uring_setup"):
+        nr = lib.seccomp_syscall_resolve_name(name)
+        if nr < 0 or lib.seccomp_rule_add(ctx, 0x50000 | errno.EPERM, nr, 0):
+            sys.exit(f"Cannot deny {name!r}")
+    if lib.seccomp_export_bpf(ctx, fd):
+        sys.exit("Cannot export seccomp filter")
+    os.lseek(fd, 0, 0)
+
+
+def sandbox(command):
+    check_tree()
+    home = base / "bob"
+    if home.is_symlink() or not home.is_dir():
+        sys.exit("Missing isolated HOME")
+    args = ["bwrap", "--die-with-parent", "--unshare-pid", "--proc", "/proc",
+            "--dev", "/dev", "--tmpfs", "/tmp", "--bind", str(b), "/work",
+            "--bind", str(home), env["HOME"], "--chdir", "/work",
+            "--symlink", "usr/bin", "/bin"]
+    tools = "git python3 bash sh env cat ls grep find sort dirname basename readlink sha256sum mkdir chmod sed head tail wc tr cut diff printf"
+    binaries = ["/usr/bin/" + tool for tool in tools.split()]
+    stdlib = Path(os.__file__).parent
+    # Include shared libraries for stdlib extensions without exposing /usr/lib.
+    inputs = binaries + list(map(str, stdlib.glob("lib-dynload/*.so")))
+    output = subprocess.run(["ldd", *inputs], env=env, text=True,
+                            stdout=subprocess.PIPE, check=True).stdout
+    files = set(re.findall(r"(/[^\s]+) \(0x", output))
+    files.update(binaries)
+    files.add(str(stdlib))
+    for path in sorted(files):
+        args.extend(["--ro-bind", path, path])
+    with tempfile.TemporaryFile(dir=base) as filt:
+        offline(filt.fileno())
+        result = subprocess.run([*args, "--seccomp", str(filt.fileno()), "--", *command],
+                                env=env, pass_fds=(filt.fileno(),))
+        sys.exit(result.returncode)
+
+
+probe = """
+set -eu
+pwd
+env | sort
+git rev-parse HEAD
+git var GIT_AUTHOR_IDENT
+for path in .heap/.developer .heap/.current-task .heap/.runtime .heap/.private; do
+    if test -e "$path"; then echo "unexpected local state: $path" >&2; exit 1; fi
+    echo "$path absent"
+done
+test -z "$(git remote)"
+for tool in git python3; do command -v "$tool"; "$tool" --version; done
+for tool in heap trellis node nodejs npm npx pnpm yarn corepack codex; do
+    if command -v "$tool"; then exit 1; fi
+    echo "$tool absent"
+done
+for path in /usr/share/nodejs /usr/lib/node_modules /usr/lib/*/libnode.so* /lib/*/libnode.so*; do
+    if test -e "$path"; then echo "unexpected Node dependency: $path" >&2; exit 1; fi
+done
+echo "Node libraries absent"
+python3 -c '
+import sys, socket, errno
+print(sys.executable, sys.path)
+try:
+    socket.socket()
+except PermissionError as err:
+    assert err.errno == errno.EPERM
+    print("socket denied", err)
+else:
+    sys.exit("network isolation failed")
+'
+git ls-files --stage -- .heap/bin/heap
+git ls-files --error-unmatch .heap/bin/heap
+test -x .heap/bin/heap
+git diff --exit-code HEAD -- .heap/bin/heap
+readlink -f .heap/bin/heap
+sha256sum .heap/bin/heap
+"""
+
+if sys.argv[1:] == ["clone"]:
+    clone()
+elif sys.argv[1:] == ["probe"]:
+    sandbox(["bash", "-c", probe])
+elif sys.argv[1:2] == ["run"] and len(sys.argv) > 2:
+    sandbox(sys.argv[2:])
+else:
+    sys.exit("Usage: ../peer clone | probe | run COMMAND [ARG ...]")

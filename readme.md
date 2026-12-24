@@ -57,6 +57,7 @@ packages/cli/src/             # Heap source
 your-project/                 # after init, with Codex as an example
 ├── .codex/                   # platform-specific instructions and hooks
 └── .heap/                    # shared across agents
+    ├── bin/                  # heap and heap.cmd project launchers
     ├── workflow.md           # how to work on a task
     ├── spec/                 # project conventions
     ├── scripts/              # manage tasks and session context
@@ -67,6 +68,37 @@ your-project/                 # after init, with Codex as an example
     ├── .runtime/             # local sessions and batch checkpoints
     └── workspace/            # developer journals
 ```
+
+## Clone and continue
+
+Review the checkout, scripts and hooks before running project code. For shared
+projects with a committed runtime, use Python 3.9+ and Git for history. From
+the project root, use `.heap\bin\heap.cmd` on Windows or run these commands
+on Linux and macOS. Replace the example identity and task directory.
+
+```sh
+./.heap/bin/heap --version
+./.heap/bin/heap developer bob
+./.heap/bin/heap task list
+./.heap/bin/heap todo
+./.heap/bin/heap continue --task 12-24-ledger
+```
+
+Read the task PRD, decisions and specs. Set a unique `TRELLIS_CONTEXT_ID`
+in shells without a host session ID, then run `./.heap/bin/heap task start <task-dir>`.
+Identity and session pointers stay local. No npm installation or second init
+is needed. The original Python scripts still work.
+
+The installed Node.js CLI handles setup, migration, updates and host services.
+Its task, todo, handoff, continue, fork, blueprint and unattended commands run
+the installed copy of the Python runtime. Project lifecycle hooks require the
+reviewed local entry. Host hook approval and actual injection are separate.
+
+For an older Heap checkout, review local edits before running `heap update`
+with a trusted installation. If a version or checksum check fails, preserve
+local changes and restore a consistent set of launchers, scripts and
+`scripts/runtime.json` under `.heap/`. The manifest detects drift. Trust
+still depends on reviewing the source and its provenance.
 
 ## Initialization
 

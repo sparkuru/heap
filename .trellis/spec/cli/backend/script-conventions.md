@@ -2642,3 +2642,42 @@ Contracts added by task `07-22-script-qol-batch` (#394, #402, meta access):
   half-created directory. `task.py set-meta <dir> <key> <value>` sets/overwrites
   one key on an existing task via the same `resolve_task_dir()` path validation
   as other subcommands. Values are plain strings (no nesting/coercion).
+
+## Heap project runtime (P9)
+
+### Scope and trigger
+
+Applies to shipped project code under packages/cli/src/templates/trellis and its global bridge. The development checkout keeps its own .trellis/ management files. Preserve Python 3.9+ standard-library operation without a Node installation on a collaborator's machine.
+
+### Signatures
+
+- Explicit trusted checkout entry: `./.heap/bin/heap <group> [args...]` or `.heap\bin\heap.cmd`.
+- Installed bridge: `python3 -IS <installed scripts>/heap.py --distribution <group> [args...]`. Pass an argv array and inherit all three streams. Preserve the exit code.
+- Python group module: `heap_<group>.main(argv: list[str]) -> int` from the project root. Legacy script entry points stay callable. Worktree discovery starts at cwd.
+
+### Contracts
+
+`runtimeTemplates(render)` supplies scripts, bin launchers, LF rules and scripts/runtime.json to init, update and migration. Schema 1 stores version and files, a map of script-relative Python paths to lowercase SHA-256 over rendered bytes. The manifest describes a release. Local .runtime/ holds per-session state and batches. Never ship identities, active pointers or a host cache. The installed CLI selects its own Python modules and disables lifecycle hooks. Hook registration cannot establish approval or observation. Project execution requires explicit review.
+
+### Validation and errors
+
+| Input | Expected behavior |
+| --- | --- |
+| Missing Python | Actionable diagnostic, nonzero exit |
+| Missing, linked or modified project script | Local operation refuses and preserves files, suggests reviewed recovery |
+| Global caller, newer project or unknown schema | Refuse incompatible project command before writes |
+| Older supported metadata | Warn on version difference, permit legacy projects without receipts |
+| Git metadata read-only | Preserve file workflows. Private exclude write failure stops installation with reason, affected rules and verification guidance |
+| Strict Channel delivery failure | Existing message JSON on stdout, recorded failure on stderr, message sequence links both events |
+
+### Good, base and bad cases
+
+A new clone starts without a pointer. Set a distinct TRELLIS_CONTEXT_ID, initialize a developer and select an existing task. A legacy project gains the launcher through explicit update. A partial update with inconsistent scripts must remain detectable. Avoid network branch inference and optional index writes during observation.
+
+### Required verification
+
+Use runtime-entry, runtime-distribution, runtime-global and command-specific runtime tests. Check rendered bytes and executable mode, user edits, migration rollback, status and streams. For clone acceptance isolate the filesystem and network, remove Node and global tools, compare independent identities, business output and persisted task data. Record actual host injection separately.
+
+### Wrong and correct
+
+Wrong: an installed command launches cwd/.heap/scripts/task.py because a project exists. Correct: the installed bridge invokes isolated packaged code. Only explicit local execution selects reviewed checkout code. Keep prior TypeScript formats as frozen compatibility fixtures under test/fixtures/p8.
