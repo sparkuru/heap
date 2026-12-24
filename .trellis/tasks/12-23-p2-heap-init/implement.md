@@ -1,0 +1,3 @@
+1. Implement evidence-based startup and optional creator guidance. Update generator tests to exercise new, planning, in-progress, conflicting and repeated initialization. Keep joiner and archived-task coverage.
+2. Add private-mode preflight, persistence, local excludes and automatic commit suppression. Verify user config, platform files and Git history before and after init, re-init, update, journal and archive.
+3. Independently exercise the built CLI in /tmp. Check HEAD, staged index and unstaged bytes, local rules, task status and idempotence. Run full checks for shared changes and update user guidance.

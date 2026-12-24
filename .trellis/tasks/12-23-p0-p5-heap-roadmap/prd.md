@@ -13,7 +13,7 @@
 ## P1 产品独立化
 
 - 02 [统一 heap 命令和 .heap 目录](../archive/2026-12/12-23-p1-heap-identity/prd.md) — 新安装仅提供 heap 命令，所有项目运行数据以 .heap/ 为根。
-- 03 [迁移现有 Trellis 项目](../12-23-p1-heap-migration/prd.md) — 在新布局稳定后提供迁移指南和迁移工具。
+- 03 [迁移现有 Trellis 项目](../archive/2026-12/12-23-p1-heap-migration/prd.md) — 在新布局稳定后提供迁移指南和迁移工具。
 
 ## P2 初始化体验
 
@@ -68,3 +68,4 @@
 16 implemented · a4a3a052 · [隔离验收和宿主覆盖限制](../archive/2026-12/12-23-p0-heap-sessions/verification.md)。返回 01 核实候选。
 01 部分完成 · 28d16e4c · 四项候选已筛选，URL pending reproduction。15 和 16 保持已归档。继续 02，不关闭 01。
 02 implemented · 6877b26d · [安装、隔离、回归和兼容限制](../archive/2026-12/12-23-p1-heap-identity/verification.md)。继续 03。
+03 implemented · bda3e818 · [真实项目迁移、回滚与平台限制](../archive/2026-12/12-23-p1-heap-migration/verification.md)。P1 两项完成，项目独立使用 heap，本仓库保留原调度框架。P0 URL 仍待复现。继续 04。

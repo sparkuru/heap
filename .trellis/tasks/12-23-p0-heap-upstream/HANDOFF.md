@@ -23,7 +23,7 @@
 | 14f260a4 | 架构评估和 01 初始记录。OpenCode v2 与 research-guidance 两套测试 22 项通过，只证明兼容基线。 |
 | 4be0599b、c0555047 | 15 已实现并归档。CLI 帮助、uninstall.ts 和测试修正文件占位、确认期间替换目录及孤立 END 标记。安装更新 130 项、卸载 32 项通过。临时项目六平台及自定义文件哈希、AGENTS.md 块外字节保持一致。最后一次目录检查后仍有并发窗口。见 [15 验证](../archive/2026-12/12-23-p0-heap-platforms/verification.md)。 |
 | a4a3a052、47ad569d | 16 已实现隔离并归档。修改 Python active_task.py、共享钩子、OpenCode、OMP 模板、仓库副本和测试。旧接口保留但不借用唯一会话。临时六平台项目中 alpha/beta 交错 create/current/finish，无身份不能读写唯一旧会话。见 [16 验证](../archive/2026-12/12-23-p0-heap-sessions/verification.md)。 |
-| 264a1f79 | 记录 [迁移范围](../12-23-p1-heap-migration/prd.md) 和 [Fork Mode 意图及验收](../12-23-p4-heap-fork/prd.md)。仅需求确认，尚未实施 P1 或 P4。 |
+| 264a1f79 | 记录 [迁移范围](../archive/2026-12/12-23-p1-heap-migration/prd.md) 和 [Fork Mode 意图及验收](../12-23-p4-heap-fork/prd.md)。仅需求确认，尚未实施 P1 或 P4。 |
 
 16 定向测试、ESLint、tsc、差异检查通过。完整 pnpm test 在中文 Git 环境下 3 项失败，涉及 template-fetcher 的 missing ref 分类与 regression 中两项 gitignore 英文提示。切换 C locale 后三项通过。补旧插件兼容方法后执行 `LC_ALL=C LANGUAGE=C pnpm test`，core 342 通过、1 跳过，CLI 1993 通过。中文诊断差异仍在。临时日志 /tmp/heap16-suite.log、/tmp/heap16-final.log 可能被系统清理。当前 Codex 为真实会话，其他宿主采用历史证据和测试，Copilot、dsh、omp 本机缺少原生 CLI。未声称六宿主都实测。
 
