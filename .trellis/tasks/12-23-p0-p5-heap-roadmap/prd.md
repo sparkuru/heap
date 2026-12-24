@@ -1,6 +1,6 @@
 # [P0–P5] Heap 路线图
 
-依据 [README](../../../readme.md) 的 project fixtures 和 todo，2026-12-23 整理。2026-12-24 更新，14 项独立需求仍在规划中，编号用于讨论，不表示优先级。先看[统一决策清单](decisions.md)。
+依据 [README](../../../readme.md) 的 project fixtures 和 todo，2026-12-23 整理。2026-12-24 更新，各项实施状态见文末进度，编号用于讨论，不表示优先级。先看[统一决策清单](decisions.md)。
 
 已交付基线包括 OpenCode 兼容、六平台精简（Codex、Claude Code、GitHub Copilot、OpenCode、DeepSeek Harness、Oh My Pi）及 Codex 模型覆盖保留。12 月 4 日已归档的上游批次不重新打开。
 
