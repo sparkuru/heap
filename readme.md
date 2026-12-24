@@ -25,7 +25,7 @@ Heap
 │   └── Handoff          Resume with another agent using HANDOFF.md
 ├── Run a workflow
 │   ├── Templates        Reuse a saved workflow for a new task
-│   ├── [P3] Testing     Skip the test step when appropriate
+│   ├── Testing          Choose test scope and record results
 │   ├── [P4] Modes       Define when learning, discussion or creative work is done
 │   ├── [P5] Unattended  Run approved steps until blocked
 │   └── [P5] Blueprint   Turn a finished project into a reusable plan
@@ -81,6 +81,12 @@ Use `heap todo add "Review keyboard shortcuts"` to record an idea without switch
 ## Agent handoff
 
 Run `heap handoff` to create `HANDOFF.md` in the current task. Fill in the progress, blockers, decisions, checks and next action. Update an existing note directly. Run `heap continue` to compare it with the current task and Git state. In a new session use `heap continue --task <directory-name>`. Neither command switches tasks. Verify the evidence before acting on any notes.
+
+## Test scope
+
+Set `testing_policy` in `.heap/config.yaml` to `normal`, `focused` or `skip`. For one task, use `python3 .heap/scripts/task.py testing --set focused`. Use `--set inherit` to restore project defaults. Run `python3 .heap/scripts/task.py testing` to inspect the effective choice and evidence. Add `--task <directory-name>` for an explicit task.
+
+`focused` limits test writing and execution to the risks of the change. Reuse earlier results only while their scope and inputs still match. `skip` stops automatic test generation and execution. Record the reason with `python3 .heap/scripts/task.py testing --record skipped --reason "Documentation only"`. Use `passed` or `failed` for actual runs. The command records agent-reported results. Review, lint, type checks and external CI remain in effect.
 
 ## uninstall
 

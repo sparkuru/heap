@@ -245,6 +245,7 @@ Tools: `trellis-implement` / `trellis-research` are sub-agent types only (Task/A
 Flow: `trellis-implement` -> `trellis-check` -> `trellis-update-spec` -> commit (Phase 3.4) -> `/trellis:finish-work`.
 Main-session default: dispatch implement/check sub-agents. Sub-agent self-exemption: if already running as `trellis-implement`, do NOT spawn another `trellis-implement` or `trellis-check`; if already running as `trellis-check`, do NOT spawn another `trellis-check` or `trellis-implement`. Dispatch is main session only.
 Dispatch prompt starts with `Active task: <task path from task.py current>`. Read context: jsonl entries -> `prd.md` -> `design.md if present` -> `implement.md if present`.
+Use `task.py testing` before implementation, review and finish. Reuse valid evidence. Record skips with reasons and preserve failures.
 [/workflow-state:in_progress]
 
 <!-- Per-turn breadcrumb: shown while status='in_progress' when
@@ -256,6 +257,7 @@ Dispatch prompt starts with `Active task: <task path from task.py current>`. Rea
 Flow: `trellis-before-dev` -> edit -> `trellis-check` -> validation -> `trellis-update-spec` -> commit (Phase 3.4) -> `/trellis:finish-work`.
 Do not dispatch implement/check sub-agents in inline mode.
 Read context: `prd.md` -> `design.md if present` -> `implement.md if present`, plus relevant spec/research loaded by skills.
+Use `task.py testing` before implementation, review and finish. Reuse valid evidence. Record skips with reasons and preserve failures.
 [/workflow-state:in_progress-inline]
 
 ### Phase 3: Finish
@@ -514,6 +516,8 @@ Goal: turn reviewed planning artifacts into code that passes quality checks.
 
 #### 2.1 Implement `[required · repeatable]`
 
+Read **Testing policy** in this workflow and run `python3 .heap/scripts/task.py testing`. When dispatching, pass the task directory and applicable verification evidence to the implementer.
+
 [Claude Code, OpenCode, codex-sub-agent, Oh My Pi]
 
 Spawn the implement sub-agent:
@@ -556,6 +560,8 @@ The pull-based sub-agent definition auto-handles the context load requirement:
 
 #### 2.2 Quality check `[required · repeatable]`
 
+Read **Testing policy** in this workflow and run `python3 .heap/scripts/task.py testing`. Review the entire diff. Reuse valid implementation evidence and check remaining gaps under the effective policy.
+
 [Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
 
 Spawn the check sub-agent:
@@ -576,14 +582,14 @@ The check agent's job:
 
 Load the `trellis-check` skill and verify the code per its guidance:
 - Spec compliance
-- lint / type-check / tests
+- lint / type-check / tests per policy
 - Cross-layer consistency (when changes span layers)
 
-If issues are found → fix → re-check, until green.
+After fixes, re-check affected inputs under the same policy and report unresolved issues.
 
 [/codex-inline, DeepSeek Harness]
 
-**Final pass (before Phase 3.4 commit)**: the last 2.2 of a task must run full-scope, not just on the latest implement chunk. List all affected packages with `python3 ./.heap/scripts/get_context.py --mode packages`, then load each package's spec index Quality Check section. This catches cross-layer / multi-package issues a mid-iteration local 2.2 cannot.
+**Final pass (before Phase 3.4 commit)**: the last 2.2 of a task must review the full scope, not just on the latest implement chunk. Full review does not require a full test run. List all affected packages with `python3 ./.heap/scripts/get_context.py --mode packages`, then load each package's spec index Quality Check section. This catches cross-layer / multi-package issues a mid-iteration local 2.2 cannot.
 
 #### 2.3 Rollback `[on demand]`
 
@@ -616,6 +622,8 @@ Load the `trellis-update-spec` skill and review whether this task produced new k
 Update the docs under `.heap/spec/` accordingly. Even if the conclusion is "nothing to update", walk through the judgment.
 
 #### 3.4 Commit changes `[required · once]`
+
+Read **Testing policy** in this workflow and run `python3 .heap/scripts/task.py testing`. Reconcile verification evidence before committing. Return unresolved failures or required gaps to 2.2.
 
 **Spec-sync preamble**: before drafting commits, ask: did this task fix a bug or surface non-obvious knowledge that should land in `.heap/spec/` so future-you (or future-AI) doesn't repeat the mistake? If yes, return to Phase 3.3 first — spec writes belong in the same task's commit batch, not as a forgotten follow-up.
 
@@ -672,6 +680,25 @@ The AI drives a batched commit of this task's code changes so `/finish-work` can
 After the above, remind the user they can run `/finish-work` to wrap up (archive the task, record the session).
 
 ---
+
+## Testing policy
+
+Before writing or running tests, use `python3 .heap/scripts/task.py testing` for the effective policy, source and recent evidence. For a dispatched task append `--task <task-directory-name>` to every call. Never bind a task for testing. Honor explicit user and custom project requirements, including TDD. Keep review, lint, type-check and external CI intact.
+
+- `normal` checks relevant behavior. `focused` minimizes test generation and execution by risk. Avoid mirror tests for reversible low-impact edits. Broaden only for shared changes, changed inputs, failures or new risks.
+- Reuse passed evidence across agents only for covered scope with unchanged relevant inputs, including dirty files. Matching HEAD alone is insufficient.
+- `skip` suppresses automatic test generation and execution. Record intentional omissions as `skipped` with a reason. Check task `testing.json` history for unresolved failures across scopes. Never mask a failure with a skip or treat missing evidence as success.
+
+For new outcomes on a known task use `task.py testing --record passed|failed|skipped --reason "scope, command and reason"`. Report actual results, reused evidence and unverified gaps to the main session. Without a task or on older installs lacking this command, report manually. For a missing command use normal project checks. Surface resolver errors and never infer skip.
+
+The task override takes precedence over `testing_policy` in `.heap/config.yaml` (default `normal`). With no active or explicit task, read the project policy only. Use the current session task or specify its directory name, for example:
+
+```bash
+python3 .heap/scripts/task.py testing --task 12-23-example --set focused
+python3 .heap/scripts/task.py testing --task 12-23-example --set inherit
+```
+
+`--set normal|focused|skip|inherit` sets the override or clears it with `inherit`. Re-read after changes. A previous skip cannot satisfy resumed checks. Cite existing evidence without recording another pass. Include known revision and relevant changes in concise reasons. Omit secrets, environment data and raw logs. Report failed runs immediately and keep them open until a successful applicable recheck.
 
 ## Customizing Heap (for forks)
 

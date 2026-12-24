@@ -22,7 +22,9 @@ This prints:
 - **Git status** — quick visual on what's dirty.
 - **Recent commits** — you'll need their hashes in Step 4 for `--commit`.
 
-If `--mode record` surfaces other completed tasks not tied to the current session, surface them to the user with a one-shot confirmation: "These N tasks look done — archive them too in this round? [y/N]". Default is no; the current active task is always archived in Step 3 regardless.
+If `--mode record` surfaces other completed tasks not tied to the current session, surface them to the user with a one-shot confirmation: "These N tasks look done — archive them too in this round? [y/N]". Default is no; include the current active task in Step 3 once verified.
+
+For each archive candidate, run `python3 .heap/scripts/task.py testing --task <task-directory-name>`. Reconcile the effective policy and recent evidence with the actual diff, dirty inputs, review, lint, type-check and explicit user or custom project requirements. Reuse valid passed evidence without repeating tests. Under `focused`, return only uncovered risks for validation. Under `skip`, generate and run no automatic tests. For an outstanding intentional omission use `task.py testing --task <task-directory-name> --record skipped --reason "scope and reason"`. Check task `testing.json` history across scopes. Never cover a failed run with a skip. Preserve external CI. On older installs lacking the command, review normal project checks manually. Report unverified gaps and return unresolved failures or missing required checks to Phase 2.2 before archiving.
 
 ## Step 2: Sanity check — classify dirty paths
 

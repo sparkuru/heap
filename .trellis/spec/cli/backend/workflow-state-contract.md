@@ -437,3 +437,9 @@ nested Trellis sub-agents.
 Cross-reference: `cli/backend/quality-guidelines.md` "Routing Fixes: Audit
 ALL Entry Paths" — that audit pattern is what this contract enforces for
 the breadcrumb subsystem.
+
+## Heap testing policy
+
+The installed task.py testing command resolves the task override, project testing_policy and normal fallback in that order. A session without a task can read project policy. Writes require an explicit task or the current session's task. Use --set inherit to remove the override. Preserve testing.json when archiving. A policy is a requested behavior, never proof of a result.
+
+The bundled workflow, native mirror, both in-progress breadcrumbs, inline skills and agent prompts must agree on scoped verification. Full review need not repeat tests. Focused mode should reuse valid evidence when relevant inputs match. Skip suppresses automatic generation and execution and requires a skipped record with a reason. Never infer resolution of failures from a later unrelated check, matching HEAD or skipped work. Keep lint, types, user requirements and CI separate.

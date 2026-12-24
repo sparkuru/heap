@@ -33,7 +33,17 @@ Read the specific guideline files referenced — the index is a pointer, not the
 
 ## Step 3: Run Project Checks
 
-Run the project's lint, type-check, and test commands. Fix any failures before proceeding.
+Run project lint and type-check. Resolve or report failures.
+
+### Testing policy
+
+Before writing or running tests, use `python3 .heap/scripts/task.py testing` for the effective policy, source and recent evidence. For a dispatched task append `--task <task-directory-name>` to every call. Never bind a task for testing. Honor explicit user and custom project requirements, including TDD. Keep review, lint, type-check and external CI intact.
+
+- `normal` checks relevant behavior. `focused` minimizes test generation and execution by risk. Avoid mirror tests for reversible low-impact edits. Broaden only for shared changes, changed inputs, failures or new risks.
+- Reuse passed evidence across agents only for covered scope with unchanged relevant inputs, including dirty files. Matching HEAD alone is insufficient.
+- `skip` suppresses automatic test generation and execution. Record intentional omissions as `skipped` with a reason. Check task `testing.json` history for unresolved failures across scopes. Never mask a failure with a skip or treat missing evidence as success.
+
+For new outcomes on a known task use `task.py testing --record passed|failed|skipped --reason "scope, command and reason"`. Report actual results, reused evidence and unverified gaps to the main session. Without a task or on older installs lacking this command, report manually. For a missing command use normal project checks. Surface resolver errors and never infer skip.
 
 ## Step 4: Review Against Checklist
 
@@ -41,15 +51,14 @@ Run the project's lint, type-check, and test commands. Fix any failures before p
 
 - [ ] Linter passes?
 - [ ] Type checker passes (if applicable)?
-- [ ] Tests pass?
+- [ ] Test outcomes and remaining gaps reported?
 - [ ] No debug logging left in?
 - [ ] No suppressed warnings or type-safety bypasses?
 
 ### Test Coverage
 
-- [ ] New function → unit test added?
-- [ ] Bug fix → regression test added?
-- [ ] Changed behavior → existing tests updated?
+- [ ] Does existing coverage address changed behavior and regression risk?
+- [ ] Are any additional tests justified under the effective policy?
 
 ### Spec Sync
 
@@ -100,7 +109,7 @@ Skip this step if your change is confined to a single layer.
 
 Report every violation you find. Then:
 
-- Mechanical and local (lint nit, missing type, wrong import, dead branch, failing assertion) → fix in place, then re-run project checks.
+- Mechanical and local (lint nit, missing type, wrong import, dead branch, failing assertion) → fix in place, then re-check affected inputs under the same policy.
 - Design or judgment (naming a shared concept, moving a module boundary, changing a public interface, reassigning where behavior lives) → record the evidence and your recommendation, and stop. Do not rewrite it silently.
 
 If a fix would touch files outside the current task's scope, say so and stop instead of widening the change.

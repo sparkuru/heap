@@ -28,14 +28,14 @@ import {
   setResolvedPythonCommand,
 } from "../../src/configurators/shared.js";
 
-// SHA-256 of the previous CLI's generated agents, with python3 rendering.
-// The research agent's retired-platform example is intentionally updated;
-// normalize that wording and the heap identity below to verify the relocation kept other bytes.
-const previousAgentHashes: Record<string, string> = {
+// Reviewed python3-rendered baseline including testing policy and result fields
+// for check and implement. Research keeps its original relocation baseline.
+// Retain only the existing identity and retired-platform wording normalization.
+const reviewedAgentHashes: Record<string, string> = {
   ".github/agents/trellis-check.agent.md":
-    "20eb550f0df7b9d7d31cfbd0160550f894459087463d9bd6371be9978f841b34",
+    "fea596f53d337651fab3689d5f7344cc3021415995a3763ce0a5b20a653b7359",
   ".github/agents/trellis-implement.agent.md":
-    "159d6b4d0f5b4215216d630a152e65f15e9a4f95bd892ca35cfa658ed11cc6fc",
+    "f68fd948d622adae9bbaf2606c2c5d0449e4ed33ab4d15b4b12ae645371f9276",
   ".github/agents/trellis-research.agent.md":
     "ee7c2bf9d285689e2d05b74aee123bdf5d6ae851d78b5c9d4c7760e639c2bd65",
 };
@@ -43,14 +43,14 @@ const previousAgentHashes: Record<string, string> = {
 afterEach(() => resetResolvedPythonCommand());
 
 describe("Copilot agent templates", () => {
-  it("installs and collects the previous agent bytes without Cursor templates", async () => {
+  it("installs and collects the reviewed testing-policy baseline without Cursor templates", async () => {
     setResolvedPythonCommand("python3");
     const templates = collectPlatformTemplates("copilot");
     expect(templates).toBeDefined();
     const project = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-copilot-"));
     try {
       await configurePlatform("copilot", project);
-      for (const [file, previousHash] of Object.entries(previousAgentHashes)) {
+      for (const [file, reviewedHash] of Object.entries(reviewedAgentHashes)) {
         const content = templates?.get(file);
         expect(content, file).toBeDefined();
         const relocationComparable = (content ?? "")
@@ -64,7 +64,7 @@ describe("Copilot agent templates", () => {
           createHash("sha256")
             .update(relocationComparable)
             .digest("hex"),
-        ).toBe(previousHash);
+        ).toBe(reviewedHash);
         expect(fs.readFileSync(path.join(project, file), "utf8")).toBe(content);
       }
     } finally {

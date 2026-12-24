@@ -27,8 +27,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import stat
 import sys
-from pathlib import Path
+from contextlib import contextmanager, nullcontext
+from datetime import datetime, timezone
+from pathlib import Path, PureWindowsPath
+from typing import Iterator
 
 from common.log import Colors, colored
 from common.paths import (
@@ -48,7 +52,8 @@ from common.active_task import (
     resolve_context_key,
     set_active_task,
 )
-from common.git import current_branch_name
+from common.config import TESTING_POLICIES, get_testing_policy
+from common.git import current_branch_name, run_git
 from common.io import (
     describe_json_read_failure,
     read_json_checked,
@@ -303,6 +308,133 @@ def cmd_finish(args: argparse.Namespace) -> int:
     return 0
 
 
+TEST_RESULTS = ("passed", "failed", "skipped")
+
+
+def _testing_task(root: Path, name: str | None) -> Path | None:
+    tasks = get_tasks_dir(root)
+    if name is None:
+        ref = resolve_active_task(root).task_path
+        if not ref:
+            return None
+        prefix = f"{DIR_WORKFLOW}/{DIR_TASKS}/"
+        if not ref.startswith(prefix):
+            raise ValueError("Invalid session task path")
+        name = ref[len(prefix):]
+    if (not name or not name.isprintable() or name in (".", "..", "archive") or ":" in name
+            or PureWindowsPath(name).name != name or name.endswith((" ", "."))):
+        raise ValueError("Expected a single task directory name")
+    task = tasks / name
+    metadata = task / FILE_TASK_JSON
+    if (tasks.is_symlink() or task.is_symlink() or metadata.is_symlink()
+            or not metadata.is_file() or not read_json_checked(metadata)[0]):
+        raise ValueError("Expected an existing task with valid task.json")
+    return task
+
+
+@contextmanager
+def _testing_lock(task: Path) -> Iterator[None]:
+    """Serialize read-modify-write across sessions targeting the same task."""
+    lock = task / ".testing.lock"
+    try:
+        lock.mkdir()
+    except FileExistsError:
+        raise ValueError(f"Testing state locked at {lock}. Check for another writer before retrying.") from None
+    try:
+        yield
+    finally:
+        lock.rmdir()
+
+
+def _testing_state(path: Path) -> dict:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return {"history": []}
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError("Unsafe testing.json")
+    state, error = read_json_checked(path)
+    if not state or not isinstance(state.get("history"), list):
+        raise ValueError(f"Invalid testing.json: {error or 'expected history list'}")
+    if "override" in state and state["override"] not in TESTING_POLICIES:
+        raise ValueError("Invalid override in testing.json")
+    for entry in state["history"]:
+        if (not isinstance(entry, dict) or entry.get("result") not in TEST_RESULTS
+                or entry.get("policy") not in TESTING_POLICIES
+                or entry.get("source") not in ("default", "project", "task")
+                or not all(isinstance(entry.get(key), str) and entry[key].strip()
+                           and entry[key].isprintable()
+                           for key in ("reason", "task", "revision", "time"))):
+            raise ValueError("Invalid testing.json history")
+        try:
+            if datetime.fromisoformat(entry["time"]).tzinfo is None:
+                raise ValueError
+        except ValueError:
+            raise ValueError("Invalid testing.json timestamp") from None
+    return state
+
+
+def cmd_testing(args: argparse.Namespace) -> int:
+    """Show policy and historical evidence without activating a task or running tests."""
+    root = get_repo_root()
+    try:
+        if bool(args.record) != (args.reason is not None):
+            raise ValueError("Use --record and --reason together")
+        if args.record and not (args.reason.strip() and args.reason.isprintable()):
+            raise ValueError("Provide a nonempty single-line scope, command and reason")
+        policy, source = get_testing_policy(root)
+        task = _testing_task(root, args.task)
+        writing = bool(args.set or args.record)
+        if writing and not task:
+            raise ValueError("No current task. Specify --task <directory>")
+        history = []
+        if task:
+            path = task / "testing.json"
+            with _testing_lock(task) if writing else nullcontext():
+                state = _testing_state(path)
+                history = state["history"]
+                if args.set == "inherit":
+                    state.pop("override", None)
+                elif args.set:
+                    state["override"] = args.set
+                if "override" in state:
+                    policy, source = state["override"], "task"
+                if args.record:
+                    code, head, _ = run_git(["rev-parse", "--verify", "HEAD"], root, timeout=3)
+                    history.append({
+                        "time": datetime.now(timezone.utc).isoformat(),
+                        "task": task.name,
+                        "revision": head.strip() if code == 0 else "unknown",
+                        "policy": policy,
+                        "source": source,
+                        "result": args.record,
+                        "reason": args.reason.strip(),
+                    })
+                if writing and not write_json(path, state):
+                    raise ValueError("Could not save testing.json")
+    except (ValueError, OSError) as exc:
+        print(f"Testing error: {exc}", file=sys.stderr)
+        return 1
+
+    print(f"Task: {task.name if task else 'none'}")
+    print(f"Testing policy: {policy} (source: {source})")
+    if history:
+        print("Last recorded evidence:", json.dumps(history[-1], ensure_ascii=False))
+        if history[-1]["result"] != "failed":
+            for entry in reversed(history):
+                if entry["result"] == "failed":
+                    print(f"Most recent failure ({entry['time']}): {entry['reason']}")
+                    print("Check whether later evidence covers the failing scope and inputs. "
+                          "A skip or a pass elsewhere cannot establish resolution.")
+                    break
+        print("Check scope and changed inputs before reuse. Matching HEAD cannot verify dirty changes.")
+    else:
+        print("Last recorded evidence: unverified")
+    if policy == "skip":
+        print("Skip automatic test generation and execution. Record skipped with --reason.")
+    return 0
+
+
 def cmd_current(args: argparse.Namespace) -> int:
     """Show active task."""
     repo_root = get_repo_root()
@@ -550,6 +682,7 @@ Usage:
   python3 task.py list-context <dir>                 List jsonl entries
   python3 task.py start <dir> [--switch]             Set active task; --switch replaces another unfinished task
   python3 task.py current [--source]                 Show active task
+  python3 task.py testing [--task <dir>]            Show policy and last evidence (see testing --help)
   python3 task.py finish                             Clear active task
   python3 task.py set-branch <dir> <branch>          Set git branch
   python3 task.py set-base-branch <dir> <branch>     Set PR target branch
@@ -710,6 +843,13 @@ def main() -> int:
         help="Start even when implement.jsonl / check.jsonl have no curated entries",
     )
 
+    testing = subparsers.add_parser("testing", help="Show testing policy and last evidence", allow_abbrev=False)
+    testing.add_argument("--task", help="Exact task directory name (default: current session)")
+    action = testing.add_mutually_exclusive_group()
+    action.add_argument("--set", choices=(*TESTING_POLICIES, "inherit"))
+    action.add_argument("--record", choices=TEST_RESULTS)
+    testing.add_argument("--reason", help="Scope, command and reason. Omit secrets and command output.")
+
     # current
     p_current = subparsers.add_parser("current", help="Show active task")
     p_current.add_argument("--source", action="store_true",
@@ -796,6 +936,7 @@ def main() -> int:
         "validate": cmd_validate,
         "list-context": cmd_list_context,
         "start": cmd_start,
+        "testing": cmd_testing,
         "current": cmd_current,
         "finish": cmd_finish,
         "set-branch": cmd_set_branch,

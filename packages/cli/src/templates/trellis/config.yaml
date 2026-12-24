@@ -4,6 +4,16 @@
 # All values have sensible defaults. Only override what you need.
 
 #-------------------------------------------------------------------------------
+# Automated test generation and execution
+#-------------------------------------------------------------------------------
+
+# normal checks relevant behavior. focused reuses applicable evidence and
+# narrows checks by risk. skip requires recording skipped with a reason.
+# Review, lint, type checks, explicit user requests and external CI still apply.
+# Use task.py testing --set inherit to return to this project policy.
+testing_policy: normal
+
+#-------------------------------------------------------------------------------
 # Session Recording
 #-------------------------------------------------------------------------------
 

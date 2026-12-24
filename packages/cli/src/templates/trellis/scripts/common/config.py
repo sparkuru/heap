@@ -99,6 +99,20 @@ def _load_config(repo_root: Path | None = None) -> dict:
     return parsed if isinstance(parsed, dict) else {}
 
 
+TESTING_POLICIES = ("normal", "focused", "skip")
+
+
+def get_testing_policy(repo_root: Path) -> tuple[str, str]:
+    """Return project policy and its source. Never coerce a flag into skip."""
+    config = _load_config(repo_root)
+    if "testing_policy" not in config:
+        return "normal", "default"
+    policy = config["testing_policy"]
+    if policy not in TESTING_POLICIES:
+        raise ValueError("Invalid testing_policy in config.yaml (expected normal, focused or skip)")
+    return policy, "project"
+
+
 def get_session_commit_message(repo_root: Path | None = None) -> str:
     """Get the commit message for auto-committing session records."""
     config = _load_config(repo_root)
