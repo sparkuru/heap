@@ -1,0 +1,279 @@
+import fs from "node:fs";
+import { spawnSync } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stageCreation } from "../../src/utils/migrate-publish.js";
+import { migrate } from "../../src/commands/migrate.js";
+import { localTemplates, receipt } from "../../src/utils/migrate-plan.js";
+import { computeHash } from "../../src/utils/template-hash.js";
+import { fingerprintPath, projectKey } from "../../src/utils/ablation-store.js";
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  return { ...actual, spawnSync: vi.fn(actual.spawnSync) };
+});
+
+describe.skipIf(process.platform !== "linux")("explicit migration", () => {
+  let tmp: string, root: string, state: string;
+  const file = (name: string): string => path.join(root, name);
+  const put = (name: string, text: string): void => {
+    fs.mkdirSync(path.dirname(file(name)), { recursive: true });
+    fs.writeFileSync(file(name), text);
+  };
+  const read = (name: string): string => fs.readFileSync(file(name), "utf8");
+  const task = ".trellis/scripts/task.py";
+  const context = ".trellis/tasks/demo/implement.jsonl";
+  const hook = ".codex/hooks/session-start.py";
+  const session = ".trellis/.runtime/sessions/demo.json";
+  beforeEach(() => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), "heap-migrate-"));
+    root = path.join(tmp, "project");
+    vi.spyOn(process, "cwd").mockReturnValue(root);
+    vi.spyOn(os, "homedir").mockReturnValue(tmp);
+    vi.stubEnv("TRELLIS_ABLATION_STATE_ROOT", path.join(tmp, "ablations"));
+    put(".trellis/.version", "0.6.17");
+    state = path.join(tmp, ".heap-migrations", projectKey(root));
+    const hashes: Record<string, string> = {};
+    for (const [name, text] of localTemplates()) {
+      if (!name.startsWith(".trellis/scripts/") && name !== hook) continue;
+      if (name.endsWith("/task_workflow.py")) continue;
+      const old =
+        name === task || name === hook ? "raise Exception('legacy')" : text;
+      put(name, old);
+      hashes[name] = computeHash(old);
+    }
+    put(
+      receipt,
+      JSON.stringify({
+        __version: 2,
+        hashes,
+        packageSpecRoots: [".trellis/spec/cli"],
+      }),
+    );
+    put(
+      context,
+      '{"file":".trellis/spec/a.md","reason":".trellis/explanation"}\n',
+    );
+    put(session, '{"current_task":".trellis/tasks/demo"}');
+    put(".trellis/tasks/archive/demo/check.jsonl", "historical .trellis/");
+    put(".trellis/workspace/dev/log.md", "keep .trellis/");
+    put(".trellis/config.yaml", "custom: true\n");
+    put(".git/index", "unchanged");
+    put(".codex/local", "private");
+    fs.chmodSync(file(task), 0o751);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it("preserves history, remaps active pointers, preflights all conflicts and restores exactly", () => {
+    const before = fingerprintPath(root);
+    migrate();
+    migrate();
+    expect(read(".heap/tasks/demo/implement.jsonl")).toContain(
+      '".heap/spec/a.md","reason":".trellis/explanation"',
+    );
+    expect(read(".heap/.runtime/sessions/demo.json")).toContain(
+      ".heap/tasks/demo",
+    );
+    expect(read(".heap/.template-hashes.json")).toContain(".heap/spec/cli");
+    expect(read(".heap/tasks/archive/demo/check.jsonl")).toBe(
+      "historical .trellis/",
+    );
+    expect(read(".heap/config.yaml")).toBe("custom: true\n");
+    expect(read(".git/index")).toBe("unchanged");
+    expect(read(".codex/local")).toBe("private");
+    expect(fs.statSync(file(".heap/scripts/task.py")).mode & 0o777).toBe(0o751);
+    expect(fs.statSync(state).mode & 0o777).toBe(0o700);
+    const saved = read(hook);
+    put(hook, "new edit");
+    const edited = fingerprintPath(root);
+    expect(() => migrate({ rollback: true })).toThrow(
+      /conflict.*session-start/,
+    );
+    expect(fingerprintPath(root)).toEqual(edited);
+    put(hook, saved);
+    migrate({ rollback: true });
+    migrate({ rollback: true });
+    expect(fingerprintPath(root)).toEqual(before);
+  }, 20000);
+
+  it("recovers a partially applied migration without replaying old scripts", () => {
+    const before = fingerprintPath(root);
+    const rename = fs.renameSync;
+    const spy = vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+      if (to === file(".heap/.template-hashes.json"))
+        throw new Error("interrupted");
+      rename(from, to);
+    });
+    expect(() => migrate()).toThrow("interrupted");
+    spy.mockRestore();
+    expect(() => migrate()).toThrow(/rollback/);
+    const restore = vi
+      .spyOn(fs, "renameSync")
+      .mockImplementation((from, to) => {
+        if (to === file(".trellis")) throw new Error("restore interrupted");
+        rename(from, to);
+      });
+    expect(() => migrate({ rollback: true })).toThrow("restore interrupted");
+    restore.mockRestore();
+    migrate({ rollback: true });
+    expect(fingerprintPath(root)).toEqual(before);
+  }, 20000);
+
+  it("records inherited ACLs and publishes both new files without hard links", () => {
+    const acl = spawnSync(
+      "setfacl",
+      ["-m", "d:u::rwx,d:g::---,d:o::---", file(".trellis/scripts/common")],
+      { stdio: ["ignore", "ignore", "pipe"] },
+    );
+    if (acl.error) throw acl.error;
+    expect(acl.status).toBe(0);
+    const before = fingerprintPath(root);
+    const links = vi.spyOn(fs, "linkSync").mockImplementation(() => {
+      throw new Error("unexpected link");
+    });
+    migrate();
+    const added = file(".heap/scripts/common/task_workflow.py");
+    expect(fs.statSync(added).mode & 0o777).toBe(0o600);
+    expect(fs.statSync(added).nlink).toBe(1);
+    expect(fs.statSync(path.join(state, fs.readdirSync(state)[0])).nlink).toBe(
+      1,
+    );
+    fs.chmodSync(added, 0o640);
+    expect(() => migrate({ rollback: true })).toThrow(
+      /conflict.*task_workflow/,
+    );
+    fs.chmodSync(added, 0o600);
+    migrate({ rollback: true });
+    expect(links).not.toHaveBeenCalled();
+    expect(fingerprintPath(root)).toEqual(before);
+  }, 20000);
+
+  it("changes only path tokens while retaining exact numbers and nested prose", () => {
+    const meta =
+      '"externalId":9007199254740993, "nested":{"file":".trellis/no"}';
+    const row = '{"file":".trellis/spec/a.md", ' + meta + "}\r\n";
+    const data =
+      '{\n "relatedFiles": [".trellis/spec/a.md"], ' +
+      meta +
+      ', "notes":"[{}]"}\n';
+    put(".trellis/tasks/demo/task.json", data);
+    put(context, row);
+    migrate();
+    expect(read(".heap/tasks/demo/task.json")).toBe(
+      data.replace(".trellis/spec", ".heap/spec"),
+    );
+    expect(read(".heap/tasks/demo/implement.jsonl")).toBe(
+      row.replace(".trellis/spec", ".heap/spec"),
+    );
+    migrate({ rollback: true });
+    expect(read(context)).toBe(row);
+  }, 20000);
+
+  it.each(["ENOENT", "EACCES"])("reports flock %s before writing", (code) => {
+    vi.mocked(spawnSync).mockReturnValueOnce({
+      error: Object.assign(new Error(code), { code }),
+      status: null,
+      signal: null,
+      pid: 0,
+      output: [],
+      stdout: Buffer.alloc(0),
+      stderr: Buffer.alloc(0),
+    });
+    expect(() => migrate()).toThrow(new RegExp("flock.*" + code));
+    expect(fs.existsSync(state)).toBe(false);
+  });
+
+  it("never overwrites a destination created during staging", () => {
+    const target = file("neighbor");
+    expect(() =>
+      stageCreation(target, "managed", 0o600, (_, publish) => {
+        fs.writeFileSync(target, "mine");
+        publish();
+      }),
+    ).toThrow(/FileExistsError/);
+    expect(read("neighbor")).toBe("mine");
+  });
+
+  it("recovers after publication before the project rename and refuses foreign links", () => {
+    const before = fingerprintPath(root);
+    const rename = fs.renameSync;
+    const spy = vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+      if (to === file(".heap"))
+        throw new Error("interrupted before root rename");
+      rename(from, to);
+    });
+    expect(() => migrate()).toThrow("interrupted before root rename");
+    spy.mockRestore();
+    const added = file(".trellis/scripts/common/task_workflow.py");
+    const alias = path.join(tmp, "alias");
+    fs.linkSync(added, alias);
+    expect(() => migrate({ rollback: true })).toThrow(/Unsafe path/);
+    fs.unlinkSync(alias);
+    migrate({ rollback: true });
+    expect(fingerprintPath(root)).toEqual(before);
+  }, 20000);
+
+  it("holds the project lock until the operation exits", () => {
+    const fd = fs.openSync(root, fs.constants.O_DIRECTORY);
+    try {
+      expect(
+        spawnSync("/usr/bin/flock", ["-n", "3"], {
+          stdio: ["ignore", "ignore", "ignore", fd],
+        }).status,
+      ).toBe(0);
+      expect(() => migrate()).toThrow(/lock/);
+      expect(fs.existsSync(state)).toBe(false);
+    } finally {
+      fs.closeSync(fd);
+    }
+  });
+
+  it("rejects damaged private backups before rollback", () => {
+    migrate();
+    const saved = fingerprintPath(root);
+    const backup = path.join(state, fs.readdirSync(state)[0]);
+    fs.appendFileSync(backup, " ");
+    expect(() => migrate({ rollback: true })).toThrow(/Damaged/);
+    expect(fingerprintPath(root)).toEqual(saved);
+  }, 20000);
+
+  it.each([
+    "mixed",
+    "link",
+    "hardlink",
+    "script",
+    "version",
+    "receipt",
+    "ancestor",
+    "state link",
+    "ablation",
+  ])("refuses %s before changing project", (kind) => {
+    if (kind === "mixed") put(".heap/file", "mine");
+    if (kind === "link") fs.symlinkSync("missing", file(".trellis/link"));
+    if (kind === "hardlink") fs.linkSync(file(task), file(".trellis/alias"));
+    if (kind === "script") put(task, "custom script");
+    if (kind === "version") put(".trellis/.version", "0.6.16");
+    if (kind === "receipt")
+      put(
+        receipt,
+        '{"__version":2,"hashes":{"../x":"' + "0".repeat(64) + '"}}',
+      );
+    if (kind === "ancestor") {
+      fs.renameSync(file(".codex"), path.join(tmp, "other"));
+      fs.symlinkSync(path.join(tmp, "other"), file(".codex"));
+    }
+    if (kind === "state link") fs.symlinkSync(root, path.dirname(state));
+    if (kind === "ablation")
+      fs.mkdirSync(path.join(tmp, "ablations", projectKey(root)), {
+        recursive: true,
+      });
+    const before = fingerprintPath(root);
+    expect(() => migrate()).toThrow(kind === "script" ? /task\.py/ : undefined);
+    expect(fingerprintPath(root)).toEqual(before);
+  });
+});

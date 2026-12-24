@@ -33,7 +33,7 @@ Heap
 └── Maintain a project
     ├── Update           Refresh installed templates
     ├── Cleanup          Keep platform files during uninstall
-    ├── [P1] Migrate     Move Trellis projects to the heap CLI and .heap/
+    ├── Migrate          Move a 0.6.17 project to .heap/ or roll back
     └── [P4] Fork        Track local changes across upstream syncs
         ├── [P4] Review  Choose what to keep, adapt or drop
         └── [P4] Record  List unresolved changes for the next sync
@@ -41,7 +41,7 @@ Heap
 
 ## architecture
 
-New projects use `heap` and `.heap/`. This repository still uses Trellis for its own development workflow. Existing Trellis projects require explicit migration.
+New projects use `heap` and `.heap/`. This repository still uses Trellis for its own development workflow. For existing projects, see the [migration and rollback guide](MIGRATION.md).
 Use `heap update` to refresh project files from the installed CLI. Network version checks and self-upgrade are disabled.
 
 `heap init` uses the CLI templates to set up a project. Coding agents

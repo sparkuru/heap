@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import chalk from "chalk";
 import { Command } from "commander";
+import { migrate } from "../commands/migrate.js";
 import { init } from "../commands/init.js";
 import { update } from "../commands/update.js";
 import { upgrade } from "../commands/upgrade.js";
@@ -55,7 +56,10 @@ function checkForUpdates(cwd: string): void {
 
 // Check for updates at CLI startup (only if .heap exists)
 const cwd = process.cwd();
-if (fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW))) {
+if (
+  process.argv[2] !== "migrate" &&
+  fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW))
+) {
   checkForUpdates(cwd);
 }
 
@@ -201,6 +205,19 @@ program
         console.error(error instanceof Error ? error.stack : error);
       }
       process.exit(1);
+    }
+  });
+
+program
+  .command("migrate")
+  .description("Migrate a Trellis 0.6.17 project to .heap with a private backup")
+  .option("--rollback", "Restore the previous layout after migration or interruption")
+  .action((options: { rollback?: boolean }) => {
+    try {
+      migrate(options);
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exitCode = 1;
     }
   });
 

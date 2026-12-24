@@ -1,0 +1,287 @@
+import fs from "node:fs";
+import { z } from "zod";
+import { collectPlatformTemplates } from "../configurators/index.js";
+import { replacePythonCommandLiterals } from "../configurators/shared.js";
+import { AI_TOOLS, type AITool } from "../types/ai-tools.js";
+import { agentsMdContent } from "../templates/markdown/index.js";
+import {
+  COPILOT_INSTRUCTIONS_PATH,
+  COPILOT_INSTRUCTIONS_BLOCK_START,
+  COPILOT_INSTRUCTIONS_BLOCK_END,
+  getCopilotInstructions,
+} from "../templates/copilot/index.js";
+import {
+  getAllScripts,
+  getAllAgents,
+  workflowMdTemplate,
+  configYamlTemplate,
+} from "../templates/trellis/index.js";
+import { TRELLIS_BLOCK_START, TRELLIS_BLOCK_END } from "./managed-paths.js";
+import { computeHash, isValidPackageSpecRoot } from "./template-hash.js";
+
+export const receipt = ".trellis/.template-hashes.json";
+const dependency = ".trellis/scripts/common/task_workflow.py";
+const blocks = new Map([
+  ["AGENTS.md", [TRELLIS_BLOCK_START, TRELLIS_BLOCK_END]],
+  [
+    COPILOT_INSTRUCTIONS_PATH,
+    [COPILOT_INSTRUCTIONS_BLOCK_START, COPILOT_INSTRUCTIONS_BLOCK_END],
+  ],
+]);
+
+export function safeName(name: string): boolean {
+  return (
+    !/[\\:\0]/.test(name) &&
+    name
+      .split("/")
+      .every(
+        (part) =>
+          part &&
+          part !== "." &&
+          part !== ".." &&
+          part.toLowerCase() !== ".git",
+      )
+  );
+}
+
+export function moved(name: string): string {
+  return name.replace(/^\.trellis(?=\/|$)/, ".heap");
+}
+
+// Keep the old spelling as the key throughout planning and recovery.
+export function localTemplates(): Map<string, string> {
+  const files = new Map([
+    ["AGENTS.md", agentsMdContent],
+    [COPILOT_INSTRUCTIONS_PATH, getCopilotInstructions()],
+    [".trellis/workflow.md", workflowMdTemplate],
+    [".trellis/config.yaml", configYamlTemplate],
+    [
+      ".trellis/scripts/hooks/linear_sync.py",
+      fs.readFileSync(
+        new URL(
+          "../templates/trellis/scripts/hooks/linear_sync.py",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    ],
+  ]);
+  for (const [key, value] of getAllScripts())
+    files.set(".trellis/scripts/" + key, value);
+  for (const [key, value] of getAllAgents())
+    files.set(".trellis/agents/" + key, value);
+  for (const id of Object.keys(AI_TOOLS) as AITool[]) {
+    for (const [key, value] of collectPlatformTemplates(id) ?? [])
+      files.set(key, value);
+  }
+  return files;
+}
+
+const session = /^\.trellis\/\.runtime\/sessions\/[^/]+\.json$/;
+const context =
+  /^\.trellis\/tasks\/[^/]+\/(?:implement\.jsonl|check\.jsonl|task\.json)$/;
+export function operational(name: string): boolean {
+  return (
+    name === ".trellis/.current-task" ||
+    session.test(name) ||
+    (context.test(name) && !name.startsWith(".trellis/tasks/archive/"))
+  );
+}
+
+function translate(root: string, name: string, text: string): string {
+  function ref(value: unknown): unknown {
+    if (typeof value !== "string") return value;
+    const prefix = root + "/";
+    const relative = value.startsWith(prefix)
+      ? value.slice(prefix.length)
+      : value;
+    const normalized = relative.replaceAll("\\", "/").replace(/^\.\//, "");
+    if (!normalized.startsWith(".trellis/")) return value;
+    if (!safeName(normalized.replace(/\/$/, "")))
+      throw new Error("Unsafe task reference in " + name);
+    return (relative === value ? "" : prefix) + moved(normalized);
+  }
+  if (name.endsWith(".current-task"))
+    return text.replace(/\S[^\r\n]*?(?=\s*$)/, (v) => String(ref(v)));
+  return (name.endsWith(".jsonl") ? text.split(/(\r?\n)/) : [text])
+    .map((line) => {
+      if (!line.trim()) return line;
+      try {
+        // Validate structure, but never serialize parsed numbers back to disk.
+        // Match whole JSON strings so punctuation in prose cannot change depth.
+        z.record(z.string(), z.unknown()).parse(JSON.parse(line));
+        const fields = session.test(name)
+          ? ["current_task"]
+          : name.endsWith(".jsonl")
+            ? ["file", "path"]
+            : ["parent"];
+        let depth = 0,
+          key = "",
+          paths = false;
+        return line.replace(
+          /"(?:\\.|[^"\\])*"\s*:|"(?:\\.|[^"\\])*"|[[\]{}]/g,
+          (token: string) => {
+            if (token === "{" || token === "[") {
+              if (depth === 1)
+                paths =
+                  token === "[" &&
+                  name.endsWith("/task.json") &&
+                  ["children", "relatedFiles"].includes(key);
+              depth++;
+            } else if (token === "}" || token === "]") depth--;
+            else if (depth === 1 && token.endsWith(":"))
+              key = String(JSON.parse(token.slice(0, -1)));
+            else if (
+              (depth === 1 && fields.includes(key)) ||
+              (depth === 2 && paths)
+            ) {
+              const value: unknown = JSON.parse(token);
+              const next = ref(value);
+              if (value !== next) return JSON.stringify(next);
+            }
+            return token;
+          },
+        );
+      } catch {
+        throw new Error("Invalid task record in " + name);
+      }
+    })
+    .join("");
+}
+
+function block(
+  text: string,
+  start: string,
+  end: string,
+  name: string,
+): [number, number] {
+  const a = text.indexOf(start),
+    b = text.indexOf(end);
+  if (
+    a < 0 ||
+    b < a ||
+    text.lastIndexOf(start) !== a ||
+    text.lastIndexOf(end) !== b
+  )
+    throw new Error("Ambiguous managed block in " + name);
+  return [a, b + end.length];
+}
+
+export function planMigration(
+  root: string,
+  names: string[],
+  read: (name: string) => string | undefined,
+): Map<string, string> {
+  if (read(".trellis/.version")?.trim() !== "0.6.17")
+    throw new Error("Expected Trellis 0.6.17");
+  const metadata = z
+    .strictObject({
+      __version: z.literal(2),
+      hashes: z.record(
+        z.string().refine(safeName),
+        z.string().regex(/^[a-f0-9]{64}$/),
+      ),
+      packageSpecRoots: z
+        .array(
+          z
+            .string()
+            .refine(
+              (p) =>
+                safeName(p) &&
+                p.startsWith(".trellis/spec/") &&
+                isValidPackageSpecRoot(moved(p)),
+            ),
+        )
+        .optional(),
+    })
+    .parse(JSON.parse(read(receipt) ?? "null"));
+  const hashes = metadata.hashes;
+  if (Object.keys(hashes).some((k) => k === ".heap" || k.startsWith(".heap/")))
+    throw new Error("Mixed roots in " + receipt);
+  const changes = new Map<string, string>();
+  const templates = localTemplates();
+  for (const [name, template] of templates) {
+    const script = name.startsWith(".trellis/scripts/");
+    if (!hashes[name] && !script) continue;
+    // Both supported releases ship the same default config. Init may also
+    // receipt generated package settings, which must survive even if clean.
+    if (
+      name === ".trellis/config.yaml" &&
+      hashes[name] !==
+        "a966e6d374e9e6ff283cf761ccd99631323ee1754856cef51ad154ca0afb9dfa"
+    )
+      continue;
+    const old = read(name);
+    if (name === ".claude/settings.json" && old?.includes('"statusLine"')) {
+      console.warn("Preserved status line, review " + name);
+      continue;
+    }
+    let next = replacePythonCommandLiterals(template);
+    const markers = blocks.get(name);
+    if (old === undefined) {
+      if (name !== dependency || hashes[name])
+        throw new Error("Missing managed file " + name);
+    } else if (!hashes[name]) {
+      throw new Error("Untracked script " + name);
+    } else if (markers) {
+      const [a, b] = block(old, markers[0], markers[1], name);
+      const [x, y] = block(next, markers[0], markers[1], name);
+      if (
+        computeHash(old) !== hashes[name] &&
+        ![old.slice(a, b), old.slice(a, b) + "\n"].some(
+          (v) => computeHash(v) === hashes[name],
+        )
+      ) {
+        console.warn("Preserved customized block, review " + name);
+        continue;
+      }
+      next = old.slice(0, a) + next.slice(x, y) + old.slice(b);
+    } else if (computeHash(old) !== hashes[name]) {
+      if (script || /\.(py|js|ts|sh)$/.test(name))
+        throw new Error("Customized runtime file " + name);
+      console.warn("Preserved customizations, review paths in " + name);
+      continue;
+    }
+    if (old !== next) changes.set(name, next);
+    hashes[name] = computeHash(next);
+  }
+  for (const name of names) {
+    if (operational(name)) {
+      const old = read(name) ?? "";
+      const next = translate(root, name, old);
+      if (old !== next) changes.set(name, next);
+    } else if (
+      name.startsWith(".trellis/scripts/") &&
+      !templates.has(name) &&
+      /\.(py|sh|js)$/.test(name)
+    ) {
+      console.warn("Preserved unknown runtime file, review " + name);
+    }
+  }
+  for (const name of [".trellis/config.yaml", ".trellis/hooks.local.json"]) {
+    if (
+      read(name)
+        ?.split("\n")
+        .some(
+          (line) =>
+            !line.trimStart().startsWith("#") && line.includes(".trellis/"),
+        )
+    )
+      console.warn("Preserved configuration, review legacy paths in " + name);
+  }
+  changes.set(
+    receipt,
+    JSON.stringify(
+      {
+        ...metadata,
+        hashes: Object.fromEntries(
+          Object.entries(hashes).map(([k, v]) => [moved(k), v]),
+        ),
+        packageSpecRoots: metadata.packageSpecRoots?.map(moved),
+      },
+      null,
+      2,
+    ),
+  );
+  return changes;
+}
