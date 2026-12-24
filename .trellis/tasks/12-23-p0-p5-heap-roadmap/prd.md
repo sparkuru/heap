@@ -29,7 +29,7 @@
 ## P4 差异化能力
 
 - 12 [维护 fork 差异并辅助同步](../archive/2026-12/12-23-p4-heap-fork/prd.md) — 自动维护本地变更记录，在请求同步上游时支持保留、适配、丢弃和跟踪剩余工作。
-- 14 [学习、讨论与创作工作流](../12-23-p4-heap-modes/prd.md) — 为三类工作分别定义过程和完成条件。
+- 14 [学习、讨论与创作工作流](../archive/2026-12/12-23-p4-heap-modes/prd.md) — 为三类工作分别定义过程和完成条件。
 
 ## P5 自动化与经验复用
 
@@ -75,3 +75,4 @@
 09 implemented · 4760ef6f · [双会话交接与授权边界](../archive/2026-12/12-23-p3-heap-handoff/verification.md)。继续 10。
 10 implemented · fc897cfc · [六平台策略及证据验收](../archive/2026-12/12-23-p3-heap-testing/verification.md)。P3 三项完成。P4 复用任务结果与交接上下文，P0 URL 仍待复现。继续 12。
 12 implemented · a55371e3 · [双分支和跨轮决策复核](../archive/2026-12/12-23-p4-heap-fork/verification.md)。继续 14。
+14 implemented · 85ca8c2b · [模式及锁定验收](../archive/2026-12/12-23-p4-heap-modes/verification.md)。P4 两项完成，P5 复用已确认工作模式与交接记录。继续 11。

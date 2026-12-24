@@ -9,3 +9,7 @@ Track dependencies, next step, retry budget, evidence and reason for each block.
 ## Integration points
 
 Audit the generated workflow, prompts and hooks for unconditional waits. In particular, the native implementation gate and Phase 3.4 commit confirmation need to distinguish a verified batch approval from the ordinary interactive default. Keep ordinary prompts, sensitive operations, file ownership and explicit user stops intact. Review journal and archive auto-commit side effects separately. Use HANDOFF.md for transfer between sessions. The CLI cannot cause an inactive agent to wake up or bypass host permission checks.
+
+## CLI integration
+
+heap unattended init --task <dir> (可重复，顺序即优先级) --allow <逗号分隔动作> --source <确认出处> --scope <工作范围>，支持环境约定和依赖；heap unattended next 只读建议和阻塞原因；heap unattended begin <dir> <action> 领取当前步骤；heap unattended finish <dir> <action> --evidence <text> 记录实际结果；heap unattended block <dir> --reason <text> 记录恢复条件，支持失败有限重试、显式恢复与撤销。其余选项 --help 确认。仅一个活动批次，历史保留，可后续创建新批次。活动状态在 .heap/.runtime/ 下，禁止包含凭据。步骤名 plan,implement,verify,commit,archive，范围内可选，不代表自动执行。未授权提交时不能让 archive/journal 意外提交，验证不得被跳过伪造。
