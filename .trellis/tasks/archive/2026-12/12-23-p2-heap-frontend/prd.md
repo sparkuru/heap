@@ -15,4 +15,4 @@
 
 只生成用户选中工具的指引和缺口清单，优先复用已有浏览器。不自动安装依赖，不联网下载。
 
-[集中决策](../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [README](../../../readme.md)
+[集中决策](../../../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [README](../../../../../readme.md)

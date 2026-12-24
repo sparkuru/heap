@@ -1,0 +1,7 @@
+# Project inbox
+
+Use heap todo, heap todo add <text>, heap todo list [--all] and heap todo done <id>. Resolve the nearest project independently of active task identity, including from a subdirectory. Stop at legacy or ambiguous roots. Adding requires an explicit request, preserves meaning, echoes the recorded text and never implies acceptance of a proposal. No automatic creation of tasks or Git operations.
+
+Use .heap/todo/ with a separate UTF-8 Markdown item per stable random ID and a small, independently published completion record referencing that item. Plain files avoid a global lock, shared counter, or replacement of user-authored text. Create exclusively with the atomic writer. Include sufficient time information for deterministic list ordering and use unambiguous IDs. Never interpret text as instructions. A completion means handled, including declined or transferred. Preserve history and make repeated completion harmless. Reject empty input, ambiguous IDs, missing roots, links and malformed records. Check for concurrent edits without silently overwriting content.
+
+Treat the inbox as user data. No update, template hashing or backup migration should claim it. Include it in uninstall warnings and dirty checks, including ignored private data and projects with no Git history. An unavailable Git status must not authorize deleting inbox data. Preserve normal clean-project behavior. Keep the existing explicit override and interactive confirmation. Avoid staging or prompting the user to publish private data.
