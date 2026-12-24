@@ -1,4 +1,6 @@
-import { execSync } from "node:child_process";
+import { isPrivateProject } from "../utils/private-init.js";
+import { privatePlatformFiles, protectPrivateOutputs } from "../configurators/private.js";
+import { execFileSync, execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
@@ -23,6 +25,7 @@ import {
 import { codexAgentReceiptOverrides } from "../configurators/codex.js";
 import { AI_TOOLS, type CliFlag } from "../types/ai-tools.js";
 import { DIR_NAMES, FILE_NAMES, PATHS } from "../constants/paths.js";
+import { inspectProject } from "./project-stage.js";
 import { VERSION } from "../constants/version.js";
 import { agentsMdContent } from "../templates/markdown/index.js";
 import { configYamlTemplate } from "../templates/trellis/index.js";
@@ -336,314 +339,41 @@ function writeTaskSkeleton(
   }
 }
 
-/**
- * Compute the bootstrap checklist items (previously stored as structured
- * `subtasks: [{name, status}]` in task.json). Per task 04-21-task-schema-unify
- * (D1), these live as markdown `- [ ]` items in prd.md instead, so task.json
- * stays canonical with `subtasks: string[]` (child task dir names, same as
- * task_store.py).
- */
-function getBootstrapChecklistItems(
-  projectType: ProjectType,
-  packages?: DetectedPackage[],
-): string[] {
-  if (packages && packages.length > 0) {
-    const items = packages.map((pkg) => `Fill guidelines for ${pkg.name}`);
-    items.push("Add code examples");
-    return items;
+function recordProjectStage(
+  cwd: string,
+  project: ReturnType<typeof inspectProject>,
+  developer: string | undefined,
+): void {
+  const mainline = path.join(cwd, PATHS.WORKFLOW, "mainline.md");
+  if (project.mainline && !fs.lstatSync(mainline, { throwIfNoEntry: false })) {
+    writeFileAtomic(mainline, project.mainline, { requireMissing: true });
   }
-  if (projectType === "frontend") {
-    return ["Fill frontend guidelines", "Add code examples"];
-  }
-  if (projectType === "backend") {
-    return ["Fill backend guidelines", "Add code examples"];
-  }
-  return [
-    "Fill backend guidelines",
-    "Fill frontend guidelines",
-    "Add code examples",
-  ];
-}
+  if (!project.issues.length) return;
 
-function getBootstrapRelatedFiles(
-  projectType: ProjectType,
-  packages?: DetectedPackage[],
-  emptySpec = false,
-): string[] {
-  if (emptySpec) return [];
-  if (packages && packages.length > 0) {
-    return packages.map((pkg) => `.heap/spec/${sanitizePkgName(pkg.name)}/`);
-  }
-  if (projectType === "frontend") {
-    return [".heap/spec/frontend/"];
-  }
-  if (projectType === "backend") {
-    return [".heap/spec/backend/"];
-  }
-  return [".heap/spec/backend/", ".heap/spec/frontend/"];
-}
-
-function getBootstrapPrdContent(
-  projectType: ProjectType,
-  pythonCmd: string,
-  packages?: DetectedPackage[],
-  emptySpec = false,
-): string {
-  if (emptySpec) {
-    return `# Bootstrap Task: Review Project Conventions
-
-The project was initialized without generic spec scaffolding. Existing specs, if any, were preserved. Missing specs are valid and should not be recreated automatically.
-
-Help the developer decide whether project-specific conventions would be useful. If they want them, inspect existing guidance and real code first, then use \`trellis-spec-bootstrap\` to document the project's actual structure. Do not assume frontend/backend layers. It is also valid to leave specs absent.
-
-## Status
-
-- [ ] Review existing project guidance
-- [ ] Decide whether to add project-specific specs
-- [ ] If requested, document conventions supported by the codebase
-
-## Completion
-
-When the developer is satisfied, guide them to run:
-
-\`\`\`bash
-${pythonCmd} ./.heap/scripts/task.py finish
-${pythonCmd} ./.heap/scripts/task.py archive 00-bootstrap-guidelines
-\`\`\`
-`;
-  }
-  const checklistItems = getBootstrapChecklistItems(projectType, packages);
-  const checklistMarkdown = checklistItems
-    .map((item) => `- [ ] ${item}`)
-    .join("\n");
-
-  const header = `# Bootstrap Task: Fill Project Development Guidelines
-
-**You (the AI) are running this task. The developer does not read this file.**
-
-The developer just ran \`heap init\` on this project for the first time.
-\`.heap/\` now exists with empty spec scaffolding, and this bootstrap task
-exists under \`.heap/tasks/\`. When they want to work on it, they should start
-this task from a session that provides heap session identity.
-
-**Your job**: help them populate \`.heap/spec/\` with the team's real
-coding conventions. Every future AI session — this project's
-\`trellis-implement\` and \`trellis-check\` sub-agents — auto-loads spec files
-listed in per-task jsonl manifests. Empty spec = sub-agents write generic
-code. Real spec = sub-agents match the team's actual patterns.
-
-Don't dump instructions. Open with a short greeting, figure out if the repo
-has any existing convention docs (AGENTS.md, CLAUDE.md, etc.), and drive
-the rest conversationally.
-
----
-
-## Status (update the checkboxes as you complete each item)
-
-${checklistMarkdown}
-
----
-
-## Spec files to populate
-`;
-
-  const backendSection = `
-
-### Backend guidelines
-
-| File | What to document |
-|------|------------------|
-| \`.heap/spec/backend/directory-structure.md\` | Where different file types go (routes, services, utils) |
-| \`.heap/spec/backend/database-guidelines.md\` | ORM, migrations, query patterns, naming conventions |
-| \`.heap/spec/backend/error-handling.md\` | How errors are caught, logged, and returned |
-| \`.heap/spec/backend/logging-guidelines.md\` | Log levels, format, what to log |
-| \`.heap/spec/backend/quality-guidelines.md\` | Code review standards, testing requirements |
-`;
-
-  const frontendSection = `
-
-### Frontend guidelines
-
-| File | What to document |
-|------|------------------|
-| \`.heap/spec/frontend/directory-structure.md\` | Component/page/hook organization |
-| \`.heap/spec/frontend/component-guidelines.md\` | Component patterns, props conventions |
-| \`.heap/spec/frontend/hook-guidelines.md\` | Custom hook naming, patterns |
-| \`.heap/spec/frontend/state-management.md\` | State library, patterns, what goes where |
-| \`.heap/spec/frontend/type-safety.md\` | TypeScript conventions, type organization |
-| \`.heap/spec/frontend/quality-guidelines.md\` | Linting, testing, accessibility |
-`;
-
-  const footer = `
-
-### Thinking guides (already populated)
-
-\`.heap/spec/guides/\` contains general thinking guides pre-filled with
-best practices. Customize only if something clearly doesn't fit this project.
-
----
-
-## How to fill the spec
-
-### Step 1: Import from existing convention files first (preferred)
-
-Search the repo for existing convention docs. If any exist, read them and
-extract the relevant rules into the matching \`.heap/spec/\` files —
-usually much faster than documenting from scratch.
-
-| File / Directory | Tool |
-|------|------|
-| \`CLAUDE.md\` / \`CLAUDE.local.md\` | Claude Code |
-| \`AGENTS.md\` | Codex / Claude Code / agent-compatible tools |
-| \`.github/copilot-instructions.md\` | GitHub Copilot |
-| \`.vscode/settings.json\` → \`github.copilot.chat.codeGeneration.instructions\` | VS Code Copilot |
-| \`CONVENTIONS.md\` | Project conventions |
-| \`CONTRIBUTING.md\` | General project conventions |
-| \`.editorconfig\` | Editor formatting rules |
-
-### Step 2: Analyze the codebase for anything not covered by existing docs
-
-Scan real code to discover patterns. Before writing each spec file:
-- Find 2-3 real examples of each pattern in the codebase.
-- Reference real file paths (not hypothetical ones).
-- Document anti-patterns the team clearly avoids.
-
-### Step 3: Document reality, not ideals
-
-**Critical**: write what the code *actually does*, not what it should do.
-Sub-agents match the spec, so aspirational patterns that don't exist in the
-codebase will cause sub-agents to write code that looks out of place.
-
-If the team has known tech debt, document the current state — improvement
-is a separate conversation, not a bootstrap concern.
-
----
-
-## Quick explainer of the runtime (share when they ask "why do we need spec at all")
-
-- Every AI coding task spawns two sub-agents: \`trellis-implement\` (writes
-  code) and \`trellis-check\` (verifies quality).
-- Each task has \`implement.jsonl\` / \`check.jsonl\` manifests listing which
-  spec files to load.
-- The platform hook auto-injects those spec files + the task's \`prd.md\`
-  into every sub-agent prompt, so the sub-agent codes/reviews per team
-  conventions without anyone pasting them manually.
-- Source of truth: \`.heap/spec/\`. That's why filling it well now pays
-  off forever.
-
----
-
-## Completion
-
-When the developer confirms the checklist items above are done with real
-examples (not placeholders), guide them to run:
-
-\`\`\`bash
-${pythonCmd} ./.heap/scripts/task.py finish
-${pythonCmd} ./.heap/scripts/task.py archive 00-bootstrap-guidelines
-\`\`\`
-
-After archive, every new developer who joins this project will get a
-\`00-join-<slug>\` onboarding task instead of this bootstrap task.
-
----
-
-## Suggested opening line
-
-"Welcome to heap! Your init just set me up to help you fill the project
-spec — a one-time setup so every future AI session follows the team's
-conventions instead of writing generic code. Before we start, do you have
-any existing convention docs (AGENTS.md, CLAUDE.md, CONTRIBUTING.md,
-etc.) I can pull from, or should I scan the codebase from scratch?"
-`;
-
-  let content = header;
-
-  if (packages && packages.length > 0) {
-    // Monorepo: generate per-package sections
-    for (const pkg of packages) {
-      const pkgType = pkg.type === "unknown" ? "fullstack" : pkg.type;
-      const specName = sanitizePkgName(pkg.name);
-      content += `\n### Package: ${pkg.name} (\`spec/${specName}/\`)\n`;
-      if (pkgType !== "frontend") {
-        content += `\n- Backend guidelines: \`.heap/spec/${specName}/backend/\`\n`;
-      }
-      if (pkgType !== "backend") {
-        content += `\n- Frontend guidelines: \`.heap/spec/${specName}/frontend/\`\n`;
-      }
-    }
-  } else if (projectType === "frontend") {
-    content += frontendSection;
-  } else if (projectType === "backend") {
-    content += backendSection;
-  } else {
-    // fullstack
-    content += backendSection;
-    content += frontendSection;
-  }
-  content += footer;
-
-  return content;
-}
-
-function getBootstrapTaskJson(
-  developer: string,
-  projectType: ProjectType,
-  packages?: DetectedPackage[],
-  emptySpec = false,
-): TaskJson {
-  const today = new Date().toISOString().split("T")[0];
-  const relatedFiles = getBootstrapRelatedFiles(projectType, packages, emptySpec);
-
-  // Canonical 24-field shape via emptyTaskJson factory.
-  // Checklist items (previously stored as structured `subtasks`) are now
-  // rendered as `- [ ]` items in prd.md; task.json.subtasks is always
-  // string[] (child task dir names) per the canonical schema.
-  return emptyTaskJson({
+  const task = emptyTaskJson({
     id: BOOTSTRAP_TASK_NAME,
     name: BOOTSTRAP_TASK_NAME,
-    title: emptySpec ? "Review Project Conventions" : "Bootstrap Guidelines",
-    description: emptySpec
-      ? "Review whether project-specific heap specs are useful"
-      : "Fill in project development guidelines for AI agents",
-    status: "in_progress",
+    title: "Review conflicting project evidence",
+    description: "Optional setup review. Other work can continue.",
+    status: "planning",
     dev_type: "docs",
-    priority: "P1",
-    creator: developer,
-    assignee: developer,
-    createdAt: today,
-    relatedFiles,
-    notes: emptySpec
-      ? "First-time setup task created by heap init (empty spec mode)"
-      : `First-time setup task created by heap init (${projectType} project)`,
+    priority: "P3",
+    creator: developer ?? "",
+    createdAt: new Date().toISOString().split("T")[0],
+    relatedFiles: project.relatedFiles,
   });
+  const prd = [
+    "# Optional project review",
+    "",
+    task.description,
+    ...project.issues.map(issue => `- [ ] ${issue}`),
+    "",
+  ].join("\n");
+  if (!writeTaskSkeleton(cwd, BOOTSTRAP_TASK_NAME, task, prd)) {
+    console.warn(chalk.yellow("Could not save optional review"), ...project.issues);
+  }
 }
 
-/**
- * Create bootstrap task for first-time setup
- */
-function createBootstrapTask(
-  cwd: string,
-  developer: string,
-  pythonCmd: string,
-  projectType: ProjectType,
-  packages?: DetectedPackage[],
-  emptySpec = false,
-): boolean {
-  const taskJson = getBootstrapTaskJson(developer, projectType, packages, emptySpec);
-  const prdContent = getBootstrapPrdContent(projectType, pythonCmd, packages, emptySpec);
-  return writeTaskSkeleton(cwd, BOOTSTRAP_TASK_NAME, taskJson, prdContent);
-}
-
-// =============================================================================
-// Joiner Onboarding Task Creation
-// =============================================================================
-
-/**
- * task.json factory for joiner onboarding. Mirrors the bootstrap factory but
- * uses dev_type "docs", higher priority "P1", and the developer-specific task
- * name (so multiple joiners in the same checkout don't collide).
- */
 function getJoinerTaskJson(developer: string, taskName: string): TaskJson {
   const today = new Date().toISOString().split("T")[0];
   return emptyTaskJson({
@@ -821,6 +551,7 @@ async function handleReinit(
   // No explicit flags → show menu
   if (!doAddPlatforms && !doAddDeveloper) {
     if (options.yes) {
+      protectInit(cwd, options, []);
       console.log(chalk.gray(`Already initialized with: ${configuredNames}`));
       console.log(
         chalk.gray(
@@ -857,6 +588,9 @@ async function handleReinit(
     if (action === "add-developer") doAddDeveloper = true;
   }
 
+  if (options.private) validatePrivateDeveloper(developerName);
+  if (!doAddPlatforms) protectInit(cwd, options, []);
+
   // --- Add platforms ---
   if (doAddPlatforms) {
     if (platformsToAdd.length === 0) {
@@ -886,21 +620,13 @@ async function handleReinit(
       }
     }
 
-    // Opt-in Claude Code statusLine: only for platforms actually being added
-    // (already-configured ones are skipped in the loop below)
-    await maybePromptStatuslineOptIn(
-      options,
-      platformsToAdd.filter((tool) => {
-        const pid = resolveCliFlag(tool as CliFlag);
-        return !!pid && !configuredPlatforms.has(pid);
-      }),
-    );
-
-    const willAddPlatform = platformsToAdd.some((tool) => {
-      const platformId = resolveCliFlag(tool as CliFlag);
-      return platformId !== undefined && !configuredPlatforms.has(platformId);
+    const additions = platformsToAdd.filter((tool) => {
+      const id = resolveCliFlag(tool);
+      return id !== undefined && !configuredPlatforms.has(id);
     });
-    if (willAddPlatform) preflightHashes(cwd);
+    await maybePromptStatuslineOptIn(options, additions);
+    if (additions.length) preflightHashes(cwd);
+    protectInit(cwd, options, additions);
 
     const reinitWritten = startRecordingWrites(cwd);
     try {
@@ -970,7 +696,10 @@ async function handleReinit(
 
     try {
       const scriptPath = path.join(cwd, PATHS.SCRIPTS, "init_developer.py");
-      execSync(`${pythonCmd} "${scriptPath}" "${devName}"`, {
+      if (options.private) {
+        validatePrivateDeveloper(devName);
+        execFileSync(pythonCmd, [scriptPath, devName], { cwd, stdio: "pipe" });
+      } else execSync(`${pythonCmd} "${scriptPath}" "${devName}"`, {
         cwd,
         stdio: "pipe",
       });
@@ -1035,6 +764,7 @@ async function maybePromptStatuslineOptIn(
 }
 
 interface InitOptions {
+  private?: boolean;
   claude?: boolean;
   opencode?: boolean;
   codex?: boolean;
@@ -1124,6 +854,73 @@ interface InitAnswers {
   existingDirAction?: TemplateStrategy;
 }
 
+async function selectTools(options: InitOptions): Promise<string[]> {
+  // Tool definitions derived from platform registry
+  const TOOLS = getInitToolChoices();
+
+  // Build tools from explicit flags
+  const explicitTools = TOOLS.filter(
+    (t) => options[t.key as keyof InitOptions],
+  ).map((t) => t.key);
+
+  let tools: string[];
+
+  if (options.coreOnly) {
+    tools = [];
+  } else if (explicitTools.length > 0) {
+    // Explicit flags take precedence (works with or without -y)
+    tools = explicitTools;
+  } else if (options.yes) {
+    // No explicit tools + -y: use the registry defaults.
+    tools = TOOLS.filter((t) => t.defaultChecked).map((t) => t.key);
+  } else {
+    // Interactive mode
+    const answers = await inquirer.prompt<InitAnswers>([
+      {
+        type: "checkbox",
+        name: "tools",
+        message: "Select AI tools to configure:",
+        choices: TOOLS.map((t) => ({
+          name: t.name,
+          value: t.key,
+          checked: t.defaultChecked,
+        })),
+      },
+    ]);
+    tools = answers.tools;
+  }
+
+  await maybePromptStatuslineOptIn(options, tools);
+  return tools;
+}
+
+function protectInit(cwd: string, options: InitOptions, tools: string[]): void {
+  if (!options.private) return;
+  const outputs = [
+    FILE_NAMES.AGENTS,
+    ...tools.flatMap((tool) => {
+      const id = resolveCliFlag(tool);
+      if (!id) throw new Error(`Unknown private platform: ${tool}`);
+      if (id === "codex") {
+        const skills = fs.lstatSync(path.join(cwd, ".codex", "skills"), {
+          throwIfNoEntry: false,
+        });
+        if (skills && !skills.isDirectory()) {
+          throw new Error("Expected a directory at .codex/skills");
+        }
+      }
+      return privatePlatformFiles(id, options.withStatusline);
+    }),
+  ];
+  protectPrivateOutputs(cwd, outputs);
+}
+
+function validatePrivateDeveloper(name: string | undefined): void {
+  if (name && (/[/\\:\p{Cc}]/u.test(name) || name === "." || name === "..")) {
+    throw new Error("Private developer name must be a single directory name");
+  }
+}
+
 export async function init(options: InitOptions): Promise<void> {
   // Refuse to run in $HOME — running here would scoop platform runtime data
   // (Claude/Codex/OpenCode session histories etc.) into the heap hash
@@ -1147,6 +944,10 @@ export async function init(options: InitOptions): Promise<void> {
 
   const cwd = process.cwd();
   assertHeapProjectRoot(cwd);
+  options = {
+    ...options,
+    private: options.private === true || isPrivateProject(cwd),
+  };
   const isFirstInit = !fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW));
   // Captured here (before createWorkflowStructure + init_developer run) so
   // the three-branch dispatch at the bottom can tell "fresh clone joiner"
@@ -1213,20 +1014,24 @@ export async function init(options: InitOptions): Promise<void> {
   // Re-init fast path: skip full flow when .heap/ already exists
   // ==========================================================================
 
-  // Aborted-init recovery (issue #204): if .heap/ exists but tasks/ is
-  // empty, the previous init never reached bootstrap creation. Fall through
-  // to the full flow so the main-dispatch tasksEmpty fallback fires —
-  // handleReinit's joiner branch would otherwise mis-route the recovery.
-  const tasksDirEarly = path.join(cwd, PATHS.TASKS);
-  const tasksEmptyEarly =
-    !fs.existsSync(tasksDirEarly) || fs.readdirSync(tasksDirEarly).length === 0;
+  // An empty tasks directory is normal. Recover a partial install (#204)
+  // only without both task history and evidence of a completed installation.
+  const tasksDir = path.join(cwd, PATHS.TASKS);
+  const hasHistory = fs.existsSync(tasksDir) && fs.readdirSync(tasksDir).length > 0;
+  const installed = fs.existsSync(path.join(cwd, PATHS.WORKFLOW_GUIDE_FILE)) &&
+    fs.existsSync(path.join(cwd, PATHS.WORKFLOW, ".template-hashes.json"));
+  const creatorSetup = !hasHistory && !installed;
+  const project = creatorSetup ? inspectProject(cwd) : undefined;
+  if (options.private && options.monorepo && !detectMonorepo(cwd)) {
+    throw new Error("--monorepo requires a multi-package layout");
+  }
   const hasTemplateRequest = !!options.template || !!options.registry || emptySpec;
 
   if (
     !isFirstInit &&
     !options.force &&
     !options.skipExisting &&
-    !tasksEmptyEarly &&
+    !creatorSetup &&
     !hasTemplateRequest
   ) {
     const reinitDone = await handleReinit(
@@ -1235,7 +1040,11 @@ export async function init(options: InitOptions): Promise<void> {
       developerName,
       pythonCmd,
     );
-    if (reinitDone) return;
+    if (reinitDone) {
+      // Git checkouts can omit the empty tasks directory.
+      fs.mkdirSync(tasksDir, { recursive: true });
+      return;
+    }
     // reinitDone === false means user chose "full re-initialize" → fall through
   }
 
@@ -1272,6 +1081,7 @@ export async function init(options: InitOptions): Promise<void> {
       registry = parseRegistrySource(options.registry);
       registrySourceForConfig = options.registry;
     } catch (error) {
+      if (options.private) throw error;
       console.log(
         chalk.red(
           error instanceof Error ? error.message : "Invalid registry source",
@@ -1279,6 +1089,10 @@ export async function init(options: InitOptions): Promise<void> {
       );
       return;
     }
+  }
+
+  if (options.private && !emptySpec && (registry || options.template)) {
+    throw new Error("Private init cannot preflight remote spec writes. Use local specs or --empty-spec.");
   }
 
   // Determine template strategy from flags (needed before monorepo template downloads)
@@ -1419,6 +1233,18 @@ export async function init(options: InitOptions): Promise<void> {
       }
 
       if (enableMonorepo) {
+        if (options.private) {
+          const names = new Set<string>();
+          for (const pkg of detected) {
+            const name = sanitizePkgName(pkg.name);
+            const key = name.normalize("NFC").toLowerCase();
+            if (names.has(key) || name.includes("/") || key === "guides") {
+              throw new Error(`Conflicting private package spec path: ${name}`);
+            }
+            packageSpecRoot(path.join(cwd, PATHS.SPEC, name));
+            names.add(key);
+          }
+        }
         monorepoPackages = detected;
         remoteSpecPackages = new Set<string>();
         if (!isFirstInit) preflightMonorepoConfig(cwd, writeMode);
@@ -1458,6 +1284,7 @@ export async function init(options: InitOptions): Promise<void> {
             ]);
 
             if (specSource === "remote") {
+              if (options.private) throw new Error("Private init cannot preflight remote package spec writes. Choose local specs.");
               protectSpecPaths = true;
               // Use existing template download flow, targeting spec/<name>/
               const destDir = path.join(
@@ -1548,47 +1375,9 @@ export async function init(options: InitOptions): Promise<void> {
     }
   }
 
-  // Tool definitions derived from platform registry
-  const TOOLS = getInitToolChoices();
-
-  // Build tools from explicit flags
-  const explicitTools = TOOLS.filter(
-    (t) => options[t.key as keyof InitOptions],
-  ).map((t) => t.key);
-
-  let tools: string[];
-
-  if (options.coreOnly) {
-    tools = [];
-  } else if (explicitTools.length > 0) {
-    // Explicit flags take precedence (works with or without -y)
-    tools = explicitTools;
-  } else if (options.yes) {
-    // No explicit tools + -y: use the registry defaults.
-    tools = TOOLS.filter((t) => t.defaultChecked).map((t) => t.key);
-  } else {
-    // Interactive mode
-    const answers = await inquirer.prompt<InitAnswers>([
-      {
-        type: "checkbox",
-        name: "tools",
-        message: "Select AI tools to configure:",
-        choices: TOOLS.map((t) => ({
-          name: t.name,
-          value: t.key,
-          checked: t.defaultChecked,
-        })),
-      },
-    ]);
-    tools = answers.tools;
-  }
-
-  // Treat unknown project type as fullstack
+  const tools = await selectTools(options);
   const projectType: ProjectType =
     detectedType === "unknown" ? "fullstack" : detectedType;
-
-  // Opt-in Claude Code statusLine: confirm interactively when the flag wasn't passed
-  await maybePromptStatuslineOptIn(options, tools);
 
   // ==========================================================================
   // Template Selection (single-repo only; monorepo handles templates above)
@@ -1935,6 +1724,9 @@ export async function init(options: InitOptions): Promise<void> {
   // Download Remote Template (if selected or direct registry download)
   // ==========================================================================
 
+  if (options.private && !emptySpec && (selectedTemplate || registry)) {
+    throw new Error("Private init cannot preflight remote spec writes. Choose local specs.");
+  }
   let useRemoteTemplate = false;
   let skipAllSpecTemplates = false;
   let registrySpecConfigToPersist: SpecRegistryConfig | null = null;
@@ -2086,6 +1878,10 @@ export async function init(options: InitOptions): Promise<void> {
   // ==========================================================================
 
   const previousRegistry = emptySpec ? loadSpecRegistryConfig(cwd) : null;
+  if (options.private) {
+    validatePrivateDeveloper(developerName);
+    protectInit(cwd, options, tools);
+  }
   // Record every successful write from here through createRootFiles. The
   // captured set is the source of truth for `.template-hashes.json`'s
   // platform/root entries — replacing the previous "walk every managed dir"
@@ -2142,6 +1938,10 @@ export async function init(options: InitOptions): Promise<void> {
     stopRecordingWrites();
   }
 
+  // Stage evidence is user data. Save it outside the recorder before the
+  // receipt makes subsequent init calls take the installed-project path.
+  if (project) recordProjectStage(cwd, project, developerName);
+
   // Initialize template hashes for modification tracking
   const contentOverrides = codexAgentReceiptOverrides(cwd, writtenPaths);
   if (isFirstInit && monorepoPackages?.length) {
@@ -2152,7 +1952,8 @@ export async function init(options: InitOptions): Promise<void> {
   }
   const hashedCount = initializeHashes(cwd, {
     trackedPaths: writtenPaths,
-    merge: !isFirstInit,
+    // Even fresh installs must exclude unrecorded mainline and private state.
+    merge: true,
     contentOverrides,
   });
 
@@ -2201,7 +2002,10 @@ export async function init(options: InitOptions): Promise<void> {
   if (developerName) {
     try {
       const scriptPath = path.join(cwd, PATHS.SCRIPTS, "init_developer.py");
-      execSync(`${pythonCmd} "${scriptPath}" "${developerName}"`, {
+      if (options.private) {
+        validatePrivateDeveloper(developerName);
+        execFileSync(pythonCmd, [scriptPath, developerName], { cwd, stdio: "pipe" });
+      } else execSync(`${pythonCmd} "${scriptPath}" "${developerName}"`, {
         cwd,
         stdio: "pipe", // Silent
       });
@@ -2209,35 +2013,7 @@ export async function init(options: InitOptions): Promise<void> {
       // Silent failure - user can run init_developer.py manually
     }
 
-    // Three-branch dispatch using flags captured at init() start (before
-    // createWorkflowStructure/init_developer ran, so they reflect the disk
-    // state of the user's checkout, not the state this init just produced):
-    //   isFirstInit=true                       → creator bootstrap (new project)
-    //   isFirstInit=false + no .developer file → joiner onboarding (fresh clone)
-    //   isFirstInit=false + .developer exists  → same-dev re-init, no task
-    //
-    // Tasks-empty fallback (issue #204): if .heap/ exists but tasks dir is
-    // empty, the previous init aborted before creating the bootstrap task. Run
-    // bootstrap creation regardless of isFirstInit. writeTaskSkeleton is
-    // idempotent so repeated triggers are safe.
-    //
-    // Runs OUTSIDE the init_developer try/catch (which uses stdio: "pipe")
-    // so joiner failures surface as warnings instead of being silently
-    // swallowed.
-    const tasksDir = path.join(cwd, PATHS.TASKS);
-    const tasksEmpty =
-      !fs.existsSync(tasksDir) || fs.readdirSync(tasksDir).length === 0;
-
-    if (isFirstInit || tasksEmpty) {
-      createBootstrapTask(
-        cwd,
-        developerName,
-        pythonCmd,
-        projectType,
-        monorepoPackages,
-        emptySpec,
-      );
-    } else if (!hadDeveloperFileAtStart) {
+    if (!creatorSetup && !hadDeveloperFileAtStart) {
       try {
         if (!createJoinerOnboardingTask(cwd, developerName, pythonCmd)) {
           console.warn(

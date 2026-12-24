@@ -1,3 +1,5 @@
+import { isPrivateProject } from "../utils/private-init.js";
+import { protectPrivateOutputs } from "../configurators/private.js";
 import { assertHeapProjectRoot } from "../utils/cwd-guard.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -1375,11 +1377,13 @@ export function shouldExcludeFromBackup(relativePath: string): boolean {
  * Backs up all managed platform/workflow directories entirely
  * (excluding user data like workspace/, tasks/, backlog/)
  */
-function createFullBackup(cwd: string): string | null {
-  const backupDir = createBackupDirPath(cwd);
+function createFullBackup(cwd: string, privateFiles?: string[]): string | null {
+  const backupDir = privateFiles
+    ? fs.mkdtempSync(createBackupDirPath(cwd) + "-")
+    : createBackupDirPath(cwd);
   let hasFiles = false;
 
-  for (const dir of BACKUP_DIRS) {
+  for (const dir of privateFiles ? [DIR_NAMES.WORKFLOW] : BACKUP_DIRS) {
     const dirPath = path.join(cwd, dir);
     if (!fs.existsSync(dirPath)) continue;
 
@@ -1399,7 +1403,7 @@ function createFullBackup(cwd: string): string | null {
     }
   }
 
-  for (const relativePath of BACKUP_FILES) {
+  for (const relativePath of privateFiles ?? BACKUP_FILES) {
     const fullPath = path.join(cwd, relativePath);
     if (!fs.existsSync(fullPath)) continue;
     if (shouldExcludeFromBackup(relativePath)) continue;
@@ -2158,6 +2162,9 @@ export function renameTracesToJournal(workspaceDir: string): {
 export async function update(options: UpdateOptions): Promise<void> {
   const cwd = process.cwd();
   assertHeapProjectRoot(cwd);
+  const privateMode = isPrivateProject(cwd);
+  const external = (file: string): boolean =>
+    !toPosix(file).startsWith(DIR_NAMES.WORKFLOW + "/");
 
   // Check if heap is initialized
   if (!fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW))) {
@@ -2263,6 +2270,16 @@ export async function update(options: UpdateOptions): Promise<void> {
       hashes,
       { persist: false, preserveRetired: true },
     );
+    // Private ownership must survive edits to AGENTS.md and the opt-in
+    // statusline, which is intentionally absent from update templates.
+    if (privateMode) {
+      for (const key of [FILE_NAMES.AGENTS, ".claude/hooks/statusline.py"]) {
+        const index = prune.pruned.indexOf(key);
+        if (index < 0) continue;
+        prune.hashes[key] = hashes[key];
+        prune.pruned.splice(index, 1);
+      }
+    }
     if (prune.pruned.length > 0) {
       console.log(
         chalk.gray(
@@ -2327,7 +2344,7 @@ export async function update(options: UpdateOptions): Promise<void> {
     !retainLegacyFile(item.from) && !(item.to && retainLegacyFile(item.to));
   const allMigrations = getAllMigrations().filter(keepMigration);
   const safeFileDeletes = collectSafeFileDeletes(
-    allMigrations,
+    privateMode ? allMigrations.filter(item => !external(item.from)) : allMigrations,
     cwd,
     skipPaths,
     new Set(templates.keys()),
@@ -2390,6 +2407,14 @@ export async function update(options: UpdateOptions): Promise<void> {
     );
 
     printMigrationSummary(classifiedMigrations);
+    if (privateMode && options.migrate && !options.dryRun) {
+      const unsafe = pendingMigrations.filter(item =>
+        (external(item.from) || (item.to && external(item.to))) &&
+        fs.existsSync(path.join(cwd, item.from)));
+      if (unsafe.length) {
+        throw new Error(`Cannot guarantee private migration backups for: ${unsafe.map(item => item.from).join(", ")}`);
+      }
+    }
 
     // Hard-stop: pending rename/delete work from a breaking release requires --migrate.
     // Why: without --migrate, those entries are skipped and update()'s later path silently
@@ -2508,7 +2533,8 @@ export async function update(options: UpdateOptions): Promise<void> {
   ) {
     if (!options.dryRun) {
       if (unchangedFileHashRepairs.size > 0 || prunedHashesPending) preflightHashes(cwd);
-      ensureGitattributes(cwd);
+      if (privateMode) protectPrivateOutputs(cwd, []);
+      if (!privateMode) ensureGitattributes(cwd);
       if (prunedHashesPending) saveHashes(cwd, hashes);
     }
     // The "already up to date" exit still has to repair the receipt: this is
@@ -2652,10 +2678,34 @@ export async function update(options: UpdateOptions): Promise<void> {
   if (hookIgnorePlan.kind === "write") {
     preflightFileAtomic(path.join(cwd, LOCAL_HOOK_IGNORE_FILE));
   }
-  ensureGitattributes(cwd);
+  // Resolve private copies before backup or writes. A speculative .new
+  // exclude would otherwise hide a user's own file even on skip/overwrite.
+  const privateActions = new Map<FileChange, ConflictAction>();
+  let privateFiles: string[] | undefined;
+  if (privateMode) {
+    const outputs = [...changes.newFiles, ...changes.autoUpdateFiles]
+      .map(file => toPosix(file.relativePath)).filter(external);
+    const applyToAll: { action: ConflictAction | null } = { action: null };
+    for (const file of changes.changedFiles) {
+      const action = await promptConflictResolution(file, options, applyToAll);
+      privateActions.set(file, action);
+      const name = toPosix(file.relativePath);
+      if (action === "create-new") {
+        if (fs.existsSync(file.path + ".new")) {
+          throw new Error(`Private update would overwrite ${name}.new`);
+        }
+        if (external(name)) outputs.push(name + ".new");
+      } else if (action === "overwrite" && external(name)) {
+        outputs.push(name);
+      }
+    }
+    privateFiles = protectPrivateOutputs(cwd, outputs);
+  }
+
+  if (!privateMode) ensureGitattributes(cwd);
 
   // Create complete backup of all managed platform/workflow directories
-  const backupDir = createFullBackup(cwd);
+  const backupDir = createFullBackup(cwd, privateFiles);
 
   if (backupDir) {
     console.log(
@@ -2784,7 +2834,7 @@ export async function update(options: UpdateOptions): Promise<void> {
     const applyToAll: { action: ConflictAction | null } = { action: null };
 
     for (const file of changes.changedFiles) {
-      const action = await promptConflictResolution(file, options, applyToAll);
+      const action = privateActions.get(file) ?? await promptConflictResolution(file, options, applyToAll);
       const isRegistrySpec = registrySpecPaths.has(file.relativePath);
 
       if (action === "overwrite") {

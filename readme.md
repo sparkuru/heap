@@ -14,8 +14,8 @@ Heap
 │   ├── Init             Generate project rules and configure coding agents
 │   ├── Platforms        Codex, Claude Code, GitHub Copilot, OpenCode,
 │   │                    DeepSeek Harness and Oh My Pi
-│   ├── [P2] Setup       Build a work plan from an existing PRD
-│   ├── [P2] Private     Keep work history local and disable auto-commits
+│   ├── Setup            Record PRD sources and available checks
+│   ├── Private          Keep work history local and disable auto-commits
 │   └── [P2] Frontend    Choose design tools and browser checks
 ├── Manage work
 │   ├── Tasks            Create subtasks, attach context and archive work
@@ -63,6 +63,14 @@ your-project/                 # after init, with Codex as an example
     ├── tasks/                # requirements, plans and archived tasks
     └── workspace/            # developer journals
 ```
+
+## Initialization
+
+Run `heap init` in the project root. A root `prd.md` stays in place. When Heap finds project evidence it records paths and recognized package scripts in `.heap/mainline.md`. It does not run those scripts. If multiple PRDs or package managers disagree, an optional `00-bootstrap-guidelines` task lists what to clarify. You can start other work immediately.
+
+Use `heap init --private` for a fresh local installation. Heap keeps work records under `.heap/`, disables archive and journal auto-commits and adds local Git exclusions for that directory and individual agent files. Re-running init and update retains the mode. Review existing tracked or conflicting files before proceeding. Shared Git worktrees need a separate clone for this mode. Use local specs or `--empty-spec` with private setup. Remote spec installation is unavailable in this mode.
+
+Outside Git, review the listed files and run init again immediately after `git init`, before staging anything. Verify the exclusions with `git status -uall`. Ignore rules do not erase Git history or prevent forced staging. Review `.git/info/exclude` after uninstall before reusing these paths.
 
 ## uninstall
 

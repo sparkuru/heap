@@ -137,10 +137,9 @@ export function collectClaudeTemplates(): Map<string, string> {
  * project that opted out (locked by regression.test.ts). It adds one file and
  * replaces one entry; it does not restate the file set.
  */
-export async function configureClaude(
-  cwd: string,
+export function collectClaudeInitTemplates(
   options?: PlatformConfigureOptions,
-): Promise<void> {
+): Map<string, string> {
   const files = collectClaudeTemplates();
 
   if (options?.withStatusline === true) {
@@ -152,5 +151,12 @@ export async function configureClaude(
     files.set(".claude/hooks/statusline.py", getStatuslineHook());
   }
 
-  await writeTemplateMap(cwd, files);
+  return files;
+}
+
+export async function configureClaude(
+  cwd: string,
+  options?: PlatformConfigureOptions,
+): Promise<void> {
+  await writeTemplateMap(cwd, collectClaudeInitTemplates(options));
 }

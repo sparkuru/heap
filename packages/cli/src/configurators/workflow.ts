@@ -1,3 +1,4 @@
+import { isPrivateProject } from "../utils/private-init.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -212,7 +213,7 @@ export async function createWorkflowStructure(
 
   // Ensure project-root .gitattributes carries the journal merge=union rule
   // (additive-only — never overwrites a user's existing file wholesale).
-  ensureGitattributes(cwd);
+  if (!isPrivateProject(cwd)) ensureGitattributes(cwd);
 
   // Dispatch channel runtime agent definitions. These are platform-agnostic
   // heap runtime files consumed by `heap channel spawn --agent <name>`

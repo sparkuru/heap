@@ -130,6 +130,14 @@ def get_session_auto_commit(repo_root: Path | None = None) -> bool:
     aliases ``true / false / yes / no / 1 / 0 / on / off`` (case-insensitive).
     Invalid values fall back to ``True`` with a stderr warning.
     """
+    marker = _get_config_path(repo_root).parent / ".private"
+    try:
+        marker.lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        return False
+
     config = _load_config(repo_root)
     raw = config.get("session_auto_commit", DEFAULT_SESSION_AUTO_COMMIT)
     return coerce_config_bool(

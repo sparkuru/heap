@@ -276,3 +276,11 @@ load-bearing (blocks `/work/ws-evil` matching trusted `/work/ws`). The OMP
 template carries a standalone verbatim copy of the parser/resolver; changes
 must be mirrored there. Do not relax to lexical checks — realpath containment
 is the defense from the 2026-07-10 audit (#409 family).
+
+## Heap private initialization
+
+The product uses `.heap/.private` to remember the exact external output paths for private setup. This repository's own development tooling remains under `.trellis/`. Treat the marker as a plan. Require installation receipts before reusing existing agent files, and check tracked paths in both HEAD and the index. Validate options, directories, metadata and Git exclusions before publishing. Keep unrelated files visible, including other files in shared platform directories. Never broaden an exclusion to a whole platform directory.
+
+On re-entry and update, check previous paths as well as newly selected ones. Protect optional hooks and conflict copies. Skip project-level journal attributes. Archive and journal writers must honor the marker before staging regardless of session_auto_commit. Reject linked private roots while preserving ordinary shared-root compatibility. Keep mainline, private state and optional setup tasks out of the template receipt.
+
+Verify with an isolated dirty Git fixture, comparing HEAD, index bytes, unstaged files, unrelated untracked paths and local exclude contents. Cover invalid setup, interrupted ownership, re-entry, update and a non-Git project that later enables Git.

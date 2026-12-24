@@ -2,7 +2,7 @@
  * Integration tests for the joiner-onboarding branch of init().
  *
  * Covers the three-branch dispatch:
- *   no .heap/                        → creator bootstrap task
+ *   no .heap/                        → optional creator guidance
  *   .heap/ exists, .developer missing → joiner onboarding task
  *   both exist                           → no task created
  *
@@ -62,19 +62,7 @@ describe("init() joiner onboarding", () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  /**
-   * Helper: simulate a fresh clone of an existing heap project — `.heap/`
-   * committed (with at least one archived task indicating prior work),
-   * `.developer` absent. Real fresh-clone state always has either an active or
-   * archived bootstrap task; an empty `tasks/` indicates an aborted partial
-   * init (issue #204) and triggers the bootstrap fallback instead of joiner.
-   *
-   * NOTE: the seeded `tasks/archive/` is load-bearing for the joiner branch.
-   * If you change the `tasksEmpty` predicate in init.ts (currently
-   * `!exists || readdirSync().length === 0`), audit this helper — e.g., if
-   * archive/ stops counting as "non-empty", every joiner test below regresses
-   * into the bootstrap-fallback branch and assertions flip silently.
-   */
+  // Archived history also identifies an existing checkout.
   function simulateExistingCheckout(): void {
     const workflow = path.join(tmpDir, DIR_NAMES.WORKFLOW);
     fs.mkdirSync(path.join(workflow, DIR_NAMES.TASKS, "archive"), {
@@ -94,7 +82,7 @@ describe("init() joiner onboarding", () => {
     );
   }
 
-  it("#1 empty cwd + init → creator bootstrap task created", async () => {
+  it("#1 empty cwd + init → no default guide", async () => {
     await init({ yes: true, user: "alice" });
 
     const bootstrap = path.join(
@@ -102,7 +90,7 @@ describe("init() joiner onboarding", () => {
       PATHS.TASKS,
       "00-bootstrap-guidelines",
     );
-    expect(fs.existsSync(bootstrap)).toBe(true);
+    expect(fs.existsSync(bootstrap)).toBe(false);
 
     // No joiner task present
     const joiner = path.join(tmpDir, PATHS.TASKS, "00-join-alice");
@@ -160,44 +148,66 @@ describe("init() joiner onboarding", () => {
     ).toBe(false);
   });
 
-  it("#2b issue #204: existing .heap/ but tasks/ empty → bootstrap fallback (--yes alone, no --force)", async () => {
-    // Mirrors the exact reproduction in issue #204: first run aborted partway
-    // after writing the .heap/ skeleton but before creating bootstrap;
-    // second run uses `--yes` alone (no --force, no --skip-existing) to recover.
-    // Without the empty-tasks early-bypass at init.ts:931, this command would
-    // route through handleReinit and mis-create a joiner task.
-    const workflow = path.join(tmpDir, DIR_NAMES.WORKFLOW);
-    fs.mkdirSync(path.join(workflow, DIR_NAMES.TASKS), { recursive: true });
-    fs.mkdirSync(path.join(workflow, DIR_NAMES.SPEC), { recursive: true });
-    fs.mkdirSync(path.join(workflow, DIR_NAMES.WORKSPACE), { recursive: true });
-
-    await init({ yes: true, user: "alice" });
-
-    expect(
-      fs.existsSync(path.join(tmpDir, PATHS.TASKS, "00-bootstrap-guidelines")),
-    ).toBe(true);
-    expect(
-      fs.existsSync(path.join(tmpDir, PATHS.TASKS, "00-join-alice")),
-    ).toBe(false);
+  it.each([false, true])("recovers an interrupted skeleton without a joiner (force=%s)", async (force) => {
+    fs.mkdirSync(path.join(tmpDir, PATHS.TASKS), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, "PRD.md"), "original");
+    await init({ yes: true, user: "alice", force });
+    expect(fs.existsSync(path.join(tmpDir, PATHS.WORKFLOW_GUIDE_FILE))).toBe(true);
+    expect(fs.readFileSync(path.join(tmpDir, ".heap/mainline.md"), "utf8")).toContain("Stage: planning");
+    expect(fs.readdirSync(path.join(tmpDir, PATHS.TASKS))).toEqual([]);
   });
 
-  it("#2c issue #204 with --force: empty tasks/ also triggers bootstrap fallback (not joiner)", async () => {
-    // Same recovery scenario but with --force, which bypasses handleReinit
-    // via the original guard rather than the empty-tasks bypass. Both paths
-    // must converge on bootstrap creation.
-    const workflow = path.join(tmpDir, DIR_NAMES.WORKFLOW);
-    fs.mkdirSync(path.join(workflow, DIR_NAMES.TASKS), { recursive: true });
-    fs.mkdirSync(path.join(workflow, DIR_NAMES.SPEC), { recursive: true });
-    fs.mkdirSync(path.join(workflow, DIR_NAMES.WORKSPACE), { recursive: true });
+  it("recognizes a completed checkout without task history", async () => {
+    await init({ yes: true, user: "alice" });
+    // Mocked init_developer leaves no local identity, like a fresh clone.
+    await init({ yes: true, user: "bob" });
+    expect(fs.readdirSync(path.join(tmpDir, PATHS.TASKS))).toEqual(["00-join-bob"]);
+  });
 
-    await init({ yes: true, user: "alice", force: true });
+  it("records declared checks without executing or copying scripts and preserves edits", async () => {
+    fs.writeFileSync(path.join(tmpDir, "package.json"), JSON.stringify({
+      packageManager: "pnpm@9",
+      scripts: { test: "touch secret", lint: "eslint .", deploy: "publish" },
+    }));
+    fs.writeFileSync(path.join(tmpDir, "prd.md"), "private text");
+    await init({ yes: true, user: "alice" });
+    const file = path.join(tmpDir, ".heap/mainline.md");
+    const text = fs.readFileSync(file, "utf8");
+    expect(text).toContain("Stage: in-progress");
+    expect(text).toContain("prd.md");
+    expect(text).toContain("pnpm run test");
+    expect(text).toContain("package.json#scripts.lint");
+    expect(text).not.toMatch(/secret|deploy|private text/);
+    expect(fs.existsSync(path.join(tmpDir, "secret"))).toBe(false);
+    expect(fs.readdirSync(path.join(tmpDir, PATHS.TASKS))).toEqual([]);
+    fs.writeFileSync(file, "edited");
+    await init({ yes: true, force: true, user: "alice" });
+    expect(fs.readFileSync(file, "utf8")).toBe("edited");
+  });
 
-    expect(
-      fs.existsSync(path.join(tmpDir, PATHS.TASKS, "00-bootstrap-guidelines")),
-    ).toBe(true);
-    expect(
-      fs.existsSync(path.join(tmpDir, PATHS.TASKS, "00-join-alice")),
-    ).toBe(false);
+  it("leaves conflicts optional and never reopens archived guidance", async () => {
+    fs.writeFileSync(path.join(tmpDir, "package.json"), JSON.stringify({
+      packageManager: "yarn@4", scripts: { test: "vitest" },
+    }));
+    fs.writeFileSync(path.join(tmpDir, "pnpm-lock.yaml"), "");
+    await init({ yes: true, user: "alice" });
+    const tasks = path.join(tmpDir, PATHS.TASKS);
+    const guide = path.join(tasks, "00-bootstrap-guidelines");
+    const task = JSON.parse(fs.readFileSync(path.join(guide, "task.json"), "utf8"));
+    expect(task).toMatchObject({ status: "planning", subtasks: [], relatedFiles: ["pnpm-lock.yaml", "package.json"] });
+    expect(task.current_phase).toBeUndefined();
+    expect(task.next_action).toBeUndefined();
+    const prd = fs.readFileSync(path.join(guide, "prd.md"), "utf8");
+    expect(prd).toContain("pnpm-lock.yaml");
+    expect(prd).toContain("package.json#packageManager (yarn)");
+    expect(fs.existsSync(path.join(tmpDir, PATHS.CURRENT_TASK_FILE))).toBe(false);
+    expect(fs.readFileSync(path.join(tmpDir, ".heap/mainline.md"), "utf8")).toContain("runner unresolved");
+    const archive = path.join(tasks, "archive", "2026-12");
+    fs.mkdirSync(archive, { recursive: true });
+    fs.renameSync(guide, path.join(archive, path.basename(guide)));
+    fs.writeFileSync(path.join(tmpDir, PATHS.DEVELOPER_FILE), "alice");
+    await init({ yes: true, force: true, user: "alice" });
+    expect(fs.readdirSync(tasks)).toEqual(["archive"]);
   });
 
   it("#3 existing .heap/ + .developer → no task created", async () => {

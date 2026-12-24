@@ -81,6 +81,7 @@ program
   .option("--copilot", "Include GitHub Copilot hooks")
   .option("--dsh", "Include DeepSeek Harness (dsh) skills")
   .option("--omp", "Include Oh My Pi extension assets")
+  .option("--private", "Keep Heap files local and disable automatic commits")
   .option("--core-only", "Initialize shared framework files without a built-in platform")
   .option(
     "--with-statusline",

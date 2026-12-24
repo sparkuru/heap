@@ -209,12 +209,7 @@ describe("init() integration", () => {
     expect(fs.existsSync(path.join(tmpDir, ".heap/scripts/get_context.py"))).toBe(true);
     expect(Object.keys(loadHashes(tmpDir)).some((key) => key.startsWith(".heap/spec/"))).toBe(false);
     const task = path.join(tmpDir, ".heap/tasks/00-bootstrap-guidelines");
-    const prd = fs.readFileSync(path.join(task, "prd.md"), "utf-8");
-    const metadata = JSON.parse(fs.readFileSync(path.join(task, "task.json"), "utf-8")) as { relatedFiles: string[] };
-    expect(prd).toContain("Missing specs are valid");
-    expect(prd).toContain("trellis-spec-bootstrap");
-    expect(prd).not.toContain(".heap/spec/backend/");
-    expect(metadata.relatedFiles).toEqual([]);
+    expect(fs.existsSync(task)).toBe(false);
     expect(fs.readFileSync(path.join(tmpDir, ".heap/config.yaml"), "utf-8")).not.toMatch(/^registry:\s*$/m);
 
     await update({ force: true });
@@ -317,8 +312,7 @@ describe("init() integration", () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(fs.existsSync(path.join(tmpDir, ".heap/spec"))).toBe(false);
-    const metadata = JSON.parse(fs.readFileSync(path.join(tmpDir, ".heap/tasks/00-bootstrap-guidelines/task.json"), "utf-8")) as { relatedFiles: string[] };
-    expect(metadata.relatedFiles).toEqual([]);
+    expect(fs.readdirSync(path.join(tmpDir, PATHS.TASKS))).toEqual([]);
     expect(fs.readFileSync(path.join(tmpDir, ".heap/config.yaml"), "utf-8")).toContain("packages:");
   });
 
@@ -1194,49 +1188,16 @@ describe("init() integration", () => {
     expect(fs.readFileSync(configPath, "utf-8")).toBe(before);
   });
 
-  it("#15 monorepo: bootstrap task references per-package spec paths", async () => {
+  it("#15 monorepo: specs do not require a bootstrap task", async () => {
     setupPnpmWorkspace(tmpDir, [
       { rel: "packages/core", name: "core" },
       { rel: "packages/ui", name: "ui" },
     ]);
-
     await init({ yes: true, user: "dev" });
-
-    const taskDir = path.join(tmpDir, PATHS.TASKS, "00-bootstrap-guidelines");
-    expect(fs.existsSync(taskDir)).toBe(true);
-
-    const taskJson = JSON.parse(
-      fs.readFileSync(path.join(taskDir, "task.json"), "utf-8"),
-    );
-
-    // task.json.subtasks is canonical string[] (child task dir names);
-    // per-package checklist items now live in prd.md as markdown checkboxes.
-    expect(Array.isArray(taskJson.subtasks)).toBe(true);
-    expect(taskJson.subtasks).toEqual([]);
-
-    // Canonical shape: legacy current_phase / next_action must NOT appear
-    expect(taskJson.current_phase).toBeUndefined();
-    expect(taskJson.next_action).toBeUndefined();
-
-    // relatedFiles point to spec/<name>/
-    expect(taskJson.relatedFiles).toContain(".heap/spec/core/");
-    expect(taskJson.relatedFiles).toContain(".heap/spec/ui/");
-
-    // prd.md mentions packages + renders per-package checklist items
-    const prd = fs.readFileSync(path.join(taskDir, "prd.md"), "utf-8");
-    const expectedPythonCmd =
-      process.platform === "win32" ? "python" : "python3";
-    expect(prd).toContain("core");
-    expect(prd).toContain("ui");
-    expect(prd).toContain("spec/");
-    expect(prd).toContain("- [ ] Fill guidelines for core");
-    expect(prd).toContain("- [ ] Fill guidelines for ui");
-    expect(prd).toContain(
-      `${expectedPythonCmd} ./.heap/scripts/task.py finish`,
-    );
-    expect(prd).toContain(
-      `${expectedPythonCmd} ./.heap/scripts/task.py archive 00-bootstrap-guidelines`,
-    );
+    for (const name of ["core", "ui"]) {
+      expect(fs.existsSync(path.join(tmpDir, PATHS.SPEC, name))).toBe(true);
+    }
+    expect(fs.readdirSync(path.join(tmpDir, PATHS.TASKS))).toEqual([]);
   });
 
   it("#16 --no-monorepo skips detection even with workspace config", async () => {
@@ -2186,8 +2147,6 @@ describe("init() integration", () => {
   });
 
   it("#28 reinit add-platform: statusLine confirm fires for newly added claude", async () => {
-    // user is required so the bootstrap task is created — otherwise the second
-    // init routes through the aborted-init recovery instead of handleReinit
     await init({ yes: true, codex: true, user: "alice" });
     expect(fs.existsSync(path.join(tmpDir, ".claude"))).toBe(false);
 
@@ -2344,15 +2303,14 @@ describe("init() integration", () => {
     const config = ".heap/config.yaml";
     fs.appendFileSync(path.join(tmpDir, config), "\n# local edit\n");
     fs.rmSync(path.join(tmpDir, PATHS.TASKS), { recursive: true, force: true });
+    fs.writeFileSync(path.join(tmpDir, PATHS.DEVELOPER_FILE), "alice");
 
     await init({ yes: true, dsh: true, user: "alice" });
 
     const hashes = loadHashes(tmpDir);
     expect(hashes[config]).toBe(before[config]);
     expect(isTemplateModified(tmpDir, config, hashes)).toBe(true);
-    expect(fs.readdirSync(path.join(tmpDir, PATHS.TASKS)).length).toBeGreaterThan(
-      0,
-    );
+    expect(fs.readdirSync(path.join(tmpDir, PATHS.TASKS))).toEqual([]);
   });
 
   it("#620 force reinit records actual overwrites without discarding untouched platforms", async () => {
