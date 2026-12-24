@@ -17,7 +17,7 @@
 
 ## P2 初始化体验
 
-- 04 [让 heap init 适应项目阶段](../12-23-p2-heap-init/prd.md) — 融合 Trellis Plus 的项目检查、PRD 导入、规则和主线建立，减少 00-bootstrap-guidelines 的人工处理。
+- 04 [让 heap init 适应项目阶段](../archive/2026-12/12-23-p2-heap-init/prd.md) — 融合 Trellis Plus 的项目检查、PRD 导入、规则和主线建立，减少 00-bootstrap-guidelines 的人工处理。
 - 05 [前端项目初始化](../12-23-p2-heap-frontend/prd.md) — 让前端项目选择设计参考、交互规范及浏览器验证能力。
 
 ## P3 日常工作体验
@@ -38,7 +38,7 @@
 
 ## 已归档
 
-- 07 已合并至 [04 的私有初始化模式](../12-23-p2-heap-init/prd.md)。
+- 07 已合并至 [04 的私有初始化模式](../archive/2026-12/12-23-p2-heap-init/prd.md)。
 - 08 MCP 已否决。
 - 17 已取消压缩后对话恢复的新增需求，保留现有 mem。
 - 18 已完成 [README 架构目录树](../../../readme.md#architecture)。
@@ -69,3 +69,4 @@
 01 部分完成 · 28d16e4c · 四项候选已筛选，URL pending reproduction。15 和 16 保持已归档。继续 02，不关闭 01。
 02 implemented · 6877b26d · [安装、隔离、回归和兼容限制](../archive/2026-12/12-23-p1-heap-identity/verification.md)。继续 03。
 03 implemented · bda3e818 · [真实项目迁移、回滚与平台限制](../archive/2026-12/12-23-p1-heap-migration/verification.md)。P1 两项完成，项目独立使用 heap，本仓库保留原调度框架。P0 URL 仍待复现。继续 04。
+04 implemented · 9f65bcba · [按需引导、私有模式及兼容限制](../archive/2026-12/12-23-p2-heap-init/verification.md)。继续 05。
