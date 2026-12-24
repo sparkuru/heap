@@ -6,7 +6,7 @@
  */
 
 import { existsSync, readFileSync, appendFileSync, readdirSync, realpathSync, statSync, lstatSync } from "fs"
-import { isAbsolute, join, relative } from "path"
+import { isAbsolute, join, relative, sep } from "path"
 import { platform } from "os"
 import { execSync } from "child_process"
 import { createHash } from "crypto"
@@ -257,22 +257,22 @@ function readFileBytes(basePath, filePath) {
 }
 
 /** Read a JSONL-referenced file, apply the per-file cap, then budget it. */
-function materializeFile(basePath, filePath, reason, limits, budget) {
+function materializeFile(basePath, filePath, reason, limits, budget, displayPath = filePath) {
   const data = readFileBytes(basePath, filePath)
   if (data === null) return null
 
   const size = data.length
   if (isBinaryContent(data)) {
-    const notice = binaryNotice(filePath, size, reason)
+    const notice = binaryNotice(displayPath, size, reason)
     budget.add(Buffer.byteLength(notice, "utf-8"))
     return notice
   }
   const cap = limits.max_file_bytes
   const truncated = truncateUtf8(data, cap)
   let content = truncated.toString("utf-8")
-  if (truncated.length < size) content += truncateNotice(filePath, cap)
+  if (truncated.length < size) content += truncateNotice(displayPath, cap)
 
-  return budgetedBlock(budget, filePath, filePath, content, reason, size)
+  return budgetedBlock(budget, displayPath, displayPath, content, reason, size)
 }
 
 /**
@@ -295,7 +295,8 @@ function materializeDirectory(basePath, dirPath, reason, limits, budget, maxFile
 
   for (const filename of files.slice(0, maxFiles)) {
     const relativePath = join(dirPath, filename)
-    const block = materializeFile(basePath, relativePath, reason, limits, budget)
+    const displayPath = relativePath.split(sep).join("/")
+    const block = materializeFile(basePath, relativePath, reason, limits, budget, displayPath)
     if (block) blocks.push(block)
   }
   return blocks

@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { join, win32 } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   contextCollector,
   isTrellisSubagent,
@@ -1625,6 +1625,53 @@ describe("opencode context injection limits (issue #441)", () => {
         "[Trellis: truncated at 32768 bytes — read big.txt for the full content]",
       );
     });
+
+    it("reads native Windows paths but displays slashes for directory entries", async () => {
+      const read = vi.fn(() => Buffer.from("abcdef"));
+      vi.resetModules();
+      vi.doMock("path", () => win32);
+      vi.doMock("fs", () => ({
+        statSync: (path: string) => ({
+          isDirectory: () => path === "C:\\repo\\docs\\refs\\",
+          isFile: () => path === "C:\\repo\\docs\\refs\\a.md",
+        }),
+        readdirSync: () => ["a.md"],
+        readFileSync: read,
+      }));
+      try {
+        const { materializeDirectory, ContextBudget } =
+          await import("../../src/templates/opencode/lib/trellis-context.js");
+        const blocks = materializeDirectory(
+          "C:\\repo",
+          "docs/refs/",
+          "reference dir",
+          { max_file_bytes: 3 },
+          new ContextBudget(0),
+        );
+        expect(read).toHaveBeenCalledWith("C:\\repo\\docs\\refs\\a.md");
+        expect(blocks).toEqual([
+          "=== docs/refs/a.md ===\nabc\n[Trellis: truncated at 3 bytes — read docs/refs/a.md for the full content]",
+        ]);
+      } finally {
+        vi.doUnmock("fs");
+        vi.doUnmock("path");
+        vi.resetModules();
+      }
+    });
+
+    it.skipIf(process.platform === "win32")(
+      "preserves literal backslashes in POSIX filenames",
+      async () => {
+        mkdirSync(join(dir, "refs"));
+        writeFileSync(join(dir, "refs", "a\\b.md"), "literal");
+        writeJsonlEntries([
+          { file: "refs/", type: "directory", reason: "reference dir" },
+        ]);
+        expect(await runImplementHook()).toContain(
+          "=== refs/a\\b.md ===\nliteral",
+        );
+      },
+    );
 
     it("directory entries respect the per-file cap and only inline .md files", async () => {
       mkdirSync(join(dir, "refdir"), { recursive: true });
