@@ -22,7 +22,7 @@ Heap
 │   ├── Journals         Record progress across sessions
 │   ├── Sessions         Keep parallel agents on separate tasks
 │   ├── Todo             Capture and close ideas without switching tasks
-│   └── [P3] Handoff     Resume with another agent using HANDOFF.md
+│   └── Handoff          Resume with another agent using HANDOFF.md
 ├── Run a workflow
 │   ├── Templates        Reuse a saved workflow for a new task
 │   ├── [P3] Testing     Skip the test step when appropriate
@@ -77,6 +77,10 @@ Use `heap init --frontend-tools impeccable,playwright` to generate `.heap/fronte
 ## Project ideas
 
 Use `heap todo add "Review keyboard shortcuts"` to record an idea without switching tasks. `heap todo` lists pending ideas. `heap todo done <id>` uses the full ID and keeps the entry in `heap todo list --all`. Handled ideas can include proposals you declined. Files in `.heap/todo/` can be shared through Git in ordinary projects. Heap never stages them during capture.
+
+## Agent handoff
+
+Run `heap handoff` to create `HANDOFF.md` in the current task. Fill in the progress, blockers, decisions, checks and next action. Update an existing note directly. Run `heap continue` to compare it with the current task and Git state. In a new session use `heap continue --task <directory-name>`. Neither command switches tasks. Verify the evidence before acting on any notes.
 
 ## uninstall
 
