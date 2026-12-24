@@ -1,10 +1,12 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { registerForkCommand, runFork } from "../../src/commands/fork.js";
+import { VERSION } from "../../src/constants/version.js";
 import { ledger } from "../../src/utils/fork-store.js";
 
 const cwd = process.cwd();
@@ -60,6 +62,49 @@ afterEach(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
   vi.restoreAllMocks();
 });
+const bin = fileURLToPath(new URL("../../bin/heap.js", import.meta.url));
+function heap(...args: string[]) {
+  return spawnSync(process.execPath, [bin, ...args], {
+    cwd: tmp,
+    encoding: "utf8",
+  });
+}
+const forkInit = [
+  "fork",
+  "init",
+  "--base",
+  init.base,
+  "--upstream",
+  init.upstream,
+  "--version",
+];
+
+it("persists the fork version and reads it in a separate review process", () => {
+  const origin = { type: "init", version: "fork-v1" };
+  const result = heap(...forkInit, origin.version);
+  expect(result.status, result.stderr).toBe(0);
+  expect(JSON.parse(result.stdout)).toMatchObject(origin);
+  expect(ledger().history).toMatchObject([origin]);
+
+  const review = heap("fork", "review");
+  expect(review.status, review.stderr).toBe(0);
+  expect(JSON.parse(review.stdout)).toMatchObject({ type: "review", origin });
+});
+
+it("rejects a missing fork version label before recording history", () => {
+  const result = heap(...forkInit);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("--version <label>");
+  expect(result.stderr).toContain("argument missing");
+  expect(fs.existsSync(".heap/fork")).toBe(false);
+});
+
+it.each(["--version", "-v"])("prints the CLI version for heap %s", (flag) => {
+  const result = heap(flag);
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout.trim()).toBe(VERSION);
+});
+
 it("captures HEAD intent once, compares both sides and preserves staged and unstaged work", () => {
   const program = new Command();
   registerForkCommand(program);

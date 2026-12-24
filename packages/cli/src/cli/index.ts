@@ -79,6 +79,8 @@ const program = new Command();
 
 program
   .name("heap")
+  // Leave options after the command name to that command (e.g. fork init --version).
+  .enablePositionalOptions()
   .description(
     "AI-assisted development workflow framework for coding agents",
   )
