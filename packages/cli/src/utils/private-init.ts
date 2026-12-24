@@ -131,13 +131,24 @@ export function preparePrivateInit(
         throw new Error(`Nested repository: ${parent}`);
     }
   }
-  if (
-    process.env.GIT_DIR ||
-    process.env.GIT_WORK_TREE ||
-    process.env.GIT_COMMON_DIR ||
-    process.env.GIT_INDEX_FILE
-  )
-    throw new Error("Unsafe Git environment overrides");
+  const overrides = [
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_CONFIG_COUNT",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_LITERAL_PATHSPECS",
+    "GIT_GLOB_PATHSPECS",
+    "GIT_NOGLOB_PATHSPECS",
+    "GIT_ICASE_PATHSPECS",
+  ].filter((key) => process.env[key] !== undefined);
+  if (overrides.length)
+    throw new Error(
+      `Unsafe Git environment overrides: ${overrides.join(", ")}. Unset them in a clean process and retry.`,
+    );
   const rules = targets.map((name) =>
     name === ".heap" ? "/.heap/" : "/" + name,
   );
@@ -147,18 +158,19 @@ export function preparePrivateInit(
     (file) =>
       !Object.hasOwn(hashes, file) || isTemplateModified(root, file, hashes),
   );
-  const guidance = [
-    "Do not run git add. Review each output below, including all contents of .heap/.",
-    "For confirmed private outputs only, manually add the corresponding lines to .git/info/exclude and verify each with git check-ignore -v before staging.",
-    ...rules,
-  ].join("\n");
+  const guidance = (outputs: string[]): string =>
+    [
+      "Do not run git add. Review each output below, including all contents of any listed directory.",
+      "For confirmed private outputs only, manually add the corresponding lines to .git/info/exclude and verify each with git check-ignore -v before staging.",
+      ...outputs,
+    ].join("\n");
   const top = git(root, ["rev-parse", "--show-toplevel"]);
   if (top === null) {
     if (unverified.length)
       throw new Error(`Existing user files: ${unverified.join(", ")}`);
     console.warn(
       "No Git repository. Protection is not automatic after git init.\n" +
-        guidance,
+        guidance(rules),
     );
     return;
   }
@@ -174,10 +186,25 @@ export function preparePrivateInit(
   }
   const relative = ".git/info/exclude";
   const exclude = path.join(root, relative);
-  const snapshot = inspect(root, relative)
-    ? captureFileAccessSnapshot(exclude)
-    : undefined;
-  const original = snapshot ? fs.readFileSync(exclude) : Buffer.alloc(0);
+  function protectionError(cause: unknown, outputs: string[]): Error {
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    return new Error(
+      `Cannot protect private outputs via ${relative}: ${detail}\n` +
+        "Treat the listed paths as unprotected until verified.\n" +
+        guidance(outputs),
+      { cause },
+    );
+  }
+  let snapshot;
+  let original: Buffer;
+  try {
+    snapshot = inspect(root, relative)
+      ? captureFileAccessSnapshot(exclude)
+      : undefined;
+    original = snapshot ? fs.readFileSync(exclude) : Buffer.alloc(0);
+  } catch (cause) {
+    throw protectionError(cause, rules);
+  }
   const lines = original.toString().split(/\r?\n/);
   const problems: string[] = [];
   const head = git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]);
@@ -206,7 +233,7 @@ export function preparePrivateInit(
     );
   if (repeat && !lines.includes("/.heap/") && !verifiedInstall)
     problems.push("Cannot verify existing .heap ownership");
-  if (repeat && problems.length && !tracked) problems.push(guidance);
+  if (repeat && problems.length && !tracked) problems.push(guidance(rules));
   const matches =
     git(
       root,
@@ -223,16 +250,23 @@ export function preparePrivateInit(
   const missing = rules.filter((rule) => !lines.includes(rule));
   if (!missing.length) return;
   const newline = original.length && original.at(-1) !== 10 ? "\n" : "";
-  fs.mkdirSync(path.dirname(exclude), { recursive: true });
-  writeFileAtomic(
-    exclude,
-    Buffer.concat([original, Buffer.from(newline + missing.join("\n") + "\n")]),
-    snapshot
-      ? {
-          requireExisting: true,
-          expectedIdentity: snapshot.identity,
-          expectedAccessFingerprint: snapshot.fingerprint,
-        }
-      : { requireMissing: true },
-  );
+  try {
+    fs.mkdirSync(path.dirname(exclude), { recursive: true });
+    writeFileAtomic(
+      exclude,
+      Buffer.concat([
+        original,
+        Buffer.from(newline + missing.join("\n") + "\n"),
+      ]),
+      snapshot
+        ? {
+            requireExisting: true,
+            expectedIdentity: snapshot.identity,
+            expectedAccessFingerprint: snapshot.fingerprint,
+          }
+        : { requireMissing: true },
+    );
+  } catch (cause) {
+    throw protectionError(cause, missing);
+  }
 }

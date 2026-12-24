@@ -39,6 +39,11 @@ export async function channelSend(
     ...(to !== undefined ? { to: to.length === 1 ? to[0] : to } : {}),
     ...(deliveryMode !== undefined ? { deliveryMode } : {}),
     origin: "cli",
+    onUndeliverable({ messageSeq, targetWorker, reason }) {
+      console.error(
+        `Message #${messageSeq} recorded. Undeliverable to ${JSON.stringify(targetWorker)} (${reason}).`,
+      );
+    },
   });
   console.log(JSON.stringify(event));
 }

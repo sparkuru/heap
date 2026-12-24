@@ -29,7 +29,10 @@ import {
   channelTitleSet,
 } from "../../src/commands/channel/title.js";
 import { channelThreadPost } from "../../src/commands/channel/threads.js";
-import { readChannelEvents } from "../../src/commands/channel/store/events.js";
+import {
+  appendEvent,
+  readChannelEvents,
+} from "../../src/commands/channel/store/events.js";
 import { matchesEventFilter } from "../../src/commands/channel/store/filter.js";
 import {
   channelRoot,
@@ -222,6 +225,7 @@ describe("channel storage and forum channels", () => {
   it("writes undeliverable events for strict CLI delivery mode", async () => {
     await createChannel("strict-send", { by: "main" });
 
+    vi.mocked(console.log).mockClear();
     await channelSend("strict-send", {
       as: "main",
       text: "hello",
@@ -233,6 +237,13 @@ describe("channel storage and forum channels", () => {
       "strict-send",
       projectKey(projectDir),
     );
+    expect(vi.mocked(console.log).mock.calls).toEqual([
+      [JSON.stringify(events[1])],
+    ]);
+    expect(vi.mocked(console.error).mock.calls).toEqual([
+      ['Message #2 recorded. Undeliverable to "ghost" (worker-unknown).'],
+    ]);
+    expect(console.error).toHaveBeenCalledBefore(console.log);
     expect(events.at(-1)).toMatchObject({
       kind: "undeliverable",
       targetWorker: "ghost",
@@ -240,6 +251,40 @@ describe("channel storage and forum channels", () => {
       reason: "worker-unknown",
       origin: "cli",
     });
+  });
+
+  it("reports only failed targets for mixed CLI delivery", async () => {
+    await createChannel("mixed", { by: "main" });
+    for (const as of ["live", "stopped"]) {
+      await appendEvent("mixed", { kind: "spawned", by: "main", as });
+    }
+    await appendEvent("mixed", {
+      kind: "killed",
+      by: "main",
+      worker: "stopped",
+      reason: "explicit-kill",
+    });
+    await channelSend("mixed", {
+      as: "main",
+      text: "hello",
+      to: "live,stopped,ghost",
+      deliveryMode: "requireRunningWorker",
+    });
+    expect(vi.mocked(console.error).mock.calls).toEqual([
+      ['Message #5 recorded. Undeliverable to "stopped" (worker-terminal).'],
+      ['Message #5 recorded. Undeliverable to "ghost" (worker-unknown).'],
+    ]);
+  });
+
+  it.each([
+    { mode: "default", options: { to: "ghost" } },
+    { mode: "broadcast", options: { deliveryMode: "requireRunningWorker" } },
+  ])("keeps $mode CLI delivery silent on stderr", async ({ options }) => {
+    await createChannel("silent", { by: "main" });
+    await channelSend("silent", { as: "main", text: "hello", ...options });
+    expect(console.error).not.toHaveBeenCalled();
+    const events = await readChannelEvents("silent", projectKey(projectDir));
+    expect(events.map((event) => event.kind)).toEqual(["create", "message"]);
   });
 
   it("posts thread event text from a file with send-compatible trimming", async () => {

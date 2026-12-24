@@ -134,6 +134,53 @@ it("keeps all six integrations, update copies, archives and journals out of a di
   expect(state()).toEqual(before);
 }, 30000);
 
+it("stops at a failed exclude rename and reports only missing rules", async () => {
+  dirtyRepo();
+  write(exclude, "# local rules\n/AGENTS.md");
+  const state = () => [
+    git("rev-parse", "HEAD"),
+    fs.readFileSync(file(".git/index")),
+    read("source.txt"),
+    read("prd.md"),
+    read(exclude),
+  ];
+  const before = state();
+  const cause = new Error("ENOSPC: exclude rename failed");
+  const rename = fs.renameSync;
+  vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+    if (to === file(exclude)) throw cause;
+    rename(from, to);
+  });
+  const result = init({ ...setup, claude: true, withStatusline: true });
+  await expect(result).rejects.toMatchObject({ cause });
+  await expect(result).rejects.toThrow(
+    /ENOSPC: exclude rename failed[\s\S]*unprotected[\s\S]*Do not run git add[\s\S]*manually add[\s\S]*git check-ignore -v/,
+  );
+  await expect(result).rejects.toThrow("/.heap/");
+  await expect(result).rejects.toThrow("/.claude/hooks/statusline.py");
+  await expect(result).rejects.not.toThrow(/\n\/AGENTS\.md$/m);
+  expect(state()).toEqual(before);
+  for (const name of [".heap", ".claude", "AGENTS.md"])
+    expect(fs.existsSync(file(name))).toBe(false);
+});
+
+it.each([
+  "GIT_COMMON_DIR",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_CONFIG_COUNT",
+  "GIT_GLOB_PATHSPECS",
+])("rejects %s even when empty before changing excludes", async (key) => {
+  git("init", "-q");
+  const before = read(exclude);
+  vi.stubEnv(key, "");
+  await expect(init({ ...setup, coreOnly: true })).rejects.toThrow(
+    `Unsafe Git environment overrides: ${key}`,
+  );
+  expect(read(exclude)).toBe(before);
+  expect(fs.existsSync(file(".heap"))).toBe(false);
+});
+
 it("protects a core-only non-Git installation after git init and when adding platforms", async () => {
   write("prd.md", "# Local plan");
   const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);

@@ -44,7 +44,7 @@ export async function sendMessage(
     const registry = reduceWorkerRegistry(events);
     const failures = classifyDelivery(registry, targets, mode);
     for (const failure of failures) {
-      await appendEvent(
+      const recorded = await appendEvent(
         opts.channel,
         {
           kind: "undeliverable",
@@ -62,6 +62,9 @@ export async function sendMessage(
         },
         ref.project,
       );
+      if (recorded.kind === "undeliverable") {
+        opts.onUndeliverable?.(recorded);
+      }
     }
   }
 

@@ -1,3 +1,4 @@
+import type { UndeliverableChannelEvent } from "../internal/store/events.js";
 import type { DeliveryMode } from "../internal/store/delivery.js";
 import type {
   ChannelScope,
@@ -47,6 +48,8 @@ export interface SendMessageOptions
    * workers that fail the selected condition.
    */
   deliveryMode?: DeliveryMode;
+  /** Called after each strict failure is recorded or reused on replay. */
+  onUndeliverable?: (event: UndeliverableChannelEvent) => void;
 }
 
 export interface PostThreadOptions
