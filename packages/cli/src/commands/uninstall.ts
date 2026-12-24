@@ -58,10 +58,10 @@ function planAgentsChange(cwd: string): AgentsChange | null {
   let changed = false;
   while (true) {
     const start = original.indexOf(startMarker, position);
-    if (start < 0) break;
-    const end = original.indexOf(endMarker, start + startMarker.length);
+    const end = original.indexOf(endMarker, position);
+    if (start < 0 && end < 0) break;
     const nested = original.indexOf(startMarker, start + startMarker.length);
-    if (end < 0 || (nested >= 0 && nested < end)) {
+    if (start < 0 || end < start || (nested >= 0 && nested < end)) {
       throw new Error(
         `Cannot remove an incomplete or nested Trellis block in ${FILE_NAMES.AGENTS}.`,
       );
@@ -114,7 +114,8 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
 
   const cwd = process.cwd();
   const frameworkDir = path.join(cwd, DIR_NAMES.WORKFLOW);
-  if (!fs.existsSync(frameworkDir)) {
+  const framework = fs.lstatSync(frameworkDir, { throwIfNoEntry: false });
+  if (!framework) {
     console.log(
       chalk.gray(
         `Trellis is not installed (no ${DIR_NAMES.WORKFLOW}/ directory found).`,
@@ -123,6 +124,11 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
     return;
   }
 
+  if (!framework.isDirectory()) {
+    throw new Error(
+      `Cannot uninstall: ${DIR_NAMES.WORKFLOW} is not a directory.`,
+    );
+  }
   const agents = planAgentsChange(cwd);
   console.log(chalk.bold("\nTrellis uninstall plan\n"));
   console.log(
@@ -183,6 +189,16 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
     }
   }
 
+  const current = fs.lstatSync(frameworkDir);
+  if (
+    !current.isDirectory() ||
+    current.dev !== framework.dev ||
+    current.ino !== framework.ino
+  ) {
+    throw new Error(
+      `${DIR_NAMES.WORKFLOW} changed while uninstall was being prepared; no files were removed.`,
+    );
+  }
   if (agents) {
     const snapshot = captureFileAccessSnapshot(agents.path);
     if (!fs.readFileSync(agents.path).equals(agents.original)) {

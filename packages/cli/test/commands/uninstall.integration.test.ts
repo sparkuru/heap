@@ -146,17 +146,36 @@ describe("uninstall", () => {
     );
   });
 
-  it("refuses an incomplete managed block before removing the framework", async () => {
-    fs.mkdirSync(path.join(project, DIR_NAMES.WORKFLOW));
-    writeProjectFile(
-      "AGENTS.md",
-      `notes\n${TRELLIS_BLOCK_START}\nincomplete\n`,
-    );
-    await expect(uninstall({ yes: true })).rejects.toThrow(
-      /incomplete or nested/,
-    );
-    expect(fs.existsSync(path.join(project, DIR_NAMES.WORKFLOW))).toBe(true);
+  it("preserves a user file occupying the framework path", async () => {
+    writeProjectFile(DIR_NAMES.WORKFLOW, "user data");
+    const before = snapshotTree(project);
+    await expect(uninstall({ yes: true })).rejects.toThrow(/not a directory/);
+    expect(snapshotTree(project)).toEqual(before);
   });
+
+  it("refuses to delete a different directory after confirmation", async () => {
+    const root = path.join(project, DIR_NAMES.WORKFLOW);
+    fs.mkdirSync(root);
+    vi.mocked(inquirer.prompt).mockImplementationOnce(async () => {
+      fs.renameSync(root, path.join(project, "original"));
+      writeProjectFile(`${DIR_NAMES.WORKFLOW}/notes`, "keep me");
+      return { proceed: true };
+    });
+    await expect(uninstall({})).rejects.toThrow(/changed while uninstall/);
+    expect(fs.readFileSync(path.join(root, "notes"), "utf8")).toBe("keep me");
+  });
+
+  it.each([TRELLIS_BLOCK_START, TRELLIS_BLOCK_END])(
+    "refuses an unmatched %s before removing the framework",
+    async (marker) => {
+      fs.mkdirSync(path.join(project, DIR_NAMES.WORKFLOW));
+      writeProjectFile("AGENTS.md", `notes\n${marker}\nincomplete\n`);
+      await expect(uninstall({ yes: true })).rejects.toThrow(
+        /incomplete or nested/,
+      );
+      expect(fs.existsSync(path.join(project, DIR_NAMES.WORKFLOW))).toBe(true);
+    },
+  );
 
   it.skipIf(process.platform === "win32")(
     "does not follow an AGENTS.md symlink",

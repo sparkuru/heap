@@ -19,7 +19,8 @@
 | --- | --- |
 | Complete managed block with user text before or after it | Remove the block; preserve the user's exact bytes. |
 | Missing/empty receipt | Uninstall still works. |
-| Incomplete or nested managed block | Fail before removing the framework directory. |
+| Incomplete, nested or unmatched managed markers, including an isolated end marker | Fail before removing the framework directory. |
+| Framework path is a symlink or ordinary file, or its device/inode changed during confirmation | Refuse before modifying AGENTS.md or deleting the directory. This check cannot prevent replacement after the last lookup. |
 | `AGENTS.md` is a symlink or non-regular file | Refuse to edit it and leave the framework in place. |
 | File changes after planning | Refuse replacement and leave the framework in place. |
 | Uncommitted framework data with `--yes` | Refuse unless the explicit dirty-uninstall override is set. |

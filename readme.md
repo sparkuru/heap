@@ -32,7 +32,7 @@ Heap
 │       └── [P5] Import  Set milestones and track progress in another project
 └── Maintain a project
     ├── Update           Refresh installed templates
-    ├── [P0] Cleanup     Preserve user configuration during uninstall
+    ├── Cleanup          Keep platform files during uninstall
     ├── [P1] Migrate     Move Trellis projects to the heap CLI and .heap/
     └── [P4] Fork        Track local changes across upstream syncs
         ├── [P4] Review  Choose what to keep, adapt or drop
@@ -60,6 +60,13 @@ your-project/                 # after init, with Codex as an example
     ├── tasks/                # requirements, plans and archived tasks
     └── workspace/            # developer journals
 ```
+
+## uninstall
+
+`trellis uninstall` deletes the entire `.trellis/` directory, including specs,
+tasks, journals and memory. Back up anything you want to keep first.
+It removes managed blocks from the root `AGENTS.md` and keeps platform files.
+Review any remaining hooks that refer to scripts under `.trellis/`.
 
 ## Workflows for individual tasks
 
