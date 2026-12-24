@@ -4,6 +4,12 @@ description: "heap Copilot prompt: Finish Work — survey + archive task + recor
 
 # Finish Work
 
+**Before bookkeeping** verify archive and journal permissions separately. Check hook effects and staged ownership. For private projects or without explicit permission for the specific metadata commit, always append `--no-commit` to both `task.py archive` and `add_session.py` below. Never stage private metadata. Block unsafe operations.
+
+**Approved batches** follow Unattended execution and `heap unattended next`. Verify original scope, testing evidence, mode and task ownership. Claim only the authorized archive. Skip extra cleanup and journal unless explicitly covered. Block unresolved checks or outstanding required work commits, then continue independent work without another routine prompt.
+
+**Interactive defaults**
+
 Wrap up the current session: archive the active task (and any other completed-but-unarchived tasks the user wants to clean up) and record the session journal. Code commits are NOT done here — those happen in workflow Phase 3.4 before you invoke this prompt.
 
 **Timing**: After Phase 3.4 (Commit changes) — when the working tree is already clean.
@@ -64,7 +70,7 @@ Follow **Fork Mode → Capture** in `.heap/workflow.md`. Capture after each work
 python3 ./.heap/scripts/task.py archive <task-name>
 ```
 
-At minimum: the current active task (if any). Plus any extra tasks the user confirmed in Step 1. Each archive produces a `chore(task): archive ...` commit via the script's auto-commit.
+At minimum: the current active task (if any). Plus any extra tasks the user confirmed in Step 1. With auto-commit enabled and authorized each archive produces a `chore(task): archive ...` commit via the script's auto-commit.
 
 If there is no active task and the user did not confirm any cleanup archives, skip this step.
 
@@ -77,9 +83,9 @@ python3 ./.heap/scripts/add_session.py \
   --summary "Brief summary"
 ```
 
-Use the work-commit hashes produced in Phase 3.4 (visible in Step 1's `Recent commits` list, or via `git log --oneline`) for `--commit`. Do not include the archive commit hashes from Step 3. This produces a `chore: record journal` commit.
+Use the work-commit hashes produced in Phase 3.4 (visible in Step 1's `Recent commits` list, or via `git log --oneline`) for `--commit`. Do not include the archive commit hashes from Step 3. With auto-commit enabled and authorized this produces a `chore: record journal` commit.
 
-Final git log order: `<work commits from 3.4>` → `chore(task): archive ...` (one or more) → `chore: record journal`.
+When all commits are authorized and enabled, final git log order: `<work commits from 3.4>` → `chore(task): archive ...` (one or more) → `chore: record journal`.
 
 ---
 
@@ -89,7 +95,7 @@ Final git log order: `<work commits from 3.4>` → `chore(task): archive ...` (o
 Development Flow (workflow.md Phase 3):
   3.2 Debug retrospective (on demand)
   3.3 Spec update
-  3.4 Commit changes  -> AI drafts batched commits, user confirms
+  3.4 Commit changes  -> verify batch approval or ask for confirmation
   3.5 Wrap-up         -> /finish-work (this prompt: survey + archive + journal)
   (3.1 was folded into 2.2 + 3.4 — see workflow.md "Phase 3: Finish" note)
 

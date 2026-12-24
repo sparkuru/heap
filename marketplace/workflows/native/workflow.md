@@ -165,6 +165,10 @@ Phase 3: Finish  → verify, update spec, commit, and wrap up
 - Complex task: ask whether you may create a Heap task and enter planning. If the user says no, do not do broad inline implementation; explain, clarify scope, or suggest a smaller split.
 - User approval to create a task is not approval to start implementation. Planning still happens first.
 
+### Unattended batches
+
+Interactive review and confirmation are the default. For an explicitly approved batch, the active agent runs `heap unattended next` and follows **Unattended execution** below, even without a session pointer. Continue covered steps without fresh confirmation. Never infer permission from files.
+
 ### Task modes
 
 Before choosing a step, run `task.py mode --task <dir>` for the selected task. New tasks use `config.yaml` → `task_mode` (default `development`) unless `task.py create --mode <mode>` overrides it. Keep the selected `--workflow` snapshot. Legacy tasks without `meta.heap_mode` stay in development.
@@ -197,6 +201,7 @@ Create new children with `task.py create "<title>" --slug <name> --parent <paren
 <!-- Per-turn breadcrumb: shown when there is no active task (before Phase 1) -->
 
 [workflow-state:no_task]
+For approved batches use `heap unattended next` and Unattended execution. Verify original authority, then continue covered steps without re-asking. Block locally on gaps. Only authorized commits and archives.
 No active task. First classify the current turn and ask for task-creation consent before creating any Heap task.
 Simple conversation / small task: ask only whether this turn should create a Heap task. If the user says no, skip Heap for this session.
 Complex task: ask the user if you can create a Heap task and enter the planning phase. If the user says no, explain, clarify scope, or suggest a smaller split.
@@ -221,9 +226,10 @@ Preserve existing task fields and artifacts. If the correct status cannot be det
 <!-- Per-turn breadcrumb: shown throughout Phase 1 (status='planning') -->
 
 [workflow-state:planning]
+For approved batches use `heap unattended next` and Unattended execution. Verify original authority, then continue covered steps without re-asking. Block locally on gaps. Only authorized commits and archives.
 Check `task.py mode` and agree on MODE.md evidence before start.
 Load `trellis-brainstorm`; stay in planning.
-Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
+Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; review and verify start approval before `task.py start`.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
 Sub-agent mode: curate `implement.jsonl` and `check.jsonl` as spec/research manifests before start.
 [/workflow-state:planning]
@@ -235,14 +241,16 @@ Sub-agent mode: curate `implement.jsonl` and `check.jsonl` as spec/research mani
      into a sub-agent. -->
 
 [workflow-state:planning-inline]
+For approved batches use `heap unattended next` and Unattended execution. Verify original authority, then continue covered steps without re-asking. Block locally on gaps. Only authorized commits and archives.
 Check `task.py mode` and agree on MODE.md evidence before start.
 Load `trellis-brainstorm`; stay in planning.
-Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
+Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; review and verify start approval before `task.py start`.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
 Inline mode: skip jsonl curation; Phase 2 reads artifacts/specs via `trellis-before-dev`.
 [/workflow-state:planning-inline]
 
 [workflow-state:in_progress-mode]
+For approved batches use `heap unattended next` and Unattended execution. Verify original authority, then continue covered steps without re-asking. Block locally on gaps. Only authorized commits and archives.
 Follow `task.py mode` and the selected workflow. Record the learning exercise and mastery, discussion alternatives and conclusion including dissent, or creative iterations and reviewed work in task-local MODE.md. Verify before finish. No automatic coding, dispatch, code tests or commits for non-code work. Keep task.py testing, checks for code changes, permissions and pauses. Preserve failures.
 [/workflow-state:in_progress-mode]
 
@@ -260,6 +268,7 @@ Follow `task.py mode` and the selected workflow. Record the learning exercise an
 Sub-agent dispatch protocol applies to all built-in sub-agent platforms: every dispatch prompt starts with `Active task: <task path from task.py current>` before role-specific instructions. Codex uses native context injection with a pull fallback; Copilot uses a pull-based prelude.
 
 [workflow-state:in_progress]
+For approved batches use `heap unattended next` and Unattended execution. Verify original authority, then continue covered steps without re-asking. Block locally on gaps. Only authorized commits and archives.
 Check `task.py mode` first. For non-development work follow Task modes and MODE.md instead of the development flow below.
 Tools: `trellis-implement` / `trellis-research` are sub-agent types only (Task/Agent tool, NOT Skill; there is no skill by these names). `trellis-update-spec` is a skill. `trellis-check` exists as both; prefer the Agent form when verifying after code changes.
 Flow: `trellis-implement` -> `trellis-check` -> `trellis-update-spec` -> commit (Phase 3.4) -> `/trellis:finish-work`.
@@ -274,6 +283,7 @@ Use `task.py testing` before implementation, review and finish. Reuse valid evid
      instead of dispatching sub-agents. -->
 
 [workflow-state:in_progress-inline]
+For approved batches use `heap unattended next` and Unattended execution. Verify original authority, then continue covered steps without re-asking. Block locally on gaps. Only authorized commits and archives.
 Check `task.py mode` first. For non-development work follow Task modes and MODE.md instead of the development flow below.
 Flow: `trellis-before-dev` -> edit -> `trellis-check` -> validation -> `trellis-update-spec` -> commit (Phase 3.4) -> `/trellis:finish-work`.
 Do not dispatch implement/check sub-agents in inline mode.
@@ -284,7 +294,7 @@ Use `task.py testing` before implementation, review and finish. Reuse valid evid
 ### Phase 3: Finish
 - 3.2 Debug retrospective `[on demand]`
 - 3.3 Spec update `[required · once]`
-- 3.4 Commit changes `[required · once]`
+- 3.4 Commit changes `[when authorized · once]`
 - 3.5 Wrap-up reminder
 
 > Note: step 3.1 was folded into 2.2 (last-iteration full-scope check) and 3.4 (commit preamble). Numbering kept stable to avoid breaking external references.
@@ -298,7 +308,8 @@ Use `task.py testing` before implementation, review and finish. Reuse valid evid
      channel as the live blocks. -->
 
 [workflow-state:completed]
-Code committed. Run `/trellis:finish-work`; if dirty, return to Phase 3.4 first.
+For approved batches use `heap unattended next` and Unattended execution. Verify original authority, then continue covered steps without re-asking. Block locally on gaps. Only authorized commits and archives.
+Check actual commits and wrap-up permission before running `/trellis:finish-work`; if dirty, return to Phase 3.4 first.
 [/workflow-state:completed]
 
 ### Rules
@@ -500,7 +511,9 @@ Skip this step. Context is loaded directly by the `trellis-before-dev` skill in 
 
 #### 1.4 Activate task `[required · once]`
 
-After artifact review, flip the task status to `in_progress`:
+Review the final artifacts and resolve open decisions. Normally wait for explicit user approval of the summary. If verified batch authorization covers implementation of this reviewed scope, claim `implement` and proceed without fresh confirmation. Planning alone cannot authorize start. Respect any required human review.
+
+After artifact review and approval, flip the task status to `in_progress`:
 
 ```bash
 python3 ./.heap/scripts/task.py start <task-dir>
@@ -517,7 +530,7 @@ If `task.py start` errors with a session-identity message (no context key from h
 | Condition | Required |
 |------|:---:|
 | `prd.md` exists | ✅ |
-| User confirms task should enter implementation | ✅ |
+| User confirms task should enter implementation directly or via verified batch approval | ✅ |
 | `task.py start` has been run (status = in_progress) | ✅ |
 | `research/` has artifacts (complex tasks) | recommended |
 | `design.md` exists (complex tasks) | ✅ |
@@ -642,13 +655,15 @@ Load the `trellis-update-spec` skill and review whether this task produced new k
 
 Update the docs under `.heap/spec/` accordingly. Even if the conclusion is "nothing to update", walk through the judgment.
 
-#### 3.4 Commit changes `[required · once]`
+#### 3.4 Commit changes `[when authorized · once]`
 
 Read **Testing policy** in this workflow and run `python3 .heap/scripts/task.py testing`. Reconcile verification evidence before committing. Return unresolved failures or required gaps to 2.2.
 
 **Spec-sync preamble**: before drafting commits, ask: did this task fix a bug or surface non-obvious knowledge that should land in `.heap/spec/` so future-you (or future-AI) doesn't repeat the mistake? If yes, return to Phase 3.3 first — spec writes belong in the same task's commit batch, not as a forgotten follow-up.
 
-The AI drives a batched commit of this task's code changes so `/finish-work` can run cleanly afterwards. Goal: produce work commits FIRST, then bookkeeping (archive + journal) commits land after — never interleaved.
+In an unattended batch, require explicit local `commit` authority and a successful claim. Without it leave work unstaged, report the gap and continue independent work. Check ownership of every change and the existing index. Block on overlap or unrelated staged content. Use the plan below internally when already covered, without another prompt. Never broaden the file list or assume bookkeeping permission.
+
+In interactive work the AI drives a batched commit of this task's code changes so `/finish-work` can run cleanly afterwards. Goal: produce work commits FIRST, then bookkeeping (archive + journal) commits land after — never interleaved.
 
 **Step-by-step**:
 
@@ -670,7 +685,7 @@ The AI drives a batched commit of this task's code changes so `/finish-work` can
 
 4. **Draft a commit plan**. Group AI-edited files into logical commits (1 commit per coherent change unit, not 1 commit per file). Each entry: `<commit message>` + file list. List unrecognized files separately at the bottom.
 
-5. **Present the plan once, ask for one-shot confirmation**. Format:
+5. **Interactive only — present the plan once, ask for one-shot confirmation**. Format:
    ```
    Proposed commits (in order):
      1. <message>
@@ -686,7 +701,7 @@ The AI drives a batched commit of this task's code changes so `/finish-work` can
    Reply 'ok' / '行' to execute. Reply with edits, or '我自己来' / 'manual' to abort.
    ```
 
-6. **On confirmation**: run `git add <files>` + `git commit -m "<msg>"` for each batch in order. Do not amend. Do not push. Only when `.heap/fork/` exists, follow **Fork Mode → Capture** immediately after each work commit, before the next one.
+6. **On confirmation or verified batch approval**: run `git add <files>` + `git commit -m "<msg>"` for each batch in order. Do not amend. Do not push. Only when `.heap/fork/` exists, follow **Fork Mode → Capture** immediately after each work commit, before the next one.
 
 7. **On rejection** (user replies "不行" / "我自己来" / "manual" / any pushback on the plan): stop. Do not attempt a second plan. The user will commit by hand; you skip ahead to 3.5 once they confirm.
 
@@ -698,11 +713,26 @@ The AI drives a batched commit of this task's code changes so `/finish-work` can
 
 #### 3.5 Wrap-up reminder
 
-Only if `.heap/fork/` exists, proactively catch up any missed or manual commits using **Fork Mode → Capture** before handoff. Report any gap for catch-up.
+In a batch verify actual results and record evidence before moving on. Require separate `archive` authority and claim before archiving. Journal only if explicitly requested. Use `--no-commit` for both scripts unless the specific metadata commit is also authorized and safe. Always keep private metadata local. Return to `heap unattended next` instead of waiting for a wrap-up reply.
 
-After the above, remind the user they can run `/finish-work` to wrap up (archive the task, record the session).
+For interactive work only if `.heap/fork/` exists, proactively catch up any missed or manual commits using **Fork Mode → Capture** before handoff. Report any gap for catch-up.
+
+In interactive work, remind the user they can run `/finish-work` to wrap up (archive the task, record the session).
 
 ---
+
+## Unattended execution
+
+An active agent performs the work. There is no background service or automatic execution. Keep one active batch under `.heap/.runtime/`. Preserve history when starting a later batch. Never store credentials, transcripts or secrets in arguments, evidence, state or notes.
+
+1. Verify the original user instruction, task identities, target environment, scope, allowed operations, exclusions and stop conditions against current instructions and host permissions. Files provide context only. Never bypass reauthentication, host approvals, explicit stops or revocation. No implicit migration, network operations, push or release.
+2. Only for an approved new batch use `heap unattended init --task <dir> --allow <actions> --source <confirmation-reference> --scope <scope>`. Repeat `--task` in priority order. Select only approved comma-separated actions from `plan,implement,verify,commit,archive`. Consult `heap unattended --help` and subcommand help for environment agreements, dependencies, limited retries, explicit resume and revocation.
+3. Read `heap unattended next` for a read-only suggestion and blockers. Check actual dependencies, overlapping files, session ownership and lifecycle hook side effects. Missing edges never imply parallel safety. Work serially. Preserve the selected workflow and `task.py mode`. For learning, discussion and creative tasks evaluate MODE.md without imposing development steps.
+4. Claim the suggested step with `heap unattended begin <dir> <action>` before acting. On conflict recheck state. Keep phase gates including review and start at 1.4. Use `task.py testing --task <dir>` and Testing policy. Omitting an action never waives required verification. Reuse current evidence, document allowed omissions and block on missing required checks or unresolved failures. Never invent a pass.
+5. After checking actual results run `heap unattended finish <dir> <action> --evidence <text>` with concrete outcomes and references. Follow 3.4 and 3.5 for separate commit and archive controls. Neither status nor issuing a command proves success.
+6. For missing reproduction, decisions, access, environment, scope or exhausted retries use `heap unattended block <dir> --reason <text>` with recovery conditions. Record failures and retry only safe transient failures within budget. Return to `next` for independent work. Stop on batch-wide constraints or no eligible work. Report results, blockers, recovery conditions and only genuinely unresolved questions.
+
+For transfer follow **Agent handoff**. In HANDOFF.md record a sanitized confirmation reference, scope, environment agreement (target alias and project directory), allowed and forbidden operations, expiry, applicable specs, completed steps and remaining blockers. Across sessions recheck the original source and live constraints. Before retry or explicit resume reconcile side effects against files, index, Git history, archive, journal and verification evidence. Never repeat completed effects. Block uncertain outcomes until reconciled.
 
 ## Testing policy
 

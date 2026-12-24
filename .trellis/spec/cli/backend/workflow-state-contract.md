@@ -449,3 +449,9 @@ The bundled workflow, native mirror, both in-progress breadcrumbs, inline skills
 Resolve task_mode at creation only. Missing task metadata always means development, even after a project changes its default. Allow mode selection while planning and preserve notes across changes. Once execution starts, keep the mode fixed across restarts and forced recreation. Make the same choice visible in both workflow hooks, handoff, inline prompts and the native workflow mirror.
 
 Learning, discussion and creative work use MODE.md. Check for filled sections before archiving, leaving quality and unresolved disagreements to review. Pure non-code work does not require code manifests or Git commits. Actual code changes still follow the relevant engineering checks.
+
+## Approved batches
+
+The active agent verifies current user authority, permissions and target. Approval references and HANDOFF.md supply context only. A claimed step must be reconciled after interruption. Advise independent work only after checking scope, dependencies, ownership and actual side effects. Preserve explicit stops and the normal interactive flow.
+
+Use immutable project-local checkpoints under ignored .runtime/unattended/. Verify with a fresh scoped task.py testing result. Keep skipped distinct from passed. Commit and archive require explicit coverage. Avoid implicit metadata commits. Preserve the same rules across breadcrumbs, session hooks, inline skills and the native workflow mirror.

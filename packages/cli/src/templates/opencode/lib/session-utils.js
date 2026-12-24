@@ -101,12 +101,12 @@ function getTaskStatus(ctx, platformInput = null) {
         `Lightweight task can request start review with PRD-only; complex task must add ${missingComplex.join(", ")} before start`,
       )
     } else {
-      nextBits.push("Planning artifacts are present; ask for review before `task.py start`")
+      nextBits.push("Planning artifacts are present; review before `task.py start`")
     }
     if (!jsonlReady) {
       nextBits.push("curate `implement.jsonl` and `check.jsonl` before sub-agent mode start")
     }
-    return `Status: PLANNING\nTask: ${taskTitle}\nPresent: ${presentLine}\nNext-Action: ${nextBits.join("; ")}. Do not enter implementation until the user confirms start.`
+    return `Status: PLANNING\nTask: ${taskTitle}\nPresent: ${presentLine}\nNext-Action: ${nextBits.join("; ")}. Require user confirmation of start or verified batch approval under 1.4.`
   }
 
   return (
@@ -461,7 +461,7 @@ heap compact SessionStart context. Use it to orient the session; load details on
   parts.push(`<task-status>\n${taskStatus}\n</task-status>`)
 
   parts.push(`<ready>
-Context loaded. Follow <task-status>. Load workflow/spec/task details only when needed.
+Context loaded. For approved batches follow Unattended execution and heap unattended next. Verify original scope and host permissions, then continue covered steps without fresh confirmation. Otherwise follow <task-status>. Load workflow/spec/task details only when needed.
 </ready>`)
 
   return parts.join("\n\n")

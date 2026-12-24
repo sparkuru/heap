@@ -1,3 +1,4 @@
+import { registerUnattended } from "../commands/unattended.js";
 import fs from "node:fs";
 import path from "node:path";
 import chalk from "chalk";
@@ -64,6 +65,7 @@ if (
   process.argv[2] !== "migrate" &&
   process.argv[2] !== "fork" &&
   process.argv[2] !== "todo" &&
+  process.argv[2] !== "unattended" &&
   process.argv[2] !== "handoff" &&
   process.argv[2] !== "continue" &&
   fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW))
@@ -399,6 +401,7 @@ program
 
 registerForkCommand(program);
 registerTodoCommand(program);
+registerUnattended(program);
 registerHandoffCommands(program);
 registerChannelCommand(program);
 

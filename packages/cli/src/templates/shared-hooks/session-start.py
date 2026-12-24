@@ -405,7 +405,7 @@ def _get_task_status(trellis_dir: Path, input_data: dict) -> str:
         return (
             f"Status: STALE POINTER\nTask: {task_ref}\n"
             f"Next-Action: Run `python3 ./.heap/scripts/task.py finish` to clear the stale pointer, "
-            "then ask the user what to work on next."
+            "then check approved batch work or ask what to work on next."
         )
 
     task_json_path = task_dir / "task.json"
@@ -463,13 +463,13 @@ def _get_task_status(trellis_dir: Path, input_data: dict) -> str:
                 f"complex task must add {', '.join(missing_complex)} before start"
             )
         else:
-            next_bits.append("Planning artifacts are present; ask for review before `task.py start`")
+            next_bits.append("Planning artifacts are present; review before `task.py start`")
         if not jsonl_ready:
             next_bits.append("curate `implement.jsonl` and `check.jsonl` before sub-agent mode start")
         return (
             f"Status: PLANNING\nTask: {task_title}\n"
             f"Present: {present_line}\n"
-            f"Next-Action: {'; '.join(next_bits)}. Do not enter implementation until the user confirms start."
+            f"Next-Action: {'; '.join(next_bits)}. Require user confirmation of start or verified batch approval under 1.4."
         )
 
     return (
@@ -879,7 +879,7 @@ heap compact SessionStart context. Use it to orient the session; load details on
     output.write(f"<task-status>\n{task_status}\n</task-status>\n\n")
 
     output.write("""<ready>
-Context loaded. Follow <task-status>. Load workflow/spec/task details only when needed.
+Context loaded. For approved batches follow Unattended execution and heap unattended next. Verify original scope and host permissions, then continue covered steps without fresh confirmation. Otherwise follow <task-status>. Load workflow/spec/task details only when needed.
 </ready>""")
 
     context_text = output.getvalue()

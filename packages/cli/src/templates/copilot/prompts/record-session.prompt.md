@@ -2,7 +2,13 @@
 description: "heap Copilot prompt: Method 1: Simple parameters"
 ---
 
-[!] **Prerequisite**: This command should only be used AFTER the human has tested and committed the code.
+**Before bookkeeping** verify archive and journal permissions separately. Check hook effects and staged ownership. For private projects or without explicit permission for the specific metadata commit, always append `--no-commit` to both `task.py archive` and `add_session.py` below. Never stage private metadata. Block unsafe operations.
+
+**Approved batches** follow Unattended execution and `heap unattended next`. Verify original scope, testing evidence, mode and task ownership. Claim only the authorized archive. Skip extra cleanup and journal unless explicitly covered. Block unresolved checks or outstanding required work commits, then continue independent work without another routine prompt.
+
+**Interactive defaults**
+
+[!] **Prerequisite**: This command should only be used after required verification and any required work commits. Check `task.py testing` and `task.py mode`. Preserve MODE.md and omit `--commit` when no work commits apply.
 
 **Do NOT run `git commit` directly** — the scripts below handle their own commits for `.heap/` metadata. You only need to read git history (`git log`, `git status`, `git diff`) and run the Python scripts.
 
@@ -17,8 +23,8 @@ python3 ./.heap/scripts/get_context.py --mode record
 ```
 
 [!] Archive tasks whose work is **actually done** — judge by work status, not the `status` field in task.json:
-- Code committed? → Archive it (don't wait for PR)
-- All acceptance criteria met? → Archive it
+- Check actual work commits when required.
+- Archive only with permission and verified acceptance criteria.
 - Don't skip archiving just because `status` still says `planning` or `in_progress`
 
 ```bash
@@ -52,7 +58,7 @@ EOF
 - [OK] Auto-detects line count, creates new file if >2000 lines
 - [OK] Auto-detects Branch context (`--branch` override; otherwise Branch = task.json -> current git branch; missing values are omitted gracefully)
 - [OK] Updates index.md (Total Sessions +1, Last Active, line stats, history)
-- [OK] Auto-commits .heap/workspace and .heap/tasks changes
+- [OK] When enabled and authorized, auto-commits .heap/workspace and .heap/tasks changes
 
 ---
 

@@ -219,7 +219,7 @@ All the context AI built during this session will be lost when session ends. The
 **[4/8] Investigate and fix the bug** - Actual development work
 **[5/8] /** - Re-verify code against guidelines
 **[6/8] /** - Holistic cross-layer review
-**[7/8] Human tests and commits** - Human validates before code enters repo
+**[7/8] Verify and confirm commits** - Human validates before code enters repo
 **[8/8] /** - Persist memory for future sessions
 
 ### Example 2: Planning Session (No Code)
@@ -259,7 +259,7 @@ All the context AI built during this session will be lost when session ends. The
 
 ## KEY RULES TO EMPHASIZE
 
-1. **AI NEVER commits** - Human tests and approves. AI prepares, human validates.
+1. **Commit only with permission** - Follow Phase 3.4 and verify any prior batch approval.
 2. **Guidelines before code** - /before-dev command injects project knowledge.
 3. **Check after code** - /check-* commands catch context drift.
 4. **Record everything** - / persists memory.

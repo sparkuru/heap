@@ -257,8 +257,7 @@ def _get_task_status(trellis_dir: Path, hook_input: dict) -> str:
     if task_status == "completed":
         return (
             f"Status: COMPLETED\nTask: {task_title}\n"
-            f"Next: Archive with `python3 ./.heap/scripts/task.py archive {task_dir.name}` "
-            "or start a new task."
+            "Next: Check evidence and archive permission under Phase 3.5 before finish-work."
         )
 
     has_prd = (task_dir / "prd.md").is_file()
@@ -279,7 +278,7 @@ def _get_task_status(trellis_dir: Path, hook_input: dict) -> str:
 
     if task_status == "planning":
         if has_design and has_implement:
-            next_action = "Review planning artifacts with the user before `task.py start`."
+            next_action = "Review artifacts and obtain user approval or verify batch approval before `task.py start`."
         else:
             next_action = (
                 "Lightweight task can ask for start review with PRD-only; "
@@ -536,7 +535,7 @@ heap compact SessionStart context. Use it to orient the session; load details on
     output.write(f"<task-status>\n{task_status}\n</task-status>\n\n")
 
     output.write("""<ready>
-Context loaded. Follow <task-status>. Load workflow/spec/task details only when needed.
+Context loaded. For approved batches follow Unattended execution and heap unattended next. Verify original scope and host permissions, then continue covered steps without fresh confirmation. Otherwise follow <task-status>. Load workflow/spec/task details only when needed.
 </ready>""")
 
     context = output.getvalue()

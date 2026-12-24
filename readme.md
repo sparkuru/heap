@@ -27,7 +27,7 @@ Heap
 │   ├── Templates        Reuse a saved workflow for a new task
 │   ├── Testing          Choose test scope and record results
 │   ├── Modes            Define when learning, discussion or creative work is done
-│   ├── [P5] Unattended  Run approved steps until blocked
+│   ├── Unattended       Continue approved work across tasks
 │   └── [P5] Blueprint   Turn a finished project into a reusable plan
 │       └── [P5] Import  Set milestones and track progress in another project
 └── Maintain a project
@@ -99,6 +99,21 @@ From a complete Git checkout, run `heap fork init --base <fork-point> --upstream
 Set `task_mode` in `.heap/config.yaml` or pass `--mode learning`, `--mode discussion` or `--mode creative` when creating a task. Development is the default. During planning use `python3 .heap/scripts/task.py mode --set discussion` to change the current task. Starting the task fixes its mode.
 
 Use `python3 .heap/scripts/task.py mode` to see the steps. Keep exercises and mastery evidence, conclusions and disagreements, or creative iterations and review in the task’s `MODE.md`. The agent evaluates the content. Archive checks that required sections have been filled.
+
+## Approved batches
+
+An active agent can continue through a list of approved tasks. For example, replace these directory names and the approval reference with your own.
+
+```sh
+heap unattended init --task 12-24-api --task 12-24-docs --task 12-24-client \
+  --depends 12-24-client:12-24-api --allow plan,implement,verify \
+  --source "approved project brief, section 2" --scope "local changes only"
+heap unattended next
+```
+
+Check the original approval, target and host permissions before acting. Use `begin` to claim a step and `finish` to record its evidence. These commands track work performed by the agent. They never run the steps or wake a stopped session. For verification, record the current outcome with `task.py testing`. A skipped check requires the skip policy and stays skipped.
+
+Use `block` with a recovery condition to continue independent work. After interruption check actual effects before finishing a claim or recording a confirmed failure with `fail`. Use `resume` for a resolved blocker and `revoke` to end an approval. Keep credentials out of arguments, local checkpoints in `.heap/.runtime/unattended/` and handoffs. Local commit and archive require separate explicit approval. Use `--no-commit` for archive and journal scripts.
 
 ## uninstall
 
