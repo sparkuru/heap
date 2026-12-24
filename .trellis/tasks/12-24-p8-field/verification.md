@@ -1,0 +1,11 @@
+# P8 验收
+- 已在 /tmp 用本机 Trellis 0.6.17 实际 init --codex，再用 P6 构建 migrate。保留历史备注。隔离 HOME 下 rollback 成功，.trellis 全部文件名和 SHA256 与迁移前一致。
+- 本地双分支在同一 prd.md 分叉。P6 构建 capture、review 发现一项。未解决 sync-point --confirm 退出 1。明确 keep 范围，检查本地内容后另记 verified 证据，sync-point 成功，下一轮 pending 为空。未执行远程操作。
+- 独立临时目录复制 CLI 和 Core 构建产物、bin 及已安装依赖。空目录 Codex 初始化通过。已有 Git 项目同文件有暂存和未暂存更改，另有未跟踪文件。Private init、修改工作流再 update --skip-all 均保留 HEAD、index、内容，工作流修改保留。旧版卸载未破坏应用文件，但删除了自定义工作流。另建私有任务证实忽略的 PRD 也会被删除，触发 p8-private-uninstall。
+- p8-lending 在纯 PRD 目录被 Codex 的仓库检查拒绝，无可恢复会话。仅 git init 后 p8-lending-git 安装 Codex、建立任务，跨进程借出和列出通过，留下交接。首次受沙箱限制，原命令获准后成功。空 manifest 阻止 start，添加依据后通过。无人改全局 trust 或批准 hooks。
+- p8-return 是新的 Codex 进程。起始 continue 没有绑定，手工发现唯一活动任务并核对交接头，显式 continue 不会改指针。start 建立第二个指针，原指针校验值未变。第二会话根据首轮记录复用未改范围，新增归还与错误编号检查并记录 passed。首轮没有结构化 testing 记录，空 Git 项目 revision 为 unknown，不能宣称自动复用。
+- MA 独立使用新数据借出两把同名雨伞，跨进程列出两位借用人。未知编号退出 1 且数据校验值不变，归还首项后保留编号 2。MA 在隔离安装导入离线工具的已审阅包，将存储、业务和验收调整为借物 CLI。提前完成 m2 被拒，按实测证据依次达到 3/3。此为人工跨业务适配。
+- 两个真实作业分别用时 111 秒、73 秒。catrice 报告未缓存输入 22339、27512，缓存输入 212495、199297，输出 2954、2143。会话顶层 custom_tool_call 各 12、9 次，可包含多条命令。首次工具输入提到 workflow.md 一次，接续未直接提及，实际仍需手工读 phase。无同项目对照，不能据此计算节省率。未发生用户纠偏。
+- Codex 明示未受信任项目配置禁用。新进程看见 AGENTS 和技能，但未看到自动工作流注入。未更改用户级配置或代批 hooks。真实 SubagentStart 还受禁止递归派工限制。实机自动注入未通过验收。
+- p8-private-uninstall 首轮。6372c532 后在新私有仓库重现同一场景，退出 1，PRD 保留，诊断只含根范围。异常标记、显式覆盖、交互确认、普通卸载共 31 项通过。旧卸载保留的 AGENTS.md 会令再次 private init 保守拒绝。普通项目单独 ignore 的内容未获得 Private 根保护，卸载前仍应备份。
+- 最终检查为 build、lint、CLI typecheck、Core 344 通过 1 跳过，CLI 2203 全通过。第一次 CLI 全套 2196 通过 1 失败，修订活动会话 fixture 和后续 CLI 改动后重跑 CLI 全套。使用 C locale。未重测无变化的 Core。后续变更按范围检查 ESLint。

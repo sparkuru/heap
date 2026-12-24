@@ -1,0 +1,30 @@
+{
+  "id": "heap-p6-p8",
+  "name": "heap-p6-p8",
+  "title": "Heap P6–P8",
+  "description": "真实项目反馈驱动的可靠性、轻量化和独立验收",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-24",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "12-24-p6-reliability",
+    "12-24-p7-light",
+    "12-24-p8-field"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}
