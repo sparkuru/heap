@@ -34,7 +34,7 @@
 ## P5 自动化与经验复用
 
 - 11 [无人值守执行](../archive/2026-12/12-23-p5-heap-unattended/prd.md) — 允许 Agent 在预先确定的范围内连续推进工作。
-- 13 [从完成的项目提炼可分发蓝图](../12-23-p5-heap-blueprint/prd.md) — 把已验证流程打包给其他项目，用于里程碑、开发计划和进度追踪。
+- 13 [从完成的项目提炼可分发蓝图](../archive/2026-12/12-23-p5-heap-blueprint/prd.md) — 把已验证流程打包给其他项目，用于里程碑、开发计划和进度追踪。
 
 ## 已归档
 
@@ -77,3 +77,4 @@
 12 implemented · a55371e3 · [双分支和跨轮决策复核](../archive/2026-12/12-23-p4-heap-fork/verification.md)。继续 14。
 14 implemented · 85ca8c2b · [模式及锁定验收](../archive/2026-12/12-23-p4-heap-modes/verification.md)。P4 两项完成，P5 复用已确认工作模式与交接记录。继续 11。
 11 implemented · 48235faa · [批次、阻塞与在途恢复](../archive/2026-12/12-23-p5-heap-unattended/verification.md)。继续 13。
+13 implemented · 85da28f1 · [独立导入、验收和更新保护](../archive/2026-12/12-23-p5-heap-blueprint/verification.md)。P5 两项完成。P1–P5 已交付，批次需要活跃 Agent，蓝图须人工审阅。14 个实施任务中 13 个已归档。返回 01 等待 URL 复现，父任务保持进行中。

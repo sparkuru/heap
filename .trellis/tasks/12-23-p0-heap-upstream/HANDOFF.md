@@ -1,4 +1,6 @@
-# 01 上游修复与提交筛选 · 2026-12-24 暂停交接
+# 01 上游修复与提交筛选 · 2026-12-24 历史交接
+
+> 早期暂停已解除。当前恢复条件与执行进度见文末和[父任务](../12-23-p0-p5-heap-roadmap/prd.md)。
 
 用户正在调整 Agent 协作模式，明确要求暂停新增开发、保留工作区、不提交、不归档、不启动下一项。等待用户恢复授权并先读届时的 AGENTS.md 和协作指令。暂停前的持续推进授权不能覆盖本次暂停。
 
@@ -23,7 +25,7 @@
 | 14f260a4 | 架构评估和 01 初始记录。OpenCode v2 与 research-guidance 两套测试 22 项通过，只证明兼容基线。 |
 | 4be0599b、c0555047 | 15 已实现并归档。CLI 帮助、uninstall.ts 和测试修正文件占位、确认期间替换目录及孤立 END 标记。安装更新 130 项、卸载 32 项通过。临时项目六平台及自定义文件哈希、AGENTS.md 块外字节保持一致。最后一次目录检查后仍有并发窗口。见 [15 验证](../archive/2026-12/12-23-p0-heap-platforms/verification.md)。 |
 | a4a3a052、47ad569d | 16 已实现隔离并归档。修改 Python active_task.py、共享钩子、OpenCode、OMP 模板、仓库副本和测试。旧接口保留但不借用唯一会话。临时六平台项目中 alpha/beta 交错 create/current/finish，无身份不能读写唯一旧会话。见 [16 验证](../archive/2026-12/12-23-p0-heap-sessions/verification.md)。 |
-| 264a1f79 | 记录 [迁移范围](../archive/2026-12/12-23-p1-heap-migration/prd.md) 和 [Fork Mode 意图及验收](../12-23-p4-heap-fork/prd.md)。仅需求确认，尚未实施 P1 或 P4。 |
+| 264a1f79 | 记录 [迁移范围](../archive/2026-12/12-23-p1-heap-migration/prd.md) 和 [Fork Mode 意图及验收](../archive/2026-12/12-23-p4-heap-fork/prd.md)。仅需求确认，尚未实施 P1 或 P4。 |
 
 16 定向测试、ESLint、tsc、差异检查通过。完整 pnpm test 在中文 Git 环境下 3 项失败，涉及 template-fetcher 的 missing ref 分类与 regression 中两项 gitignore 英文提示。切换 C locale 后三项通过。补旧插件兼容方法后执行 `LC_ALL=C LANGUAGE=C pnpm test`，core 342 通过、1 跳过，CLI 1993 通过。中文诊断差异仍在。临时日志 /tmp/heap16-suite.log、/tmp/heap16-final.log 可能被系统清理。当前 Codex 为真实会话，其他宿主采用历史证据和测试，Copilot、dsh、omp 本机缺少原生 CLI。未声称六宿主都实测。
 
@@ -45,3 +47,13 @@
 用户已恢复授权。分支 heap/roadmap-p0，28d16e4c 完成目录路径显示。catrice p0-context-paths 首轮通过，100 项定向测试、lint、typecheck 通过。在 /tmp/heap01-accept.pol2z4 用本地 CLI 和 OpenCode v2 初始化，生成模块与源码逐字节一致，11 字节截断标题和提示均为 docs/nested/a.md，忽略 txt。Windows 用 win32 模拟，未实机运行。仅平台模板改变，未跑全套。
 
 旧任务和可用的本项目对话只指向原任务，无可操作的触发记录。URL 为 pending reproduction，需要平台、操作、目标或可区分两次打开的日志。收到证据后在入口验证两次独立操作。保持 01 未归档，不推进完整同步基线。用户 README 与两份测试仍未暂存。下一项为 P1 identity，包名和升级策略见父任务决策。
+
+## 2026-12-24 集成验收后 · 以本节为准
+
+当前会话已重新绑定 01。目标仍为定位一次操作重复打开 URL 的真实发起入口。四项候选已评估，无追加同步授权需求。唯一阻塞是缺少可复现的原始操作，不是方案待定。需要触发平台、版本、操作、目标或可区分两次调用的脱敏日志。取得其中的有效线索后先复现，再按入口处理，验证第二次主动操作仍生效。不添加全局去重，不重跑旧筛选，不推进同步基线。
+
+[父任务进度](../12-23-p0-p5-heap-roadmap/prd.md) 保留每项提交、设计与 verification.md。P1 产品命名和迁移、P2 初始化、P3 日常流程、P4 Fork 和模式、P5 批次和蓝图均已归档。本仓库仍由原 Trellis 管理。产品只用 heap 和 .heap，旧配置键及全局频道和恢复路径保留，自升级和网络版本探测暂停。重大调整按[决策记录](../12-23-p0-p5-heap-roadmap/decisions.md)及用户新指示处理。
+
+分支 heap/roadmap-p0，集成验收时代码至 15dce42f。仅本地提交。用户 readme.md 和两份初始化测试保持未提交，详见上文。父任务与 01 保持 in_progress。交接后重新核对分支、索引、会话身份和实时授权。
+
+catrice 近一天本项目 worker 汇总为 29 个作业，51 轮已结束，最终 29 项通过，未遗留执行作业。最后两项为 p5-blue-runtime 和 p5-blue-preserve。P4 原会话 p4-mode-runtime 第三轮修正测试断言，发生在 P5 集成期间，未另开重叠 MA 计时间隔。继续时按用户规定使用 catrice 与显式 Codex 模型和强度，不递归派工。构建、lint、类型检查、C locale 套件及限制见[最终验收](../archive/2026-12/12-23-p5-heap-blueprint/verification.md)。中文 Git 诊断差异、六客户端实机覆盖与 Linux 迁移限制仍需注意。无需因等待复现重复执行回归。
