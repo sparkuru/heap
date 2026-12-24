@@ -4,11 +4,11 @@
 
 ### 01 [上游修复与提交筛选](../12-23-p0-heap-upstream/prd.md)
 
-需要复现入口及候选范围，先从本地记录筛选还是持续追踪上游？
+按本地快照筛选。URL 等待触发证据，禁止全局去重。
 
 ### 02 [统一 heap 命令和 .heap 目录](../12-23-p1-heap-identity/prd.md)
 
-建议先切命令与目录，包名、环境变量和配置键是否同步改名？
+只提供 heap 和 .heap/，包名 @sparkuru/heap 与 @sparkuru/heap-core。保留环境变量和配置键。暂停联网自升级及版本探测，保留本地 update。
 
 ### 03 [迁移现有 Trellis 项目](../12-23-p1-heap-migration/prd.md)
 

@@ -11,8 +11,8 @@
 - [ ] 全新目录能用 heap 完成初始化、任务读写与更新，无需 trellis 命令。
 - [ ] 发现旧目录或双目录时不静默覆盖、不隐式迁移。
 
-## 待决策 02
+## 已确认 02
 
-建议先切命令与目录，包名、环境变量和配置键是否同步改名？
+只提供 heap 和 .heap/，包名 @sparkuru/heap 与 @sparkuru/heap-core。保留环境变量和配置键。暂停联网自升级及版本探测，保留本地 update。
 
 [集中决策](../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [README](../../../readme.md)

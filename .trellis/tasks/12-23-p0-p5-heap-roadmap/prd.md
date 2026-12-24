@@ -66,3 +66,4 @@
 01 等待复现及候选范围，见 [交接](../12-23-p0-heap-upstream/HANDOFF.md)。继续 15。
 15 implemented · 4be0599b · [162 项回归和 CLI 验收](../archive/2026-12/12-23-p0-heap-platforms/verification.md)。下一项 16。
 16 implemented · a4a3a052 · [隔离验收和宿主覆盖限制](../archive/2026-12/12-23-p0-heap-sessions/verification.md)。返回 01 核实候选。
+01 部分完成 · 28d16e4c · 四项候选已筛选，URL pending reproduction。15 和 16 保持已归档。继续 02，不关闭 01。

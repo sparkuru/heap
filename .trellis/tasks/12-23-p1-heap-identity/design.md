@@ -1,0 +1,3 @@
+Separate package identity from project layout. Keep version-locked workspace imports. Disable network self-upgrade and version probes until a trusted distribution channel exists. Keep explicit project template updates. Preserve configuration keys, environment variables, external platform IDs, licenses and historical records.
+
+Use .heap as the only new project root. Detect legacy and mixed roots before writes and direct users to explicit migration. Preserve the source checkout management tree until migration is independently verified. Keep the six integrations, user customizations and session isolation.

@@ -9,10 +9,10 @@
 ## 验收草案
 
 - [ ] 一次操作只打开一次，下一次主动操作仍有效。
-- [ ] 每个候选有来源、采纳或拒绝理由和回归证据，保留 TRELLIS_OPENCODE_MAJOR 兼容行为。
+- [x] 每个候选有来源、采纳或拒绝理由和回归证据，保留 TRELLIS_OPENCODE_MAJOR 兼容行为。
 
-## 待决策 01
+## 当前状态
 
-需要复现入口及候选范围，先从本地记录筛选还是持续追踪上游？
+URL pending reproduction。已按本地清单完成四项筛选，见 [结果](research/fork-review.md) 和 [验证](HANDOFF.md)。
 
 [集中决策](../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [README](../../../readme.md)
