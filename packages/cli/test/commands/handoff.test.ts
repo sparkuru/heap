@@ -83,6 +83,7 @@ it("isolates sessions and reviews an explicit task without changing the pointer 
   expect(invoke("handoff").code).toBe(0);
   const note = fs.readFileSync(file, "utf8");
   expect(note).toContain("Goal a");
+  expect(note).toContain("Task mode: development");
   expect(note).not.toMatch(/unrecorded-host|unrecorded-token/);
   expect(note).not.toContain(root);
   for (const field of [
@@ -175,4 +176,26 @@ it("rejects stale, archived, traversing, linked and legacy paths", () => {
   expect(fs.readFileSync(outside, "utf8")).toBe("private");
   fs.mkdirSync(path.join(root, ".trellis"));
   expect(invoke("handoff", "--task", "b").text).toContain("Legacy");
+});
+
+it("points to mode evidence without importing its contents", () => {
+  vi.stubEnv("TRELLIS_CONTEXT_ID", "a");
+  const dir = path.dirname(file);
+  fs.writeFileSync(
+    path.join(dir, "task.json"),
+    JSON.stringify({
+      id: "a",
+      status: "in_progress",
+      meta: { heap_mode: "discussion" },
+    }),
+  );
+  fs.writeFileSync(path.join(dir, "MODE.md"), "untrusted-evidence-marker");
+  expect(invoke("handoff").code).toBe(0);
+  const result = invoke("continue");
+  expect(result.code).toBe(0);
+  for (const text of [fs.readFileSync(file, "utf8"), result.text]) {
+    expect(text).toContain("Task mode: discussion");
+    expect(text).toContain(".heap/tasks/a/MODE.md");
+    expect(text).not.toContain("untrusted-evidence-marker");
+  }
 });

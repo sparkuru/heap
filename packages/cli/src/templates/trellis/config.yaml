@@ -3,6 +3,9 @@
 #
 # All values have sensible defaults. Only override what you need.
 
+# Default for new tasks only. Choose development, learning, discussion or creative.
+task_mode: development
+
 #-------------------------------------------------------------------------------
 # Automated test generation and execution
 #-------------------------------------------------------------------------------

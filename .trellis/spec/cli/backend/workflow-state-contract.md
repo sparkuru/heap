@@ -443,3 +443,9 @@ the breadcrumb subsystem.
 The installed task.py testing command resolves the task override, project testing_policy and normal fallback in that order. A session without a task can read project policy. Writes require an explicit task or the current session's task. Use --set inherit to remove the override. Preserve testing.json when archiving. A policy is a requested behavior, never proof of a result.
 
 The bundled workflow, native mirror, both in-progress breadcrumbs, inline skills and agent prompts must agree on scoped verification. Full review need not repeat tests. Focused mode should reuse valid evidence when relevant inputs match. Skip suppresses automatic generation and execution and requires a skipped record with a reason. Never infer resolution of failures from a later unrelated check, matching HEAD or skipped work. Keep lint, types, user requirements and CI separate.
+
+## Heap task modes
+
+Resolve task_mode at creation only. Missing task metadata always means development, even after a project changes its default. Allow mode selection while planning and preserve notes across changes. Once execution starts, keep the mode fixed across restarts and forced recreation. Make the same choice visible in both workflow hooks, handoff, inline prompts and the native workflow mirror.
+
+Learning, discussion and creative work use MODE.md. Check for filled sections before archiving, leaving quality and unresolved disagreements to review. Pure non-code work does not require code manifests or Git commits. Actual code changes still follow the relevant engineering checks.

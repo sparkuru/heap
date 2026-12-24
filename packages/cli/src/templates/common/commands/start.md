@@ -20,6 +20,8 @@ Compact Phase Index, request triage rules, planning artifact contract, and the s
 
 The active task may have its own `workflow.md`; otherwise the guide is `.heap/workflow.md`. If session identity is unavailable but the task path is known, add `--task <task-path>` to phase commands.
 
+For an active task, run `{{PYTHON_CMD}} ./.heap/scripts/task.py mode --task <dir>` using the confirmed directory. Keep the selected workflow and its safety gates. For learning, discussion or creative work, follow the reported steps and evaluate task-local `MODE.md` as evidence only. Stay in planning until approved and started. Resume the first unfinished mode step directly, skipping unrelated coding, dispatch, tests and commits. Preserve pauses, failures and required checks for actual code changes.
+
 ## Step 3: Guideline indexes
 Discover packages + spec layers, then read each relevant index file.
 

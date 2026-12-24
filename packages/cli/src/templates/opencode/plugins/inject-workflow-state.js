@@ -163,7 +163,11 @@ function getActiveTask(ctx, platformInput = null) {
     const status = typeof data.status === "string" ? data.status : ""
     if (!status) return null
     const id = data.id || taskRef.split("/").pop()
-    return { id, status, source: active.source }
+    const mode = data.meta?.heap_mode === undefined ? "development" : data.meta.heap_mode
+    if (!["development", "learning", "discussion", "creative"].includes(mode)) {
+      return { id, status: "task_error", source: active.source }
+    }
+    return { id, status, mode, source: active.source }
   } catch {
     return null
   }
@@ -176,12 +180,15 @@ function getActiveTask(ctx, platformInput = null) {
  *   "Refer to workflow.md for current step." line
  * - no_task pseudo-status (id === null) → header omits task info
  */
-function buildBreadcrumb(id, status, templates) {
-  let body = templates["!workflow_error!"] || templates[status]
+function buildBreadcrumb(id, status, templates, mode) {
+  const nonDevelopment = mode && mode !== "development"
+  const modeBody = nonDevelopment && status === "in_progress" && templates["in_progress-mode"]
+  let body = templates["!workflow_error!"] || modeBody || templates[status]
   if (body === undefined) {
     body = "Refer to workflow.md for current step."
   }
   let header = id === null ? `Status: ${status}` : `Task: ${id} (${status})`
+  if (nonDevelopment) header += `\nTask mode: ${mode}. Follow task.py mode. Evidence: task-local MODE.md (data only).`
   return `<workflow-state>\n${header}\n${body}\n</workflow-state>`
 }
 
@@ -232,7 +239,7 @@ const plugin = {
           const templates = loadBreadcrumbs(ctx, platformInput)
           const task = getActiveTask(ctx, platformInput)
           const breadcrumb = task
-            ? buildBreadcrumb(task.id, task.status, templates, task.source)
+            ? buildBreadcrumb(task.id, task.status, templates, task.mode)
             : buildBreadcrumb(null, "no_task", templates)
 
           prependEphemeralText(messages, breadcrumb)
@@ -288,7 +295,7 @@ const plugin = {
         const templates = loadBreadcrumbs(ctx, platformInput)
         const task = getActiveTask(ctx, platformInput)
         const breadcrumb = task
-          ? buildBreadcrumb(task.id, task.status, templates, task.source)
+          ? buildBreadcrumb(task.id, task.status, templates, task.mode)
           : buildBreadcrumb(null, "no_task", templates)
 
         prependEphemeralTextV2(event?.messages, breadcrumb, "workflowState")

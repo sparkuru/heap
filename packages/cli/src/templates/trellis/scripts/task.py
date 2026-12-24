@@ -52,7 +52,7 @@ from common.active_task import (
     resolve_context_key,
     set_active_task,
 )
-from common.config import TESTING_POLICIES, get_testing_policy
+from common.config import TASK_MODES, TESTING_POLICIES, get_testing_policy
 from common.git import current_branch_name, run_git
 from common.io import (
     describe_json_read_failure,
@@ -64,6 +64,8 @@ from common.tasks import iter_active_tasks, children_progress
 
 # Import command handlers from split modules (also re-exports for plan.py compatibility)
 from common.task_store import (
+    cmd_mode,
+    task_mode,
     cmd_create,
     cmd_rename,
     cmd_archive,
@@ -122,7 +124,7 @@ def _record_start_state(
     # Only fill an empty field: an explicit `set-branch` must survive a later
     # `start` (re-starting a task after a checkout is a normal thing to do).
     base_branch_conflict: str | None = None
-    if not data.get("branch"):
+    if task_mode(data) == "development" and not data.get("branch"):
         branch = current_branch_name(repo_root)
         if branch:
             data["branch"] = branch
@@ -202,7 +204,12 @@ def cmd_start(args: argparse.Namespace) -> int:
     # spec context, and nothing downstream surfaces that to the main session.
     # An absent manifest is not gated — create seeds the files only on
     # sub-agent-capable platforms, so absence means no sub-agent reads them.
-    if not getattr(args, "allow_empty_context", False):
+    try:
+        mode = task_mode(read_json_checked(full_path / FILE_TASK_JSON)[0] or {})
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    if mode == "development" and not getattr(args, "allow_empty_context", False):
         empty_manifests = [
             name
             for name in ("implement.jsonl", "check.jsonl")
@@ -678,6 +685,7 @@ Usage:
   python3 task.py create <title> --description <desc> --parent <dir>    Create task as child of parent
   python3 task.py create <title> --description <desc> --no-start        Create without making it active in this session
   python3 task.py add-context <dir> <jsonl> <path> [reason]  Add entry to jsonl
+  python3 task.py mode [--task <dir>] [--set <mode>] Show guidance or change planning mode
   python3 task.py validate <dir>                     Validate jsonl files
   python3 task.py list-context <dir>                 List jsonl entries
   python3 task.py start <dir> [--switch]             Set active task; --switch replaces another unfinished task
@@ -780,8 +788,13 @@ def main() -> int:
     )
     subparsers = parser.add_subparsers(dest="command", help="Commands")
 
+    p_mode = subparsers.add_parser("mode", help="Show task guidance and evidence or change mode during planning")
+    p_mode.add_argument("--task", help="Task directory (defaults to current session)")
+    p_mode.add_argument("--set", choices=TASK_MODES)
+
     # create
     p_create = subparsers.add_parser("create", help="Create new task")
+    p_create.add_argument("--mode", choices=TASK_MODES, help="Override project task_mode")
     p_create.add_argument("title", help="Task title (required, non-empty)")
     p_create.add_argument("--slug", "-s", help="Task slug without the MM-DD date prefix")
     p_create.add_argument("--assignee", "-a", help="Assignee developer")
@@ -931,6 +944,7 @@ def main() -> int:
         return 1
 
     commands = {
+        "mode": cmd_mode,
         "create": cmd_create,
         "add-context": cmd_add_context,
         "validate": cmd_validate,

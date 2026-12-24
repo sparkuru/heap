@@ -165,6 +165,19 @@ Phase 3: Finish  → verify, update spec, commit, and wrap up
 - Complex task: ask whether you may create a Heap task and enter planning. If the user says no, do not do broad inline implementation; explain, clarify scope, or suggest a smaller split.
 - User approval to create a task is not approval to start implementation. Planning still happens first.
 
+### Task modes
+
+Before choosing a step, run `task.py mode --task <dir>` for the selected task. New tasks use `config.yaml` → `task_mode` (default `development`) unless `task.py create --mode <mode>` overrides it. Keep the selected `--workflow` snapshot. Legacy tasks without `meta.heap_mode` stay in development.
+Only while planning, even if creation bound the session, use `task.py mode --task <dir> --set <mode>`. After start or archive, create a linked task with consent for a changed goal.
+
+For non-development tasks this route replaces the coding steps, dispatch and commit requirements below. Keep planning artifacts, review, permissions and start gates. Agree on the outcome and evaluation in planning. After start, work directly and record the process, result or durable reference, and evaluation in the task's `MODE.md`:
+
+- `learning` — agree on a mastery goal, attempt an exercise, compare the response with the goal and retry gaps. Show what the learner can explain or do independently.
+- `discussion` — frame the issue, compare alternatives and objections, then record the conclusion with reasons, unresolved disagreements and next decisions. Consensus is optional.
+- `creative` — capture the audience, constraints and brief, iterate drafts using feedback, then include or link the final work and review it against the brief.
+
+Verify evidence before finish and preserve it through archive. Pause on missing evidence, unresolved failures or permission conflicts. Keep `task.py testing`, user and CI requirements. Apply repository checks to actual code changes only. No unrelated code tests or work commits are required.
+
 ### Planning Artifacts
 
 - `prd.md` — requirements, constraints, and acceptance criteria. Do not put technical design or execution checklists here.
@@ -208,6 +221,7 @@ Preserve existing task fields and artifacts. If the correct status cannot be det
 <!-- Per-turn breadcrumb: shown throughout Phase 1 (status='planning') -->
 
 [workflow-state:planning]
+Check `task.py mode` and agree on MODE.md evidence before start.
 Load `trellis-brainstorm`; stay in planning.
 Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
@@ -221,11 +235,16 @@ Sub-agent mode: curate `implement.jsonl` and `check.jsonl` as spec/research mani
      into a sub-agent. -->
 
 [workflow-state:planning-inline]
+Check `task.py mode` and agree on MODE.md evidence before start.
 Load `trellis-brainstorm`; stay in planning.
 Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
 Inline mode: skip jsonl curation; Phase 2 reads artifacts/specs via `trellis-before-dev`.
 [/workflow-state:planning-inline]
+
+[workflow-state:in_progress-mode]
+Follow `task.py mode` and the selected workflow. Record the learning exercise and mastery, discussion alternatives and conclusion including dissent, or creative iterations and reviewed work in task-local MODE.md. Verify before finish. No automatic coding, dispatch, code tests or commits for non-code work. Keep task.py testing, checks for code changes, permissions and pauses. Preserve failures.
+[/workflow-state:in_progress-mode]
 
 ### Phase 2: Execute
 - 2.1 Implement `[required · repeatable]`
@@ -241,6 +260,7 @@ Inline mode: skip jsonl curation; Phase 2 reads artifacts/specs via `trellis-bef
 Sub-agent dispatch protocol applies to all built-in sub-agent platforms: every dispatch prompt starts with `Active task: <task path from task.py current>` before role-specific instructions. Codex uses native context injection with a pull fallback; Copilot uses a pull-based prelude.
 
 [workflow-state:in_progress]
+Check `task.py mode` first. For non-development work follow Task modes and MODE.md instead of the development flow below.
 Tools: `trellis-implement` / `trellis-research` are sub-agent types only (Task/Agent tool, NOT Skill; there is no skill by these names). `trellis-update-spec` is a skill. `trellis-check` exists as both; prefer the Agent form when verifying after code changes.
 Flow: `trellis-implement` -> `trellis-check` -> `trellis-update-spec` -> commit (Phase 3.4) -> `/trellis:finish-work`.
 Main-session default: dispatch implement/check sub-agents. Sub-agent self-exemption: if already running as `trellis-implement`, do NOT spawn another `trellis-implement` or `trellis-check`; if already running as `trellis-check`, do NOT spawn another `trellis-check` or `trellis-implement`. Dispatch is main session only.
@@ -254,6 +274,7 @@ Use `task.py testing` before implementation, review and finish. Reuse valid evid
      instead of dispatching sub-agents. -->
 
 [workflow-state:in_progress-inline]
+Check `task.py mode` first. For non-development work follow Task modes and MODE.md instead of the development flow below.
 Flow: `trellis-before-dev` -> edit -> `trellis-check` -> validation -> `trellis-update-spec` -> commit (Phase 3.4) -> `/trellis:finish-work`.
 Do not dispatch implement/check sub-agents in inline mode.
 Read context: `prd.md` -> `design.md if present` -> `implement.md if present`, plus relevant spec/research loaded by skills.
@@ -314,7 +335,7 @@ user about missing records, ambiguous tasks or conflicts before proceeding.
 
 ### Active Task Routing
 
-When a user request matches one of these intents inside an active task, route first, then load the detailed phase step if needed.
+For non-development tasks follow Task modes first. When a user request matches one of these intents inside an active task, route first, then load the detailed phase step if needed.
 
 [Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
 

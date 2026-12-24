@@ -26,7 +26,7 @@ Heap
 ├── Run a workflow
 │   ├── Templates        Reuse a saved workflow for a new task
 │   ├── Testing          Choose test scope and record results
-│   ├── [P4] Modes       Define when learning, discussion or creative work is done
+│   ├── Modes            Define when learning, discussion or creative work is done
 │   ├── [P5] Unattended  Run approved steps until blocked
 │   └── [P5] Blueprint   Turn a finished project into a reusable plan
 │       └── [P5] Import  Set milestones and track progress in another project
@@ -93,6 +93,12 @@ Set `testing_policy` in `.heap/config.yaml` to `normal`, `focused` or `skip`. Fo
 From a complete Git checkout, run `heap fork init --base <fork-point> --upstream <local-ref>`. This uses refs already available locally. It does not fetch or merge. In an enabled project, the agent captures work at commit time. Use `heap fork capture --task <dir> --reason "Why this change matters"` to associate the current HEAD with a task. Earlier commits remain available for review.
 
 `heap fork review` compares both sides and shows open items, local deletions and possible cross-file overlaps. Check callers, contracts and tests before deciding. Use `heap fork decide --help` to record proposals, approvals and outcomes separately. `heap fork sync-point --confirm` requires a current review with every item resolved. Inspection alone never advances the baseline. Keep manual notes separate from the numbered records in `.heap/fork/`.
+
+## Task modes
+
+Set `task_mode` in `.heap/config.yaml` or pass `--mode learning`, `--mode discussion` or `--mode creative` when creating a task. Development is the default. During planning use `python3 .heap/scripts/task.py mode --set discussion` to change the current task. Starting the task fixes its mode.
+
+Use `python3 .heap/scripts/task.py mode` to see the steps. Keep exercises and mastery evidence, conclusions and disagreements, or creative iterations and review in the task’s `MODE.md`. The agent evaluates the content. Archive checks that required sections have been filled.
 
 ## uninstall
 

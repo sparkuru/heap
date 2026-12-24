@@ -102,6 +102,20 @@ describe("generated OpenCode v2 adapters", () => {
     expect(texts.at(-1)).toBe("ordinary question");
   });
 
+  it("retains custom workflow guidance alongside the task mode", async () => {
+    writeFileSync(join(root, ".heap/tasks/demo/task.json"), JSON.stringify({
+      id: "demo", status: "in_progress", meta: { heap_mode: "creative" },
+    }));
+    const { contextHooks } = await handlers();
+    const event: ContextEvent = { sessionID: "parent", agent: "build",
+      messages: [{ role: "user", content: [{ type: "text", text: "resume" }] }] };
+    for (const hook of contextHooks) hook(event);
+    const state = event.messages[0].content.find(part => part.text?.includes("<workflow-state>"));
+    expect(state?.text).toContain("Task mode: creative");
+    expect(state?.text).toContain("MODE.md");
+    expect(state?.text).toContain("DO THE TASK");
+  });
+
   it("honors skip keywords, namespaced subagents, and hook-disable flags", async () => {
     const { contextHooks, toolHook } = await handlers();
     const skipped: ContextEvent = { sessionID: "parent", agent: "project/trellis-check", messages: [{ role: "user", content: [{ type: "text", text: "unchanged" }] }] };

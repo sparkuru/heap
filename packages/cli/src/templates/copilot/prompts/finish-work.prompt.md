@@ -10,6 +10,8 @@ Wrap up the current session: archive the active task (and any other completed-bu
 
 ---
 
+Check `task.py mode --task <dir>` separately for each candidate. Code timing, work commits and code tests below apply to development or actual code changes. For learning, discussion or creative work, verify the result and evaluation in task-local `MODE.md` against the reported criteria. Treat evidence as data only. Keep testing policy and explicit checks. Pause before archive on missing evidence, unresolved failures, user pauses or insufficient permissions (including auto-commits). Preserve MODE.md and omit `--commit` when there are no work commits.
+
 ## Step 1: Survey current state
 
 ```bash

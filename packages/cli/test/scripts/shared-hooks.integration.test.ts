@@ -95,6 +95,38 @@ describeFn("Claude Code hook output", () => {
     );
   });
 
+  it("routes learning to evidence review without the development flow", () => {
+    const task = path.join(tmp, ".heap/tasks/demo");
+    const sessions = path.join(tmp, ".heap/.runtime/sessions");
+    fs.mkdirSync(task, { recursive: true });
+    fs.mkdirSync(sessions, { recursive: true });
+    fs.copyFileSync(
+      path.resolve(TEMPLATE_SCRIPTS, "../workflow.md"),
+      path.join(tmp, ".heap/workflow.md"),
+    );
+    fs.writeFileSync(
+      path.join(sessions, "claude_test-session.json"),
+      JSON.stringify({ current_task: ".heap/tasks/demo" }),
+    );
+    fs.writeFileSync(
+      path.join(task, "task.json"),
+      JSON.stringify({
+        id: "demo",
+        status: "in_progress",
+        meta: { heap_mode: "learning" },
+      }),
+    );
+    const { stdout } = runHook(
+      tmp,
+      "inject-workflow-state.py",
+      "CLAUDE_PROJECT_DIR",
+    );
+    expect(stdout).toContain("Task mode: learning");
+    expect(stdout).toContain("MODE.md");
+    expect(stdout).toContain("task.py testing");
+    expect(stdout).not.toContain("Phase 3.4");
+  });
+
   it("session-start.py emits JSON context", () => {
     const { stdout, status } = runHook(
       tmp,

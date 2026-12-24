@@ -8,6 +8,8 @@ Comprehensive quality verification for recently written code. Combines spec comp
 
 ---
 
+Check `task.py mode` first. For non-development work review the result and evaluation in task-local MODE.md against the reported criteria. Preserve failures, pauses and explicit checks. Apply the code checklist below only to actual code changes.
+
 ## Step 1: Identify What Changed
 
 ```bash

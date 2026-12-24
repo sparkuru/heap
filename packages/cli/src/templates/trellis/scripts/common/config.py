@@ -99,6 +99,17 @@ def _load_config(repo_root: Path | None = None) -> dict:
     return parsed if isinstance(parsed, dict) else {}
 
 
+TASK_MODES = ("development", "learning", "discussion", "creative")
+
+
+def get_task_mode(repo_root: Path) -> str:
+    """Project default for new tasks only."""
+    mode = _load_config(repo_root).get("task_mode", "development")
+    if mode not in TASK_MODES:
+        raise ValueError(f"Invalid task_mode in config.yaml (expected {', '.join(TASK_MODES)})")
+    return mode
+
+
 TESTING_POLICIES = ("normal", "focused", "skip")
 
 

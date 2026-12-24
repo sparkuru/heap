@@ -25,6 +25,8 @@ from datetime import datetime
 from pathlib import Path
 
 from .config import (
+    TASK_MODES,
+    get_task_mode,
     get_codex_dispatch_mode,
     get_packages,
     get_session_auto_commit,
@@ -42,7 +44,7 @@ from .git import (
     run_git_retry_index_lock,
     stderr_indicates_index_lock,
 )
-from .io import describe_json_read_failure, read_json_checked, write_json
+from .io import describe_json_read_failure, read_json_checked, write_json, write_text_atomic
 from .log import Colors, colored
 from .paths import (
     DEVELOPER_HINT,
@@ -320,6 +322,128 @@ def _default_prd_content(title: str, description: str | None = None) -> str:
 # Command: create
 # =============================================================================
 
+MODE_KEY = "heap_mode"
+MODE_LOCK = "heap_mode_locked"
+
+
+def _store_mode(meta: dict, mode: str) -> None:
+    """Absence permanently means development, independent of project defaults."""
+    if mode == "development":
+        meta.pop(MODE_KEY, None)
+    else:
+        meta[MODE_KEY] = mode
+
+
+
+MODE_SECTIONS = {
+    "learning": ("Goal", "Exercises", "Mastery evidence"),
+    "discussion": ("Issue", "Alternatives", "Conclusion", "Unresolved disagreements"),
+    "creative": ("Brief", "Iterations", "Output", "Review"),
+}
+
+
+def task_mode(data: dict) -> str:
+    """Legacy tasks never inherit a changed project default."""
+    meta = data.get("meta", {})
+    if meta is None:
+        return "development"
+    if not isinstance(meta, dict):
+        raise ValueError("Invalid task.json meta")
+    mode = meta.get(MODE_KEY, "development")
+    if mode not in TASK_MODES:
+        raise ValueError("Invalid task.json meta.heap_mode")
+    return mode
+
+
+def mode_guidance(mode: str) -> str:
+    if mode == "development":
+        return "Follow the development workflow. Implement, check and record verification."
+    steps = " → ".join(MODE_SECTIONS[mode])
+    hint = {
+        "learning": "Demonstrate the skill with a worked example and evaluate the result.",
+        "discussion": "Compare options and record remaining disagreement, even if consensus is absent. Write 'none' if resolved.",
+        "creative": "Identify the finished work and assess it against the brief.",
+    }
+    return f"Complete each MODE.md section: {steps}. {hint[mode]} Apply repository checks for code changes."
+
+
+def _mode_text(task: Path) -> str:
+    path = task / "MODE.md"
+    if path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_nlink != 1)):
+        raise ValueError("MODE.md must be a regular task-local file")
+    return path.read_bytes().decode("utf-8") if path.exists() else ""
+
+
+def _prepare_mode(task: Path, mode: str) -> None:
+    """Append missing headings only. Keep prior notes across planning changes."""
+    if mode == "development":
+        return
+    text = _mode_text(task)
+    headings = set(text.splitlines())
+    missing = [name for name in MODE_SECTIONS[mode] if f"## {name}" not in headings]
+    if missing:
+        extra = "".join(f"## {name}\n\n" for name in missing)
+        if not write_text_atomic(task / "MODE.md", (text + "\n\n" if text else "") + extra):
+            raise OSError("Could not write MODE.md")
+
+
+def _validate_evidence(task: Path, mode: str) -> None:
+    text = re.sub(r"<!--.*?(?:-->|\Z)", "", _mode_text(task), flags=re.S)
+    filled: set[str] = set()
+    section = ""
+    for line in text.splitlines():
+        line = strip_blank(line)
+        if line.startswith(("# ", "## ")):
+            section = line[3:] if line.startswith("## ") else ""
+        elif line and not line.startswith("#") and line.lower() not in {"todo", "tbd", "...", "-", "- [ ]"}:
+            filled.add(section)
+    missing = [name for name in MODE_SECTIONS[mode] if name not in filled]
+    if missing:
+        raise ValueError(f"Missing MODE.md evidence: {', '.join(missing)}")
+
+
+def cmd_mode(args: argparse.Namespace) -> int:
+    """Inspect active or archived evidence. Only active planning tasks can change."""
+    from .active_task import resolve_active_task
+
+    root = get_repo_root()
+    try:
+        ref = args.task if args.task is not None else resolve_active_task(root).task_path
+        if not ref:
+            if args.set:
+                raise ValueError("No current task. Specify --task <dir>.")
+            mode = get_task_mode(root)
+            print(f"Project task_mode: {mode}\n{mode_guidance(mode)}")
+            return 0
+        task = resolve_task_dir(ref, root)
+        if task is None:
+            return 1
+        path = task / FILE_TASK_JSON
+        if get_tasks_dir(root).is_symlink() or path.is_symlink() or not path.is_file():
+            raise ValueError("Expected a task with regular task.json")
+        data, _ = read_json_checked(path)
+        if not data:
+            raise ValueError("Invalid task.json")
+        mode = task_mode(data)
+        if args.set:
+            if (data.get("status") != "planning" or data.get(MODE_LOCK)
+                    or not is_within_tasks_dir(task, root)):
+                raise ValueError("Mode is fixed after planning. Create a linked task for a new goal.")
+            mode = args.set
+            _prepare_mode(task, mode)
+            data["meta"] = data.get("meta") or {}
+            _store_mode(data["meta"], mode)
+            if not write_json(path, data):
+                raise OSError("Could not update task.json")
+        print(f"Task mode: {mode}\n{mode_guidance(mode)}")
+        if mode != "development":
+            print(_mode_text(task) or "MODE.md missing")
+        return 0
+    except (ValueError, OSError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+
 def cmd_create(args: argparse.Namespace) -> int:
     """Create a new task."""
     repo_root = get_repo_root()
@@ -352,6 +476,15 @@ def cmd_create(args: argparse.Namespace) -> int:
     if parsed_meta is None:
         return 1
     meta: dict[str, object] = dict(parsed_meta)
+    if MODE_KEY in meta or MODE_LOCK in meta:
+        print("Error: heap_mode and heap_mode_locked are reserved. Use --mode.", file=sys.stderr)
+        return 1
+    try:
+        mode = getattr(args, "mode", None) or get_task_mode(repo_root)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    _store_mode(meta, mode)
     if WORKFLOW_META_KEY in meta:
         print(colored(f"Error: --meta {WORKFLOW_META_KEY} is reserved for task workflow selection", Colors.RED), file=sys.stderr)
         return 1
@@ -392,8 +525,8 @@ def cmd_create(args: argparse.Namespace) -> int:
             print(DEVELOPER_HINT, file=sys.stderr)
             return 1
 
-    if definition is not None and get_tasks_dir(repo_root).is_symlink():
-        print(colored("Error: cannot create a workflow-bound task under a symlinked tasks directory", Colors.RED), file=sys.stderr)
+    if get_tasks_dir(repo_root).is_symlink():
+        print(colored("Error: cannot create a task under a symlinked tasks directory", Colors.RED), file=sys.stderr)
         return 1
 
     # Get current developer as creator
@@ -474,8 +607,8 @@ def cmd_create(args: argparse.Namespace) -> int:
     task_dir = tasks_dir / dir_name
     task_json_path = task_dir / FILE_TASK_JSON
 
-    if definition is not None and task_dir.is_symlink():
-        print(colored(f"Error: cannot create a workflow-bound task through a symlink: {task_dir}", Colors.RED), file=sys.stderr)
+    if task_dir.is_symlink() or task_json_path.is_symlink():
+        print(colored(f"Error: cannot create a task through a symlink: {task_dir}", Colors.RED), file=sys.stderr)
         return 1
 
     ensure_tasks_dir(repo_root)
@@ -487,6 +620,7 @@ def cmd_create(args: argparse.Namespace) -> int:
         print("Use a new slug if you intend to create a new task.", file=sys.stderr)
         return 1
 
+    mode_locked = False
     # Reusing a slug on the same day is an ordinary accident, and continuing
     # would rewrite the existing task.json below — resetting status, children,
     # parent, branch and meta, which nothing else can reconstruct. Fail like
@@ -501,6 +635,16 @@ def cmd_create(args: argparse.Namespace) -> int:
             )
             return 1
         existing_record, _ = read_json_checked(task_json_path)
+        try:
+            if not existing_record or existing_record.get("status") not in ("planning", "in_progress"):
+                raise ValueError("--force requires a planning or in_progress task.")
+            if task_mode(existing_record) != mode:
+                raise ValueError("--force cannot change task mode. Specify the original --mode.")
+            # Rebuilding restores planning status, but never erases a prior start.
+            mode_locked = existing_record["status"] == "in_progress" or bool(existing_record.get(MODE_LOCK))
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
         existing_meta = existing_record.get("meta") if existing_record else None
         existing_snapshot = task_dir / "workflow.md"
         has_snapshot = existing_snapshot.exists() or existing_snapshot.is_symlink()
@@ -588,9 +732,17 @@ def cmd_create(args: argparse.Namespace) -> int:
         "meta": meta,
     }
 
+    if mode_locked:
+        task_data[MODE_LOCK] = True
+
     # A directory without task.json is not a task: `list` hides it and every
     # lifecycle command refuses it. Fail here rather than printing "Created
     # task" and emitting the path for script chaining.
+    try:
+        _prepare_mode(task_dir, mode)
+    except (ValueError, OSError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
     if not write_json(task_json_path, task_data):
         _report_write_failure(task_json_path)
         print(colored(f"No task was created: {dir_name}", Colors.RED), file=sys.stderr)
@@ -739,7 +891,9 @@ def cmd_create(args: argparse.Namespace) -> int:
     print("  - Fill prd.md with requirements and acceptance criteria", file=sys.stderr)
     print("  - Lightweight task: PRD-only is valid", file=sys.stderr)
     print("  - Complex task: add design.md and implement.md before task.py start", file=sys.stderr)
-    if created_jsonl:
+    if mode != "development":
+        print(mode_guidance(mode), file=sys.stderr)
+    if created_jsonl and mode == "development":
         print(
             "  - Curate implement.jsonl / check.jsonl (created empty) as spec/research "
             "manifests before task.py start when sub-agents need context:",
@@ -1372,9 +1526,18 @@ def cmd_archive(args: argparse.Namespace) -> int:
     # Names of child task dirs whose task.json gets modified below; passed
     # into safe_archive_paths_to_add so they're staged in this commit.
     modified_children: list[str] = []
+    mode = "development"
+    evidence = task_dir / "MODE.md"
+    has_evidence = evidence.exists() or evidence.is_symlink()
+    if task_json_path.is_symlink() or (has_evidence and not task_json_path.is_file()):
+        print("Not archived: expected a regular task.json", file=sys.stderr)
+        return 1
     if task_json_path.is_file():
         data, read_reason = read_json_checked(task_json_path)
         if data is None:
+            if has_evidence:
+                print("Not archived: cannot verify MODE.md with invalid task.json", file=sys.stderr)
+                return 1
             # Archiving is still the right outcome for a task whose task.json
             # is broken — but say so, or the missing "completed" status looks
             # like the archive silently did half its job.
@@ -1389,7 +1552,14 @@ def cmd_archive(args: argparse.Namespace) -> int:
         else:
             # Before any mutation: branch metadata is unrecoverable once the
             # task leaves the active tree. Stale branches only warn.
-            if not _validate_branch_metadata(
+            try:
+                mode = task_mode(data)
+                if mode != "development":
+                    _validate_evidence(task_dir, mode)
+            except (OSError, ValueError) as exc:
+                print(f"Not archived: {exc}", file=sys.stderr)
+                return 1
+            if mode == "development" and not _validate_branch_metadata(
                 data,
                 task_name,
                 repo_root,
@@ -1489,8 +1659,8 @@ def cmd_archive(args: argparse.Namespace) -> int:
         year_month = archive_dest.parent.name
         print(colored(f"Archived: {dir_name} -> archive/{year_month}/", Colors.GREEN), file=sys.stderr)
 
-        # Auto-commit unless --no-commit
-        if not getattr(args, "no_commit", False):
+        # Non-development deliverables do not require a Git checkout.
+        if mode == "development" and not getattr(args, "no_commit", False):
             if not _auto_commit_archive(
                 dir_name,
                 repo_root,
@@ -1981,6 +2151,9 @@ def cmd_set_meta(args: argparse.Namespace) -> int:
     if not key:
         print(colored("Error: Missing arguments", Colors.RED))
         print("Usage: python3 task.py set-meta <task-dir> <key> <value>")
+        return 1
+    if key in (MODE_KEY, MODE_LOCK):
+        print("Error: heap_mode and heap_mode_locked are reserved. Use mode --set during planning.", file=sys.stderr)
         return 1
     if key == WORKFLOW_META_KEY:
         print(colored(f"Error: metadata key '{key}' is reserved for task workflow selection", Colors.RED), file=sys.stderr)

@@ -4,6 +4,8 @@ description: "Guide requirements discovery for a heap task after task-creation c
 
 # heap Brainstorm
 
+Select `task.py create --mode <mode>` or the project default. Check `task.py mode` and use `task.py mode --set <mode>` only during planning. For learning, discussion or creative work, agree on MODE.md evidence and follow the mode steps after review and start. Skip unrelated coding and dispatch instructions.
+
 ## Non-Negotiable Planning Contract
 
 A request to build, implement, fix, refactor, or "go ahead" is not approval to leave planning. Task-creation consent is also not implementation approval.

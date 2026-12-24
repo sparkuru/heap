@@ -31,6 +31,10 @@ describe("testing guidance in installed templates", () => {
           route === "check" && host !== "dsh" ? 1 : 0,
         );
         for (const [path, prompt] of prompts) {
+          if (route === "finish-work") {
+            expect(prompt, path).toContain("task.py mode --task");
+            expect(prompt, path).toContain("MODE.md");
+          }
           expect(prompt, path).toContain(".heap/scripts/task.py testing");
           expect(prompt, path).toContain("--task");
           expect(prompt, path).toMatch(/--record .*skipped --reason/);
