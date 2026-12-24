@@ -17,7 +17,7 @@ importers:
 
   packages/cli:
     dependencies:
-      '@mindfoldhq/trellis-core':
+      '@sparkuru/heap-core':
         specifier: workspace:*
         version: link:../core
       chalk:

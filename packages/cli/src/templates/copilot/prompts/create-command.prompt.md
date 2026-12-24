@@ -1,5 +1,5 @@
 ---
-description: "Trellis Copilot prompt: Create New Copilot Prompt"
+description: "heap Copilot prompt: Create New Copilot Prompt"
 ---
 
 # Create New Copilot Prompt

@@ -1,6 +1,6 @@
 # Local Workflow System
 
-`.trellis/workflow.md` is the project default. A task created with `--workflow <name>` has its own `workflow.md` snapshot copied from `.trellis/workflows/<name>.md`; this snapshot is authoritative for that task. `get_context.py --mode phase` resolves the active task, and accepts `--task <task-path>` when session identity is unavailable.
+`.heap/workflow.md` is the project default. A task created with `--workflow <name>` has its own `workflow.md` snapshot copied from `.heap/workflows/<name>.md`; this snapshot is authoritative for that task. `get_context.py --mode phase` resolves the active task, and accepts `--task <task-path>` when session identity is unavailable.
 
 ## File Responsibilities
 

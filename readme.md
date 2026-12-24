@@ -5,7 +5,7 @@ fork from [mindfold-ai/Trellis](https://github.com/mindfold-ai/Trellis.git) v0.6
 
 ## features
 
-Unmarked features are available today through Trellis. Tags [P0] through
+Unmarked features are available in the local Heap build. Tags [P0] through
 [P5] mark planned work in the [Heap roadmap](.trellis/tasks/12-23-p0-p5-heap-roadmap/prd.md).
 
 ```text
@@ -41,7 +41,10 @@ Heap
 
 ## architecture
 
-`trellis init` uses the CLI templates to set up a project. Coding agents
+New projects use `heap` and `.heap/`. This repository still uses Trellis for its own development workflow. Existing Trellis projects require explicit migration.
+Use `heap update` to refresh project files from the installed CLI. Network version checks and self-upgrade are disabled.
+
+`heap init` uses the CLI templates to set up a project. Coding agents
 read the project workflow and specs, then record progress in the same project.
 
 ```text
@@ -53,7 +56,7 @@ packages/cli/src/             # Heap source
 
 your-project/                 # after init, with Codex as an example
 ├── .codex/                   # platform-specific instructions and hooks
-└── .trellis/                 # shared across agents
+└── .heap/                    # shared across agents
     ├── workflow.md           # how to work on a task
     ├── spec/                 # project conventions
     ├── scripts/              # manage tasks and session context
@@ -63,31 +66,31 @@ your-project/                 # after init, with Codex as an example
 
 ## uninstall
 
-`trellis uninstall` deletes the entire `.trellis/` directory, including specs,
+`heap uninstall` deletes the entire `.heap/` directory, including specs,
 tasks, journals and memory. Back up anything you want to keep first.
 It removes managed blocks from the root `AGENTS.md` and keeps platform files.
-Review any remaining hooks that refer to scripts under `.trellis/`.
+Review any remaining hooks that refer to scripts under `.heap/`.
 
 ## Workflows for individual tasks
 
 Save a marketplace workflow as a reusable definition without changing the project default, then choose it when creating a task:
 
 ```sh
-trellis workflow --template tdd --save-as test-driven
-python3 ./.trellis/scripts/task.py create "Add feature" --description "Implement the feature" --workflow test-driven
+heap workflow --template tdd --save-as test-driven
+python3 ./.heap/scripts/task.py create "Add feature" --description "Implement the feature" --workflow test-driven
 ```
 
-Definitions can also be authored as `.trellis/workflows/<name>.md`.
+Definitions can also be authored as `.heap/workflows/<name>.md`.
 
 A task gets its own `workflow.md` copy, so editing or deleting the definition affects new tasks only.
 
-Tasks created without `--workflow` use `.trellis/workflow.md`.
+Tasks created without `--workflow` use `.heap/workflow.md`.
 
-When a shell has no Trellis session identity, 
-select the task explicitly with `python3 ./.trellis/scripts/get_context.py --mode phase --task <task-path>`.
+When a shell has no Heap session identity,
+select the task explicitly with `python3 ./.heap/scripts/get_context.py --mode phase --task <task-path>`.
 
-Task workflows use Trellis's existing task statuses and phase-heading syntax;
-they provide guidance rather than a separate executable state machine.
+Task workflows use Heap task statuses and phase headings.
+They guide the agent through each step.
 
 ## todo
 

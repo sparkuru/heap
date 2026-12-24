@@ -13,11 +13,11 @@
  * ownership. Uninstall does not use the manifest to select files for deletion.
  *
  * Rules:
- *   - `.trellis/*` entries are ALWAYS kept. `trellis uninstall` removes
- *     `.trellis/` wholesale via `fs.rmSync(..., { recursive: true })`, so
+ *   - `.heap/*` entries are ALWAYS kept. `heap uninstall` removes
+ *     `.heap/` wholesale via `fs.rmSync(..., { recursive: true })`, so
  *     manifest accuracy there doesn't affect uninstall data-loss. `update`
  *     also relies on these entries to detect user-modified workflow files.
- *   - Root-level `AGENTS.md` is kept only when it still looks Trellis-managed
+ *   - Root-level `AGENTS.md` is kept only when it still looks heap-managed
  *     (contains the managed block markers) or is missing on disk. This
  *     self-heals old poisoned manifests for user-owned AGENTS.md files that
  *     predated init and were skipped.
@@ -27,7 +27,7 @@
  *     source/target.
  *   - Everything else: if the path is not in the union of
  *     `collectPlatformTemplates()` for currently-configured platforms, it is
- *     pruned. This matches "files trellis actually wrote during init/update".
+ *     pruned. This matches "files heap actually wrote during init/update".
  */
 
 import fs from "node:fs";
@@ -55,9 +55,9 @@ export interface PruneResult {
 }
 
 /**
- * Compute the union of "what trellis writes" across:
+ * Compute the union of "what heap writes" across:
  *   - every configured platform's collectTemplates() output
- *   - root-level AGENTS.md when it still carries Trellis managed-block markers
+ *   - root-level AGENTS.md when it still carries heap managed-block markers
  *   - every migration manifest's from/to path (preserve so legitimate
  *     pending migrations can find their source/target)
  */
@@ -164,10 +164,10 @@ export function pruneOrphanManifestKeys(
       else pruned.push(key);
       continue;
     }
-    // Always preserve .trellis/ entries — they're for the workflow tree
+    // Always preserve .heap/ entries — they're for the workflow tree
     // which uninstall removes wholesale and which update needs for
     // modified-file detection.
-    if (key.startsWith(".trellis/") || key === ".trellis") {
+    if (key.startsWith(".heap/") || key === ".heap") {
       kept[key] = value;
       continue;
     }

@@ -28,7 +28,7 @@ function testEnv(): NodeJS.ProcessEnv {
 }
 
 function setupProject(root: string, marker: string): HookConfig {
-  const workflow = path.join(root, ".trellis");
+  const workflow = path.join(root, ".heap");
   fs.mkdirSync(workflow, { recursive: true });
   fs.cpSync(scripts, path.join(workflow, "scripts"), { recursive: true });
   fs.writeFileSync(path.join(workflow, "workflow.md"), `[workflow-state:in_progress]\nFLOW_${marker}\n[/workflow-state:in_progress]\n`);
@@ -39,7 +39,7 @@ function setupProject(root: string, marker: string): HookConfig {
   for (const key of ["codex_hook-session", "claude_hook-session"]) {
     const session = path.join(workflow, ".runtime", "sessions", `${key}.json`);
     fs.mkdirSync(path.dirname(session), { recursive: true });
-    fs.writeFileSync(session, JSON.stringify({ current_task: ".trellis/tasks/hook-task" }));
+    fs.writeFileSync(session, JSON.stringify({ current_task: ".heap/tasks/hook-task" }));
   }
   const hookDir = path.join(root, ".codex", "hooks");
   fs.mkdirSync(hookDir, { recursive: true });
@@ -111,7 +111,7 @@ describe("hook root resolution", () => {
     expect(other.stdout).toBe("");
   });
 
-  it("finds an install inside a larger Git checkout and prefers the nearest Trellis root", () => {
+  it("finds an install inside a larger Git checkout and prefers the nearest heap root", () => {
     const outer = path.join(tmp, "outer repo");
     fs.mkdirSync(outer, { recursive: true });
     execFileSync("git", ["init", "-q"], { cwd: outer, stdio: "ignore" });
@@ -131,7 +131,7 @@ describe("hook root resolution", () => {
   it("does not choose an outer hook when the nearer installation lacks one", () => {
     const config = setupProject(tmp, "OUTER");
     const nested = path.join(tmp, "nested");
-    fs.mkdirSync(path.join(nested, ".trellis"), { recursive: true });
+    fs.mkdirSync(path.join(nested, ".heap"), { recursive: true });
     for (const event of ["UserPromptSubmit", "SubagentStart"] as const) {
       const result = runCommand(commandFor(config, event), nested, eventPayload(event, nested));
       expect(result.status).not.toBe(0);
@@ -160,14 +160,14 @@ describe("hook root resolution", () => {
     const config = setupProject(project, "VALID");
     const nested = path.join(project, "nested");
     fs.mkdirSync(nested);
-    fs.writeFileSync(path.join(nested, ".trellis"), "not a directory");
+    fs.writeFileSync(path.join(nested, ".heap"), "not a directory");
     const result = runCommand(commandFor(config, "SubagentStart"), nested, eventPayload("SubagentStart", nested));
     expect(result.status, result.stderr || String(result.error)).toBe(0);
     expect(result.stdout).toContain("CONTEXT_VALID");
 
     const outside = path.join(tmp, "outside");
     fs.mkdirSync(outside);
-    fs.writeFileSync(path.join(outside, ".trellis"), "not a directory");
+    fs.writeFileSync(path.join(outside, ".heap"), "not a directory");
     const hook = path.join(project, ".codex", "hooks", "inject-subagent-context.py");
     const missing = runCommand(`${python} "${hook}"`, outside, eventPayload("SubagentStart", outside));
     expect(missing.status).toBe(0);
@@ -238,12 +238,12 @@ describe("hook root resolution", () => {
     }
   });
 
-  it.skipIf(process.platform === "win32")("accepts a symlinked .trellis directory", () => {
+  it.skipIf(process.platform === "win32")("accepts a symlinked .heap directory", () => {
     const root = path.join(tmp, "project");
     const config = setupProject(root, "SYMLINK");
     const storage = path.join(tmp, "workflow-storage");
-    fs.renameSync(path.join(root, ".trellis"), storage);
-    fs.symlinkSync(storage, path.join(root, ".trellis"), "dir");
+    fs.renameSync(path.join(root, ".heap"), storage);
+    fs.symlinkSync(storage, path.join(root, ".heap"), "dir");
     const nested = path.join(root, "src");
     fs.mkdirSync(nested);
     const result = runCommand(commandFor(config, "SubagentStart"), nested, eventPayload("SubagentStart", nested));

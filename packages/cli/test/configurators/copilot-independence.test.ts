@@ -30,7 +30,7 @@ import {
 
 // SHA-256 of the previous CLI's generated agents, with python3 rendering.
 // The research agent's retired-platform example is intentionally updated;
-// normalize just that wording below to verify the relocation kept other bytes.
+// normalize that wording and the heap identity below to verify the relocation kept other bytes.
 const previousAgentHashes: Record<string, string> = {
   ".github/agents/trellis-check.agent.md":
     "20eb550f0df7b9d7d31cfbd0160550f894459087463d9bd6371be9978f841b34",
@@ -53,7 +53,10 @@ describe("Copilot agent templates", () => {
       for (const [file, previousHash] of Object.entries(previousAgentHashes)) {
         const content = templates?.get(file);
         expect(content, file).toBeDefined();
-        const relocationComparable = (content ?? "").replace(
+        const relocationComparable = (content ?? "")
+          .replaceAll(".heap/", ".trellis/")
+          .replace(/\bheap\b/g, "Trellis")
+          .replace(
           "platform config (`.claude/`, `.codex/`, etc.)",
           "platform config (`.claude/`, `.cursor/`, etc.)",
         );

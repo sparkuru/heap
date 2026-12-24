@@ -1,11 +1,11 @@
 /**
  * Homedir guard for destructive commands (init, uninstall).
  *
- * Running `trellis init` / `trellis uninstall` in `$HOME` is catastrophic:
+ * Running `heap init` / `heap uninstall` in `$HOME` is catastrophic:
  * platforms like Claude Code, Codex, OpenCode all store global runtime data
  * (`.claude/projects/<sanitized-cwd>/*.jsonl` chat history, `.codex/sessions/`,
  * `.opencode/` caches, etc.) directly in the user's home directory. If
- * trellis manages the same `.{platform}/` config dirs and the hash manifest
+ * heap manages the same `.{platform}/` config dirs and the hash manifest
  * picks up runtime data, uninstall would later unlink it.
  *
  * Subdirectories of home (`~/Documents/projects/foo/`) are NOT blocked — only
@@ -14,7 +14,8 @@
  * Bypass: `TRELLIS_ALLOW_HOMEDIR=1`.
  */
 
-import { realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
+import path from "node:path";
 import * as os from "node:os";
 
 /**
@@ -51,11 +52,11 @@ export function homedirGuardMessage(
   commandName: "init" | "uninstall" | "ablate" | "restore",
 ): string {
   return (
-    `✗ Refusing to run \`trellis ${commandName}\` in your home directory.\n\n` +
-    `Trellis manages platform config dirs like .claude/, .codex/, .opencode/, which\n` +
+    `✗ Refusing to run \`heap ${commandName}\` in your home directory.\n\n` +
+    `heap manages platform config dirs like .claude/, .codex/, .opencode/, which\n` +
     `in your home directory also contain runtime data from those CLIs (chat history,\n` +
     `session JSONLs, caches). Running here can wipe that data.\n\n` +
-    `Run trellis from your project directory instead. If you really want to run in\n` +
+    `Run heap from your project directory instead. If you really want to run in\n` +
     `$HOME, set TRELLIS_ALLOW_HOMEDIR=1.`
   );
 }
@@ -65,4 +66,13 @@ export function homedirGuardMessage(
  */
 export function homedirBypassEnabled(): boolean {
   return process.env.TRELLIS_ALLOW_HOMEDIR === "1";
+}
+
+/** A dangling legacy link still occupies the name. Propagate lookup errors. */
+export function assertHeapProjectRoot(cwd: string): void {
+  if (lstatSync(path.join(cwd, ".trellis"), { throwIfNoEntry: false })) {
+    throw new Error(
+      "Found .trellis. Explicit migration to .heap is required before continuing, even when both roots exist. No files were changed.",
+    );
+  }
 }

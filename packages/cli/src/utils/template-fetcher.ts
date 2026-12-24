@@ -1,5 +1,5 @@
 /**
- * Remote template fetcher for Trellis CLI
+ * Remote template fetcher for heap CLI
  *
  * Fetches spec templates from the official marketplace:
  * https://github.com/mindfold-ai/marketplace
@@ -32,7 +32,7 @@ const TEMPLATE_REPO = "gh:mindfold-ai/marketplace";
 
 /** Map template type to installation path */
 const INSTALL_PATHS: Record<string, string> = {
-  spec: ".trellis/spec",
+  spec: ".heap/spec",
   skill: ".agents/skills",
   command: ".claude/commands",
   full: ".", // Entire project root
@@ -1078,7 +1078,7 @@ export async function downloadTemplateById(
   // Download template
   try {
     let installation: TemplateInstallation;
-    const trustedRoot = path.join(cwd, ".trellis");
+    const trustedRoot = path.join(cwd, ".heap");
     if (registry) {
       if (resolveRegistryBackend(registry, backend) === "git") {
         installation = await downloadGitRegistryPath(
@@ -1169,7 +1169,7 @@ export async function downloadRegistryDirect(
 
   try {
     let installation: TemplateInstallation;
-    const trustedRoot = path.join(cwd, ".trellis");
+    const trustedRoot = path.join(cwd, ".heap");
     if (resolveRegistryBackend(registry, registryBackend) === "git") {
       installation = await downloadGitRegistryDirect(registry, destDir, strategy, trustedRoot);
     } else {
@@ -1256,7 +1256,7 @@ export function collectDirectoryFiles(
 
 /**
  * Download a direct registry spec into a temporary directory and return its
- * files as update-template entries under `.trellis/spec/**`.
+ * files as update-template entries under `.heap/spec/**`.
  */
 export async function fetchRegistrySpecTemplates(
   registry: RegistrySource,
@@ -1279,8 +1279,8 @@ export async function fetchRegistrySpecTemplates(
     return {
       success: true,
       files: collectDirectoryFiles(
-        path.join(tempRoot, ".trellis", "spec"),
-        ".trellis/spec",
+        path.join(tempRoot, ".heap", "spec"),
+        ".heap/spec",
       ),
     };
   } finally {

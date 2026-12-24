@@ -23,7 +23,7 @@ import { AI_TOOLS } from "../types/ai-tools.js";
 export { VERSION, PACKAGE_NAME };
 
 /**
- * Check if a Trellis update is available (compare project version with CLI version)
+ * Check if a heap update is available (compare project version with CLI version)
  */
 function checkForUpdates(cwd: string): void {
   const versionFile = path.join(cwd, DIR_NAMES.WORKFLOW, ".version");
@@ -38,10 +38,10 @@ function checkForUpdates(cwd: string): void {
     // CLI is newer than project - update available
     console.log(
       chalk.yellow(
-        `\n⚠️  Trellis update available: ${projectVersion} → ${cliVersion}`,
+        `\n⚠️  heap update available: ${projectVersion} → ${cliVersion}`,
       ),
     );
-    console.log(chalk.gray(`   Run: trellis update\n`));
+    console.log(chalk.gray(`   Run: heap update\n`));
   } else if (comparison < 0) {
     // CLI is older than project - CLI needs updating
     console.log(
@@ -49,11 +49,11 @@ function checkForUpdates(cwd: string): void {
         `\n⚠️  Your CLI (${cliVersion}) is older than project (${projectVersion})`,
       ),
     );
-    console.log(chalk.gray(`   Run: trellis upgrade\n`));
+    console.log(chalk.gray(`   Update your CLI manually to match or exceed the project version.\n`));
   }
 }
 
-// Check for updates at CLI startup (only if .trellis exists)
+// Check for updates at CLI startup (only if .heap exists)
 const cwd = process.cwd();
 if (fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW))) {
   checkForUpdates(cwd);
@@ -62,7 +62,7 @@ if (fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW))) {
 const program = new Command();
 
 program
-  .name("trellis")
+  .name("heap")
   .description(
     "AI-assisted development workflow framework for coding agents",
   )
@@ -70,7 +70,7 @@ program
 
 program
   .command("init")
-  .description("Initialize trellis in the current project")
+  .description("Initialize heap in the current project")
   .option("--claude", "Include Claude Code commands")
   .option("--opencode", "Include OpenCode commands")
   .option("--codex", "Include Codex skills")
@@ -80,7 +80,7 @@ program
   .option("--core-only", "Initialize shared framework files without a built-in platform")
   .option(
     "--with-statusline",
-    "Install the Trellis statusLine for Claude Code (off by default)",
+    "Install the heap statusLine for Claude Code (off by default)",
   )
   .option("-y, --yes", "Skip prompts and use defaults")
   .option(
@@ -107,7 +107,7 @@ program
   )
   .option(
     "--workflow <id>",
-    "Workflow template id for .trellis/workflow.md (default: native; e.g., tdd, channel-driven-subagent-dispatch)",
+    "Workflow template id for .heap/workflow.md (default: native; e.g., tdd, channel-driven-subagent-dispatch)",
   )
   .option(
     "--workflow-source <source>",
@@ -130,7 +130,7 @@ program
 
 program
   .command("update")
-  .description("Update trellis configuration and commands to latest version")
+  .description("Update heap configuration and commands to latest version")
   .option("--dry-run", "Preview changes without applying them")
   .option("-f, --force", "Overwrite all changed files without asking")
   .option("-s, --skip-all", "Skip all changed files without asking")
@@ -161,18 +161,12 @@ program
 
 program
   .command("upgrade")
-  .description("Upgrade the global Trellis CLI package")
-  .option(
-    "--tag <tag>",
-    "npm dist-tag or version to install (default follows current channel: latest, beta, or rc)",
-  )
-  .option("--dry-run", "Print the install command without running it")
-  .action(async (options: Record<string, unknown>) => {
+  .description("CLI self-upgrade is temporarily unavailable")
+  .option("--tag <tag>", "Unavailable while self-upgrade is paused")
+  .option("--dry-run", "Unavailable while self-upgrade is paused")
+  .action(() => {
     try {
-      await upgrade({
-        tag: options.tag as string | undefined,
-        dryRun: options.dryRun as boolean,
-      });
+      upgrade();
     } catch (error) {
       console.error(
         chalk.red("Error:"),
@@ -213,7 +207,7 @@ program
 program
   .command("ablate")
   .description(
-    "Temporarily remove all project Trellis surfaces with an external recovery transaction",
+    "Temporarily remove all project heap surfaces with an external recovery transaction",
   )
   .option("-y, --yes", "Skip confirmation prompt")
   .option("--dry-run", "Preview full ablation without changing files or state")
@@ -237,7 +231,7 @@ program
 
 program
   .command("restore")
-  .description("Restore the exact project state saved by `trellis ablate`")
+  .description("Restore the exact project state saved by `heap ablate`")
   .option("-y, --yes", "Skip confirmation prompt")
   .option("--dry-run", "Preview restoration and check conflicts")
   .action(async (options: Record<string, unknown>) => {
@@ -261,7 +255,7 @@ program
 program
   .command("mem")
   .description(
-    "Search/recall AI conversation history across Claude Code, Codex, OpenCode (run 'trellis mem help' for subcommands and flags)",
+    "Search/recall AI conversation history across Claude Code, Codex, OpenCode (run 'heap mem help' for subcommands and flags)",
   )
   .allowUnknownOption(true)
   .helpOption(false)
@@ -302,7 +296,7 @@ program
   .option("-f, --force", "Overwrite a modified project workflow or existing saved definition")
   .option(
     "-n, --create-new",
-    "Write .trellis/workflow.md.new instead of replacing the active workflow",
+    "Write .heap/workflow.md.new instead of replacing the active workflow",
   )
   .action(async (options: Record<string, unknown>) => {
     try {

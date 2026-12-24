@@ -201,7 +201,7 @@ describe("trellis template constants", () => {
         [...templates.entries()].some(
           ([filePath, content]) =>
             /trellis-(implement|check)/.test(filePath) &&
-            content.includes("Required: Load Trellis Context First"),
+            content.includes("Required: Load heap Context First"),
         );
       if (!hasPullBasedPrelude) {
         return [];
@@ -374,7 +374,7 @@ describe("getAllScripts", () => {
 
 // =============================================================================
 // getAllAgents — channel runtime agent definitions dispatched at init/update.
-// agent-loader.ts loads `.trellis/agents/<name>.md` and requires `---` YAML
+// agent-loader.ts loads `.heap/agents/<name>.md` and requires `---` YAML
 // frontmatter at the top with a flat `name: <name>` field. These tests pin the
 // contract so a future template edit can't silently break channel spawn.
 // =============================================================================
@@ -401,7 +401,7 @@ describe("getAllAgents", () => {
       expect(frontmatterClose, `${file} must have a closing --- frontmatter line`).toBeGreaterThan(0);
       const frontmatter = content.slice(4, frontmatterClose);
       // The agent's `name:` field must match the file basename so
-      // `trellis channel spawn --agent <name>` resolves correctly.
+      // `heap channel spawn --agent <name>` resolves correctly.
       const expectedName = file.replace(/\.md$/, "");
       const nameLine = frontmatter
         .split("\n")

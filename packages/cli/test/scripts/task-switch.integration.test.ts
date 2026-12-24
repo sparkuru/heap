@@ -24,7 +24,7 @@ function sessionEnv(session: string | null): NodeJS.ProcessEnv {
 }
 
 function runTask(repo: string, session: string | null, ...args: string[]) {
-  return spawnSync(python, [".trellis/scripts/task.py", ...args], {
+  return spawnSync(python, [".heap/scripts/task.py", ...args], {
     cwd: repo,
     encoding: "utf-8",
     env: sessionEnv(session),
@@ -60,8 +60,8 @@ describe("task.py active-task switch guard", () => {
 
   beforeEach(() => {
     repo = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-task-switch-"));
-    fs.mkdirSync(path.join(repo, ".trellis"), { recursive: true });
-    fs.cpSync(scripts, path.join(repo, ".trellis", "scripts"), { recursive: true });
+    fs.mkdirSync(path.join(repo, ".heap"), { recursive: true });
+    fs.cpSync(scripts, path.join(repo, ".heap", "scripts"), { recursive: true });
   });
 
   afterEach(() => {
@@ -114,10 +114,10 @@ describe("task.py active-task switch guard", () => {
     const first = createTask(repo, "one", "first");
     const second = createTask(repo, "one", "second");
     fs.writeFileSync(path.join(repo, "hook_probe.py"), "from pathlib import Path\nPath('hook.log').write_text('started')\n");
-    fs.writeFileSync(path.join(repo, ".trellis", "config.yaml"), `hooks:\n  after_start:\n    - "${python} hook_probe.py"\n`);
+    fs.writeFileSync(path.join(repo, ".heap", "config.yaml"), `hooks:\n  after_start:\n    - "${python} hook_probe.py"\n`);
     const firstBefore = fs.readFileSync(taskFile(repo, first), "utf-8");
     const secondBefore = fs.readFileSync(taskFile(repo, second), "utf-8");
-    const pointer = path.join(repo, ".trellis", ".runtime", "sessions", "one.json");
+    const pointer = path.join(repo, ".heap", ".runtime", "sessions", "one.json");
     const pointerBefore = fs.readFileSync(pointer, "utf-8");
 
     const refused = runTask(repo, "one", "start", second, "--allow-empty-context");
@@ -148,7 +148,7 @@ describe("task.py active-task switch guard", () => {
   it("still runs after_create while preserving the active task", () => {
     const first = createTask(repo, "one", "first");
     fs.writeFileSync(path.join(repo, "hook_probe.py"), "from pathlib import Path\nPath('hook.log').write_text('created')\n");
-    fs.writeFileSync(path.join(repo, ".trellis", "config.yaml"), `hooks:\n  after_create:\n    - "${python} hook_probe.py"\n`);
+    fs.writeFileSync(path.join(repo, ".heap", "config.yaml"), `hooks:\n  after_create:\n    - "${python} hook_probe.py"\n`);
     createTask(repo, "one", "second");
     expect(current(repo, "one")).toBe(first);
     expect(fs.readFileSync(path.join(repo, "hook.log"), "utf-8")).toBe("created");
@@ -173,7 +173,7 @@ describe("task.py active-task switch guard", () => {
     const args = position === "before"
       ? ["start", "--switch", second]
       : ["start", second, "--switch"];
-    const command = `${python} .trellis/scripts/task.py ${args.join(" ")}`;
+    const command = `${python} .heap/scripts/task.py ${args.join(" ")}`;
     const payload = path.join(repo, "hook-input.json");
     fs.writeFileSync(payload, JSON.stringify({ session_id: "bridge", cwd: repo, command }));
     const inputFd = fs.openSync(payload, "r");
@@ -190,7 +190,7 @@ describe("task.py active-task switch guard", () => {
       fs.closeSync(inputFd);
     }
     expect(hookResult.status, hookResult.stderr || String(hookResult.error)).toBe(0);
-    const tickets = path.join(repo, ".trellis", ".runtime", "shell-tickets");
+    const tickets = path.join(repo, ".heap", ".runtime", "shell-tickets");
     const ticket = JSON.parse(fs.readFileSync(path.join(tickets, fs.readdirSync(tickets)[0]), "utf-8")) as {
       context_key: string;
       subcommands: { task_ref?: string }[];

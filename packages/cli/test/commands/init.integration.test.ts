@@ -167,8 +167,8 @@ describe("init() integration", () => {
 
     await init({ yes: true, coreOnly: true, user: "alice", emptySpec: true });
 
-    expect(fs.existsSync(path.join(tmpDir, ".trellis", "workflow.md"))).toBe(true);
-    expect(fs.existsSync(path.join(tmpDir, ".trellis", "scripts", "task.py"))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, ".heap", "workflow.md"))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, ".heap", "scripts", "task.py"))).toBe(true);
     expect(fs.readFileSync(path.join(tmpDir, "AGENTS.md"), "utf8")).toContain("<!-- TRELLIS:START -->");
     expect(fs.readFileSync(customPlatform, "utf8")).toBe("# Local agent instructions\n");
     expect([...getConfiguredPlatforms(tmpDir)]).toEqual([]);
@@ -184,7 +184,7 @@ describe("init() integration", () => {
 
     await init({ user: "alice", emptySpec: true });
 
-    expect(fs.existsSync(path.join(tmpDir, ".trellis", "workflow.md"))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, ".heap", "workflow.md"))).toBe(true);
     expect([...getConfiguredPlatforms(tmpDir)]).toEqual([]);
     expect(fs.existsSync(path.join(tmpDir, ".claude"))).toBe(false);
   });
@@ -204,28 +204,28 @@ describe("init() integration", () => {
     await init({ yes: true, codex: true, user: "alice", emptySpec: true, registry: "invalid registry" });
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec"))).toBe(false);
-    expect(fs.existsSync(path.join(tmpDir, ".trellis/workflow.md"))).toBe(true);
-    expect(fs.existsSync(path.join(tmpDir, ".trellis/scripts/get_context.py"))).toBe(true);
-    expect(Object.keys(loadHashes(tmpDir)).some((key) => key.startsWith(".trellis/spec/"))).toBe(false);
-    const task = path.join(tmpDir, ".trellis/tasks/00-bootstrap-guidelines");
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir, ".heap/workflow.md"))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, ".heap/scripts/get_context.py"))).toBe(true);
+    expect(Object.keys(loadHashes(tmpDir)).some((key) => key.startsWith(".heap/spec/"))).toBe(false);
+    const task = path.join(tmpDir, ".heap/tasks/00-bootstrap-guidelines");
     const prd = fs.readFileSync(path.join(task, "prd.md"), "utf-8");
     const metadata = JSON.parse(fs.readFileSync(path.join(task, "task.json"), "utf-8")) as { relatedFiles: string[] };
     expect(prd).toContain("Missing specs are valid");
     expect(prd).toContain("trellis-spec-bootstrap");
-    expect(prd).not.toContain(".trellis/spec/backend/");
+    expect(prd).not.toContain(".heap/spec/backend/");
     expect(metadata.relatedFiles).toEqual([]);
-    expect(fs.readFileSync(path.join(tmpDir, ".trellis/config.yaml"), "utf-8")).not.toMatch(/^registry:\s*$/m);
+    expect(fs.readFileSync(path.join(tmpDir, ".heap/config.yaml"), "utf-8")).not.toMatch(/^registry:\s*$/m);
 
     await update({ force: true });
-    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec"))).toBe(false);
   });
 
   it("keeps existing specs and registry configuration on forced empty re-init", async () => {
     await init({ yes: true, codex: true, user: "alice" });
-    const custom = path.join(tmpDir, ".trellis/spec/custom.md");
+    const custom = path.join(tmpDir, ".heap/spec/custom.md");
     fs.writeFileSync(custom, "user conventions\n");
-    const config = path.join(tmpDir, ".trellis/config.yaml");
+    const config = path.join(tmpDir, ".heap/config.yaml");
     fs.appendFileSync(config, "\nregistry:\n  spec:\n    source: gitlab:local/registry/spec\n");
     const fetchMock = vi.fn().mockRejectedValue(new Error("unexpected network"));
     vi.stubGlobal("fetch", fetchMock);
@@ -262,7 +262,7 @@ describe("init() integration", () => {
     await init({ codex: true, user: "alice" });
 
     expect(offeredEmpty).toBe(true);
-    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec"))).toBe(false);
   });
 
   it.each(["marketplace", "direct", "offline"] as const)("offers empty spec with a %s registry", async (mode) => {
@@ -283,8 +283,8 @@ describe("init() integration", () => {
 
     await init({ codex: true, user: "alice", registry: "gitlab:local/registry/spec" });
 
-    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec"))).toBe(false);
-    expect(fs.existsSync(path.join(tmpDir, ".trellis/workflow.md"))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir, ".heap/workflow.md"))).toBe(true);
   });
 
   it("supports an interactive empty spec for the whole monorepo", async () => {
@@ -304,8 +304,8 @@ describe("init() integration", () => {
     await init({ codex: true, user: "alice", monorepo: true, registry: "gitlab:local/registry/spec" });
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec"))).toBe(false);
-    expect(fs.readFileSync(path.join(tmpDir, ".trellis/config.yaml"), "utf-8")).toContain("packages:");
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec"))).toBe(false);
+    expect(fs.readFileSync(path.join(tmpDir, ".heap/config.yaml"), "utf-8")).toContain("packages:");
   });
 
   it("supports unattended empty spec in a monorepo", async () => {
@@ -316,21 +316,21 @@ describe("init() integration", () => {
     await init({ yes: true, codex: true, user: "alice", monorepo: true, emptySpec: true });
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec"))).toBe(false);
-    const metadata = JSON.parse(fs.readFileSync(path.join(tmpDir, ".trellis/tasks/00-bootstrap-guidelines/task.json"), "utf-8")) as { relatedFiles: string[] };
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec"))).toBe(false);
+    const metadata = JSON.parse(fs.readFileSync(path.join(tmpDir, ".heap/tasks/00-bootstrap-guidelines/task.json"), "utf-8")) as { relatedFiles: string[] };
     expect(metadata.relatedFiles).toEqual([]);
-    expect(fs.readFileSync(path.join(tmpDir, ".trellis/config.yaml"), "utf-8")).toContain("packages:");
+    expect(fs.readFileSync(path.join(tmpDir, ".heap/config.yaml"), "utf-8")).toContain("packages:");
   });
 
   it("preserves existing monorepo specs on forced empty re-init", async () => {
     setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
     await init({ yes: true, codex: true, user: "alice", monorepo: true });
-    const specDir = path.join(tmpDir, ".trellis/spec");
+    const specDir = path.join(tmpDir, ".heap/spec");
     const custom = path.join(specDir, "web", "conventions.md");
     fs.mkdirSync(path.dirname(custom), { recursive: true });
     fs.writeFileSync(custom, "monorepo conventions\n");
     const beforeEntries = fs.readdirSync(specDir).sort();
-    const beforeSpecHashes = Object.entries(loadHashes(tmpDir)).filter(([key]) => key.startsWith(".trellis/spec/"));
+    const beforeSpecHashes = Object.entries(loadHashes(tmpDir)).filter(([key]) => key.startsWith(".heap/spec/"));
     const fetchMock = vi.fn().mockRejectedValue(new Error("unexpected network"));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -367,8 +367,8 @@ describe("init() integration", () => {
     await init({ codex: true, user: "alice" });
 
     expect(templatePrompts).toBe(2);
-    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec"))).toBe(false);
-    expect(fs.readFileSync(path.join(tmpDir, ".trellis/config.yaml"), "utf-8")).not.toMatch(/^registry:\s*$/m);
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec"))).toBe(false);
+    expect(fs.readFileSync(path.join(tmpDir, ".heap/config.yaml"), "utf-8")).not.toMatch(/^registry:\s*$/m);
   });
 
   it("fresh init with Python checks skipped fails before project creation if metadata helper is unavailable", async () => {
@@ -386,7 +386,7 @@ describe("init() integration", () => {
       "utf-8",
     );
     expect(gitattributes).toContain(
-      ".trellis/workspace/*/journal-*.md merge=union",
+      ".heap/workspace/*/journal-*.md merge=union",
     );
     expect(gitattributes).not.toContain("index.md merge=union");
   });
@@ -724,7 +724,7 @@ describe("init() integration", () => {
     );
     expect(console.log).toHaveBeenCalledWith(
       expect.stringContaining(
-        `Trellis rendered Python commands as "${expectedPythonCmd}" in generated hooks, settings, and help text`,
+        `heap rendered Python commands as "${expectedPythonCmd}" in generated hooks, settings, and help text`,
       ),
     );
   });
@@ -913,7 +913,7 @@ describe("init() integration", () => {
     ["symlink", "explicit"], ["symlink", "auto"],
   ] as const)("rejects a %s monorepo config before any project write (%s detection)", async (kind, detection) => {
     await init({ yes: true, opencode: true, user: "alice", monorepo: false });
-    const config = path.join(tmpDir, ".trellis", "config.yaml");
+    const config = path.join(tmpDir, ".heap", "config.yaml");
     if (kind === "hardlink") fs.linkSync(config, path.join(tmpDir, "shared-config.yaml"));
     else {
       fs.renameSync(config, path.join(tmpDir, "shared-config.yaml"));
@@ -932,7 +932,7 @@ describe("init() integration", () => {
 
   it.each(["hardlink", "symlink"] as const)("does not preflight a %s config when monorepo packages already exist and config is skipped", async (kind) => {
     await init({ yes: true, codex: true, user: "alice", monorepo: false });
-    const config = path.join(tmpDir, ".trellis", "config.yaml");
+    const config = path.join(tmpDir, ".heap", "config.yaml");
     fs.appendFileSync(config, "\npackages:\n  cli:\n    path: packages/cli\n");
     const before = fs.readFileSync(config, "utf-8");
     if (kind === "hardlink") fs.linkSync(config, path.join(tmpDir, "shared-config.yaml"));
@@ -952,7 +952,7 @@ describe("init() integration", () => {
 
   it.each(["hardlink", "symlink"] as const)("preflights a %s config with packages during an interactive reinit", async (kind) => {
     await init({ yes: true, codex: true, user: "alice", monorepo: false });
-    const config = path.join(tmpDir, ".trellis", "config.yaml");
+    const config = path.join(tmpDir, ".heap", "config.yaml");
     fs.appendFileSync(config, "\npackages:\n  cli:\n    path: packages/cli\n");
     if (kind === "hardlink") fs.linkSync(config, path.join(tmpDir, "shared-config.yaml"));
     else {
@@ -1001,17 +1001,17 @@ describe("init() integration", () => {
     expect(config).toContain("packages:");
     expect(config).toContain("path: packages/cli");
     // The project-specific section must not become the update baseline.
-    expect(loadHashes(tmpDir)[".trellis/config.yaml"]).toBe(
+    expect(loadHashes(tmpDir)[".heap/config.yaml"]).toBe(
       computeHash(configYamlTemplate),
     );
-    expect(loadHashes(tmpDir)[".trellis/config.yaml"]).not.toBe(
+    expect(loadHashes(tmpDir)[".heap/config.yaml"]).not.toBe(
       computeHash(config),
     );
   });
 
   it("preflights a linked config with packages when forced reinit will overwrite it", async () => {
     await init({ yes: true, codex: true, user: "alice", monorepo: false });
-    const config = path.join(tmpDir, ".trellis", "config.yaml");
+    const config = path.join(tmpDir, ".heap", "config.yaml");
     fs.appendFileSync(config, "\npackages:\n  cli:\n    path: packages/cli\n");
     fs.linkSync(config, path.join(tmpDir, "shared-config.yaml"));
     setupPnpmWorkspace(tmpDir, [
@@ -1026,7 +1026,7 @@ describe("init() integration", () => {
 
   it("does not require monorepo config preflight when monorepo mode is disabled", async () => {
     await init({ yes: true, codex: true, user: "alice", monorepo: false });
-    const config = path.join(tmpDir, ".trellis", "config.yaml");
+    const config = path.join(tmpDir, ".heap", "config.yaml");
     const before = fs.readFileSync(config, "utf-8");
     fs.linkSync(config, path.join(tmpDir, "shared-config.yaml"));
     setupPnpmWorkspace(tmpDir, [
@@ -1041,7 +1041,7 @@ describe("init() integration", () => {
 
   it("allows a missing existing-project config to be created for monorepo mode", async () => {
     await init({ yes: true, codex: true, user: "alice", monorepo: false });
-    const config = path.join(tmpDir, ".trellis", "config.yaml");
+    const config = path.join(tmpDir, ".heap", "config.yaml");
     fs.unlinkSync(config);
     setupPnpmWorkspace(tmpDir, [
       { rel: "packages/cli", name: "@trellis/cli" },
@@ -1219,8 +1219,8 @@ describe("init() integration", () => {
     expect(taskJson.next_action).toBeUndefined();
 
     // relatedFiles point to spec/<name>/
-    expect(taskJson.relatedFiles).toContain(".trellis/spec/core/");
-    expect(taskJson.relatedFiles).toContain(".trellis/spec/ui/");
+    expect(taskJson.relatedFiles).toContain(".heap/spec/core/");
+    expect(taskJson.relatedFiles).toContain(".heap/spec/ui/");
 
     // prd.md mentions packages + renders per-package checklist items
     const prd = fs.readFileSync(path.join(taskDir, "prd.md"), "utf-8");
@@ -1232,10 +1232,10 @@ describe("init() integration", () => {
     expect(prd).toContain("- [ ] Fill guidelines for core");
     expect(prd).toContain("- [ ] Fill guidelines for ui");
     expect(prd).toContain(
-      `${expectedPythonCmd} ./.trellis/scripts/task.py finish`,
+      `${expectedPythonCmd} ./.heap/scripts/task.py finish`,
     );
     expect(prd).toContain(
-      `${expectedPythonCmd} ./.trellis/scripts/task.py archive 00-bootstrap-guidelines`,
+      `${expectedPythonCmd} ./.heap/scripts/task.py archive 00-bootstrap-guidelines`,
     );
   });
 
@@ -1280,7 +1280,7 @@ describe("init() integration", () => {
     );
     expect(guideCall).toBeDefined();
 
-    // Should NOT create .trellis/ (early return)
+    // Should NOT create .heap/ (early return)
     expect(fs.existsSync(path.join(tmpDir, DIR_NAMES.WORKFLOW))).toBe(false);
   });
 
@@ -1332,7 +1332,7 @@ describe("init() integration", () => {
         "utf-8",
       ),
     ) as { hashes?: Record<string, string> };
-    expect(hashFile.hashes?.[".trellis/spec/index.md"]).toBe(
+    expect(hashFile.hashes?.[".heap/spec/index.md"]).toBe(
       computeHash("# remote spec\n"),
     );
   });
@@ -1380,7 +1380,7 @@ describe("init() integration", () => {
         "utf-8",
       ),
     ) as { hashes?: Record<string, string> };
-    expect(hashFile.hashes?.[".trellis/spec/index.md"]).toBe(
+    expect(hashFile.hashes?.[".heap/spec/index.md"]).toBe(
       computeHash("# golang spec\n"),
     );
   });
@@ -1432,7 +1432,7 @@ describe("init() integration", () => {
         "utf-8",
       ),
     ) as { hashes?: Record<string, string> };
-    expect(hashFile.hashes?.[".trellis/spec/index.md"]).toBe(
+    expect(hashFile.hashes?.[".heap/spec/index.md"]).toBe(
       computeHash("# refreshed golang spec\n"),
     );
   });
@@ -1441,9 +1441,9 @@ describe("init() integration", () => {
     await init({ yes: true, codex: true, user: "alice" });
 
     const specDir = path.join(tmpDir, PATHS.SPEC);
-    const trackedSpec = ".trellis/spec/existing.md";
-    const userSpec = ".trellis/spec/user-only.md";
-    const newSpec = ".trellis/spec/new.md";
+    const trackedSpec = ".heap/spec/existing.md";
+    const userSpec = ".heap/spec/user-only.md";
+    const newSpec = ".heap/spec/new.md";
     fs.writeFileSync(path.join(specDir, "existing.md"), "# local edit\n");
     fs.writeFileSync(path.join(specDir, "user-only.md"), "# user owned\n");
     const before = loadHashes(tmpDir);
@@ -1479,13 +1479,13 @@ describe("init() integration", () => {
     hashes = loadHashes(tmpDir);
     expect(hashes[trackedSpec]).toBe(computeHash("# old remote template\n"));
     expect(hashes[newSpec]).toBe(computeHash("# remote new\n"));
-    expect(hashes[".trellis/spec/later.md"]).toBe(computeHash("# later addition\n"));
+    expect(hashes[".heap/spec/later.md"]).toBe(computeHash("# later addition\n"));
     expect(isTemplateModified(tmpDir, newSpec, hashes)).toBe(true);
   });
 
   it("#620 registry skip leaves existing spec baselines unchanged", async () => {
     await init({ yes: true, codex: true, user: "alice" });
-    const spec = ".trellis/spec/existing.md";
+    const spec = ".heap/spec/existing.md";
     fs.writeFileSync(path.join(tmpDir, spec), "# user edit\n");
     const before = loadHashes(tmpDir);
     before[spec] = computeHash("# original template\n");
@@ -1539,7 +1539,7 @@ describe("init() integration", () => {
       { rel: "packages/web", name: "@app/web" },
       { rel: "packages/api", name: "@app/api" },
     ]);
-    const existing = ".trellis/spec/api/user.md";
+    const existing = ".heap/spec/api/user.md";
     fs.mkdirSync(path.dirname(path.join(tmpDir, existing)), { recursive: true });
     fs.writeFileSync(path.join(tmpDir, existing), "# local spec\n");
     saveHashes(tmpDir, { [existing]: computeHash("# old template\n") });
@@ -1586,8 +1586,8 @@ describe("init() integration", () => {
     const hashes = loadHashes(tmpDir);
     expect(hashes[existing]).toBe(computeHash("# old template\n"));
     expect(fs.readFileSync(path.join(tmpDir, existing), "utf-8")).toBe("# local spec\n");
-    expect(hashes[".trellis/spec/web/index.md"]).toBe(computeHash("# downloaded spec\n"));
-    expect(hashes[".trellis/spec/index.md"]).toBe(computeHash("# downloaded spec\n"));
+    expect(hashes[".heap/spec/web/index.md"]).toBe(computeHash("# downloaded spec\n"));
+    expect(hashes[".heap/spec/index.md"]).toBe(computeHash("# downloaded spec\n"));
   });
 
   it("#620 monorepo template append snapshots specs before per-package downloads", async () => {
@@ -1596,7 +1596,7 @@ describe("init() integration", () => {
       { rel: "packages/api", name: "@app/api" },
     ]);
     await init({ yes: true, codex: true, user: "alice" });
-    const existing = ".trellis/spec/web/index.md";
+    const existing = ".heap/spec/web/index.md";
     fs.writeFileSync(path.join(tmpDir, existing), "# local web spec\n");
     const before = loadHashes(tmpDir);
     before[existing] = computeHash("# previous web template\n");
@@ -1632,13 +1632,13 @@ describe("init() integration", () => {
     expect(fs.readFileSync(path.join(tmpDir, existing), "utf-8")).toBe(
       "# local web spec\n",
     );
-    expect(hashes[".trellis/spec/web/new.md"]).toBe(
+    expect(hashes[".heap/spec/web/new.md"]).toBe(
       computeHash("# remote addition\n"),
     );
-    expect(hashes[".trellis/spec/api/index.md"]).toBe(
+    expect(hashes[".heap/spec/api/index.md"]).toBe(
       computeHash("# remote spec\n"),
     );
-    expect(hashes[".trellis/spec/index.md"]).toBe(computeHash("# remote spec\n"));
+    expect(hashes[".heap/spec/index.md"]).toBe(computeHash("# remote spec\n"));
   });
 
   it("tracks per-package remote specs without a top-level registry download", async () => {
@@ -1661,12 +1661,12 @@ describe("init() integration", () => {
 
     const hashes = loadHashes(tmpDir);
     for (const pkg of ["web", "api"]) {
-      const file = `.trellis/spec/${pkg}/index.md`;
+      const file = `.heap/spec/${pkg}/index.md`;
       expect(fs.readFileSync(path.join(tmpDir, file), "utf-8")).toBe("# per-package remote spec\n");
       expect(hashes[file]).toBe(computeHash("# per-package remote spec\n"));
     }
-    const receipt = JSON.parse(fs.readFileSync(path.join(tmpDir, ".trellis/.template-hashes.json"), "utf-8")) as { packageSpecRoots: string[] };
-    expect(receipt.packageSpecRoots).toEqual([".trellis/spec/api", ".trellis/spec/web"]);
+    const receipt = JSON.parse(fs.readFileSync(path.join(tmpDir, ".heap/.template-hashes.json"), "utf-8")) as { packageSpecRoots: string[] };
+    expect(receipt.packageSpecRoots).toEqual([".heap/spec/api", ".heap/spec/web"]);
   });
 
   it("tracks independently selected package sources without inventing a global registry", async () => {
@@ -1693,9 +1693,9 @@ describe("init() integration", () => {
     await init({ codex: true, user: "alice", monorepo: true });
 
     const hashes = loadHashes(tmpDir);
-    expect(hashes[".trellis/spec/web/index.md"]).toBe(computeHash("# web source\n"));
-    expect(hashes[".trellis/spec/api/index.md"]).toBe(computeHash("# api source\n"));
-    expect(fs.readFileSync(path.join(tmpDir, ".trellis/config.yaml"), "utf-8")).not.toMatch(/^registry:\s*$/m);
+    expect(hashes[".heap/spec/web/index.md"]).toBe(computeHash("# web source\n"));
+    expect(hashes[".heap/spec/api/index.md"]).toBe(computeHash("# api source\n"));
+    expect(fs.readFileSync(path.join(tmpDir, ".heap/config.yaml"), "utf-8")).not.toMatch(/^registry:\s*$/m);
   });
 
   it("tracks a configured-registry package when the separate top-level download is skipped", async () => {
@@ -1706,15 +1706,15 @@ describe("init() integration", () => {
 
     await init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gitlab:local/registry/marketplace", template: "example" });
 
-    expect(loadHashes(tmpDir)[".trellis/spec/web/index.md"]).toBe(computeHash("# registry package\n"));
-    const receipt = JSON.parse(fs.readFileSync(path.join(tmpDir, ".trellis/.template-hashes.json"), "utf-8")) as { packageSpecRoots: string[] };
-    expect(receipt.packageSpecRoots).toEqual([".trellis/spec/web"]);
-    expect(fs.readFileSync(path.join(tmpDir, ".trellis/config.yaml"), "utf-8")).not.toMatch(/^registry:\s*$/m);
+    expect(loadHashes(tmpDir)[".heap/spec/web/index.md"]).toBe(computeHash("# registry package\n"));
+    const receipt = JSON.parse(fs.readFileSync(path.join(tmpDir, ".heap/.template-hashes.json"), "utf-8")) as { packageSpecRoots: string[] };
+    expect(receipt.packageSpecRoots).toEqual([".heap/spec/web"]);
+    expect(fs.readFileSync(path.join(tmpDir, ".heap/config.yaml"), "utf-8")).not.toMatch(/^registry:\s*$/m);
   });
 
   it("does not adopt an existing package directory skipped by the downloader", async () => {
     setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
-    const dir = path.join(tmpDir, ".trellis/spec/web");
+    const dir = path.join(tmpDir, ".heap/spec/web");
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "index.md"), "# user spec\n");
     registryDownload.files.set("remote.md", "# should not appear\n");
@@ -1723,15 +1723,15 @@ describe("init() integration", () => {
 
     await init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example" });
 
-    expect(loadHashes(tmpDir)).not.toHaveProperty(".trellis/spec/web/index.md");
+    expect(loadHashes(tmpDir)).not.toHaveProperty(".heap/spec/web/index.md");
     expect(fs.existsSync(path.join(dir, "remote.md"))).toBe(false);
-    const receipt = JSON.parse(fs.readFileSync(path.join(tmpDir, ".trellis/.template-hashes.json"), "utf-8")) as { packageSpecRoots?: string[] };
+    const receipt = JSON.parse(fs.readFileSync(path.join(tmpDir, ".heap/.template-hashes.json"), "utf-8")) as { packageSpecRoots?: string[] };
     expect(receipt.packageSpecRoots).toBeUndefined();
   });
 
   it.skipIf(process.platform === "win32")("refuses package append through a symlink before downloading", async () => {
     setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
-    const spec = path.join(tmpDir, ".trellis/spec");
+    const spec = path.join(tmpDir, ".heap/spec");
     const outside = path.join(tmpDir, "outside");
     fs.mkdirSync(spec, { recursive: true });
     fs.mkdirSync(outside);
@@ -1748,7 +1748,7 @@ describe("init() integration", () => {
 
   it.skipIf(process.platform === "win32")("leaves a skipped symlinked package directory entirely untouched", async () => {
     setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
-    const spec = path.join(tmpDir, ".trellis/spec");
+    const spec = path.join(tmpDir, ".heap/spec");
     const outside = path.join(tmpDir, "outside");
     fs.mkdirSync(spec, { recursive: true });
     fs.mkdirSync(outside);
@@ -1761,14 +1761,14 @@ describe("init() integration", () => {
 
     expect(fs.readdirSync(outside)).toEqual(["user.md"]);
     expect(fs.readFileSync(path.join(outside, "user.md"), "utf-8")).toBe("# preserve\n");
-    expect(loadHashes(tmpDir)).not.toHaveProperty(".trellis/spec/web/user.md");
+    expect(loadHashes(tmpDir)).not.toHaveProperty(".heap/spec/web/user.md");
   });
 
   it.skipIf(process.platform === "win32")("aborts package append when a nested destination is a symlink", async () => {
     setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
     await init({ yes: true, codex: true, user: "alice", monorepo: true });
     const before = loadHashes(tmpDir);
-    const spec = path.join(tmpDir, ".trellis/spec/web");
+    const spec = path.join(tmpDir, ".heap/spec/web");
     const outside = path.join(tmpDir, "outside");
     fs.mkdirSync(outside);
     fs.symlinkSync(outside, path.join(spec, "nested"), "dir");
@@ -1786,7 +1786,7 @@ describe("init() integration", () => {
     setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
     await init({ yes: true, codex: true, user: "alice", monorepo: true });
     const before = loadHashes(tmpDir);
-    const guides = path.join(tmpDir, ".trellis/spec/guides");
+    const guides = path.join(tmpDir, ".heap/spec/guides");
     const outside = path.join(tmpDir, "outside");
     fs.rmSync(guides, { recursive: true });
     fs.mkdirSync(outside);
@@ -1804,7 +1804,7 @@ describe("init() integration", () => {
   it.skipIf(process.platform === "win32")("checks generated monorepo guides after a direct registry append", async () => {
     setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
     await init({ yes: true, codex: true, user: "alice", monorepo: true });
-    const guides = path.join(tmpDir, ".trellis/spec/guides");
+    const guides = path.join(tmpDir, ".heap/spec/guides");
     const outside = path.join(tmpDir, "outside");
     fs.rmSync(guides, { recursive: true });
     fs.mkdirSync(outside);
@@ -1819,7 +1819,7 @@ describe("init() integration", () => {
 
   it.skipIf(process.platform === "win32")("tracks only written files when an append skips a dangling link", async () => {
     await init({ yes: true, codex: true, user: "alice" });
-    const spec = path.join(tmpDir, ".trellis/spec");
+    const spec = path.join(tmpDir, ".heap/spec");
     const outside = path.join(tmpDir, "outside");
     fs.mkdirSync(outside);
     fs.symlinkSync(path.join(outside, "escaped.md"), path.join(spec, "linked.md"));
@@ -1832,8 +1832,8 @@ describe("init() integration", () => {
 
     expect(fs.readdirSync(outside)).toEqual([]);
     expect(fs.lstatSync(path.join(spec, "linked.md")).isSymbolicLink()).toBe(true);
-    expect(loadHashes(tmpDir)).not.toHaveProperty(".trellis/spec/linked.md");
-    expect(loadHashes(tmpDir)[".trellis/spec/new.md"]).toBe(computeHash("remote addition"));
+    expect(loadHashes(tmpDir)).not.toHaveProperty(".heap/spec/linked.md");
+    expect(loadHashes(tmpDir)[".heap/spec/new.md"]).toBe(computeHash("remote addition"));
   });
 
   it("does not adopt a partial failed package append after a later global download", async () => {
@@ -1844,7 +1844,7 @@ describe("init() integration", () => {
     const index = { version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] };
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(JSON.stringify(index)), json: () => Promise.resolve(index) }));
     const realOpen = fs.promises.open.bind(fs.promises);
-    const blockedFile = path.join(tmpDir, ".trellis/spec/web/b.md");
+    const blockedFile = path.join(tmpDir, ".heap/spec/web/b.md");
     vi.spyOn(fs.promises, "open").mockImplementation(async (file, flags, mode) => {
       if (String(file) === blockedFile && flags === "wx") throw new Error("injected copy failure");
       return realOpen(file, flags, mode);
@@ -1852,13 +1852,13 @@ describe("init() integration", () => {
 
     await init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gitlab:local/registry/marketplace", template: "example", append: true });
 
-    expect(fs.readFileSync(path.join(tmpDir, ".trellis/spec/web/a.md"), "utf-8")).toBe("package partial");
-    expect(loadHashes(tmpDir)).not.toHaveProperty(".trellis/spec/web/a.md");
-    expect(loadHashes(tmpDir)[".trellis/spec/a.md"]).toBe(computeHash("package partial"));
+    expect(fs.readFileSync(path.join(tmpDir, ".heap/spec/web/a.md"), "utf-8")).toBe("package partial");
+    expect(loadHashes(tmpDir)).not.toHaveProperty(".heap/spec/web/a.md");
+    expect(loadHashes(tmpDir)[".heap/spec/a.md"]).toBe(computeHash("package partial"));
   });
 
   it.skipIf(process.platform === "win32")("does not generate blank specs through a skipped spec root link", async () => {
-    const workflow = path.join(tmpDir, ".trellis");
+    const workflow = path.join(tmpDir, ".heap");
     const outside = path.join(tmpDir, "outside");
     fs.mkdirSync(workflow);
     fs.mkdirSync(outside);
@@ -1869,15 +1869,15 @@ describe("init() integration", () => {
     await init({ yes: true, codex: true, user: "alice", template: "example" });
 
     expect(fs.readdirSync(outside)).toEqual([]);
-    expect(loadHashes(tmpDir)).not.toHaveProperty(".trellis/spec/backend/index.md");
+    expect(loadHashes(tmpDir)).not.toHaveProperty(".heap/spec/backend/index.md");
   });
 
   it("preserves untouched package baselines under append and repeated skip", async () => {
     setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
     await init({ yes: true, codex: true, user: "alice", monorepo: true });
-    const existing = ".trellis/spec/web/index.md";
-    const userOnly = ".trellis/spec/web/user-only.md";
-    const added = ".trellis/spec/web/remote.md";
+    const existing = ".heap/spec/web/index.md";
+    const userOnly = ".heap/spec/web/user-only.md";
+    const added = ".heap/spec/web/remote.md";
     fs.writeFileSync(path.join(tmpDir, existing), "# user edit\n");
     fs.writeFileSync(path.join(tmpDir, userOnly), "# user only\n");
     saveHashes(tmpDir, { ...loadHashes(tmpDir), [existing]: computeHash("# previous baseline\n") });
@@ -1900,22 +1900,22 @@ describe("init() integration", () => {
     await init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example", append: true });
     hashes = loadHashes(tmpDir);
     expect(hashes[added]).toBe(computeHash("# new remote\n"));
-    expect(hashes[".trellis/spec/web/later.md"]).toBe(computeHash("# later addition\n"));
+    expect(hashes[".heap/spec/web/later.md"]).toBe(computeHash("# later addition\n"));
   });
 
   it("records package-only overwrites without adopting unrelated spec files", async () => {
     setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
     await init({ yes: true, codex: true, user: "alice", monorepo: true });
-    const unrelated = ".trellis/spec/unrelated.md";
+    const unrelated = ".heap/spec/unrelated.md";
     fs.writeFileSync(path.join(tmpDir, unrelated), "# user only\n");
-    fs.writeFileSync(path.join(tmpDir, ".trellis/spec/web/index.md"), "# old user edit\n");
+    fs.writeFileSync(path.join(tmpDir, ".heap/spec/web/index.md"), "# old user edit\n");
     registryDownload.files.set("index.md", "# explicitly replaced\n");
     const index = JSON.stringify({ version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(JSON.parse(index)) }));
 
     await init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example", overwrite: true });
 
-    expect(loadHashes(tmpDir)[".trellis/spec/web/index.md"]).toBe(computeHash("# explicitly replaced\n"));
+    expect(loadHashes(tmpDir)[".heap/spec/web/index.md"]).toBe(computeHash("# explicitly replaced\n"));
     expect(loadHashes(tmpDir)).not.toHaveProperty(unrelated);
     expect(fs.readFileSync(path.join(tmpDir, unrelated), "utf-8")).toBe("# user only\n");
   });
@@ -1943,9 +1943,9 @@ describe("init() integration", () => {
 
     await init({ codex: true, user: "alice", monorepo: true, overwrite: true });
 
-    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec/shared/old.md"))).toBe(false);
-    expect(loadHashes(tmpDir)).not.toHaveProperty(".trellis/spec/shared/old.md");
-    expect(loadHashes(tmpDir)[".trellis/spec/shared/new.md"]).toBe(computeHash("# second\n"));
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec/shared/old.md"))).toBe(false);
+    expect(loadHashes(tmpDir)).not.toHaveProperty(".heap/spec/shared/old.md");
+    expect(loadHashes(tmpDir)[".heap/spec/shared/new.md"]).toBe(computeHash("# second\n"));
   });
 
   it.skipIf(process.platform === "win32" || process.platform === "darwin")("retains both baselines for case-distinct package directories on a case-sensitive filesystem", async () => {
@@ -1959,16 +1959,16 @@ describe("init() integration", () => {
 
     await init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example", overwrite: true });
 
-    expect(loadHashes(tmpDir)[".trellis/spec/Web/index.md"]).toBe(computeHash("# remote\n"));
-    expect(loadHashes(tmpDir)[".trellis/spec/web/index.md"]).toBe(computeHash("# remote\n"));
+    expect(loadHashes(tmpDir)[".heap/spec/Web/index.md"]).toBe(computeHash("# remote\n"));
+    expect(loadHashes(tmpDir)[".heap/spec/web/index.md"]).toBe(computeHash("# remote\n"));
   });
 
   it("rejects malformed package source metadata before an overwrite downloads anything", async () => {
     setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
     await init({ yes: true, codex: true, user: "alice", monorepo: true });
-    const file = path.join(tmpDir, ".trellis/spec/web/index.md");
+    const file = path.join(tmpDir, ".heap/spec/web/index.md");
     fs.writeFileSync(file, "# preserved\n");
-    const receipt = path.join(tmpDir, ".trellis/.template-hashes.json");
+    const receipt = path.join(tmpDir, ".heap/.template-hashes.json");
     fs.writeFileSync(receipt, JSON.stringify({ __version: 2, hashes: loadHashes(tmpDir), packageSpecRoots: ["../outside"] }));
     registryDownload.files.set("index.md", "# would replace\n");
     const fetch = vi.fn();
@@ -1983,13 +1983,13 @@ describe("init() integration", () => {
     setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
     registryDownload.files.set("index.md", "# package source\n");
     const index = JSON.stringify({ version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] });
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => ({
+    vi.stubGlobal("fetch", vi.fn(async () => ({
       ok: true,
       text: () => Promise.resolve(index),
-      json: () => Promise.resolve(url.includes("registry.npmjs.org") ? { version: VERSION } : JSON.parse(index)),
+      json: () => Promise.resolve(JSON.parse(index)),
     })));
     await init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example" });
-    const config = path.join(tmpDir, ".trellis/config.yaml");
+    const config = path.join(tmpDir, ".heap/config.yaml");
     fs.appendFileSync(config, "\nregistry:\n  spec:\n    source: gitlab:local/registry/marketplace\n    template: example\n");
     registryDownload.files.clear();
     registryDownload.files.set("web/index.md", "# unrelated global source\n");
@@ -1999,16 +1999,16 @@ describe("init() integration", () => {
 
     await update({ skipAll: true });
 
-    expect(fs.readFileSync(path.join(tmpDir, ".trellis/spec/web/index.md"), "utf-8")).toBe("# package source\n");
-    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec/web/extra.md"))).toBe(false);
-    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec/WEB/variant.md"))).toBe(false);
-    expect(fs.readFileSync(path.join(tmpDir, ".trellis/spec/shared.md"), "utf-8")).toBe("# global file\n");
-    expect(loadHashes(tmpDir)[".trellis/spec/web/index.md"]).toBe(computeHash("# package source\n"));
-    const receipt = JSON.parse(fs.readFileSync(path.join(tmpDir, ".trellis/.template-hashes.json"), "utf-8")) as { packageSpecRoots: string[] };
-    expect(receipt.packageSpecRoots).toContain(".trellis/spec/web");
+    expect(fs.readFileSync(path.join(tmpDir, ".heap/spec/web/index.md"), "utf-8")).toBe("# package source\n");
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec/web/extra.md"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec/WEB/variant.md"))).toBe(false);
+    expect(fs.readFileSync(path.join(tmpDir, ".heap/spec/shared.md"), "utf-8")).toBe("# global file\n");
+    expect(loadHashes(tmpDir)[".heap/spec/web/index.md"]).toBe(computeHash("# package source\n"));
+    const receipt = JSON.parse(fs.readFileSync(path.join(tmpDir, ".heap/.template-hashes.json"), "utf-8")) as { packageSpecRoots: string[] };
+    expect(receipt.packageSpecRoots).toContain(".heap/spec/web");
     await update({ force: true });
-    expect(fs.readFileSync(path.join(tmpDir, ".trellis/spec/web/index.md"), "utf-8")).toBe("# package source\n");
-    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec/web/extra.md"))).toBe(false);
+    expect(fs.readFileSync(path.join(tmpDir, ".heap/spec/web/index.md"), "utf-8")).toBe("# package source\n");
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec/web/extra.md"))).toBe(false);
   });
 
   it("clears package-source markers when a later top-level overwrite replaces the spec tree", async () => {
@@ -2021,10 +2021,10 @@ describe("init() integration", () => {
 
     await init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example", registry: "gitlab:local/registry/marketplace", overwrite: true });
 
-    const receipt = JSON.parse(fs.readFileSync(path.join(tmpDir, ".trellis/.template-hashes.json"), "utf-8")) as { packageSpecRoots?: string[] };
+    const receipt = JSON.parse(fs.readFileSync(path.join(tmpDir, ".heap/.template-hashes.json"), "utf-8")) as { packageSpecRoots?: string[] };
     expect(receipt.packageSpecRoots).toBeUndefined();
-    expect(fs.existsSync(path.join(tmpDir, ".trellis/spec/web/index.md"))).toBe(false);
-    expect(fs.readFileSync(path.join(tmpDir, ".trellis/spec/index.md"), "utf-8")).toBe("# global replacement\n");
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec/web/index.md"))).toBe(false);
+    expect(fs.readFileSync(path.join(tmpDir, ".heap/spec/index.md"), "utf-8")).toBe("# global replacement\n");
   });
 
   it("#19 polyrepo: writes git: true for sibling .git packages", async () => {
@@ -2207,7 +2207,7 @@ describe("init() integration", () => {
 
   it.each(["readonly", "symlink", "hardlink"] as const)("reinit rejects a %s receipt before adding a platform", async (kind) => {
     await init({ yes: true, codex: true, user: "alice" });
-    const receipt = path.join(tmpDir, ".trellis", ".template-hashes.json");
+    const receipt = path.join(tmpDir, ".heap", ".template-hashes.json");
     const before = fs.readFileSync(receipt, "utf-8");
     if (kind === "readonly") fs.chmodSync(receipt, 0o444);
     else if (kind === "symlink") {
@@ -2222,7 +2222,7 @@ describe("init() integration", () => {
 
   it("full reinit checks the receipt before touching files", async () => {
     await init({ yes: true, codex: true, user: "alice" });
-    const receipt = path.join(tmpDir, ".trellis", ".template-hashes.json");
+    const receipt = path.join(tmpDir, ".heap", ".template-hashes.json");
     const before = fs.readFileSync(receipt, "utf-8");
     const script = path.join(tmpDir, PATHS.SCRIPTS, "task.py");
     fs.writeFileSync(script, "# local content\n");
@@ -2236,21 +2236,21 @@ describe("init() integration", () => {
 
   it.each(["add-platform", "full"] as const)("%s reinit checks future writes when the receipt is missing", async (scenario) => {
     await init({ yes: true, codex: true, user: "alice" });
-    const receipt = path.join(tmpDir, ".trellis", ".template-hashes.json");
+    const receipt = path.join(tmpDir, ".heap", ".template-hashes.json");
     fs.unlinkSync(receipt);
-    const before = fs.readFileSync(path.join(tmpDir, ".trellis", "workflow.md"), "utf-8");
+    const before = fs.readFileSync(path.join(tmpDir, ".heap", "workflow.md"), "utf-8");
     vi.stubEnv("TRELLIS_SKIP_PYTHON_CHECK", "1");
     vi.stubEnv("PATH", path.join(tmpDir, "empty-bin"));
 
     await expect(init({ yes: true, opencode: true, force: scenario === "full" })).rejects.toThrow(/Python/i);
     expect(fs.existsSync(receipt)).toBe(false);
     expect(fs.existsSync(path.join(tmpDir, ".opencode"))).toBe(false);
-    expect(fs.readFileSync(path.join(tmpDir, ".trellis", "workflow.md"), "utf-8")).toBe(before);
+    expect(fs.readFileSync(path.join(tmpDir, ".heap", "workflow.md"), "utf-8")).toBe(before);
   });
 
   it("already-configured reinit does not rewrite or preflight a read-only receipt", async () => {
     await init({ yes: true, codex: true, user: "alice" });
-    const receipt = path.join(tmpDir, ".trellis", ".template-hashes.json");
+    const receipt = path.join(tmpDir, ".heap", ".template-hashes.json");
     const before = fs.statSync(receipt);
     fs.chmodSync(receipt, 0o444);
     await expect(init({ yes: true, codex: true })).resolves.toBeUndefined();
@@ -2284,9 +2284,9 @@ describe("init() integration", () => {
   it("#620 adding a platform preserves customized and untracked workflow baselines", async () => {
     await init({ yes: true, codex: true, user: "alice" });
     const before = loadHashes(tmpDir);
-    const config = ".trellis/config.yaml";
-    const workflow = ".trellis/workflow.md";
-    const script = ".trellis/scripts/task.py";
+    const config = ".heap/config.yaml";
+    const workflow = ".heap/workflow.md";
+    const script = ".heap/scripts/task.py";
     for (const relativePath of [config, script]) {
       expect(before[relativePath]).toBeDefined();
       fs.appendFileSync(path.join(tmpDir, relativePath), "\n# local edit\n");
@@ -2294,7 +2294,7 @@ describe("init() integration", () => {
     removeHash(tmpDir, workflow);
     fs.writeFileSync(path.join(tmpDir, workflow), "# user workflow\n");
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", "hooks.local.json"),
+      path.join(tmpDir, ".heap", "hooks.local.json"),
       '{"local":true}\n',
     );
 
@@ -2309,7 +2309,7 @@ describe("init() integration", () => {
       );
     }
     expect(hashes).not.toHaveProperty(workflow);
-    expect(hashes).not.toHaveProperty(".trellis/hooks.local.json");
+    expect(hashes).not.toHaveProperty(".heap/hooks.local.json");
     expect(fs.readFileSync(path.join(tmpDir, workflow), "utf-8")).toBe(
       "# user workflow\n",
     );
@@ -2323,7 +2323,7 @@ describe("init() integration", () => {
   it("#620 full init with --skip-existing preserves prior workflow and platform hashes", async () => {
     await init({ yes: true, codex: true, user: "alice" });
     const before = loadHashes(tmpDir);
-    const config = ".trellis/config.yaml";
+    const config = ".heap/config.yaml";
     expect(before[config]).toBeDefined();
     fs.appendFileSync(path.join(tmpDir, config), "\n# local edit\n");
 
@@ -2341,7 +2341,7 @@ describe("init() integration", () => {
   it("#620 aborted-init recovery preserves existing workflow baselines", async () => {
     await init({ yes: true, codex: true, user: "alice" });
     const before = loadHashes(tmpDir);
-    const config = ".trellis/config.yaml";
+    const config = ".heap/config.yaml";
     fs.appendFileSync(path.join(tmpDir, config), "\n# local edit\n");
     fs.rmSync(path.join(tmpDir, PATHS.TASKS), { recursive: true, force: true });
 
@@ -2358,7 +2358,7 @@ describe("init() integration", () => {
   it("#620 force reinit records actual overwrites without discarding untouched platforms", async () => {
     await init({ yes: true, codex: true, user: "alice" });
     const before = loadHashes(tmpDir);
-    const config = ".trellis/config.yaml";
+    const config = ".heap/config.yaml";
     fs.appendFileSync(path.join(tmpDir, config), "\n# local edit\n");
 
     await init({ yes: true, dsh: true, user: "alice", force: true });

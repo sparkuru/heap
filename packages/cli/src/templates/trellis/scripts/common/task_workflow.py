@@ -13,6 +13,7 @@ from typing import Any
 
 from .active_task import resolve_active_task, resolve_task_ref
 from .io import read_json_checked
+from .paths import DIR_WORKFLOW
 
 WORKFLOW_META_KEY = "trellis_workflow"
 WORKFLOW_SNAPSHOT_NAME = "workflow.md"
@@ -42,7 +43,7 @@ def read_workflow_definition(repo_root: Path, name: str) -> WorkflowDefinition:
     if not _NAME_RE.fullmatch(name):
         raise TaskWorkflowError("Workflow name must use letters, digits, underscores, or hyphens (1-64 characters).")
 
-    directory = repo_root / ".trellis" / "workflows"
+    directory = repo_root / DIR_WORKFLOW / "workflows"
     source = directory / f"{name}.md"
     try:
         directory_stat = directory.lstat()
@@ -98,7 +99,7 @@ def resolve_workflow_path(
     elif not task_ref.strip():
         raise TaskWorkflowError("The explicit task reference is empty.")
     if not task_ref:
-        return repo_root / ".trellis" / "workflow.md"
+        return repo_root / DIR_WORKFLOW / "workflow.md"
 
     task_dir = resolve_task_ref(task_ref, repo_root)
     if task_dir is None or not task_dir.is_dir():
@@ -108,7 +109,7 @@ def resolve_workflow_path(
         raise TaskWorkflowError(f"Cannot read task record for {task_ref}: {reason}")
     meta = record.get("meta")
     if not isinstance(meta, dict) or WORKFLOW_META_KEY not in meta:
-        return repo_root / ".trellis" / "workflow.md"
+        return repo_root / DIR_WORKFLOW / "workflow.md"
 
     binding = meta[WORKFLOW_META_KEY]
     if (

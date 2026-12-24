@@ -8,13 +8,13 @@ and translates its output back into channel events.
 ## Spawn
 
 ```bash
-trellis channel create impl-task --by dispatcher --cwd /path/to/repo
-trellis channel spawn impl-task --provider codex --as codex-impl --timeout 30m
+heap channel create impl-task --by dispatcher --cwd /path/to/repo
+heap channel spawn impl-task --provider codex --as codex-impl --timeout 30m
 
-echo "Implement the schema for table X per .trellis/.../prd.md" \
-  | trellis channel send impl-task --as dispatcher --to codex-impl --stdin
+echo "Implement the schema for table X per .heap/.../prd.md" \
+  | heap channel send impl-task --as dispatcher --to codex-impl --stdin
 
-trellis channel wait impl-task --as dispatcher --from codex-impl --kind done --timeout 30m
+heap channel wait impl-task --as dispatcher --from codex-impl --kind done --timeout 30m
 ```
 
 `spawn` forks a `channel __supervisor` worker that emits `spawned`, streams
@@ -24,7 +24,7 @@ inbox-idle until a `send --to <worker>` (or a broadcast when
 
 Key `spawn` flags:
 
-- `--agent <name>` — load `.trellis/agents/<name>.md` (provider/model/as/system prompt defaults).
+- `--agent <name>` — load `.heap/agents/<name>.md` (provider/model/as/system prompt defaults).
 - `--provider <claude|codex>` — overrides the agent card; validated against the adapter registry.
 - `--as <name>` — channel worker handle; defaults to the agent name.
 - `--cwd <path>` — worker working directory (also the jail root for `--file`/`--jsonl`).
@@ -33,7 +33,7 @@ Key `spawn` flags:
 - `--timeout <duration>` — auto-kill after `30s` / `2m` / `1h`.
 - `--warn-before <duration>` — supervisor_warning lead time (default `5m`; `0ms` disables).
 - `--file <path>` (repeatable, glob-supported) — inject file content into the system prompt.
-- `--jsonl <path>` (repeatable) — Trellis jsonl manifest (`{file, reason}` per line).
+- `--jsonl <path>` (repeatable) — Heap jsonl manifest (`{file, reason}` per line).
 - `--by <agent>` — author of the `spawned` event (defaults to `$TRELLIS_CHANNEL_AS` or `main`).
 - `--inbox-policy <explicitOnly|broadcastAndExplicit>` — default `explicitOnly`.
 - `--idle-timeout <duration>` — OOM guard idle TTL (default `5m`; `0` disables).
@@ -44,11 +44,11 @@ The success event `spawned` records `pid`, `provider`, `agent`, the injected
 
 ## Agent Cards
 
-`--agent <name>` resolves to `.trellis/agents/<name>.md`. The card name must
-match `[A-Za-z0-9._-]+`. The default Trellis install ships two cards:
+`--agent <name>` resolves to `.heap/agents/<name>.md`. The card name must
+match `[A-Za-z0-9._-]+`. The default Heap install ships two cards:
 
-- `.trellis/agents/check.md` — code-quality reviewer.
-- `.trellis/agents/implement.md` — coding worker for implementation runs.
+- `.heap/agents/check.md` — code-quality reviewer.
+- `.heap/agents/implement.md` — coding worker for implementation runs.
 
 ```yaml
 ---
@@ -66,8 +66,8 @@ below).
 Always inspect project cards before spawning a named agent:
 
 ```bash
-ls .trellis/agents
-sed -n '1,100p' .trellis/agents/check.md
+ls .heap/agents
+sed -n '1,100p' .heap/agents/check.md
 ```
 
 ## Context Injection
@@ -77,7 +77,7 @@ Two flags inject content into the worker's system prompt under a
 
 - `--file <path>` — repeatable, glob-supported (`*`, `**`). Each match is
   read and concatenated.
-- `--jsonl <path>` — repeatable Trellis manifest where every line is
+- `--jsonl <path>` — repeatable Heap manifest where every line is
   `{"file":"<path>","reason":"<why>"}`. The reason is preserved as a header
   comment above each file's content.
 
@@ -91,8 +91,8 @@ Limits enforced by the loader:
 Example spawning a check agent against a task directory:
 
 ```bash
-TASK=.trellis/tasks/05-13-example
-trellis channel spawn cr-example --agent check --provider codex --as check-cx \
+TASK=.heap/tasks/05-13-example
+heap channel spawn cr-example --agent check --provider codex --as check-cx \
   --file "$TASK/prd.md" \
   --file "$TASK/design.md" \
   --file "$TASK/implement.md" \
@@ -115,10 +115,10 @@ Use explicit names when multiple workers or providers participate in one
 channel:
 
 ```bash
-trellis channel spawn cr-feature --agent check --as check-claude
-trellis channel spawn cr-feature --agent check --provider codex --as check-cx
+heap channel spawn cr-feature --agent check --as check-claude
+heap channel spawn cr-feature --agent check --provider codex --as check-cx
 
-trellis channel wait cr-feature --as main \
+heap channel wait cr-feature --as main \
   --from check-claude,check-cx --kind done --all --timeout 15m
 ```
 
@@ -136,7 +136,7 @@ losing its session.
 
 ```bash
 echo "Stop refactoring the parser — switch to fixing the failing test in src/foo.ts" \
-  | trellis channel interrupt impl-task --as dispatcher --to codex-impl --stdin
+  | heap channel interrupt impl-task --as dispatcher --to codex-impl --stdin
 ```
 
 Flags:
@@ -156,7 +156,7 @@ plain tagged message instead:
 
 ```bash
 echo "Check this when you reach the next turn." \
-  | trellis channel send impl-task --as dispatcher --to codex-impl \
+  | heap channel send impl-task --as dispatcher --to codex-impl \
       --stdin --tag question
 ```
 
@@ -169,12 +169,12 @@ writes a `killed` event when SIGKILL is needed so the event log stays
 truthful.
 
 ```bash
-trellis channel kill impl-task --as codex-impl
-trellis channel spawn impl-task --as codex-impl --provider codex \
+heap channel kill impl-task --as codex-impl
+heap channel spawn impl-task --as codex-impl --provider codex \
   --resume "$(cat ~/.trellis/channels/<bucket>/impl-task/worker.session-id)"
 
 echo "STOP — new instructions: ..." \
-  | trellis channel send impl-task --as dispatcher --to codex-impl --stdin
+  | heap channel send impl-task --as dispatcher --to codex-impl --stdin
 ```
 
 `kill` flags:
@@ -205,7 +205,7 @@ Precedence (highest first):
 1. CLI flags: `--idle-timeout`, `--max-live-workers` on `spawn`.
 2. Environment variables: `TRELLIS_CHANNEL_WORKER_IDLE_TIMEOUT`,
    `TRELLIS_CHANNEL_MAX_LIVE_WORKERS`.
-3. `.trellis/config.yaml` under `channel.worker_guard`.
+3. `.heap/config.yaml` under `channel.worker_guard`.
 4. Built-in defaults (`5m`, `6`).
 
 Cleanup notices are written to stderr at spawn time so operators can see which
@@ -260,15 +260,15 @@ A typical dispatcher loop:
 ```bash
 # 1. Wake the worker.
 echo "Run the failing test and report." \
-  | trellis channel send impl-task --as dispatcher --to codex-impl --stdin \
+  | heap channel send impl-task --as dispatcher --to codex-impl --stdin \
       --delivery-mode requireRunningWorker
 
 # 2. Block until it finishes.
-trellis channel wait impl-task --as dispatcher \
+heap channel wait impl-task --as dispatcher \
   --from codex-impl --kind done,error --timeout 30m
 
 # 3. Read the final answer.
-trellis channel messages impl-task --from codex-impl --last 1 --raw
+heap channel messages impl-task --from codex-impl --last 1 --raw
 ```
 
 All event-emitting subcommands (`send`, `interrupt`, `post`, `context add` /

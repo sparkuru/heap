@@ -3,11 +3,16 @@ import {
   settingsTemplate,
   getAllAgents,
   getSettingsTemplate,
+  getStatuslineHook,
 } from "../../src/templates/claude/index.js";
 
 // =============================================================================
 // settingsTemplate — module-level constant
 // =============================================================================
+
+it("locates the heap root for the Claude status line", () => {
+  expect(getStatuslineHook()).toContain('parent / ".heap"');
+});
 
 describe("settingsTemplate", () => {
   it("is valid JSON", () => {

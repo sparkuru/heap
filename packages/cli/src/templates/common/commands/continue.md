@@ -7,7 +7,7 @@ Resume work on the current task using its selected workflow, or the project defa
 ## Step 1: Load Current Context
 
 ```bash
-{{PYTHON_CMD}} ./.trellis/scripts/get_context.py
+{{PYTHON_CMD}} ./.heap/scripts/get_context.py
 ```
 
 Confirms: current task, git state, recent commits.
@@ -15,7 +15,7 @@ Confirms: current task, git state, recent commits.
 ## Step 2: Load the Phase Index
 
 ```bash
-{{PYTHON_CMD}} ./.trellis/scripts/get_context.py --mode phase
+{{PYTHON_CMD}} ./.heap/scripts/get_context.py --mode phase
 ```
 
 Shows the selected Phase Index. If session identity is unavailable but the task path is known, add `--task <task-path>` to phase commands.
@@ -29,7 +29,7 @@ Use the task status and artifacts together with the selected Phase Index to choo
 Once you know which step to resume at:
 
 ```bash
-{{PYTHON_CMD}} ./.trellis/scripts/get_context.py --mode phase --step <X.X> --platform {{CLI_FLAG}}
+{{PYTHON_CMD}} ./.heap/scripts/get_context.py --mode phase --step <X.X> --platform {{CLI_FLAG}}
 ```
 
 Follow the loaded instructions. After each `[required]` step completes, move to the next.
@@ -38,4 +38,4 @@ Follow the loaded instructions. After each `[required]` step completes, move to 
 
 ## Reference
 
-The full workflow is the task's `workflow.md` when bound, or `.trellis/workflow.md` otherwise. This command is only an entry point.
+The full workflow is the task's `workflow.md` when bound, or `.heap/workflow.md` otherwise. This command is only an entry point.

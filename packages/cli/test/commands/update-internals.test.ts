@@ -6,12 +6,14 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { getMigrationMetadata } from "../../src/migrations/index.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 import {
   cleanupEmptyDirs,
+  renderMigrationSteps,
   loadUpdateSkipPaths,
   renameTracesToJournal,
   shouldExcludeFromBackup,
@@ -64,26 +66,26 @@ describe("cleanupEmptyDirs", () => {
     expect(fs.existsSync(path.join(tmpDir, ".claude"))).toBe(true);
   });
 
-  it("[CR#1] does not delete .trellis root even if empty", () => {
-    fs.mkdirSync(path.join(tmpDir, ".trellis"), { recursive: true });
-    cleanupEmptyDirs(tmpDir, ".trellis");
-    expect(fs.existsSync(path.join(tmpDir, ".trellis"))).toBe(true);
+  it("[CR#1] does not delete .heap root even if empty", () => {
+    fs.mkdirSync(path.join(tmpDir, ".heap"), { recursive: true });
+    cleanupEmptyDirs(tmpDir, ".heap");
+    expect(fs.existsSync(path.join(tmpDir, ".heap"))).toBe(true);
   });
 
   it("recursively cleans parent directories but stops at root", () => {
-    // Create .trellis/scripts/multi_agent/ (all empty)
-    fs.mkdirSync(path.join(tmpDir, ".trellis", "scripts", "multi_agent"), {
+    // Create .heap/scripts/multi_agent/ (all empty)
+    fs.mkdirSync(path.join(tmpDir, ".heap", "scripts", "multi_agent"), {
       recursive: true,
     });
-    cleanupEmptyDirs(tmpDir, ".trellis/scripts/multi_agent");
+    cleanupEmptyDirs(tmpDir, ".heap/scripts/multi_agent");
 
     // multi_agent and scripts should be removed (both empty)
     expect(
-      fs.existsSync(path.join(tmpDir, ".trellis", "scripts", "multi_agent")),
+      fs.existsSync(path.join(tmpDir, ".heap", "scripts", "multi_agent")),
     ).toBe(false);
-    expect(fs.existsSync(path.join(tmpDir, ".trellis", "scripts"))).toBe(false);
-    // .trellis root must survive
-    expect(fs.existsSync(path.join(tmpDir, ".trellis"))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, ".heap", "scripts"))).toBe(false);
+    // .heap root must survive
+    expect(fs.existsSync(path.join(tmpDir, ".heap"))).toBe(true);
   });
 
   it("handles non-existent directory gracefully", () => {
@@ -95,8 +97,8 @@ describe("cleanupEmptyDirs", () => {
     const userDir = path.join(tmpDir, "user-empty-dir");
     fs.mkdirSync(userDir);
 
-    cleanupEmptyDirs(tmpDir, ".trellis/../user-empty-dir");
-    cleanupEmptyDirs(tmpDir, ".trellis/./../user-empty-dir");
+    cleanupEmptyDirs(tmpDir, ".heap/../user-empty-dir");
+    cleanupEmptyDirs(tmpDir, ".heap/./../user-empty-dir");
 
     expect(fs.existsSync(userDir)).toBe(true);
   });
@@ -109,11 +111,11 @@ describe("cleanupEmptyDirs", () => {
       );
       const externalEmpty = path.join(external, "empty");
       fs.mkdirSync(externalEmpty);
-      fs.mkdirSync(path.join(tmpDir, ".trellis"));
-      fs.symlinkSync(external, path.join(tmpDir, ".trellis", "linked"), "dir");
+      fs.mkdirSync(path.join(tmpDir, ".heap"));
+      fs.symlinkSync(external, path.join(tmpDir, ".heap", "linked"), "dir");
 
       try {
-        cleanupEmptyDirs(tmpDir, ".trellis/linked/empty");
+        cleanupEmptyDirs(tmpDir, ".heap/linked/empty");
         expect(fs.existsSync(externalEmpty)).toBe(true);
       } finally {
         fs.rmSync(external, { recursive: true, force: true });
@@ -131,7 +133,7 @@ describe("loadUpdateSkipPaths", () => {
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-skip-"));
-    fs.mkdirSync(path.join(tmpDir, ".trellis"), { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, ".heap"), { recursive: true });
   });
 
   afterEach(() => {
@@ -140,7 +142,7 @@ describe("loadUpdateSkipPaths", () => {
 
   it("strips double quotes from skip paths", () => {
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", "config.yaml"),
+      path.join(tmpDir, ".heap", "config.yaml"),
       'update:\n  skip:\n    - ".claude/commands/"\n',
     );
     const paths = loadUpdateSkipPaths(tmpDir);
@@ -149,7 +151,7 @@ describe("loadUpdateSkipPaths", () => {
 
   it("strips single quotes from skip paths", () => {
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", "config.yaml"),
+      path.join(tmpDir, ".heap", "config.yaml"),
       "update:\n  skip:\n    - '.claude/commands/'\n",
     );
     const paths = loadUpdateSkipPaths(tmpDir);
@@ -158,7 +160,7 @@ describe("loadUpdateSkipPaths", () => {
 
   it("handles unquoted skip paths", () => {
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", "config.yaml"),
+      path.join(tmpDir, ".heap", "config.yaml"),
       "update:\n  skip:\n    - .claude/commands/\n",
     );
     const paths = loadUpdateSkipPaths(tmpDir);
@@ -183,7 +185,7 @@ describe("sortMigrationsForExecution", () => {
   it("puts rename-dir before rename and delete", () => {
     const items = [
       { type: "rename" as const, from: ".claude/a.md", to: ".claude/b.md" },
-      { type: "rename-dir" as const, from: ".trellis/old", to: ".trellis/new" },
+      { type: "rename-dir" as const, from: ".heap/old", to: ".heap/new" },
       { type: "delete" as const, from: ".claude/c.md" },
     ];
     const sorted = sortMigrationsForExecution(items);
@@ -192,18 +194,18 @@ describe("sortMigrationsForExecution", () => {
 
   it("sorts rename-dir by path depth (deeper first)", () => {
     const items = [
-      { type: "rename-dir" as const, from: ".trellis/a", to: ".trellis/x" },
+      { type: "rename-dir" as const, from: ".heap/a", to: ".heap/x" },
       {
         type: "rename-dir" as const,
-        from: ".trellis/a/b/c",
-        to: ".trellis/x/y/z",
+        from: ".heap/a/b/c",
+        to: ".heap/x/y/z",
       },
-      { type: "rename-dir" as const, from: ".trellis/a/b", to: ".trellis/x/y" },
+      { type: "rename-dir" as const, from: ".heap/a/b", to: ".heap/x/y" },
     ];
     const sorted = sortMigrationsForExecution(items);
-    expect(sorted[0].from).toBe(".trellis/a/b/c"); // depth 4
-    expect(sorted[1].from).toBe(".trellis/a/b"); // depth 3
-    expect(sorted[2].from).toBe(".trellis/a"); // depth 2
+    expect(sorted[0].from).toBe(".heap/a/b/c"); // depth 4
+    expect(sorted[1].from).toBe(".heap/a/b"); // depth 3
+    expect(sorted[2].from).toBe(".heap/a"); // depth 2
   });
 
   it("preserves relative order of rename and delete items", () => {
@@ -255,32 +257,32 @@ describe("shouldExcludeFromBackup", () => {
 
   it.each([
     ".opencode/node_modules/@opencode-ai/sdk/package.json",
-    ".trellis/.backup-2026-04-22T10-24-27/.opencode/node_modules/zod/index.js",
+    ".heap/.backup-2026-04-22T10-24-27/.opencode/node_modules/zod/index.js",
   ])("excludes dependency tree %s", (p) => {
     expect(shouldExcludeFromBackup(p)).toBe(true);
   });
 
   it.each([
-    ".trellis/workspace/developer/journal-1.md",
-    ".trellis/tasks/04-17-foo/prd.md",
-    ".trellis/spec/cli/backend/index.md",
-    ".trellis/backlog/idea.md",
-    ".trellis/agent-traces/trace.jsonl",
+    ".heap/workspace/developer/journal-1.md",
+    ".heap/tasks/04-17-foo/prd.md",
+    ".heap/spec/cli/backend/index.md",
+    ".heap/backlog/idea.md",
+    ".heap/agent-traces/trace.jsonl",
   ])("excludes user data %s", (p) => {
     expect(shouldExcludeFromBackup(p)).toBe(true);
   });
 
   it("excludes previous backups", () => {
     expect(
-      shouldExcludeFromBackup(".trellis/.backup-2026-04-20T01-00-00/x"),
+      shouldExcludeFromBackup(".heap/.backup-2026-04-20T01-00-00/x"),
     ).toBe(true);
   });
 
   it.each([
     ".claude/commands/trellis/continue.md",
     ".claude/skills/trellis-check/SKILL.md",
-    ".trellis/workflow.md",
-    ".trellis/scripts/get_context.py",
+    ".heap/workflow.md",
+    ".heap/scripts/get_context.py",
     ".agents/skills/trellis-check/SKILL.md",
   ])("includes managed file %s", (p) => {
     expect(shouldExcludeFromBackup(p)).toBe(false);
@@ -294,14 +296,14 @@ describe("shouldExcludeFromBackup", () => {
 
   // Windows `path.relative` returns backslash paths. The slash-prefixed
   // exclude patterns (/worktrees/, /tasks/, /spec/, ...) must still match
-  // after normalization, otherwise Trellis's native worktree protection
+  // after normalization, otherwise heap's native worktree protection
   // silently fails on Windows and `collectAllFiles` descends into nested
   // full project copies (observed in the field: stack-overflow crash on
-  // `trellis update --migrate`, late April 2026).
+  // `heap update --migrate`, late April 2026).
   it.each([
     ".claude\\worktrees\\feat-x\\src\\main.ts",
-    ".trellis\\tasks\\04-17-foo\\prd.md",
-    ".trellis\\workspace\\dev\\journal-1.md",
+    ".heap\\tasks\\04-17-foo\\prd.md",
+    ".heap\\workspace\\dev\\journal-1.md",
     ".opencode\\node_modules\\zod\\index.js",
   ])("excludes Windows-style backslash path %s", (p) => {
     expect(shouldExcludeFromBackup(p)).toBe(true);
@@ -412,7 +414,7 @@ describe("classifyMigrations rename-dir ownership gate", () => {
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-renamedir-"));
-    // A user-owned .windsurf/workflows that Trellis never created.
+    // A user-owned .windsurf/workflows that heap never created.
     fs.mkdirSync(path.join(tmpDir, ".windsurf", "workflows"), {
       recursive: true,
     });
@@ -437,11 +439,35 @@ describe("classifyMigrations rename-dir ownership gate", () => {
     expect(result.skip[0].from).toBe(".windsurf/workflows");
   });
 
-  it("auto-migrates when Trellis owns the source dir (manifest has entries)", () => {
+  it("auto-migrates when heap owns the source dir (manifest has entries)", () => {
     const hashes = { ".windsurf/workflows/user.md": "some-hash" };
     const result = classifyMigrations(migration, tmpDir, hashes, new Map());
     expect(result.skip).toHaveLength(0);
     expect(result.auto).toHaveLength(1);
     expect(result.auto[0].to).toBe(".devin/workflows");
+  });
+});
+
+describe("migration task rendering", () => {
+  it("renders commands and project paths in published guides and AI steps", () => {
+    const { migrationGuides } = getMigrationMetadata("0.2.9", "0.5.0-beta.5");
+    for (const version of ["0.3.0", "0.5.0-beta.5"]) {
+      const entry = migrationGuides.find((item) => item.version === version);
+      for (const source of [entry?.guide, entry?.aiInstructions]) {
+        const rendered = renderMigrationSteps(source ?? "");
+        expect(rendered).toContain("heap update --migrate");
+        if (version === "0.3.0") {
+          expect(rendered).toContain(".heap/scripts/");
+          expect(rendered).not.toContain(".trellis/");
+        } else {
+          expect(rendered).toContain(source === entry?.guide ? "trellis-implement" : "trellis-*");
+        }
+      }
+    }
+  });
+
+  it("preserves identifiers, external links and home paths", () => {
+    const text = "trellis-start /trellis:check trellis-research https://example.org/.trellis/tasks ~/.trellis/channels/ ~/.trellis/ablations/v1/";
+    expect(renderMigrationSteps(text)).toBe(text);
   });
 });

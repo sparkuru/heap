@@ -106,7 +106,7 @@ printf 'pnpm %s\\n' "$*" >> "$HEAP_RELEASE_LOG"
         `node scripts/bump-versions.js ${type}`,
         "node scripts/release-preflight.js check-versions",
       ]);
-      expect(commands).toContain("pnpm --filter @mindfoldhq/trellis-core test");
+      expect(commands).toContain("pnpm --filter @sparkuru/heap-core test");
       expect(commands).toContain("pnpm test");
       expect(commands).toContain(`git push origin HEAD:${branch} --tags`);
     });

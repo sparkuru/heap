@@ -1,5 +1,5 @@
 /**
- * Trellis Context Manager
+ * heap Context Manager
  *
  * Utility class for OpenCode plugins providing file reading,
  * JSONL parsing, and context building capabilities.
@@ -67,12 +67,12 @@ function buildContextKey(platformName, kind, value) {
 // Matches `trellis-implement`, `trellis-check`, `trellis-research` exactly,
 // optionally behind a namespace separator (`project/trellis-implement`,
 // `org:trellis-implement`) because OpenCode 2.x Agent IDs may be scoped.
-// Used by the per-turn context plugins to skip injection inside Trellis
+// Used by the per-turn context plugins to skip injection inside heap
 // sub-agent turns.
 const TRELLIS_SUBAGENT_RE = /^(?:[A-Za-z0-9_.-]+[/:])?trellis-(implement|check|research)$/
 
 /**
- * Return true when the OpenCode chat input represents a Trellis sub-agent
+ * Return true when the OpenCode chat input represents a heap sub-agent
  * turn. `input.agent` is set by OpenCode when a Task tool spawns a child
  * session with a custom agent (see `packages/opencode/src/tool/task.ts`).
  * v1 `messages.transform` passes `{sessionID, agent}`; the v2 session
@@ -148,7 +148,7 @@ function unquoteYaml(s) {
 
 /**
  * Line-based parser for ONLY the `context_injection:` block of
- * `.trellis/config.yaml`. Not a general YAML parser — mirrors
+ * `.heap/config.yaml`. Not a general YAML parser — mirrors
  * `common.config.get_context_injection_limits()` semantics for this
  * section only (missing keys keep the default; invalid/negative values
  * fall back to the default for that key with a debugLog warning).
@@ -157,7 +157,7 @@ function readContextInjectionLimits(repoRoot) {
   const limits = { ...DEFAULT_CONTEXT_INJECTION_LIMITS }
   let text = null
   try {
-    text = readFileSync(join(repoRoot, ".trellis", "config.yaml"), "utf-8")
+    text = readFileSync(join(repoRoot, ".heap", "config.yaml"), "utf-8")
   } catch {
     return limits
   }
@@ -210,7 +210,7 @@ class ContextBudget {
 }
 
 function truncateNotice(path, cap) {
-  return `\n[Trellis: truncated at ${cap} bytes — read ${path} for the full content]`
+  return `\n[heap: truncated at ${cap} bytes — read ${path} for the full content]`
 }
 
 function isBinaryContent(data) {
@@ -218,11 +218,11 @@ function isBinaryContent(data) {
 }
 
 function binaryNotice(path, size, reason) {
-  return `[Trellis: not inlined (binary file) — ${path} (${size} bytes): ${reason}]`
+  return `[heap: not inlined (binary file) — ${path} (${size} bytes): ${reason}]`
 }
 
 function indexNotice(path, size, reason) {
-  return `[Trellis: not inlined (total context limit reached) — ${path} (${size} bytes): ${reason}]`
+  return `[heap: not inlined (total context limit reached) — ${path} (${size} bytes): ${reason}]`
 }
 
 /**
@@ -320,7 +320,7 @@ function materializeArtifact(basePath, filePath, headerLabel, reason, limits, bu
 }
 
 /**
- * Trellis Context Manager
+ * heap Context Manager
  */
 export class TrellisContext {
   constructor(directory) {
@@ -329,18 +329,18 @@ export class TrellisContext {
   }
 
   // ============================================================
-  // Trellis Project Detection
+  // heap Project Detection
   // ============================================================
 
   isTrellisProject() {
-    return existsSync(join(this.directory, ".trellis"))
+    return existsSync(join(this.directory, ".heap"))
   }
 
   // OpenCode exports no session identity into the environment: no OPENCODE_*
   // name in the 1.17.18 binary or the 1.18.13 source carries one. The plugin
   // hook input is the only source, and the `export TRELLIS_CONTEXT_ID=` prefix
   // this plugin adds to Bash commands is the only way that identity reaches a
-  // child process. TRELLIS_CONTEXT_ID is honored here so a nested Trellis run
+  // child process. TRELLIS_CONTEXT_ID is honored here so a nested heap run
   // inherits its parent's key; do not add platform-native env names next to it
   // without evidence a vendor sets them.
   getContextKey(platformInput = null) {
@@ -366,7 +366,7 @@ export class TrellisContext {
 
   readContext(contextKey) {
     try {
-      const contextPath = join(this.directory, ".trellis", ".runtime", "sessions", `${contextKey}.json`)
+      const contextPath = join(this.directory, ".heap", ".runtime", "sessions", `${contextKey}.json`)
       if (!existsSync(contextPath)) return null
       return JSON.parse(readFileSync(contextPath, "utf-8"))
     } catch {
@@ -417,7 +417,7 @@ export class TrellisContext {
     }
 
     if (normalized.startsWith("tasks/")) {
-      return `.trellis/${normalized}`
+      return `.heap/${normalized}`
     }
 
     return normalized
@@ -428,7 +428,7 @@ export class TrellisContext {
    *
    * A task ref is not always something the user typed. `task.py` now refuses
    * to store one that leaves the project, but a session file written before
-   * that fix can still hold one, and `trellis update` does not rewrite session
+   * that fix can still hold one, and `heap update` does not rewrite session
    * files — so a poisoned pointer outlives the upgrade that closed the writer.
    * Both sides are resolved so a task directory symlinked outside is refused
    * too, but the original `candidate` is returned on success: callers build
@@ -439,7 +439,7 @@ export class TrellisContext {
     try {
       const actual = realpathSync(candidate)
       const roots = [realpathSync(this.directory)]
-      const trellisDir = join(this.directory, ".trellis")
+      const trellisDir = join(this.directory, ".heap")
       if (existsSync(trellisDir)) roots.push(realpathSync(trellisDir))
       for (const root of roots) {
         const rel = relative(root, actual)
@@ -459,9 +459,9 @@ export class TrellisContext {
 
     const candidate = isAbsolute(normalized)
       ? normalized
-      : normalized.startsWith(".trellis/")
+      : normalized.startsWith(".heap/")
         ? join(this.directory, normalized)
-        : join(this.directory, ".trellis", "tasks", normalized)
+        : join(this.directory, ".heap", "tasks", normalized)
 
     return this.containInProject(candidate)
   }
@@ -488,7 +488,7 @@ export class TrellisContext {
   /** Read the exact session's task workflow, or the project default for an unbound task. */
   readWorkflow(platformInput = null) {
     const active = this.getActiveTask(platformInput)
-    let file = join(this.directory, ".trellis", "workflow.md")
+    let file = join(this.directory, ".heap", "workflow.md")
     let bound = false
     if (active.taskPath) {
       const taskDir = this.resolveTaskDir(active.taskPath)
@@ -523,7 +523,7 @@ export class TrellisContext {
       return { content, displayPath: relative(this.directory, file).replace(/\\/g, "/") }
     } catch (error) {
       if (bound) throw new Error(`Cannot read bound task workflow ${file}: ${error instanceof Error ? error.message : String(error)}`)
-      return { content: null, displayPath: ".trellis/workflow.md" }
+      return { content: null, displayPath: ".heap/workflow.md" }
     }
   }
 

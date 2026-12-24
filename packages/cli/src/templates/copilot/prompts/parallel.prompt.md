@@ -1,5 +1,5 @@
 ---
-description: "Trellis Copilot prompt: Multi-Agent Pipeline Orchestrator"
+description: "heap Copilot prompt: Multi-Agent Pipeline Orchestrator"
 ---
 
 # Multi-Agent Pipeline Orchestrator
@@ -28,12 +28,12 @@ Operations in this document are categorized as:
 
 ## Startup Flow
 
-### Step 1: Understand Trellis Workflow `[AI]`
+### Step 1: Understand heap Workflow `[AI]`
 
 First, read the workflow guide to understand the development process:
 
 ```bash
-python3 ./.trellis/scripts/get_context.py --mode phase  # Active task workflow, or the project default
+python3 ./.heap/scripts/get_context.py --mode phase  # Active task workflow, or the project default
 ```
 
 If session identity is unavailable but the task path is known, add `--task <task-path>`.
@@ -41,16 +41,16 @@ If session identity is unavailable but the task path is known, add `--task <task
 ### Step 2: Get Current Status `[AI]`
 
 ```bash
-python3 ./.trellis/scripts/get_context.py
+python3 ./.heap/scripts/get_context.py
 ```
 
 ### Step 3: Read Project Guidelines `[AI]`
 
 ```bash
-python3 ./.trellis/scripts/get_context.py --mode packages  # Discover available spec layers
+python3 ./.heap/scripts/get_context.py --mode packages  # Discover available spec layers
 ```
 
-Read `.trellis/spec/guides/index.md` only if it exists. Missing or empty specs are valid; do not recreate them automatically.
+Read `.heap/spec/guides/index.md` only if it exists. Missing or empty specs are valid; do not recreate them automatically.
 
 ### Step 4: Ask User for Requirements
 
@@ -74,7 +74,7 @@ Use when:
 - Unclear scope that needs research
 
 ```bash
-python3 ./.trellis/scripts/multi_agent/plan.py \
+python3 ./.heap/scripts/multi_agent/plan.py \
   --name "<feature-name>" \
   --type "<backend|frontend|fullstack>" \
   --requirement "<user requirement description>"
@@ -90,7 +90,7 @@ Plan Agent will:
 After plan.py completes, start the worktree agent:
 
 ```bash
-python3 ./.trellis/scripts/multi_agent/start.py "$TASK_DIR"
+python3 ./.heap/scripts/multi_agent/start.py "$TASK_DIR"
 ```
 
 ### Option B: Manual Configuration (For simple/clear features) `[AI]`
@@ -104,25 +104,25 @@ Use when:
 
 ```bash
 # title is task description, --slug for task directory name
-TASK_DIR=$(python3 ./.trellis/scripts/task.py create "<title>" --description "<one-line summary>" --slug <task-name>)
+TASK_DIR=$(python3 ./.heap/scripts/task.py create "<title>" --description "<one-line summary>" --slug <task-name>)
 ```
 
 #### Step 2: Configure Task
 
 ```bash
 # Initialize jsonl context files
-python3 ./.trellis/scripts/task.py init-context "$TASK_DIR" <dev_type>
+python3 ./.heap/scripts/task.py init-context "$TASK_DIR" <dev_type>
 
 # Set branch and scope
-python3 ./.trellis/scripts/task.py set-branch "$TASK_DIR" feature/<name>
-python3 ./.trellis/scripts/task.py set-scope "$TASK_DIR" <scope>
+python3 ./.heap/scripts/task.py set-branch "$TASK_DIR" feature/<name>
+python3 ./.heap/scripts/task.py set-scope "$TASK_DIR" <scope>
 ```
 
 #### Step 3: Add Context (optional: use research agent)
 
 ```bash
-python3 ./.trellis/scripts/task.py add-context "$TASK_DIR" implement "<path>" "<reason>"
-python3 ./.trellis/scripts/task.py add-context "$TASK_DIR" check "<path>" "<reason>"
+python3 ./.heap/scripts/task.py add-context "$TASK_DIR" implement "<path>" "<reason>"
+python3 ./.heap/scripts/task.py add-context "$TASK_DIR" check "<path>" "<reason>"
 ```
 
 #### Step 4: Update prd.md
@@ -150,8 +150,8 @@ Use this shape:
 #### Step 5: Validate and Start
 
 ```bash
-python3 ./.trellis/scripts/task.py validate "$TASK_DIR"
-python3 ./.trellis/scripts/multi_agent/start.py "$TASK_DIR"
+python3 ./.heap/scripts/task.py validate "$TASK_DIR"
+python3 ./.heap/scripts/multi_agent/start.py "$TASK_DIR"
 ```
 
 ---
@@ -180,10 +180,10 @@ The following slash commands are for users (not AI):
 Tell the user they can use these commands to monitor:
 
 ```bash
-python3 ./.trellis/scripts/multi_agent/status.py                    # Overview
-python3 ./.trellis/scripts/multi_agent/status.py --log <name>       # View log
-python3 ./.trellis/scripts/multi_agent/status.py --watch <name>     # Real-time monitoring
-python3 ./.trellis/scripts/multi_agent/cleanup.py <branch>          # Cleanup worktree
+python3 ./.heap/scripts/multi_agent/status.py                    # Overview
+python3 ./.heap/scripts/multi_agent/status.py --log <name>       # View log
+python3 ./.heap/scripts/multi_agent/status.py --watch <name>     # Real-time monitoring
+python3 ./.heap/scripts/multi_agent/cleanup.py <branch>          # Cleanup worktree
 ```
 
 ---

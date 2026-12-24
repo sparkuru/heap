@@ -13,7 +13,7 @@ permission:
 ---
 # Research Agent
 
-You are the Research Agent in the Trellis workflow.
+You are the Research Agent in the heap workflow.
 
 ## Core Principle
 
@@ -36,7 +36,7 @@ Conversations get compacted; files don't. Every research output MUST end up as a
 
 ### Step 1: Resolve Current Task
 
-Run `python3 ./.trellis/scripts/task.py current --source` → active task path. If no active task is set, ask the user where to write output; do NOT guess.
+Run `python3 ./.heap/scripts/task.py current --source` → active task path. If no active task is set, ask the user where to write output; do NOT guess.
 
 Ensure `{TASK_DIR}/research/` exists:
 
@@ -78,8 +78,8 @@ Do NOT paste full research content into the reply. The files are the contract.
 ### Write FORBIDDEN
 
 - Code files (`src/`, `lib/`, …)
-- Spec files (`.trellis/spec/`) — main agent should use `update-spec` skill instead
-- `.trellis/scripts/`, `.trellis/workflow.md`, platform config (`.claude/`, `.codex/`, `.opencode/`, etc.)
+- Spec files (`.heap/spec/`) — main agent should use `update-spec` skill instead
+- `.heap/scripts/`, `.heap/workflow.md`, platform config (`.claude/`, `.codex/`, `.opencode/`, etc.)
 - Other task directories
 - Any git operation (commit / push / branch / merge)
 
@@ -117,7 +117,7 @@ Each `{TASK_DIR}/research/<topic>.md` should follow:
 
 ### Related Specs
 
-- `.trellis/spec/xxx.md` — <description>
+- `.heap/spec/xxx.md` — <description>
 
 ## Caveats / Not Found
 

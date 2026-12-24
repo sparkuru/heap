@@ -52,7 +52,7 @@ describe("dsh collectDshTemplates", () => {
 
   it("ships an operator guide and no hooks/settings files", () => {
     const files = collectDshTemplates();
-    expect(files.get(".dsh/DSH.md")).toBeDefined();
+    expect(files.get(".dsh/DSH.md")).toContain("heap init --dsh");
     for (const key of files.keys()) {
       expect(key.startsWith(".dsh/hooks")).toBe(false);
       expect(key).not.toBe(".dsh/settings.json");

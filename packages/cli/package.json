@@ -1,13 +1,12 @@
 {
-  "name": "@mindfoldhq/trellis",
+  "name": "@sparkuru/heap",
   "version": "0.6.17",
-  "description": "AI capabilities grow like ivy — Trellis provides the structure to guide them along a disciplined path",
+  "description": "AI capabilities grow like ivy — heap provides the structure to guide them along a disciplined path",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "trellis": "./bin/trellis.js",
-    "tl": "./bin/trellis.js"
+    "heap": "./bin/heap.js"
   },
   "publishConfig": {
     "access": "public"
@@ -50,12 +49,12 @@
     "developer-tools",
     "agent",
     "memory",
-    "trellis"
+    "heap"
   ],
   "author": "Mindfold LLC",
   "license": "AGPL-3.0-only",
   "dependencies": {
-    "@mindfoldhq/trellis-core": "workspace:*",
+    "@sparkuru/heap-core": "workspace:*",
     "chalk": "^5.3.0",
     "commander": "^12.1.0",
     "figlet": "^1.9.4",

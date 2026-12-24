@@ -21,7 +21,7 @@ describe("validateTaskDirName", () => {
     });
   });
 
-  it("accepts Trellis system onboarding task names", () => {
+  it("accepts heap system onboarding task names", () => {
     expect(validateTaskDirName("00-bootstrap-guidelines")).toEqual({
       prefix: "00",
       month: null,

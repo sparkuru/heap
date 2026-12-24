@@ -24,7 +24,7 @@ afterEach(() => {
 describe("getInstallPath", () => {
   it("returns spec path for 'spec' type", () => {
     const result = getInstallPath("/project", "spec");
-    expect(result).toBe(path.join("/project", ".trellis/spec"));
+    expect(result).toBe(path.join("/project", ".heap/spec"));
   });
 
   it("returns skill path for 'skill' type", () => {
@@ -44,12 +44,12 @@ describe("getInstallPath", () => {
 
   it("falls back to spec path for unknown type", () => {
     const result = getInstallPath("/project", "unknown-type");
-    expect(result).toBe(path.join("/project", ".trellis/spec"));
+    expect(result).toBe(path.join("/project", ".heap/spec"));
   });
 
   it("works with different cwd values", () => {
     const result = getInstallPath("/home/user/my-project", "spec");
-    expect(result).toBe(path.join("/home/user/my-project", ".trellis/spec"));
+    expect(result).toBe(path.join("/home/user/my-project", ".heap/spec"));
   });
 });
 
@@ -551,7 +551,7 @@ async function withGitRegistry<T>(
       "git",
       [
         "-c",
-        "user.name=Trellis Test",
+        "user.name=heap Test",
         "-c",
         "user.email=trellis@example.com",
         "commit",
@@ -678,7 +678,7 @@ gitDescribe("git-backed registry backend", () => {
         expect(result.success).toBe(true);
         expect(
           fs.readFileSync(
-            path.join(cwd, ".trellis", "spec", "rules.md"),
+            path.join(cwd, ".heap", "spec", "rules.md"),
             "utf-8",
           ),
         ).toBe("remote rules\n");
@@ -732,7 +732,7 @@ gitDescribe("git-backed registry backend", () => {
         expect(result.success).toBe(true);
         expect(
           fs.readFileSync(
-            path.join(cwd, ".trellis", "spec", "rules.md"),
+            path.join(cwd, ".heap", "spec", "rules.md"),
             "utf-8",
           ),
         ).toBe("remote rules\n");
@@ -756,7 +756,7 @@ gitDescribe("git-backed registry backend", () => {
         expect(probe.isNotFound).toBe(true);
 
         const cwd = path.join(tmpDir, "project");
-        const specDir = path.join(cwd, ".trellis", "spec");
+        const specDir = path.join(cwd, ".heap", "spec");
         fs.mkdirSync(specDir, { recursive: true });
         fs.writeFileSync(path.join(specDir, "keep.md"), "local keep\n");
 
@@ -779,7 +779,7 @@ gitDescribe("git-backed registry backend", () => {
       "",
       async ({ registry, tmpDir }) => {
         const cwd = path.join(tmpDir, "project");
-        const spec = path.join(cwd, ".trellis", "spec");
+        const spec = path.join(cwd, ".heap", "spec");
         const result = await downloadRegistryDirect(cwd, registry, "append");
 
         expect(result.success).toBe(true);
@@ -795,7 +795,7 @@ gitDescribe("git-backed registry backend", () => {
       "spec",
       async ({ registry, tmpDir }) => {
         const cwd = path.join(tmpDir, "project");
-        const spec = path.join(cwd, ".trellis", "spec");
+        const spec = path.join(cwd, ".heap", "spec");
         const outside = path.join(tmpDir, "outside");
         fs.mkdirSync(spec, { recursive: true });
         fs.mkdirSync(outside);
@@ -820,7 +820,7 @@ gitDescribe("git-backed registry backend", () => {
 
         expect(result.success).toBe(false);
         expect(result.unsafe).toBe(true);
-        expect(fs.existsSync(path.join(cwd, ".trellis", "spec", "evil.md"))).toBe(false);
+        expect(fs.existsSync(path.join(cwd, ".heap", "spec", "evil.md"))).toBe(false);
       },
     );
   });

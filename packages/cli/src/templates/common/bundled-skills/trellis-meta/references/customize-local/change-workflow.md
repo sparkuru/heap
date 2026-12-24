@@ -1,10 +1,10 @@
 # Change Local Workflow
 
-When changing phases or routing, determine the intended scope first: `.trellis/workflow.md` is the project default, `.trellis/workflows/<name>.md` is a reusable definition for future tasks, and a bound task's own `workflow.md` is its independent snapshot.
+When changing phases or routing, determine the intended scope first: `.heap/workflow.md` is the project default, `.heap/workflows/<name>.md` is a reusable definition for future tasks, and a bound task's own `workflow.md` is its independent snapshot.
 
 ## Read These Files First
 
-1. The selected task's `workflow.md` if bound, otherwise `.trellis/workflow.md`
+1. The selected task's `workflow.md` if bound, otherwise `.heap/workflow.md`
 2. Entry files for the current platform, such as skills/commands/prompts/workflows
 3. The current task's `task.json` and `prd.md`
 

@@ -12,8 +12,8 @@ import {
   planLocalHookIgnore,
 } from "../../src/utils/local-hook-ignore.js";
 
-const target = ".trellis/hooks.local.json";
-const ignoreFile = ".trellis/.gitignore";
+const target = ".heap/hooks.local.json";
+const ignoreFile = ".heap/.gitignore";
 const marker = "# Machine-local hook configuration\n/hooks.local.json\n\n";
 
 function git(root: string, ...args: string[]) {
@@ -59,20 +59,20 @@ describe("machine-local hook ignore", () => {
     return git(root, "check-ignore", "--no-index", "-v", "--", target);
   }
 
-  it("fresh init ignores only the local config at the Trellis root", async () => {
+  it("fresh init ignores only the local config at the heap root", async () => {
     await initialize();
     fs.writeFileSync(path.join(root, target), "{}\n");
     const rule = effectiveRule();
     expect(rule.status).toBe(0);
     expect(rule.stdout).toContain("/hooks.local.json");
-    fs.mkdirSync(path.join(root, ".trellis/tasks/example"), { recursive: true });
-    fs.writeFileSync(path.join(root, ".trellis/tasks/example/hooks.local.json"), "{}\n");
-    expect(git(root, "check-ignore", "-q", "--", ".trellis/tasks/example/hooks.local.json").status).toBe(1);
-    expect(git(root, "check-ignore", "-q", "--", ".trellis/workflow.md").status).toBe(1);
+    fs.mkdirSync(path.join(root, ".heap/tasks/example"), { recursive: true });
+    fs.writeFileSync(path.join(root, ".heap/tasks/example/hooks.local.json"), "{}\n");
+    expect(git(root, "check-ignore", "-q", "--", ".heap/tasks/example/hooks.local.json").status).toBe(1);
+    expect(git(root, "check-ignore", "-q", "--", ".heap/workflow.md").status).toBe(1);
   });
 
   it("fresh init preserves an effective parent negation", async () => {
-    fs.writeFileSync(path.join(root, ".gitignore"), "!/.trellis/hooks.local.json\n");
+    fs.writeFileSync(path.join(root, ".gitignore"), "!/.heap/hooks.local.json\n");
     await initialize();
     expect(localHookGitChoice(root)).toBe("negated");
     expect(fs.readFileSync(path.join(root, ignoreFile), "utf-8")).not.toContain("/hooks.local.json");
@@ -93,7 +93,7 @@ describe("machine-local hook ignore", () => {
     expect(updated.startsWith(previous)).toBe(true);
     expect(updated.match(/^\/hooks\.local\.json$/gm)).toHaveLength(1);
     expect(effectiveRule().stdout).toContain("/hooks.local.json");
-    const hashes = JSON.parse(fs.readFileSync(path.join(root, ".trellis/.template-hashes.json"), "utf-8")) as { hashes: Record<string, string> };
+    const hashes = JSON.parse(fs.readFileSync(path.join(root, ".heap/.template-hashes.json"), "utf-8")) as { hashes: Record<string, string> };
     expect(hashes.hashes[ignoreFile]).toBeUndefined();
     await update({ force: true });
     expect(fs.readFileSync(path.join(root, ignoreFile), "utf-8")).toBe(updated);
@@ -141,7 +141,7 @@ describe("machine-local hook ignore", () => {
     const previous = simulateLegacyIgnore("# custom\n");
     await update({ dryRun: true });
     expect(fs.readFileSync(path.join(root, ignoreFile), "utf-8")).toBe(previous);
-    fs.appendFileSync(path.join(root, ".trellis/config.yaml"), "\nupdate:\n  skip:\n    - .trellis/.gitignore\n");
+    fs.appendFileSync(path.join(root, ".heap/config.yaml"), "\nupdate:\n  skip:\n    - .heap/.gitignore\n");
     await update({ force: true });
     expect(fs.readFileSync(path.join(root, ignoreFile), "utf-8")).toBe(previous);
   });
@@ -163,9 +163,9 @@ describe("machine-local hook ignore", () => {
     expect(effectiveRule().stdout).toContain("/hooks.local.json");
   });
 
-  it("preserves deletion when an old Trellis receipt tracked the ignore file", async () => {
+  it("preserves deletion when an old heap receipt tracked the ignore file", async () => {
     await initialize();
-    const receiptPath = path.join(root, ".trellis/.template-hashes.json");
+    const receiptPath = path.join(root, ".heap/.template-hashes.json");
     const receipt = JSON.parse(fs.readFileSync(receiptPath, "utf-8")) as { hashes: Record<string, string> };
     receipt.hashes[ignoreFile] = "0".repeat(64);
     fs.writeFileSync(receiptPath, JSON.stringify(receipt));

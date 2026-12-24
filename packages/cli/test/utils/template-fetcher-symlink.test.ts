@@ -24,7 +24,7 @@ describe.skipIf(process.platform === "win32")("remote spec symlinks", () => {
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-spec-links-"));
     cwd = path.join(root, "project");
-    spec = path.join(cwd, ".trellis", "spec");
+    spec = path.join(cwd, ".heap", "spec");
     outside = path.join(root, "outside");
     fs.mkdirSync(spec, { recursive: true });
     fs.mkdirSync(outside);
@@ -179,8 +179,8 @@ describe.skipIf(process.platform === "win32")("remote spec symlinks", () => {
 
   it("preserves an explicitly symlinked workflow root", async () => {
     const sharedWorkflow = path.join(root, "shared-workflow");
-    fs.renameSync(path.join(cwd, ".trellis"), sharedWorkflow);
-    fs.symlinkSync(sharedWorkflow, path.join(cwd, ".trellis"), "dir");
+    fs.renameSync(path.join(cwd, ".heap"), sharedWorkflow);
+    fs.symlinkSync(sharedWorkflow, path.join(cwd, ".heap"), "dir");
     remoteFile("remote.md");
 
     const result = await downloadRegistryDirect(cwd, registry, "append");
@@ -211,7 +211,7 @@ describe.skipIf(process.platform === "win32")("remote spec symlinks", () => {
   });
 
   it("refuses a workflow root replaced by a link during installation", async () => {
-    const workflow = path.join(cwd, ".trellis");
+    const workflow = path.join(cwd, ".heap");
     remoteFile("remote.md");
     const realLstat = fs.promises.lstat.bind(fs.promises);
     let rootChecks = 0;

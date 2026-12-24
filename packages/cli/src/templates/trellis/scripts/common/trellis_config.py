@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Standalone reader for .trellis/config.yaml.
+Standalone reader for .heap/config.yaml.
 
-Owns the minimal YAML parser used across Trellis. ``common.config`` imports
+Owns the minimal YAML parser used across heap. ``common.config`` imports
 ``parse_simple_yaml`` from here rather than keeping its own copy: this module
 imports nothing from the package, so hooks can load it as a single file, and
 one parser cannot drift from another. Returns an empty dict on
@@ -23,7 +23,8 @@ from pathlib import Path
 from typing import Optional
 
 
-CONFIG_REL_PATH = ".trellis/config.yaml"
+DIR_WORKFLOW = ".heap"
+CONFIG_REL_PATH = f"{DIR_WORKFLOW}/config.yaml"
 
 
 def _unquote(value: str) -> str:
@@ -225,7 +226,7 @@ def parse_simple_yaml(content: str, source: str = "config.yaml") -> dict:
 
 
 def read_trellis_config(repo_root: Optional[Path] = None) -> dict:
-    """Read .trellis/config.yaml. Returns {} on missing or malformed file."""
+    """Read .heap/config.yaml. Returns {} on missing or malformed file."""
     root = repo_root or Path.cwd()
     config_file = root / CONFIG_REL_PATH
     try:

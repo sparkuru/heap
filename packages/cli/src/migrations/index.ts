@@ -1,5 +1,5 @@
 /**
- * Migration manifests for Trellis versions
+ * Migration manifests for heap versions
  *
  * Each version's migrations are stored in separate JSON files under manifests/
  * Format: manifests/{version}.json (e.g., manifests/0.1.9.json)
@@ -14,9 +14,15 @@ import type {
   MigrationItem,
   MigrationManifest,
 } from "../types/migration.js";
+import { DIR_NAMES } from "../constants/paths.js";
 import { compareVersions } from "../utils/compare-versions.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// Translate only operational paths. Keep published notes and hashes intact.
+function projectPath(value: string): string {
+  return value.replace(/^\.trellis(?=\/|$)/, DIR_NAMES.WORKFLOW);
+}
+
 const MANIFESTS_DIR = path.join(__dirname, "manifests");
 
 /**
@@ -53,6 +59,13 @@ function loadManifests(): Record<string, MigrationManifest> {
 
       // Use version from manifest as key
       if (manifest.version) {
+        for (const item of manifest.migrations) {
+          item.from = projectPath(item.from);
+          if (item.to) item.to = projectPath(item.to);
+        }
+        for (const section of manifest.configSectionsAdded ?? []) {
+          section.file = projectPath(section.file);
+        }
         manifests[manifest.version] = manifest;
       }
     } catch {

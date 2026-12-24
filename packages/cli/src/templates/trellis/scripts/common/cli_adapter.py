@@ -93,7 +93,7 @@ class CLIAdapter:
         return self.get_config_dir(project_root) / "commands" / Path(*parts)
 
     def get_trellis_command_path(self, name: str) -> str:
-        """Return the relative path of a Trellis command or skill."""
+        """Return the relative path of a heap command or skill."""
         if self.platform == "claude":
             return f".claude/commands/trellis/{name}.md"
         elif self.platform == "codex":

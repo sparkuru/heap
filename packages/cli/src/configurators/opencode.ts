@@ -76,7 +76,7 @@ function walkOpenCodeTemplateDir(): Map<string, string> {
 }
 
 /**
- * The opencode file set — written at init and diffed by `trellis update`.
+ * The opencode file set — written at init and diffed by `heap update`.
  */
 export function collectOpenCodeTemplates(): Map<string, string> {
   const files = walkOpenCodeTemplateDir();

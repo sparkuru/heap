@@ -1,6 +1,6 @@
-# `trellis mem` CLI Reference
+# `heap mem` CLI Reference
 
-Full flag reference for the five subcommands. Pin this as the authoritative source — `trellis mem help` prints the same content at runtime, so anything here that drifts is a bug.
+Full flag reference for the five subcommands. Pin this as the authoritative source — `heap mem help` prints the same content at runtime, so anything here that drifts is a bug.
 
 ## Subcommands
 
@@ -23,7 +23,7 @@ Full flag reference for the five subcommands. Pin this as the authoritative sour
 | `--cwd <path>`                                | list / search     | Force a specific project cwd instead of inferring from where you are.                                                                                      |
 | `--limit N`                                   | list / search     | Cap output rows. Default `50`.                                                                                                                             |
 | `--grep KW`                                   | extract / context | Filter turns by keyword. Multi-token AND when whitespace-separated.                                                                                        |
-| `--phase brainstorm\|implement\|all`          | extract           | Slice session by Trellis task boundaries. `brainstorm` = `[task.py create, task.py start)`. `implement` = turns outside brainstorm windows. Default `all`. |
+| `--phase brainstorm\|implement\|all`          | extract           | Slice session by Heap task boundaries. `brainstorm` = `[task.py create, task.py start)`. `implement` = turns outside brainstorm windows. Default `all`. |
 | `--turns N`                                   | context           | Number of hit turns to return. Default `3`.                                                                                                                |
 | `--around N`                                  | context           | Surrounding turns to include per hit. Default `1`.                                                                                                         |
 | `--max-chars N`                               | context           | Total character budget. Default `6000` (~1500 tokens).                                                                                                     |
@@ -34,18 +34,18 @@ Full flag reference for the five subcommands. Pin this as the authoritative sour
 
 ```bash
 # What past sessions discussed "deadlock" anywhere on this machine?
-trellis mem search "deadlock" --global --limit 20
+heap mem search "deadlock" --global --limit 20
 
 # Inside a specific session, surface the top 5 turns that mention "lock contention"
 # plus 2 turns of surrounding context.
-trellis mem context 5842592d --grep "lock contention" --turns 5 --around 2
+heap mem context 5842592d --grep "lock contention" --turns 5 --around 2
 
 # Recover the brainstorm window for a session — useful when continuing a task
 # the user started a week ago.
-trellis mem extract 5842592d --phase brainstorm
+heap mem extract 5842592d --phase brainstorm
 
-# List every project this machine has Trellis sessions for, with counts.
-trellis mem projects
+# List every project this machine has Heap sessions for, with counts.
+heap mem projects
 ```
 
 ## Output shapes
@@ -62,4 +62,4 @@ trellis mem projects
 
 ## When you need more than this reference
 
-Run `trellis mem help` in the user's shell. The runtime help is authoritative and will be ahead of this reference during fast-moving beta releases.
+Run `heap mem help` in the user's shell. The runtime help is authoritative and will be ahead of this reference during fast-moving beta releases.

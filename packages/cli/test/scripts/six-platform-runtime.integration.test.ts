@@ -161,7 +161,7 @@ for path in paths:
     for platform in ("claude", "codex", "copilot", "opencode", "dsh", "omp"):
         filtered = filter_platform(section, resolve_effective_platform(platform, {}))
         result[Path(path).parent.name][platform] = bool(
-            "trellis-implement" in filtered or "trellis-before-dev" in filtered or "trellis channel" in filtered
+            "trellis-implement" in filtered or "trellis-before-dev" in filtered or "heap channel" in filtered
         )
 print(json.dumps(result))
 `);

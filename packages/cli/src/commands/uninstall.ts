@@ -16,6 +16,7 @@ import {
 import {
   isCwdHomedir,
   homedirGuardMessage,
+  assertHeapProjectRoot,
   homedirBypassEnabled,
 } from "../utils/cwd-guard.js";
 import {
@@ -63,7 +64,7 @@ function planAgentsChange(cwd: string): AgentsChange | null {
     const nested = original.indexOf(startMarker, start + startMarker.length);
     if (start < 0 || end < start || (nested >= 0 && nested < end)) {
       throw new Error(
-        `Cannot remove an incomplete or nested Trellis block in ${FILE_NAMES.AGENTS}.`,
+        `Cannot remove an incomplete or nested heap block in ${FILE_NAMES.AGENTS}.`,
       );
     }
     kept.push(original.subarray(position, start));
@@ -113,12 +114,13 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
   }
 
   const cwd = process.cwd();
+  assertHeapProjectRoot(cwd);
   const frameworkDir = path.join(cwd, DIR_NAMES.WORKFLOW);
   const framework = fs.lstatSync(frameworkDir, { throwIfNoEntry: false });
   if (!framework) {
     console.log(
       chalk.gray(
-        `Trellis is not installed (no ${DIR_NAMES.WORKFLOW}/ directory found).`,
+        `heap is not installed (no ${DIR_NAMES.WORKFLOW}/ directory found).`,
       ),
     );
     return;
@@ -130,7 +132,7 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
     );
   }
   const agents = planAgentsChange(cwd);
-  console.log(chalk.bold("\nTrellis uninstall plan\n"));
+  console.log(chalk.bold("\nheap uninstall plan\n"));
   console.log(
     chalk.red(
       `  - ${DIR_NAMES.WORKFLOW}/ (including specs, tasks, journals, and memory)`,
@@ -138,7 +140,7 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
   );
   if (agents)
     console.log(
-      chalk.yellow(`  ~ ${FILE_NAMES.AGENTS} (remove Trellis-managed block)`),
+      chalk.yellow(`  ~ ${FILE_NAMES.AGENTS} (remove heap-managed block)`),
     );
   console.log();
 
@@ -216,7 +218,7 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
   fs.rmSync(frameworkDir, { recursive: true, force: true });
   console.log(
     chalk.green(
-      `Uninstalled trellis: removed ${DIR_NAMES.WORKFLOW}/${agents ? ` and updated ${FILE_NAMES.AGENTS}` : ""}.`,
+      `Uninstalled heap: removed ${DIR_NAMES.WORKFLOW}/${agents ? ` and updated ${FILE_NAMES.AGENTS}` : ""}.`,
     ),
   );
 }

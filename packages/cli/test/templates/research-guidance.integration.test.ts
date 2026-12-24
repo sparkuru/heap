@@ -11,12 +11,12 @@ const testDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(testDir, "../../../..");
 const scripts = path.join(repoRoot, "packages/cli/src/templates/trellis/scripts");
 const sharedHook = path.join(repoRoot, "packages/cli/src/templates/shared-hooks/inject-subagent-context.py");
-const taskRef = ".trellis/tasks/research-task";
+const taskRef = ".heap/tasks/research-task";
 
 type PluginHook = (input: unknown, output: { args: { subagent_type: string; prompt: string } }) => Promise<void>;
 
-function session(root: string, key: string, task: string) {
-  const directory = path.join(root, ".trellis/.runtime/sessions");
+function session(root: string, key: string, task: string, workflow = ".heap") {
+  const directory = path.join(root, workflow, ".runtime/sessions");
   fs.mkdirSync(directory, { recursive: true });
   fs.writeFileSync(path.join(directory, `${key}.json`), JSON.stringify({ current_task: task }));
 }
@@ -66,7 +66,7 @@ describe("research output and tools", () => {
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-research-scope-"));
-    const workflow = path.join(root, ".trellis");
+    const workflow = path.join(root, ".heap");
     fs.mkdirSync(path.join(workflow, "tasks/research-task"), { recursive: true });
     fs.cpSync(scripts, path.join(workflow, "scripts"), { recursive: true });
     for (const platform of ["claude", "codex"]) {
@@ -126,17 +126,17 @@ describe("research output and tools", () => {
 
   it("does not present stale or outside-task paths as research destinations", () => {
     fs.mkdirSync(path.join(root, "outside"));
-    session(root, "claude_parent", ".trellis/tasks/../../outside");
+    session(root, "claude_parent", ".heap/tasks/../../outside");
     let prompt = claudePrompt(root, "parent");
     expect(prompt).toContain("No validated active task");
     expect(prompt).not.toContain("outside/research/");
-    session(root, "claude_parent", ".trellis/tasks/missing");
+    session(root, "claude_parent", ".heap/tasks/missing");
     prompt = claudePrompt(root, "parent");
     expect(prompt).toContain("No validated active task");
   });
 
   it.skipIf(process.platform === "win32")("accepts a symlinked workflow but rejects a symlinked research directory", () => {
-    const workflow = path.join(root, ".trellis");
+    const workflow = path.join(root, ".heap");
     const storage = path.join(root, "workflow-storage");
     fs.renameSync(workflow, storage);
     fs.symlinkSync(storage, workflow, "dir");
@@ -173,7 +173,7 @@ describe("research output and tools", () => {
   });
 
   it.skipIf(process.platform === "win32")("refuses control characters in task paths for both hook implementations", async () => {
-    const unsafe = ".trellis/tasks/name\nwith-newline";
+    const unsafe = ".heap/tasks/name\nwith-newline";
     fs.mkdirSync(path.join(root, unsafe));
     session(root, "claude_parent", unsafe);
     session(root, "opencode_parent", unsafe);
@@ -182,7 +182,7 @@ describe("research output and tools", () => {
   });
 
   it.skipIf(process.platform === "win32")("accepts an OpenCode task hint through a symlinked workflow", async () => {
-    const workflow = path.join(root, ".trellis");
+    const workflow = path.join(root, ".heap");
     const storage = path.join(root, "workflow-storage");
     fs.renameSync(workflow, storage);
     fs.symlinkSync(storage, workflow, "dir");
@@ -191,7 +191,10 @@ describe("research output and tools", () => {
   });
 
   it.skipIf(process.platform === "win32")("keeps the live OpenCode v2 adapter and validates research symlinks", async () => {
-    session(root, "opencode_parent", taskRef);
+    // The repository's live adapter still manages its own .trellis workspace.
+    const liveTask = ".trellis/tasks/research-task";
+    fs.mkdirSync(path.join(root, liveTask), { recursive: true });
+    session(root, "opencode_parent", liveTask, ".trellis");
     vi.stubEnv("TRELLIS_OPENCODE_MAJOR", "2");
     const live = await import("../../../../.opencode/plugins/inject-subagent-context.js") as {
       default: { setup(ctx: object): Promise<void> };
@@ -204,9 +207,9 @@ describe("research output and tools", () => {
     expect(handler).toBeDefined();
     const event = { tool: "subagent", sessionID: "parent", input: { agent: "trellis-research", prompt: "Find relevant sources" } };
     await handler?.(event);
-    expect(event.input.prompt).toContain(`${taskRef}/research/`);
+    expect(event.input.prompt).toContain(`${liveTask}/research/`);
     fs.mkdirSync(path.join(root, "outside"));
-    fs.symlinkSync(path.join(root, "outside"), path.join(root, taskRef, "research"), "dir");
+    fs.symlinkSync(path.join(root, "outside"), path.join(root, liveTask, "research"), "dir");
     const invalid = { tool: "subagent", sessionID: "parent", input: { agent: "trellis-research", prompt: "Find relevant sources" } };
     await handler?.(invalid);
     expect(invalid.input.prompt).toContain("No validated active task");

@@ -295,7 +295,7 @@ describe("runMem subcommand integration", () => {
               name: "Bash",
               input: {
                 command:
-                  "python3 ./.trellis/scripts/task.py create --slug demo",
+                  "python3 ./.heap/scripts/task.py create --slug demo",
               },
             },
           ],
@@ -320,7 +320,7 @@ describe("runMem subcommand integration", () => {
               name: "Bash",
               input: {
                 command:
-                  "python3 ./.trellis/scripts/task.py start .trellis/tasks/demo",
+                  "python3 ./.heap/scripts/task.py start .heap/tasks/demo",
               },
             },
           ],
@@ -505,7 +505,7 @@ describe("runMem subcommand integration", () => {
   it("help command prints usage", () => {
     runMem(["help"]);
     const joined = logs.join("\n");
-    expect(joined).toContain("trellis mem");
+    expect(joined).toContain("heap mem");
     expect(joined).toContain("claude|codex|opencode|all");
   });
 

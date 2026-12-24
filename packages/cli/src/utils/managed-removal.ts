@@ -95,7 +95,7 @@ function assertWithinProject(projectRoot: string, absPath: string): void {
  * Validate a manifest key before it reaches path.join/path.resolve.
  * Manifest keys are intentionally stricter than generic relative paths: empty,
  * dot, dotdot, NUL, absolute, and Windows-separator segments are not ownership
- * claims that Trellis can safely act on.
+ * claims that heap can safely act on.
  */
 export function validateManagedRelativePath(posixPath: string): void {
   if (
@@ -168,7 +168,7 @@ export function buildStructuredFileSpecs(): Map<string, StructuredFileSpec> {
     ).map(
       (posixPath): StructuredFileSpec => ({
         posixPath,
-        reason: "Strip trellis hooks; preserve user fields",
+        reason: "Strip heap hooks; preserve user fields",
         scrub: (content, deletedPaths) =>
           scrubHooksJson(content, deletedPaths, "nested"),
       }),
@@ -176,7 +176,7 @@ export function buildStructuredFileSpecs(): Map<string, StructuredFileSpec> {
     ...([".github/copilot/hooks.json"] as const).map(
       (posixPath): StructuredFileSpec => ({
         posixPath,
-        reason: "Strip trellis hooks; preserve user fields",
+        reason: "Strip heap hooks; preserve user fields",
         scrub: (content, deletedPaths) =>
           scrubHooksJson(content, deletedPaths, "flat"),
       }),
@@ -188,12 +188,12 @@ export function buildStructuredFileSpecs(): Map<string, StructuredFileSpec> {
     },
     {
       posixPath: ".codex/config.toml",
-      reason: "Remove trellis project_doc_fallback_filenames and notes",
+      reason: "Remove heap project_doc_fallback_filenames and notes",
       scrub: (content) => scrubCodexConfigToml(content),
     },
     {
       posixPath: COPILOT_INSTRUCTIONS_PATH,
-      reason: "Remove Trellis Copilot guidance; preserve repo instructions",
+      reason: "Remove heap Copilot guidance; preserve repo instructions",
       scrub: (content) =>
         scrubManagedMarkdownBlock(
           content,
@@ -203,7 +203,7 @@ export function buildStructuredFileSpecs(): Map<string, StructuredFileSpec> {
     },
     {
       posixPath: FILE_NAMES.AGENTS,
-      reason: "Strip Trellis managed block; preserve user instructions",
+      reason: "Strip heap managed block; preserve user instructions",
       scrub: (content) =>
         scrubManagedMarkdownBlock(
           content,
@@ -265,7 +265,7 @@ export function buildManagedRemovalPlan(
       result.content === content
     ) {
       throw new Error(
-        `Cannot prove Trellis content was removed from structured file: ${posixPath}`,
+        `Cannot prove heap content was removed from structured file: ${posixPath}`,
       );
     }
     if (result.fullyEmpty) {

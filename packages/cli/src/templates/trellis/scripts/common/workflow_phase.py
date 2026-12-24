@@ -166,7 +166,7 @@ def resolve_effective_platform(platform: str, config: dict) -> str:
 
     When ``--platform codex`` is passed, return ``"codex-sub-agent"`` by
     default or ``"codex-inline"`` when explicitly configured in
-    ``.trellis/config.yaml``. ``sub-agent`` remains an alias for ``auto``.
+    ``.heap/config.yaml``. ``sub-agent`` remains an alias for ``auto``.
     ``filter_platform`` then surfaces blocks whose marker lists include the
     namespaced name (e.g. ``[codex-sub-agent, ...]`` or
     ``[codex-inline, DeepSeek Harness]``).

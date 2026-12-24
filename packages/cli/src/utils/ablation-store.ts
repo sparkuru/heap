@@ -1,8 +1,8 @@
 /**
- * External, versioned recovery storage for reversible full Trellis ablation.
+ * External, versioned recovery storage for reversible full heap ablation.
  *
  * The store intentionally contains only manifest-owned project paths and the
- * exact `.trellis/` tree. User-authored task/spec/workspace files may contain
+ * exact `.heap/` tree. User-authored task/spec/workspace files may contain
  * sensitive text, so the state root is private and retained only until a
  * verified restore. Unrelated application files and global host state are
  * never copied.
@@ -136,7 +136,7 @@ export class AblationConflictError extends Error {
 
   public constructor(conflicts: AblationConflict[]) {
     super(
-      `Restore refused because ${conflicts.length} Trellis-managed path(s) changed while ablated.`,
+      `Restore refused because ${conflicts.length} heap-managed path(s) changed while ablated.`,
     );
     this.name = "AblationConflictError";
     this.conflicts = conflicts;
@@ -390,6 +390,11 @@ export function assertExternalStateRoot(
 
 function validateStoredRelativePath(relativePath: string): void {
   validateManagedRelativePath(relativePath);
+  if (relativePath === ".trellis" || relativePath.startsWith(".trellis/")) {
+    throw new Error(
+      "Legacy .trellis transaction. Restore with the original tool first, then explicitly migrate the project to .heap.",
+    );
+  }
 }
 
 function copyPath(
@@ -464,7 +469,7 @@ function verifyBackupEntry(transactionDir: string, entry: AblationEntry): void {
 function validateStatePaths(state: AblationStateV1): void {
   const seen = new Set<string>();
   for (const key of Object.keys(state.manifest))
-    validateManagedRelativePath(key);
+    validateStoredRelativePath(key);
 
   for (const entry of state.entries) {
     validateStoredRelativePath(entry.relativePath);
@@ -538,7 +543,7 @@ export function stageAblationTransaction(
   }
   if (lstatIfPresent(paths.transactionDir)) {
     throw new Error(
-      "An ablation transaction already exists for this project. Run `trellis restore` first.",
+      "An ablation transaction already exists for this project. Run `heap restore` first.",
     );
   }
   ensurePrivateDirectory(paths.stateRoot);
@@ -669,7 +674,7 @@ function acquireProjectLock(paths: TransactionPaths): void {
     }
     if (holderPid && pidAlive(holderPid)) {
       throw new Error(
-        `Another Trellis ablation operation is already in progress for this project (pid ${holderPid}).`,
+        `Another heap ablation operation is already in progress for this project (pid ${holderPid}).`,
       );
     }
     try {
@@ -679,7 +684,7 @@ function acquireProjectLock(paths: TransactionPaths): void {
     }
   }
   throw new Error(
-    "Unable to acquire the Trellis ablation-operation lock; retry the command.",
+    "Unable to acquire the heap ablation-operation lock; retry the command.",
   );
 }
 

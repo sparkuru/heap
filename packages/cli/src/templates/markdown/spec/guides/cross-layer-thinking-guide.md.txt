@@ -125,7 +125,7 @@ After implementation:
 
 ## Cross-Platform Template Consistency
 
-In Trellis, common command and skill sources are rendered into several platform-specific formats. This is a cross-layer boundary.
+In Heap, common command and skill sources are rendered into several platform-specific formats. This is a cross-layer boundary.
 
 ### Checklist: After Modifying Any Command Template
 
@@ -137,8 +137,8 @@ In Trellis, common command and skill sources are rendered into several platform-
 
 ## Generated Runtime Template Upgrade Consistency
 
-Some generated files are both documentation and runtime input. In Trellis,
-`.trellis/workflow.md` is parsed by `get_context.py`, `workflow_phase.py`,
+Some generated files are both documentation and runtime input. In Heap,
+`.heap/workflow.md` is parsed by `get_context.py`, `workflow_phase.py`,
 SessionStart filters, and per-turn hooks. Template changes must be validated
 against both fresh init and upgrade paths.
 
@@ -149,7 +149,7 @@ against both fresh init and upgrade paths.
 - [ ] Check whether relevant syntax lives outside obvious managed regions
       such as tag blocks
 - [ ] Verify fresh `init` output and a versioned `update` scenario that writes
-      the older `.trellis/.version`
+      the older `.heap/.version`
 - [ ] Add an upgrade regression using an older pristine template fixture, then
       assert the installed file reaches the current packaged shape
 - [ ] Update the backend spec that owns the runtime contract
@@ -183,7 +183,7 @@ audit for beta markers against the root release tree.
 
 **Real-world example**: Codex inline mode changed workflow platform markers.
 Fresh init was correct, but
-`trellis update` only merged `[workflow-state:*]` blocks and preserved stale
+`heap update` only merged `[workflow-state:*]` blocks and preserved stale
 markers outside those blocks. Result: upgraded projects got new hook scripts
 but old workflow routing, so `get_context.py --mode phase --platform codex`
 could return empty Phase 2.1 detail.

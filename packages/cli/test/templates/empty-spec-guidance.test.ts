@@ -16,9 +16,9 @@ function templateContent(templates: CommonTemplate[], name: string): string {
 }
 
 function expectOptionalSpecIndexes(content: string): void {
-  expect(content).toContain(".trellis/spec/guides/index.md");
+  expect(content).toContain(".heap/spec/guides/index.md");
   expect(content).not.toMatch(
-    /^\s*cat \.trellis\/spec\/guides\/index\.md(?:\s*#.*)?\s*$/m,
+    /^\s*cat \.heap\/spec\/guides\/index\.md(?:\s*#.*)?\s*$/m,
   );
   expect(content).toMatch(/(?:only (?:if|when)[^.\n]*(?:exist|present)|(?:if|when) present)/i);
   expect(content).toMatch(
@@ -30,8 +30,8 @@ function expectOptionalSpecIndexes(content: string): void {
 }
 
 function expectOptionalLayerIndexes(content: string): void {
-  expect(content).toContain(".trellis/spec/<package>/<layer>/index.md");
-  expect(content).not.toMatch(/^\s*cat \.trellis\/spec\/<package>\/<layer>\/index\.md\s*$/m);
+  expect(content).toContain(".heap/spec/<package>/<layer>/index.md");
+  expect(content).not.toMatch(/^\s*cat \.heap\/spec\/<package>\/<layer>\/index\.md\s*$/m);
   expect(content).toMatch(/if present/i);
   expect(content).toMatch(/missing or empty specs are valid/i);
   expect(content).toMatch(/do not recreate them automatically/i);
@@ -64,7 +64,7 @@ describe("empty spec startup guidance", () => {
       const content = templateContent(getAllPrompts(), name);
 
       expectOptionalSpecIndexes(content);
-      expect(content).toMatch(/^---\ndescription: "Trellis Copilot prompt:/);
+      expect(content).toMatch(/^---\ndescription: "heap Copilot prompt:/);
     },
   );
 

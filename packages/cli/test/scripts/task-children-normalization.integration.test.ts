@@ -33,18 +33,18 @@ function hasPython(): boolean {
 }
 
 function setupRepo(tmp: string): void {
-  fs.mkdirSync(path.join(tmp, ".trellis", "scripts"), { recursive: true });
-  fs.cpSync(TEMPLATE_SCRIPTS, path.join(tmp, ".trellis", "scripts"), {
+  fs.mkdirSync(path.join(tmp, ".heap", "scripts"), { recursive: true });
+  fs.cpSync(TEMPLATE_SCRIPTS, path.join(tmp, ".heap", "scripts"), {
     recursive: true,
   });
   fs.writeFileSync(
-    path.join(tmp, ".trellis", "config.yaml"),
+    path.join(tmp, ".heap", "config.yaml"),
     "session_auto_commit: false\n",
   );
   // `task.py create` refuses to run without a developer identity. Write the
   // `.developer` file rather than exporting an env var, so this fixture does
   // not depend on which identity sources the runtime happens to support.
-  fs.writeFileSync(path.join(tmp, ".trellis", ".developer"), "name=tester\n");
+  fs.writeFileSync(path.join(tmp, ".heap", ".developer"), "name=tester\n");
 }
 
 function makeTask(
@@ -52,7 +52,7 @@ function makeTask(
   name: string,
   overrides: Record<string, unknown> = {},
 ): string {
-  const dir = path.join(repo, ".trellis", "tasks", name);
+  const dir = path.join(repo, ".heap", "tasks", name);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "prd.md"), `${name} prd\n`);
   fs.writeFileSync(
@@ -78,7 +78,7 @@ function makeTask(
 }
 
 function runTask(repo: string, ...args: string[]) {
-  return spawnSync("python3", [".trellis/scripts/task.py", ...args], {
+  return spawnSync("python3", [".heap/scripts/task.py", ...args], {
     cwd: repo,
     encoding: "utf-8",
     env: { ...process.env, TRELLIS_DEVELOPER: "tester" },
@@ -88,14 +88,14 @@ function runTask(repo: string, ...args: string[]) {
 function readChildren(repo: string, name: string): unknown {
   return JSON.parse(
     fs.readFileSync(
-      path.join(repo, ".trellis", "tasks", name, "task.json"),
+      path.join(repo, ".heap", "tasks", name, "task.json"),
       "utf-8",
     ),
   ).children;
 }
 
 function setChildren(repo: string, name: string, value: unknown): void {
-  const file = path.join(repo, ".trellis", "tasks", name, "task.json");
+  const file = path.join(repo, ".heap", "tasks", name, "task.json");
   const data = JSON.parse(fs.readFileSync(file, "utf-8"));
   data.children = value;
   fs.writeFileSync(file, JSON.stringify(data) + "\n");
@@ -126,14 +126,14 @@ describe.skipIf(!hasPython())("non-list `children` in a parent task.json", () =>
       "--slug",
       "kid",
       "--parent",
-      `.trellis/tasks/${PARENT}`,
+      `.heap/tasks/${PARENT}`,
       "--no-start",
     );
     expect(r.stderr).not.toContain("TypeError");
     expect(r.status).toBe(0);
 
     const created = fs
-      .readdirSync(path.join(tmp, ".trellis", "tasks"))
+      .readdirSync(path.join(tmp, ".heap", "tasks"))
       .filter((d) => d.endsWith("-kid"));
     expect(created).toHaveLength(1);
 
@@ -142,7 +142,7 @@ describe.skipIf(!hasPython())("non-list `children` in a parent task.json", () =>
     expect(
       JSON.parse(
         fs.readFileSync(
-          path.join(tmp, ".trellis", "tasks", created[0], "task.json"),
+          path.join(tmp, ".heap", "tasks", created[0], "task.json"),
           "utf-8",
         ),
       ).parent,
@@ -162,8 +162,8 @@ describe.skipIf(!hasPython())("non-list `children` in a parent task.json", () =>
     const r = runTask(
       tmp,
       "add-subtask",
-      `.trellis/tasks/${PARENT}`,
-      `.trellis/tasks/${child}`,
+      `.heap/tasks/${PARENT}`,
+      `.heap/tasks/${child}`,
     );
     expect(r.stderr).not.toContain("TypeError");
     expect(r.status).toBe(0);
@@ -178,8 +178,8 @@ describe.skipIf(!hasPython())("non-list `children` in a parent task.json", () =>
     const r = runTask(
       tmp,
       "remove-subtask",
-      `.trellis/tasks/${PARENT}`,
-      `.trellis/tasks/${child}`,
+      `.heap/tasks/${PARENT}`,
+      `.heap/tasks/${child}`,
     );
     expect(r.stderr).not.toContain("TypeError");
     expect(r.status).toBe(0);
@@ -192,7 +192,7 @@ describe.skipIf(!hasPython())("non-list `children` in a parent task.json", () =>
     const realDir = makeTask(tmp, actualParent, { children: [child] });
     const childDir = makeTask(tmp, child, { parent: actualParent });
     const paths = [
-      path.join(tmp, ".trellis", "tasks", PARENT, "task.json"),
+      path.join(tmp, ".heap", "tasks", PARENT, "task.json"),
       path.join(realDir, "task.json"),
       path.join(childDir, "task.json"),
     ];
@@ -214,7 +214,7 @@ describe.skipIf(!hasPython())("non-list `children` in a parent task.json", () =>
     expect(JSON.parse(fs.readFileSync(path.join(childDir, "task.json"), "utf-8")).parent).toBeNull();
 
     const paths = [
-      path.join(tmp, ".trellis", "tasks", PARENT, "task.json"),
+      path.join(tmp, ".heap", "tasks", PARENT, "task.json"),
       path.join(childDir, "task.json"),
     ];
     const before = paths.map((file) => fs.readFileSync(file, "utf-8"));
@@ -226,7 +226,7 @@ describe.skipIf(!hasPython())("non-list `children` in a parent task.json", () =>
   it("clears a matching child even when the parent has no children field", () => {
     const child = "08-19-child";
     const childDir = makeTask(tmp, child, { parent: PARENT });
-    const parentFile = path.join(tmp, ".trellis", "tasks", PARENT, "task.json");
+    const parentFile = path.join(tmp, ".heap", "tasks", PARENT, "task.json");
     const parent = JSON.parse(fs.readFileSync(parentFile, "utf-8")) as Record<string, unknown>;
     delete parent.children;
     fs.writeFileSync(parentFile, JSON.stringify(parent));
@@ -237,7 +237,7 @@ describe.skipIf(!hasPython())("non-list `children` in a parent task.json", () =>
   });
 
   it("repairs a self-parent link with one consistent file update", () => {
-    const parentFile = path.join(tmp, ".trellis", "tasks", PARENT, "task.json");
+    const parentFile = path.join(tmp, ".heap", "tasks", PARENT, "task.json");
     const parent = JSON.parse(fs.readFileSync(parentFile, "utf-8")) as Record<string, unknown>;
     parent.parent = PARENT;
     parent.children = [PARENT, "archived-child", PARENT];

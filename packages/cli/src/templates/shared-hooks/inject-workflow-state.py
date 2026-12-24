@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Trellis per-turn breadcrumb hook (UserPromptSubmit).
+"""heap per-turn breadcrumb hook (UserPromptSubmit).
 
-Runs on every user prompt. Resolves the active task through Trellis'
+Runs on every user prompt. Resolves the active task through heap'
 session-aware active task resolver and emits a short <workflow-state>
 block reminding the main AI what task is active and its expected flow.
 
@@ -17,7 +17,7 @@ in templates/shared-hooks/index.ts. Claude, Codex and Copilot collect it
 through collectSharedHooks() for their per-turn event.
 
 Silent exit 0 case (no output):
-  - No .trellis/ directory found (not a Trellis project)
+  - No .heap/ directory found (not a heap project)
 
 When a session points at a task directory whose task.json is missing, malformed,
 or missing a usable status, the hook emits a task_error breadcrumb instead of
@@ -61,23 +61,25 @@ from typing import Optional
 # get the full SessionStart overview; this short reminder points the main session
 # at the start skill once and leaves the per-turn state block compact.
 CODEX_NO_TASK_BOOTSTRAP_NOTICE = """<trellis-bootstrap>
-If you have not already loaded Trellis context this session, read the `trellis-start` skill once.
+If you have not already loaded heap context this session, read the `trellis-start` skill once.
 </trellis-bootstrap>"""
 
 
 # ---------------------------------------------------------------------------
-# CWD-robust Trellis root discovery (fixes hook-path-robustness for this hook)
+# CWD-robust heap root discovery (fixes hook-path-robustness for this hook)
 # ---------------------------------------------------------------------------
 
 def find_trellis_root(start: Path) -> Optional[Path]:
-    """Walk up from start to find directory containing .trellis/.
+    """Walk up from start to find directory containing .heap/.
 
     Handles CWD drift: subdirectory launches, monorepo packages, etc.
-    Returns None if no .trellis/ found (silent no-op).
+    Returns None if no .heap/ found (silent no-op).
     """
     cur = start.resolve()
     while cur != cur.parent:
-        if (cur / ".trellis").is_dir():
+        if os.path.lexists(cur / ".trellis"):
+            return None
+        if (cur / ".heap").is_dir():
             return cur
         cur = cur.parent
     return None
@@ -113,7 +115,7 @@ def _detect_platform(input_data: dict) -> str | None:
 
 
 def _resolve_active_task(root: Path, input_data: dict):
-    scripts_dir = root / ".trellis" / "scripts"
+    scripts_dir = root / ".heap" / "scripts"
     if str(scripts_dir) not in sys.path:
         sys.path.insert(0, str(scripts_dir))
     from common.active_task import resolve_active_task  # type: ignore[import-not-found]
@@ -179,7 +181,7 @@ def load_breadcrumbs(root: Path, input_data: dict | None = None) -> dict[str, st
     workflow.md, rather than the hook silently masking the issue.
     """
     try:
-        scripts_dir = root / ".trellis" / "scripts"
+        scripts_dir = root / ".heap" / "scripts"
         if str(scripts_dir) not in sys.path:
             sys.path.insert(0, str(scripts_dir))
         from common.task_workflow import resolve_workflow_path  # type: ignore[import-not-found]
@@ -209,12 +211,12 @@ def load_breadcrumbs(root: Path, input_data: dict | None = None) -> dict[str, st
 
 
 def _read_trellis_config(root: Path) -> dict:
-    """Load .trellis/config.yaml via the bundled trellis_config helper.
+    """Load .heap/config.yaml via the bundled trellis_config helper.
 
-    The helper lives in .trellis/scripts/common; the hook lives outside the
+    The helper lives in .heap/scripts/common; the hook lives outside the
     scripts tree, so we extend sys.path before importing.
     """
-    scripts_dir = root / ".trellis" / "scripts"
+    scripts_dir = root / ".heap" / "scripts"
     if str(scripts_dir) not in sys.path:
         sys.path.insert(0, str(scripts_dir))
     try:
@@ -231,7 +233,7 @@ DEFAULT_PROMPT_INJECTION_SKIP_KEYWORD = "no-trellis"
 
 
 def _resolve_skip_keyword(config: dict) -> str:
-    """Read `prompt_injection.skip_keyword` from parsed .trellis/config.yaml.
+    """Read `prompt_injection.skip_keyword` from parsed .heap/config.yaml.
 
     Mirrors `common.config.get_prompt_injection_config()`. Defaults to
     "no-trellis"; "" disables the escape hatch entirely. A non-string value
@@ -260,7 +262,7 @@ def prompt_has_skip_keyword(prompt: str, keyword: str) -> bool:
 
 
 def _resolve_codex_dispatch_mode(config: dict) -> str:
-    """Normalize `codex.dispatch_mode` from .trellis/config.yaml to "auto" or "inline".
+    """Normalize `codex.dispatch_mode` from .heap/config.yaml to "auto" or "inline".
 
     Defaults to `auto`. The legacy `sub-agent` value is an alias for `auto`.
     Any other explicit value (including invalid ones) falls back to `inline`
@@ -285,8 +287,8 @@ def _resolve_codex_dispatch_mode(config: dict) -> str:
 def _codex_mode_banner(config: dict) -> str:
     """Emit a `<codex-mode>` banner for the additionalContext payload.
 
-    Reads `codex.dispatch_mode` from .trellis/config.yaml; defaults to
-    `auto`, which dispatches Trellis sub-agents using native Codex context
+    Reads `codex.dispatch_mode` from .heap/config.yaml; defaults to
+    `auto`, which dispatches heap sub-agents using native Codex context
     injection with a child-side fallback. This does not rely on inherited
     parent transcripts: `fork_turns` remains caller-controlled, and
     fresh-history sub-agents still receive their explicit delegated task and
@@ -300,7 +302,7 @@ def _codex_mode_banner(config: dict) -> str:
     mode = _resolve_codex_dispatch_mode(config)
     if mode == "auto":
         meaning = (
-            "auto: implement/check work defaults to Trellis sub-agents; native Codex "
+            "auto: implement/check work defaults to heap sub-agents; native Codex "
             "context injection is preferred and child-side loading is the fallback. "
             "The main session still coordinates, clarifies, updates specs, commits, and finishes."
         )
@@ -408,7 +410,7 @@ def main() -> int:
 
     root = find_trellis_root(cwd)
     if root is None:
-        return 0  # not a Trellis project
+        return 0  # not a heap project
 
     config = _read_trellis_config(root)
     if prompt_has_skip_keyword(data.get("prompt", ""), _resolve_skip_keyword(config)):

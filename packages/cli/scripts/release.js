@@ -120,7 +120,7 @@ function main() {
   console.log(`releasing ${type} from branch "${branch}"`);
 
   run("node scripts/check-manifest-continuity.js");
-  run("pnpm --filter @mindfoldhq/trellis-core test");
+  run("pnpm --filter @sparkuru/heap-core test");
   run("pnpm test");
 
   stageAndCommitPreRelease(CLI_DIR);

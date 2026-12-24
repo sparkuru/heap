@@ -42,10 +42,10 @@ describe("ablation-store", () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-ablation-store-"));
     projectDir = path.join(tmpDir, "project");
     stateRoot = path.join(tmpDir, "state");
-    fs.mkdirSync(path.join(projectDir, ".trellis"), { recursive: true });
+    fs.mkdirSync(path.join(projectDir, ".heap"), { recursive: true });
     fs.writeFileSync(path.join(projectDir, "managed.txt"), "managed\n");
     fs.writeFileSync(
-      path.join(projectDir, ".trellis", "config.yaml"),
+      path.join(projectDir, ".heap", "config.yaml"),
       "version: 1\n",
     );
     originalStateRoot = process.env[ABLATION_STATE_ROOT_ENV];
@@ -62,6 +62,16 @@ describe("ablation-store", () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
+  it("locates existing backups after removing the state root override", () => {
+    vi.spyOn(os, "homedir").mockReturnValue(tmpDir);
+    const root = path.join(tmpDir, ".trellis", "ablations", "v1");
+    process.env[ABLATION_STATE_ROOT_ENV] = root;
+    const paths = getTransactionPaths(projectDir);
+    expect(paths.stateRoot).toBe(root);
+    Reflect.deleteProperty(process.env, ABLATION_STATE_ROOT_ENV);
+    expect(getTransactionPaths(projectDir)).toEqual(paths);
+  });
+
   function entries(): AblationEntry[] {
     return [
       {
@@ -71,10 +81,10 @@ describe("ablation-store", () => {
         backupPath: "backup/managed.txt",
       },
       {
-        relativePath: ".trellis",
-        pre: fingerprintPath(path.join(projectDir, ".trellis")),
+        relativePath: ".heap",
+        pre: fingerprintPath(path.join(projectDir, ".heap")),
         expectedAblated: { kind: "absent" },
-        backupPath: "backup/.trellis",
+        backupPath: "backup/.heap",
       },
     ];
   }
@@ -90,7 +100,7 @@ describe("ablation-store", () => {
 
   function removeManagedState(): void {
     fs.rmSync(path.join(projectDir, "managed.txt"), { force: true });
-    fs.rmSync(path.join(projectDir, ".trellis"), {
+    fs.rmSync(path.join(projectDir, ".heap"), {
       recursive: true,
       force: true,
     });
@@ -128,6 +138,37 @@ describe("ablation-store", () => {
     return { target, transaction, fingerprint: access.fingerprint };
   }
 
+  it.each(["manifest", "entries"])("rejects legacy %s on load and locked restore", (field) => {
+    const transaction = stage();
+    removeManagedState();
+    transitionAblationState(transaction, "applied");
+    const { stateFile, backupDir } = transaction.paths;
+    const state = structuredClone(transaction.state);
+    if (field === "manifest") {
+      state.manifest[".trellis/config.yaml"] = "abc";
+    } else {
+      state.entries[1].relativePath = ".trellis";
+      state.entries[1].backupPath = "backup/.trellis";
+      fs.renameSync(path.join(backupDir, ".heap"), path.join(backupDir, ".trellis"));
+    }
+    const saved = JSON.stringify(state);
+    fs.writeFileSync(stateFile, saved);
+    const backup = fingerprintPath(backupDir);
+    const guidance = /original tool.*explicit.*migrat/i;
+    expect(() => loadAblationTransaction(projectDir)).toThrow(guidance);
+    expect(() => restoreAblationTransaction(transaction)).toThrow(guidance);
+    expect(fs.readFileSync(stateFile, "utf8")).toBe(saved);
+    expect(fingerprintPath(backupDir)).toEqual(backup);
+    expect(fs.readdirSync(projectDir)).toEqual([]);
+  });
+
+  it("accepts similarly named and nested paths", () => {
+    const { state } = stage();
+    state.manifest[".trellis-notes"] = "abc";
+    state.manifest["docs/.trellis/example"] = "def";
+    expect(parseAblationState(state)).toEqual(state);
+  });
+
   it("derives a stable full-width project identity", () => {
     const key = projectKey(projectDir);
     expect(key).toMatch(/^[a-f0-9]{64}$/);
@@ -140,7 +181,7 @@ describe("ablation-store", () => {
 
   it("fingerprints files, directories, and symlinks without dereferencing", () => {
     const file = fingerprintPath(path.join(projectDir, "managed.txt"));
-    const dir = fingerprintPath(path.join(projectDir, ".trellis"));
+    const dir = fingerprintPath(path.join(projectDir, ".heap"));
     expect(file.kind).toBe("file");
     expect(dir.kind).toBe("directory");
 
@@ -192,7 +233,7 @@ describe("ablation-store", () => {
     const invalid = {
       ...transaction.state,
       entries: transaction.state.entries.map((entry, index) =>
-        index === 0 ? { ...entry, backupPath: "backup/.trellis" } : entry,
+        index === 0 ? { ...entry, backupPath: "backup/.heap" } : entry,
       ),
     };
 
@@ -286,7 +327,7 @@ describe("ablation-store", () => {
 
   it("restores exact state and allows deleting the transaction only afterwards", () => {
     const beforeManaged = fingerprintPath(path.join(projectDir, "managed.txt"));
-    const beforeTrellis = fingerprintPath(path.join(projectDir, ".trellis"));
+    const beforeTrellis = fingerprintPath(path.join(projectDir, ".heap"));
     const transaction = stage();
     removeManagedState();
     transitionAblationState(transaction, "applied");
@@ -302,7 +343,7 @@ describe("ablation-store", () => {
     ).toBe(true);
     expect(
       fingerprintsEqual(
-        fingerprintPath(path.join(projectDir, ".trellis")),
+        fingerprintPath(path.join(projectDir, ".heap")),
         beforeTrellis,
       ),
     ).toBe(true);
@@ -560,7 +601,7 @@ describe("ablation-store", () => {
     const transaction = stage();
     removeManagedState();
     transitionAblationState(transaction, "applied");
-    const trellisPath = path.join(fs.realpathSync(projectDir), ".trellis");
+    const trellisPath = path.join(fs.realpathSync(projectDir), ".heap");
     const originalRenameSync = fs.renameSync.bind(fs);
     vi.spyOn(fs, "renameSync").mockImplementation((source, destination) => {
       if (
@@ -603,6 +644,6 @@ describe("ablation-store", () => {
     expect(fs.readFileSync(path.join(projectDir, "managed.txt"), "utf-8")).toBe(
       "user edit\n",
     );
-    expect(fs.existsSync(path.join(projectDir, ".trellis"))).toBe(false);
+    expect(fs.existsSync(path.join(projectDir, ".heap"))).toBe(false);
   });
 });

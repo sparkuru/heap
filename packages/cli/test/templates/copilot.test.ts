@@ -33,6 +33,7 @@ describe("copilot getAllHooks", () => {
 		const sessionStart = hooks.find((h) => h.name === "session-start.py");
 		expect(sessionStart).toBeDefined();
 		const content = sessionStart?.content ?? "";
+		expect(content).toContain(".heap/workflow.md");
 		expect(content).not.toContain("systemMessage");
 		expect(content).not.toContain("currently ignores sessionStart hook output");
 		expect(content).not.toMatch(/Copilot[^\n]*ignores hook output/);

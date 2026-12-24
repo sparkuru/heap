@@ -12,7 +12,7 @@ import { isUtf8 } from "node:buffer";
 function findProjectRoot(startDir: string): string | null {
    let current = startDir;
    while (true) {
-      if (existsSync(join(current, ".trellis"))) return current;
+      if (existsSync(join(current, ".heap"))) return current;
       const parent = dirname(current);
       if (parent === current) break;
       current = parent;
@@ -126,7 +126,7 @@ function parseChannelTrustSection(content: string): { trustedDirs: string[]; aut
 }
 
 function resolveTrustedRoots(projectRoot: string): string[] {
-   const configPath = join(projectRoot, ".trellis", "config.yaml");
+   const configPath = join(projectRoot, ".heap", "config.yaml");
    let config: { trustedDirs: string[]; autoTrustSymlinks?: boolean } = { trustedDirs: [] };
    if (existsSync(configPath)) {
       try {
@@ -147,7 +147,7 @@ function resolveTrustedRoots(projectRoot: string): string[] {
 
    if (config.autoTrustSymlinks !== false) {
       for (const entryName of AUTO_TRUST_ENTRIES) {
-         const entryPath = join(projectRoot, ".trellis", entryName);
+         const entryPath = join(projectRoot, ".heap", entryName);
          try {
             if (lstatSync(entryPath).isSymbolicLink()) {
                roots.push(realpathSync(entryPath));
@@ -184,7 +184,7 @@ function displayProjectPath(projectRoot: string, filePath: string, taskDir?: str
       const taskRelative = relative(projectRoot, taskDir).split("\\").join("/");
       const taskLabel = taskRelative && !taskRelative.startsWith("../") && !isAbsolute(taskRelative)
          ? taskRelative
-         : `.trellis/tasks/${basename(taskDir)}`;
+         : `.heap/tasks/${basename(taskDir)}`;
       const withinTask = relative(taskDir, filePath).split("\\").join("/");
       if (withinTask && !withinTask.startsWith("../") && !isAbsolute(withinTask)) {
          return `${taskLabel}/${withinTask}`;
@@ -206,7 +206,7 @@ function resolveActiveTaskStatus(
    contextKey: string | null,
 ): { status: string; taskDir: string | null; taskTitle: string | null } {
    if (!contextKey) return { status: "no_task", taskDir: null, taskTitle: null };
-   const sessionFilePath = join(projectRoot, ".trellis", ".runtime", "sessions", `${contextKey}.json`);
+   const sessionFilePath = join(projectRoot, ".heap", ".runtime", "sessions", `${contextKey}.json`);
 
    let sessionData: Record<string, unknown>;
    try {
@@ -221,12 +221,12 @@ function resolveActiveTaskStatus(
 
    // Same jail the jsonl-referenced files already go through below. `task.py`
    // now refuses to store a ref that leaves the project, but a session file
-   // written before that fix can still hold one, and `trellis update` does not
+   // written before that fix can still hold one, and `heap update` does not
    // rewrite session files — so a poisoned pointer outlives the upgrade that
    // closed the writer.
    const taskRoots = resolveTrustedRoots(projectRoot);
-   try { taskRoots.push(realpathSync(join(projectRoot, ".trellis"))); }
-   catch { /* missing Trellis root */ }
+   try { taskRoots.push(realpathSync(join(projectRoot, ".heap"))); }
+   catch { /* missing heap root */ }
    const taskDir = resolveProjectFile(projectRoot, currentTask, taskRoots);
    if (!taskDir) return { status: "no_task", taskDir: null, taskTitle: null };
    const taskJsonPath = join(taskDir, "task.json");
@@ -253,7 +253,7 @@ function resolveActiveTaskStatus(
 const SESSION_CONTEXT_TIMEOUT_MS = 5000;
 
 function buildSessionContext(projectRoot: string, contextKey: string | null): string {
-   const script = join(projectRoot, ".trellis", "scripts", "get_context.py");
+   const script = join(projectRoot, ".heap", "scripts", "get_context.py");
    if (!existsSync(script)) return "";
 
    try {
@@ -291,7 +291,7 @@ function taskContextJsonlNames(agentType?: AgentType): string[] {
 function taskContextInputPaths(projectRoot: string, taskDir: string, agentType?: AgentType): string[] {
    const trustedRoots = resolveTrustedRoots(projectRoot);
    const paths = new Set<string>([
-      join(projectRoot, ".trellis", "config.yaml"),
+      join(projectRoot, ".heap", "config.yaml"),
       join(taskDir, "prd.md"),
       join(taskDir, "info.md"),
    ]);
@@ -370,7 +370,7 @@ function unquoteYaml(value: string): string {
 function readContextInjectionLimits(projectRoot: string): ContextInjectionLimits {
    const limits = { ...DEFAULT_CONTEXT_INJECTION_LIMITS };
    let config = "";
-   try { config = readFileSync(join(projectRoot, ".trellis", "config.yaml"), "utf-8"); } catch { return limits; }
+   try { config = readFileSync(join(projectRoot, ".heap", "config.yaml"), "utf-8"); } catch { return limits; }
 
    let inSection = false;
    let sectionIndent = -1;
@@ -434,7 +434,7 @@ class ContextBudget {
       if (this.terminalSummaryEmitted) return null;
       this.terminalSummaryEmitted = true;
       this.stopped = true;
-      const summary = "[Trellis: context limit reached; omitted entries remain authoritative on disk and require_read paths above.]";
+      const summary = "[heap: context limit reached; omitted entries remain authoritative on disk and require_read paths above.]";
       if (this.maxTotalBytes <= 0) {
          this.totalBytesUsed += Buffer.byteLength(summary, "utf-8");
          return summary;
@@ -536,7 +536,7 @@ function readFully(fd: number, buffer: Buffer): number {
 
 function omittedNotice(file: string, size: number | null, reason: string): string {
    const sizeText = size === null ? "unknown bytes" : `${size} bytes`;
-   return `### ${file} [omitted]\n\n[Trellis: omitted (${reason}) — ${file} (${sizeText}); required_read: ${file}]`;
+   return `### ${file} [omitted]\n\n[heap: omitted (${reason}) — ${file} (${sizeText}); required_read: ${file}]`;
 }
 
 interface MaterializedFile {
@@ -565,7 +565,7 @@ function materialize(
    let status: "inline" | "truncated" = "inline";
    if (truncated.length < size) {
       status = "truncated";
-      content += `\n[Trellis: truncated at ${maxBytes} bytes — read ${displayPath} for the full content]`;
+      content += `\n[heap: truncated at ${maxBytes} bytes — read ${displayPath} for the full content]`;
    }
    return {
       block: `### ${displayPath} [${status}]\n\n${content}`,
@@ -604,7 +604,7 @@ function buildTaskContext(projectRoot: string, taskDir: string, agentType?: Agen
    // config.yaml for every jsonl row.
    const trustedRoots = resolveTrustedRoots(projectRoot);
    const limits = readContextInjectionLimits(projectRoot);
-   const prefix = "<task-context>\nContext is bounded by .trellis/config.yaml. Files marked [truncated] or [omitted] remain authoritative on disk; use their required_read path before relying on missing detail.\n\n";
+   const prefix = "<task-context>\nContext is bounded by .heap/config.yaml. Files marked [truncated] or [omitted] remain authoritative on disk; use their required_read path before relying on missing detail.\n\n";
    const suffix = "\n</task-context>";
    const wrapperBytes = Buffer.byteLength(prefix + suffix, "utf-8");
    if (limits.max_total_bytes > 0 && limits.max_total_bytes < wrapperBytes) return "";
@@ -719,7 +719,7 @@ function isYamlNonStringScalar(raw: string): boolean {
 
 function readPromptInjectionSkipKeyword(projectRoot: string): string {
    let config = "";
-   try { config = readFileSync(join(projectRoot, ".trellis", "config.yaml"), "utf-8"); } catch { return DEFAULT_PROMPT_INJECTION_SKIP_KEYWORD; }
+   try { config = readFileSync(join(projectRoot, ".heap", "config.yaml"), "utf-8"); } catch { return DEFAULT_PROMPT_INJECTION_SKIP_KEYWORD; }
 
    let inSection = false;
    let sectionIndent = -1;
@@ -770,10 +770,10 @@ function shouldSkipWorkflowState(
 // ---------------------------------------------------------------------------
 
 const SESSION_OVERVIEW_TEXT =
-   "Trellis workflow system active. Use skills and agents as directed by the workflow state.";
+   "heap workflow system active. Use skills and agents as directed by the workflow state.";
 
 function readTaskWorkflow(projectRoot: string, taskDir: string | null): string {
-   let file = join(projectRoot, ".trellis", "workflow.md");
+   let file = join(projectRoot, ".heap", "workflow.md");
    let bound = false;
    if (taskDir) {
       let task: unknown;
@@ -829,11 +829,11 @@ class TurnContextCache {
       let unresolvedTask = false;
       if (contextKey && !taskDir) {
          try {
-            const session = JSON.parse(readFileSync(join(projectRoot, ".trellis", ".runtime", "sessions", `${contextKey}.json`), "utf-8")) as Record<string, unknown>;
+            const session = JSON.parse(readFileSync(join(projectRoot, ".heap", ".runtime", "sessions", `${contextKey}.json`), "utf-8")) as Record<string, unknown>;
             unresolvedTask = typeof session.current_task === "string" && Boolean(session.current_task.trim());
          } catch { /* no current task */ }
       }
-      const watched = [join(projectRoot, ".trellis", "workflow.md")];
+      const watched = [join(projectRoot, ".heap", "workflow.md")];
       if (taskDir) watched.push(join(taskDir, "task.json"), join(taskDir, "workflow.md"));
       const signature = watched.map((file) => {
          try {
@@ -1001,7 +1001,7 @@ export default function(pi: ExtensionAPI): void {
             }
          }
 
-         ctx.ui.notify("Trellis workflow system available", "info");
+         ctx.ui.notify("heap workflow system available", "info");
       }
    });
 

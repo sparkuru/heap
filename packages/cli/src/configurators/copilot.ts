@@ -18,13 +18,13 @@ import {
 } from "./shared.js";
 
 /**
- * The GitHub Copilot file set — written at init and diffed by `trellis update`.
+ * The GitHub Copilot file set — written at init and diffed by `heap update`.
  * - prompts/ — start + finish-work as prompt files
  * - skills/trellis-{name}/SKILL.md — auto-triggered skills from `common/skills/`
  * - agents/{name}.agent.md — sub-agent definitions (note .agent.md suffix)
  * - copilot/hooks/ — platform-specific + shared hook scripts
  * - hooks config — hooks.json
- * - copilot-instructions.md — repository-wide review guidance. `trellis update`
+ * - copilot-instructions.md — repository-wide review guidance. `heap update`
  *   replaces this entry with a managed-block merge over the user's file
  *   (`buildCopilotInstructionsTemplate`); on a fresh project the merge returns
  *   the template verbatim, so init and update agree.

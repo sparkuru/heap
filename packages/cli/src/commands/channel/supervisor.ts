@@ -2,7 +2,7 @@
  * Supervisor process: owns a single worker (claude or codex) and bridges
  * worker ↔ channel events.jsonl.
  *
- * Run as: `trellis channel __supervisor <channel> <worker> <config-path>`
+ * Run as: `heap channel __supervisor <channel> <worker> <config-path>`
  *
  * Three concurrent loops:
  *   1. stdout reader  — parse worker stdout → adapter → append events
@@ -20,7 +20,7 @@ import type { Readable, Writable } from "node:stream";
 import {
   DEFAULT_INBOX_POLICY,
   type InboxPolicy,
-} from "@mindfoldhq/trellis-core/channel";
+} from "@sparkuru/heap-core/channel";
 
 import { shouldUseSystemPromptFile } from "./adapters/claude.js";
 import type { CodexSandboxMode } from "./adapters/codex.js";
@@ -173,7 +173,7 @@ export function resolveProviderPath(
 }
 
 /**
- * Entry point invoked by `trellis channel __supervisor <channel> <worker> <config>`.
+ * Entry point invoked by `heap channel __supervisor <channel> <worker> <config>`.
  */
 export async function runSupervisor(
   channelName: string,
@@ -182,7 +182,7 @@ export async function runSupervisor(
 ): Promise<void> {
   const config = readConfig(configPath);
 
-  // Self-pid file lets `trellis channel kill` find us.
+  // Self-pid file lets `heap channel kill` find us.
   const project = process.env.TRELLIS_CHANNEL_PROJECT;
   fs.writeFileSync(
     workerFile(channelName, workerName, "pid", project),

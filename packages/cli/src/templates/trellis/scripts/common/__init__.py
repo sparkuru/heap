@@ -1,7 +1,7 @@
 """
-Common utilities for Trellis workflow scripts.
+Common utilities for heap workflow scripts.
 
-This module provides shared functionality used by other Trellis scripts.
+This module provides shared functionality used by other heap scripts.
 """
 
 import io

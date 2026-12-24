@@ -65,7 +65,7 @@ function readConfiguredFile(root: string, relativePath: string): string {
 // ("every collected file is on disk") used to be asserted — which is how
 // 0.5.5 shipped `.agents/skills/trellis-start/SKILL.md` from `configureCodex`
 // with no matching `collectTemplates` entry, leaving upgraders without the
-// file after `trellis update` (see manifests/0.5.7.json).
+// file after `heap update` (see manifests/0.5.7.json).
 // =============================================================================
 
 /**
@@ -73,19 +73,19 @@ function readConfiguredFile(root: string, relativePath: string): string {
  * describe. Exactly one, and it is deliberate.
  *
  * `.claude/hooks/statusline.py` is written only by
- * `trellis init --with-statusline`. Keeping it out of `collectTemplates` is
+ * `heap init --with-statusline`. Keeping it out of `collectTemplates` is
  * intentional and separately locked by regression.test.ts
  * "[statusline-opt-in] statusline.py is not in claude's collected templates":
  * `analyzeChanges()` classifies a collected-but-absent file as a new file and
  * would force-install the statusline onto projects that opted out.
  *
  * Known consequence, documented but deliberately NOT fixed here (see
- * `.trellis/tasks/08-06-converge-platform-templates/research/configure-vs-collect-inventory.md`):
+ * `.heap/tasks/08-06-converge-platform-templates/research/configure-vs-collect-inventory.md`):
  * init records the file in `.template-hashes.json`, then
  * `pruneOrphanManifestKeys` drops it as an orphan because it is in neither
  * `collectTemplates` nor a migration — so an opted-in user's `statusline.py`
- * is frozen after their first `trellis update` and is left behind by
- * `trellis uninstall`.
+ * is frozen after their first `heap update` and is left behind by
+ * `heap uninstall`.
  */
 const CONFIGURE_ONLY_PATHS = new Set([".claude/hooks/statusline.py"]);
 
@@ -96,7 +96,7 @@ const CONFIGURE_ONLY_PATHS = new Set([".claude/hooks/statusline.py"]);
  */
 const CONFIGURE_ONLY_EMPTY_DIRS: Partial<Record<(typeof PLATFORM_IDS)[number], string[]>> =
   {
-    // Trellis ships no Codex-specific skills (they all land in
+    // heap ships no Codex-specific skills (they all land in
     // `.agents/skills/`, which Codex reads too). The directory is still
     // created so users have the conventional place for their own.
     codex: [".codex/skills"],
@@ -143,7 +143,7 @@ function snapshotDir(root: string): Map<string, string> {
 }
 
 // =============================================================================
-// getConfiguredPlatforms — detects Trellis-owned platform files
+// getConfiguredPlatforms — detects heap-owned platform files
 // =============================================================================
 
 describe("getConfiguredPlatforms", () => {
@@ -165,7 +165,7 @@ describe("getConfiguredPlatforms", () => {
     expect(result.size).toBe(0);
   });
 
-  it("does not treat native platform directories as Trellis installations", () => {
+  it("does not treat native platform directories as heap installations", () => {
     for (const id of PLATFORM_IDS) {
       fs.mkdirSync(path.join(tmpDir, AI_TOOLS[id].configDir), {
         recursive: true,
@@ -175,7 +175,7 @@ describe("getConfiguredPlatforms", () => {
     expect([...getConfiguredPlatforms(tmpDir)]).toEqual([]);
   });
 
-  it("detects every platform from the files Trellis tracked for it", async () => {
+  it("detects every platform from the files heap tracked for it", async () => {
     for (const id of PLATFORM_IDS) {
       const platformRoot = path.join(tmpDir, id);
       fs.mkdirSync(platformRoot, { recursive: true });
@@ -185,7 +185,7 @@ describe("getConfiguredPlatforms", () => {
       } finally {
         stopRecordingWrites();
       }
-      fs.mkdirSync(path.join(platformRoot, ".trellis"), { recursive: true });
+      fs.mkdirSync(path.join(platformRoot, ".heap"), { recursive: true });
       initializeHashes(platformRoot, { trackedPaths: written });
 
       expect([...getConfiguredPlatforms(platformRoot)]).toEqual([id]);
@@ -428,7 +428,7 @@ describe("configurePlatform", () => {
       expect(written).toBe(replacePythonCommandLiterals(agent.content));
       expect(written).toContain("<!-- trellis-hook-injected -->");
       expect(written).toContain("Active task: <path>");
-      expect(written).not.toContain("Required: Load Trellis Context First");
+      expect(written).not.toContain("Required: Load heap Context First");
     }
 
     const config = getCodexConfigTemplate();

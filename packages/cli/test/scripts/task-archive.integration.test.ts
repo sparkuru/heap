@@ -54,19 +54,19 @@ function setupRepo(tmp: string): void {
   git(tmp, "config", "user.name", "Test");
 
   // Stamp the real templates into the test repo.
-  const scriptsDest = path.join(tmp, ".trellis", "scripts");
+  const scriptsDest = path.join(tmp, ".heap", "scripts");
   fs.mkdirSync(scriptsDest, { recursive: true });
   fs.cpSync(TEMPLATE_SCRIPTS, scriptsDest, { recursive: true });
 
   // session_auto_commit must be enabled for the archive to commit.
   fs.writeFileSync(
-    path.join(tmp, ".trellis", "config.yaml"),
+    path.join(tmp, ".heap", "config.yaml"),
     "session_auto_commit: true\n",
   );
 }
 
 function makeTask(repo: string, name: string, prdBody: string): void {
-  const dir = path.join(repo, ".trellis", "tasks", name);
+  const dir = path.join(repo, ".heap", "tasks", name);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "prd.md"), prdBody);
   fs.writeFileSync(
@@ -91,7 +91,7 @@ function makeTask(repo: string, name: string, prdBody: string): void {
 function runArchive(repo: string, taskName: string): void {
   const r = spawnSync(
     "python3",
-    [".trellis/scripts/task.py", "archive", taskName],
+    [".heap/scripts/task.py", "archive", taskName],
     { cwd: repo, encoding: "utf-8" },
   );
   if (r.status !== 0) {
@@ -121,7 +121,7 @@ describe.skipIf(!hasPython())(
 
       // Dirty edit in task-b BEFORE archiving task-a.
       fs.appendFileSync(
-        path.join(tmp, ".trellis", "tasks", "task-b", "prd.md"),
+        path.join(tmp, ".heap", "tasks", "task-b", "prd.md"),
         "DIRTY EDIT IN TASK-B SHOULD NOT BE COMMITTED\n",
       );
 
@@ -145,14 +145,14 @@ describe.skipIf(!hasPython())(
 
       // task-b dirty change still in working tree.
       const status = git(tmp, "status", "--porcelain");
-      expect(status).toMatch(/M\s+\.trellis\/tasks\/task-b\/prd\.md/);
+      expect(status).toMatch(/M\s+\.heap\/tasks\/task-b\/prd\.md/);
     });
 
     it("does not bundle changes from another archived task (#630)", () => {
       makeTask(tmp, "task-a", "task A prd\n");
       const previousDir = path.join(
         tmp,
-        ".trellis",
+        ".heap",
         "tasks",
         "archive",
         "2025-01",
@@ -190,7 +190,7 @@ describe.skipIf(!hasPython())(
       git(
         tmp,
         "add",
-        ".trellis/tasks/archive/2025-01/previous/staged.md",
+        ".heap/tasks/archive/2025-01/previous/staged.md",
       );
       fs.appendFileSync(unstagedPath, "unstaged dirty\n");
 
@@ -213,19 +213,19 @@ describe.skipIf(!hasPython())(
       expect(
         lastFiles.some(
           (f) =>
-            f.startsWith(".trellis/tasks/archive/") && f.includes("/task-a/"),
+            f.startsWith(".heap/tasks/archive/") && f.includes("/task-a/"),
         ),
       ).toBe(true);
       expect(
-        lastFiles.some((f) => f.startsWith(".trellis/tasks/task-a/")),
+        lastFiles.some((f) => f.startsWith(".heap/tasks/task-a/")),
       ).toBe(true);
 
       const status = git(tmp, "status", "--porcelain");
       expect(status).toMatch(
-        /^M {2}\.trellis\/tasks\/archive\/2025-01\/previous\/staged\.md/m,
+        /^M {2}\.heap\/tasks\/archive\/2025-01\/previous\/staged\.md/m,
       );
       expect(status).toMatch(
-        /^ M \.trellis\/tasks\/archive\/2025-01\/previous\/unstaged\.md/m,
+        /^ M \.heap\/tasks\/archive\/2025-01\/previous\/unstaged\.md/m,
       );
     });
 
@@ -234,14 +234,14 @@ describe.skipIf(!hasPython())(
       makeTask(tmp, "child", "child prd\n");
       const parentJsonPath = path.join(
         tmp,
-        ".trellis",
+        ".heap",
         "tasks",
         "parent",
         "task.json",
       );
       const childJsonPath = path.join(
         tmp,
-        ".trellis",
+        ".heap",
         "tasks",
         "child",
         "task.json",
@@ -271,11 +271,11 @@ describe.skipIf(!hasPython())(
         .split("\n")
         .map((s) => s.trim())
         .filter(Boolean);
-      expect(lastFiles).toContain(".trellis/tasks/child/task.json");
+      expect(lastFiles).toContain(".heap/tasks/child/task.json");
       expect(
         lastFiles.some(
           (f) =>
-            f.startsWith(".trellis/tasks/archive/") &&
+            f.startsWith(".heap/tasks/archive/") &&
             f.includes("/parent/"),
         ),
       ).toBe(true);
@@ -306,7 +306,7 @@ describe.skipIf(!hasPython())(
         .filter(Boolean);
       expect(lastFiles.some((f) => f.includes("/untracked/"))).toBe(true);
       expect(
-        lastFiles.every((f) => !f.startsWith(".trellis/tasks/untracked/")),
+        lastFiles.every((f) => !f.startsWith(".heap/tasks/untracked/")),
       ).toBe(true);
     });
 
@@ -332,9 +332,9 @@ describe.skipIf(!hasPython())(
         .map((s) => s.trim())
         .filter(Boolean);
 
-      // The archive commit contains only Trellis-owned paths.
+      // The archive commit contains only heap-owned paths.
       expect(lastFiles).not.toContain("README.md");
-      expect(lastFiles.every((f) => f.startsWith(".trellis/"))).toBe(true);
+      expect(lastFiles.every((f) => f.startsWith(".heap/"))).toBe(true);
 
       // The developer's file is still staged, ready for their own commit.
       const status = git(tmp, "status", "--porcelain");
@@ -349,7 +349,7 @@ describe.skipIf(!hasPython())(
         // surfaced the bug.
         const researchDir = path.join(
           tmp,
-          ".trellis",
+          ".heap",
           "tasks",
           "big",
           "research",
@@ -389,7 +389,7 @@ describe.skipIf(!hasPython())(
           .filter(Boolean);
         expect(deletes.length).toBeGreaterThan(0);
         expect(
-          deletes.every((p) => p.startsWith(".trellis/tasks/big/")),
+          deletes.every((p) => p.startsWith(".heap/tasks/big/")),
         ).toBe(true);
       },
       30_000, // python startup + 100-file ops can be slow
@@ -406,10 +406,10 @@ describe.skipIf(!hasPython())(
 
       // Typo: `archive src` instead of a task name. resolve_task_dir falls
       // back to repo_root/src; without the guard this moves the whole source
-      // dir into .trellis/tasks/archive/.
+      // dir into .heap/tasks/archive/.
       const r = spawnSync(
         "python3",
-        [".trellis/scripts/task.py", "archive", "src"],
+        [".heap/scripts/task.py", "archive", "src"],
         { cwd: tmp, encoding: "utf-8" },
       );
 
@@ -420,7 +420,7 @@ describe.skipIf(!hasPython())(
       // No archive dir was created holding a moved src.
       expect(
         fs.existsSync(
-          path.join(tmp, ".trellis", "tasks", "archive"),
+          path.join(tmp, ".heap", "tasks", "archive"),
         ),
       ).toBe(false);
     });
@@ -442,7 +442,7 @@ describe.skipIf(!hasPython())(
 
       const r = spawnSync(
         "python3",
-        [".trellis/scripts/task.py", "archive", "tracked"],
+        [".heap/scripts/task.py", "archive", "tracked"],
         { cwd: tmp, encoding: "utf-8" },
       );
 
@@ -451,8 +451,8 @@ describe.skipIf(!hasPython())(
       expect(r.stderr).toContain("Auto-commit failed");
 
       const status = git(tmp, "status", "--porcelain");
-      expect(status).toContain(".trellis/tasks/tracked/");
-      expect(status).toContain(".trellis/tasks/archive/");
+      expect(status).toContain(".heap/tasks/tracked/");
+      expect(status).toContain(".heap/tasks/archive/");
     });
   },
 );

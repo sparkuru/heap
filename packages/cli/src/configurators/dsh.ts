@@ -2,7 +2,7 @@
  * DeepSeek Harness (dsh) configurator.
  *
  * dsh is a class-2 pull-based platform (agentCapable, no shipped
- * session-start hook, no project-level hooks/settings Trellis may write).
+ * session-start hook, no project-level hooks/settings heap may write).
  * The dsh agent loads skills by name through its skill-loader tool and
  * discovers them from the project roots `<projectRoot>/.dsh/skills`
  * (rank 100) and `<projectRoot>/.agents/skills` (rank 200). Two output
@@ -15,7 +15,7 @@
  *   platform-resolved (`--platform dsh`, `trellis-<name>` skill refs), in
  *   dsh's own highest-rank project skill root.
  * - `.dsh/DSH.md` — operator guide; also gives the platform a
- *   configDir-owned tracked file so `trellis platforms` and update
+ *   configDir-owned tracked file so `heap platforms` and update
  *   can detect dsh.
  *
  * dsh ships no project-level sub-agent definition surface, so no
@@ -54,7 +54,7 @@ function resolveDshCommandSkills(): ReturnType<typeof resolveAllAsSkills> {
 }
 
 /**
- * The dsh file set — written at init and diffed by `trellis update`.
+ * The dsh file set — written at init and diffed by `heap update`.
  */
 export function collectDshTemplates(): Map<string, string> {
   const ctx = AI_TOOLS.dsh.templateContext;

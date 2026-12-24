@@ -6,7 +6,7 @@
  * `homedir()` at a per-suite tmpdir before any mem module resolves.
  *
  * Migrated from the CLI `mem-platforms` suite when the adapters moved into
- * `@mindfoldhq/trellis-core/mem`.
+ * `@sparkuru/heap-core/mem`.
  */
 
 import {
@@ -147,8 +147,8 @@ describe("claudeProjectDirFromCwd", () => {
   });
 
   it("sanitizes underscore and dot in a Windows path", () => {
-    expect(dirName("D:\\code\\my_app\\.trellis")).toBe(
-      "D--code-my-app--trellis",
+    expect(dirName("D:\\code\\my_app\\.heap")).toBe(
+      "D--code-my-app--heap",
     );
   });
 

@@ -42,7 +42,7 @@ function hostMajor() {
   }
 
   if (!isRuntime || process.versions?.bun || process.env.OPENCODE || process.env.OPENCODE_PRINT_LOGS) {
-    console.warn("Trellis: unable to identify OpenCode version; set TRELLIS_OPENCODE_MAJOR=1 or 2 if needed.")
+    console.warn("heap: unable to identify OpenCode version; set TRELLIS_OPENCODE_MAJOR=1 or 2 if needed.")
   }
   cachedMajor = 1
   return cachedMajor

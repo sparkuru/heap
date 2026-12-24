@@ -29,7 +29,7 @@ if callable(_stdin_reconfigure):
         pass
 
 
-DIR_WORKFLOW = ".trellis"
+DIR_WORKFLOW = ".heap"
 DIR_RUNTIME = ".runtime"
 DIR_SHELL_TICKETS = "shell-tickets"
 SESSION_SUBCOMMANDS = {"start", "current", "finish"}
@@ -64,7 +64,7 @@ def _resolve_trellis_root(hook_input: dict[str, Any]) -> Path | None:
     """Locate the project root, trying the payload cwd and then our own.
 
     Hosts can send a `cwd` outside the project. Trusting it alone finds no
-    `.trellis` and leaves `task.py start` without the session ticket:
+    `.heap` and leaves `task.py start` without the session ticket:
 
         {"cwd": "/", "tool_name": "Bash", "tool_input": {"command": "ls …"}}
 
@@ -92,6 +92,8 @@ def _resolve_trellis_root(hook_input: dict[str, Any]) -> Path | None:
 def _find_trellis_root(start: Path) -> Path | None:
     current = start.resolve()
     while True:
+        if os.path.lexists(current / ".trellis"):
+            return None
         if (current / DIR_WORKFLOW).is_dir():
             return current
         if current == current.parent:

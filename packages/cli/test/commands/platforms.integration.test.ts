@@ -1,9 +1,9 @@
 /**
- * Integration test for #396 — `trellis platforms [--json]`.
+ * Integration test for #396 — `heap platforms [--json]`.
  *
  * Exposes which platforms are configured in a repo in a machine-readable
  * way, so downstream tooling doesn't have to hand-maintain marker-file
- * tables per platform. Spawns the real built CLI binary (`bin/trellis.js`)
+ * tables per platform. Spawns the real built CLI binary (`bin/heap.js`)
  * since the subcommand is wired up in `src/cli/index.ts`, which has
  * import-time side effects that make direct unit import brittle.
  */
@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 const CLI_BIN = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  "../../bin/trellis.js",
+  "../../bin/heap.js",
 );
 
 function runCli(cwd: string, args: string[]) {
@@ -31,7 +31,7 @@ function writeTrackedPlatforms(
   cwd: string,
   relativePaths: string[],
 ): void {
-  const trellisDir = path.join(cwd, ".trellis");
+  const trellisDir = path.join(cwd, ".heap");
   fs.mkdirSync(trellisDir, { recursive: true });
   fs.writeFileSync(
     path.join(trellisDir, ".template-hashes.json"),
@@ -42,7 +42,7 @@ function writeTrackedPlatforms(
   );
 }
 
-describe("trellis platforms (#396)", () => {
+describe("heap platforms (#396)", () => {
   let tmpDir: string;
 
   beforeEach(() => {

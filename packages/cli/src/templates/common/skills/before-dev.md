@@ -9,7 +9,7 @@ Execute these steps:
 
 2. **Discover packages and their spec layers**:
    ```bash
-   python3 ./.trellis/scripts/get_context.py --mode packages
+   python3 ./.heap/scripts/get_context.py --mode packages
    ```
 
 3. **Identify which specs apply** to your task based on:
@@ -17,11 +17,11 @@ Execute these steps:
    - What type of work (backend, frontend, unit-test, docs, etc.)
    - Any spec/research paths referenced by the task artifacts
 
-4. **Read each relevant spec index if present** at `.trellis/spec/<package>/<layer>/index.md`. Follow its **"Pre-Development Checklist"**.
+4. **Read each relevant spec index if present** at `.heap/spec/<package>/<layer>/index.md`. Follow its **"Pre-Development Checklist"**.
 
 5. **Read the specific guideline files** listed in any available Pre-Development Checklist that are relevant to your task. The index points to the actual coding standards and patterns.
 
-6. **Read shared guides if present**: read `.trellis/spec/guides/index.md` only if it exists. Missing or empty specs are valid; do not recreate them automatically.
+6. **Read shared guides if present**: read `.heap/spec/guides/index.md` only if it exists. Missing or empty specs are valid; do not recreate them automatically.
 
 7. **For a non-trivial task, state the change boundary before writing code.** Non-trivial means it touches more than one file, crosses a layer, changes a public interface, or edits code you did not just write. Write down:
    - the smallest behavior gap between what happens now and what should happen

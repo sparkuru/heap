@@ -144,7 +144,7 @@ describe("update() integration", () => {
   }
 
   /**
-   * Stage a project as if an older Trellis version installed pristine template
+   * Stage a project as if an older heap version installed pristine template
    * files, then the current CLI is about to update it. The hash file records
    * the older pristine content so update() must treat those files as
    * auto-update candidates.
@@ -180,14 +180,7 @@ describe("update() integration", () => {
     const noop = () => {};
     vi.spyOn(console, "log").mockImplementation(noop);
     vi.spyOn(console, "error").mockImplementation(noop);
-    // Mock fetch for npm registry
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: () => Promise.resolve({ version: VERSION }),
-      }),
-    );
+    vi.stubGlobal("fetch", vi.fn());
   });
 
   afterEach(() => {
@@ -216,6 +209,8 @@ describe("update() integration", () => {
     walk(tmpDir);
 
     await update({});
+
+    expect(fetch).not.toHaveBeenCalled();
 
     // Full snapshot after update
     const snapshotAfter = new Map<string, string>();
@@ -750,7 +745,7 @@ describe("update() integration", () => {
       const template = collectPlatformTemplates("codex")?.get(profile);
       if (template === undefined) throw new Error("Missing Codex agent template");
       writeProjectFile(profile, withModelOverrides(previousTemplate(template)));
-      writeProjectFile(".trellis/tasks/existing/task.json", "{}\n");
+      writeProjectFile(".heap/tasks/existing/task.json", "{}\n");
       const ttyDescriptor = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
       Object.defineProperty(process.stdin, "isTTY", { configurable: true, value: true });
       vi.mocked(inquirer.prompt).mockResolvedValueOnce({ action: "overwrite-all" });
@@ -932,8 +927,8 @@ describe("update() integration", () => {
     const targetFull = path.join(tmpDir, targetRelative);
     const templateContent = fs.readFileSync(targetFull, "utf-8");
     const modifiedOldContent = removeSubagentsSection(templateContent).replace(
-      "# Trellis Instructions",
-      "# Custom Trellis Instructions",
+      "# heap Instructions",
+      "# Custom heap Instructions",
     );
     fs.writeFileSync(targetFull, modifiedOldContent);
 
@@ -981,7 +976,7 @@ describe("update() integration", () => {
     expect(result.endsWith(templateContent.trimEnd() + "\n")).toBe(true);
   });
 
-  it("#4e appends Trellis Copilot guidance to existing repo instructions", async () => {
+  it("#4e appends heap Copilot guidance to existing repo instructions", async () => {
     await init({ yes: true, force: true, copilot: true });
 
     const userContent =
@@ -1002,7 +997,7 @@ describe("update() integration", () => {
     expect(result).toContain("Review app code first.");
     expect(result).toContain(COPILOT_INSTRUCTIONS_BLOCK_START);
     expect(result).toContain(COPILOT_INSTRUCTIONS_BLOCK_END);
-    expect(result).toContain("Trellis-generated runtime");
+    expect(result).toContain("heap-generated runtime");
     expect(result.indexOf("# Repo Copilot Instructions")).toBeLessThan(
       result.indexOf(COPILOT_INSTRUCTIONS_BLOCK_START),
     );
@@ -1011,7 +1006,7 @@ describe("update() integration", () => {
     );
   });
 
-  it("#4f refreshes only the Trellis Copilot guidance block", async () => {
+  it("#4f refreshes only the heap Copilot guidance block", async () => {
     await init({ yes: true, force: true, copilot: true });
 
     const oldBlock = getCopilotInstructions().replace(
@@ -1306,14 +1301,7 @@ describe("update() integration", () => {
     registryDownload.files.set("index.md", "# remote spec v2\n");
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockImplementation((input: string | URL) => {
-        const url = String(input);
-        if (url.includes("registry.npmjs.org")) {
-          return Promise.resolve({
-            ok: true,
-            json: () => Promise.resolve({ version: VERSION }),
-          });
-        }
+      vi.fn().mockImplementation(() => {
         return Promise.resolve({ status: 404, ok: false });
       }),
     );
@@ -1454,14 +1442,7 @@ describe("update() integration", () => {
     registryDownload.files.set("index.md", "# remote spec v2\n");
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockImplementation((input: string | URL) => {
-        const url = String(input);
-        if (url.includes("registry.npmjs.org")) {
-          return Promise.resolve({
-            ok: true,
-            json: () => Promise.resolve({ version: VERSION }),
-          });
-        }
+      vi.fn().mockImplementation(() => {
         return Promise.resolve({ status: 404, ok: false });
       }),
     );
@@ -1501,14 +1482,7 @@ describe("update() integration", () => {
     });
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockImplementation((input: string | URL) => {
-        const url = String(input);
-        if (url.includes("registry.npmjs.org")) {
-          return Promise.resolve({
-            ok: true,
-            json: () => Promise.resolve({ version: VERSION }),
-          });
-        }
+      vi.fn().mockImplementation(() => {
         return Promise.resolve({
           ok: true,
           text: () => Promise.resolve(index),
@@ -1559,7 +1533,7 @@ describe("update() integration", () => {
     await update({ force: true });
 
     const content = fs.readFileSync(gitattributesPath, "utf-8");
-    expect(content).toContain(".trellis/workspace/*/journal-*.md merge=union");
+    expect(content).toContain(".heap/workspace/*/journal-*.md merge=union");
   });
 
   it("#15b does not duplicate an existing user journal merge=union rule (#415)", async () => {
@@ -1567,7 +1541,7 @@ describe("update() integration", () => {
 
     const gitattributesPath = path.join(tmpDir, ".gitattributes");
     const userContent =
-      "# my own rules\n*.png binary\n.trellis/workspace/*/journal-*.md merge=union\n";
+      "# my own rules\n*.png binary\n.heap/workspace/*/journal-*.md merge=union\n";
     fs.writeFileSync(gitattributesPath, userContent);
 
     await update({ force: true });
@@ -1901,7 +1875,7 @@ describe("update() integration", () => {
   // The [b] Backup-rename path in the confirm prompt promises "keeps a .backup
   // copy". Previously it was identical to [r] (both relied on the full project
   // snapshot). We now write an INLINE .backup next to the new path so users can
-  // diff/merge their customizations without digging through .trellis/.backup-*/.
+  // diff/merge their customizations without digging through .heap/.backup-*/.
   /** Install a mock that returns a specific migration choice for the per-file prompt
    *  and {proceed: true} for the top-level confirm. Resolves the flakiness of
    *  matching on `name` field in the dynamic import path. */
@@ -1920,7 +1894,7 @@ describe("update() integration", () => {
   // The [b] Backup-rename path in the confirm prompt promises "keeps a .backup
   // copy". Previously it was identical to [r] (both relied on the full project
   // snapshot). We now write an INLINE .backup next to the new path so users can
-  // diff/merge their customizations without digging through .trellis/.backup-*/.
+  // diff/merge their customizations without digging through .heap/.backup-*/.
   it("#25 backup-rename leaves inline <new-path>.backup with original content", async () => {
     await setupProject();
     stageLegacy040Project();
@@ -1972,7 +1946,7 @@ describe("update() integration", () => {
       ".claude/skills/trellis-before-dev/SKILL.md",
     );
     expect(fs.existsSync(newPath)).toBe(true);
-    // No inline .backup — the full-project snapshot under .trellis/.backup-*
+    // No inline .backup — the full-project snapshot under .heap/.backup-*
     // is the single source of recovery for this mode.
     expect(fs.existsSync(newPath + ".backup")).toBe(false);
   });

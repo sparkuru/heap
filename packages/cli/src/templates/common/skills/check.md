@@ -20,10 +20,10 @@ Read the current task artifacts in order:
 - `implement.md` if present
 
 ```bash
-python3 ./.trellis/scripts/get_context.py --mode packages
+python3 ./.heap/scripts/get_context.py --mode packages
 ```
 
-For each changed package/layer, read `.trellis/spec/<package>/<layer>/index.md` if present and follow its **Quality Check** section. Missing or empty specs are valid; do not recreate them automatically.
+For each changed package/layer, read `.heap/spec/<package>/<layer>/index.md` if present and follow its **Quality Check** section. Missing or empty specs are valid; do not recreate them automatically.
 
 Read the specific guideline files referenced — the index is a pointer, not the goal.
 
@@ -49,7 +49,7 @@ Run the project's lint, type-check, and test commands. Fix any failures before p
 
 ### Spec Sync
 
-- [ ] Does `.trellis/spec/` need updates? (new patterns, conventions, lessons learned)
+- [ ] Does `.heap/spec/` need updates? (new patterns, conventions, lessons learned)
 
 > "If I fixed a bug or discovered something non-obvious, should I document it so future me won't hit the same issue?" → If YES, update the relevant spec doc.
 

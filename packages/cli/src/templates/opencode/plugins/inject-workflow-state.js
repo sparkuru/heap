@@ -1,6 +1,6 @@
 /* global process */
 /**
- * Trellis Workflow State Injection Plugin
+ * heap Workflow State Injection Plugin
  *
  * Per-turn UserPromptSubmit equivalent for OpenCode.
  *
@@ -21,7 +21,7 @@
  * not registered — the breadcrumb orients agent replies only.
  *
  * Silently skips when:
- *   - No .trellis/ directory
+ *   - No .heap/ directory
  *   - No active task in the session runtime context
  *   - task.json malformed or missing status
  */
@@ -72,12 +72,12 @@ function unquoteYaml(s) {
 
 /**
  * Line-based parser for ONLY the `prompt_injection:` block of
- * `.trellis/config.yaml`. Not a general YAML parser — mirrors
+ * `.heap/config.yaml`. Not a general YAML parser — mirrors
  * `common.config.get_prompt_injection_config()` semantics for this section
  * only (missing key keeps the default; non-string value keeps the default).
  */
 function readSkipKeyword(directory) {
-  const path = join(directory, ".trellis", "config.yaml")
+  const path = join(directory, ".heap", "config.yaml")
   if (!existsSync(path)) return DEFAULT_PROMPT_INJECTION_SKIP_KEYWORD
   let text
   try {
@@ -206,7 +206,7 @@ const plugin = {
         try {
           const messages = output?.messages
           const platformInput = platformInputFromMessages(messages)
-          // Skip Trellis sub-agent turns — the per-turn breadcrumb is for the
+          // Skip heap sub-agent turns — the per-turn breadcrumb is for the
           // main session only; sub-agent context comes from the parent's
           // tool.execute.before injection.
           if (isTrellisSubagent(platformInput)) {

@@ -13,7 +13,7 @@ const MAX_CONTEXT_PART_OFFSET = Object.values(CONTEXT_PART_KINDS).reduce(
 /**
  * Return the first ordinary user-authored text part.
  *
- * Trellis plugins can run in either order, so callers must not mistake a
+ * heap plugins can run in either order, so callers must not mistake a
  * synthetic context part inserted by another plugin for the user's prompt.
  */
 export function findUserTextPart(parts) {
@@ -157,11 +157,11 @@ export function prependEphemeralText(messages, text) {
 // serving the v1 path; these serve the v2 path. Hook mutations affect
 // only the outgoing model request, never stored history, so the v2
 // injected parts are marked via `metadata.trellis` instead of the v1
-// `synthetic` flag — the marker lets a sibling Trellis plugin tell an
+// `synthetic` flag — the marker lets a sibling heap plugin tell an
 // injected part from the user's own text regardless of hook order.
 // ============================================================
 
-/** True when the part was injected by a Trellis plugin on this request. */
+/** True when the part was injected by a heap plugin on this request. */
 function isTrellisInjectedPartV2(part) {
   const trellis = part?.metadata?.trellis
   return Boolean(trellis && typeof trellis === "object")
@@ -198,7 +198,7 @@ export function transcriptHasAssistantMessageV2(messages) {
 
 /**
  * Slot-replace the latest user request message with a clone whose content
- * carries the Trellis text part first. The original message object and its
+ * carries the heap text part first. The original message object and its
  * `content` array are never mutated, mirroring the v1 ephemeral contract.
  */
 export function prependEphemeralTextV2(messages, text, kind) {

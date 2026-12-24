@@ -56,7 +56,7 @@ describe("requireSupportedPython", () => {
     vi.mocked(execSync).mockReturnValue("Python 3.8.18");
 
     expect(() => requireSupportedPython("python3")).toThrow(
-      'Python 3.8.18 detected via "python3", but Trellis init requires Python ≥ 3.9.',
+      'Python 3.8.18 detected via "python3", but heap init requires Python ≥ 3.9.',
     );
   });
 
@@ -66,7 +66,7 @@ describe("requireSupportedPython", () => {
     });
 
     expect(() => requireSupportedPython("python")).toThrow(
-      'Python command "python" not found. Trellis init requires Python ≥ 3.9.',
+      'Python command "python" not found. heap init requires Python ≥ 3.9.',
     );
   });
 

@@ -54,9 +54,9 @@ describe("parseTaskPyCommand", () => {
     expect(parseTaskPyCommand(undefined)).toBeNull();
   });
 
-  it('matches `python ./.trellis/scripts/task.py create "foo"`', () => {
+  it('matches `python ./.heap/scripts/task.py create "foo"`', () => {
     const r = parseTaskPyCommand(
-      'python ./.trellis/scripts/task.py create "fix bug"',
+      'python ./.heap/scripts/task.py create "fix bug"',
     );
     expect(r).toEqual({
       action: "create",
@@ -65,60 +65,60 @@ describe("parseTaskPyCommand", () => {
     });
   });
 
-  it("matches `python3 ./.trellis/scripts/task.py create ...`", () => {
+  it("matches `python3 ./.heap/scripts/task.py create ...`", () => {
     const r = parseTaskPyCommand(
-      "python3 ./.trellis/scripts/task.py create my-task",
+      "python3 ./.heap/scripts/task.py create my-task",
     );
     expect(r?.action).toBe("create");
   });
 
-  it("matches `py -3 .trellis/scripts/task.py create ...` (Windows launcher)", () => {
-    const r = parseTaskPyCommand("py -3 .trellis/scripts/task.py create foo");
+  it("matches `py -3 .heap/scripts/task.py create ...` (Windows launcher)", () => {
+    const r = parseTaskPyCommand("py -3 .heap/scripts/task.py create foo");
     expect(r?.action).toBe("create");
   });
 
   it("matches Windows backslash path (single)", () => {
     const r = parseTaskPyCommand(
-      "python3 .trellis\\scripts\\task.py start .trellis\\tasks\\05-08-foo",
+      "python3 .heap\\scripts\\task.py start .heap\\tasks\\05-08-foo",
     );
     expect(r).toEqual({
       action: "start",
-      taskDir: ".trellis\\tasks\\05-08-foo",
+      taskDir: ".heap\\tasks\\05-08-foo",
     });
   });
 
   it("matches Windows backslash path (double — JSONL re-escape)", () => {
     const r = parseTaskPyCommand(
-      "python3 .trellis\\\\scripts\\\\task.py create my-task",
+      "python3 .heap\\\\scripts\\\\task.py create my-task",
     );
     expect(r?.action).toBe("create");
   });
 
   it("matches `task.py start` with no invoker prefix", () => {
-    const r = parseTaskPyCommand("task.py start .trellis/tasks/05-08-foo/");
+    const r = parseTaskPyCommand("task.py start .heap/tasks/05-08-foo/");
     expect(r).toEqual({
       action: "start",
-      taskDir: ".trellis/tasks/05-08-foo/",
+      taskDir: ".heap/tasks/05-08-foo/",
     });
   });
 
   it("matches absolute path", () => {
     const r = parseTaskPyCommand(
-      "python3 /Users/me/proj/.trellis/scripts/task.py create new-thing",
+      "python3 /Users/me/proj/.heap/scripts/task.py create new-thing",
     );
     expect(r?.action).toBe("create");
   });
 
   it("captures --slug FOO flag value", () => {
     const r = parseTaskPyCommand(
-      'python3 .trellis/scripts/task.py create "Title" --slug my-slug',
+      'python3 .heap/scripts/task.py create "Title" --slug my-slug',
     );
     expect(r).toMatchObject({ action: "create", slug: "my-slug" });
   });
 
   it("captures --slug=FOO equals form", () => {
     const r = parseTaskPyCommand(
-      "python3 .trellis/scripts/task.py create --slug=my-slug",
+      "python3 .heap/scripts/task.py create --slug=my-slug",
     );
     expect(r).toMatchObject({ action: "create", slug: "my-slug" });
   });
@@ -133,7 +133,7 @@ describe("parseTaskPyCommand", () => {
 
   it("does NOT match `task.py update` (only create/start are signals)", () => {
     expect(
-      parseTaskPyCommand("python3 .trellis/scripts/task.py update foo"),
+      parseTaskPyCommand("python3 .heap/scripts/task.py update foo"),
     ).toBeNull();
   });
 
@@ -162,7 +162,7 @@ function ev(
 describe("parseTaskPyCommandsAll (dogfood-driven edge cases)", () => {
   it("strips $(...) closing paren from --slug value", () => {
     const all = parseTaskPyCommandsAll(
-      'TASK_DIR=$(python3 ./.trellis/scripts/task.py create "fix: tl mem --since drops cross-day sessions" --slug mem-since-cross-day-filter)',
+      'TASK_DIR=$(python3 ./.heap/scripts/task.py create "fix: tl mem --since drops cross-day sessions" --slug mem-since-cross-day-filter)',
     );
     expect(all).toHaveLength(1);
     expect(all[0]).toMatchObject({
@@ -173,7 +173,7 @@ describe("parseTaskPyCommandsAll (dogfood-driven edge cases)", () => {
 
   it("captures BOTH task.py invocations in one Bash command", () => {
     const cmd =
-      'SMOKE_TASK=$(python3 ./.trellis/scripts/task.py create "smoke" 2>&1); python3 ./.trellis/scripts/task.py start ".trellis/tasks/$SMOKE_TASK" 2>&1 | tail -3';
+      'SMOKE_TASK=$(python3 ./.heap/scripts/task.py create "smoke" 2>&1); python3 ./.heap/scripts/task.py start ".heap/tasks/$SMOKE_TASK" 2>&1 | tail -3';
     const all = parseTaskPyCommandsAll(cmd);
     expect(all).toHaveLength(2);
     expect(all[0]).toMatchObject({ action: "create" });
@@ -203,7 +203,7 @@ describe("parseTaskPyCommandsAll (dogfood-driven edge cases)", () => {
 });
 
 describe("slugFromTaskDir (via buildBrainstormWindows pairing)", () => {
-  it("pairs --slug FOO with start .trellis/tasks/MM-DD-FOO via prefix strip", () => {
+  it("pairs --slug FOO with start .heap/tasks/MM-DD-FOO via prefix strip", () => {
     const events: TaskPyEvent[] = [
       {
         action: "create",
@@ -215,7 +215,7 @@ describe("slugFromTaskDir (via buildBrainstormWindows pairing)", () => {
         action: "start",
         timestamp: "2026-05-08T00:00:10Z",
         turnIndex: 10,
-        taskDir: ".trellis/tasks/05-08-mem-fix",
+        taskDir: ".heap/tasks/05-08-mem-fix",
       },
     ];
     const ws = buildBrainstormWindows(events, 20);
@@ -247,9 +247,9 @@ describe("buildBrainstormWindows", () => {
   it("pairs multi-task FIFO when slugs are missing", () => {
     const events = [
       ev("create", 1),
-      ev("start", 3, { taskDir: ".trellis/tasks/aaa" }),
+      ev("start", 3, { taskDir: ".heap/tasks/aaa" }),
       ev("create", 5),
-      ev("start", 9, { taskDir: ".trellis/tasks/bbb" }),
+      ev("start", 9, { taskDir: ".heap/tasks/bbb" }),
     ];
     expect(buildBrainstormWindows(events, 12)).toEqual([
       { label: "aaa", startTurn: 1, endTurn: 3 },
@@ -261,8 +261,8 @@ describe("buildBrainstormWindows", () => {
     const events = [
       ev("create", 1, { slug: "aaa" }),
       ev("create", 2, { slug: "bbb" }),
-      ev("start", 5, { taskDir: ".trellis/tasks/bbb" }),
-      ev("start", 6, { taskDir: ".trellis/tasks/aaa" }),
+      ev("start", 5, { taskDir: ".heap/tasks/bbb" }),
+      ev("start", 6, { taskDir: ".heap/tasks/aaa" }),
     ];
     expect(buildBrainstormWindows(events, 10)).toEqual([
       { label: "aaa", startTurn: 1, endTurn: 6 },
@@ -278,7 +278,7 @@ describe("buildBrainstormWindows", () => {
   });
 
   it("fallback B: start with no preceding create → [0, start)", () => {
-    const events = [ev("start", 7, { taskDir: ".trellis/tasks/earlier" })];
+    const events = [ev("start", 7, { taskDir: ".heap/tasks/earlier" })];
     expect(buildBrainstormWindows(events, 12)).toEqual([
       { label: "earlier", startTurn: 0, endTurn: 7 },
     ]);
@@ -287,7 +287,7 @@ describe("buildBrainstormWindows", () => {
   it("skips malformed window where start.turnIndex < create.turnIndex (event order quirk)", () => {
     const events = [
       ev("create", 8, { slug: "weird" }),
-      ev("start", 3, { taskDir: ".trellis/tasks/weird" }),
+      ev("start", 3, { taskDir: ".heap/tasks/weird" }),
     ];
     expect(buildBrainstormWindows(events, 10)).toEqual([]);
   });
@@ -372,7 +372,7 @@ describe("collectClaudeTurnsAndEvents", () => {
               name: "Bash",
               input: {
                 command:
-                  'python3 ./.trellis/scripts/task.py create "task X" --slug task-x',
+                  'python3 ./.heap/scripts/task.py create "task X" --slug task-x',
               },
             },
           ],
@@ -395,7 +395,7 @@ describe("collectClaudeTurnsAndEvents", () => {
               name: "Bash",
               input: {
                 command:
-                  "python3 ./.trellis/scripts/task.py start .trellis/tasks/task-x",
+                  "python3 ./.heap/scripts/task.py start .heap/tasks/task-x",
               },
             },
           ],
@@ -419,7 +419,7 @@ describe("collectClaudeTurnsAndEvents", () => {
     });
     expect(events[1]).toMatchObject({
       action: "start",
-      taskDir: ".trellis/tasks/task-x",
+      taskDir: ".heap/tasks/task-x",
       turnIndex: 5,
     });
 
@@ -492,7 +492,7 @@ describe("collectClaudeTurnsAndEvents", () => {
               name: "Bash",
               input: {
                 command:
-                  "python3 ./.trellis/scripts/task.py create --slug post-compact",
+                  "python3 ./.heap/scripts/task.py create --slug post-compact",
               },
             },
           ],
@@ -537,7 +537,7 @@ describe("collectClaudeTurnsAndEvents", () => {
               name: "Bash",
               input: {
                 command:
-                  "python3 ./.trellis/scripts/task.py create --slug stale",
+                  "python3 ./.heap/scripts/task.py create --slug stale",
               },
             },
           ],
@@ -664,7 +664,7 @@ describe("collectCodexTurnsAndEvents", () => {
           arguments: JSON.stringify({
             argv: [
               "python3",
-              ".trellis/scripts/task.py",
+              ".heap/scripts/task.py",
               "create",
               "--slug",
               "codex-task",
@@ -688,9 +688,9 @@ describe("collectCodexTurnsAndEvents", () => {
           arguments: JSON.stringify({
             argv: [
               "python3",
-              ".trellis/scripts/task.py",
+              ".heap/scripts/task.py",
               "start",
-              ".trellis/tasks/05-08-codex-task",
+              ".heap/tasks/05-08-codex-task",
             ],
           }),
         },
@@ -715,7 +715,7 @@ describe("collectCodexTurnsAndEvents", () => {
     });
     expect(events[1]).toMatchObject({
       action: "start",
-      taskDir: ".trellis/tasks/05-08-codex-task",
+      taskDir: ".heap/tasks/05-08-codex-task",
       turnIndex: 2,
     });
 
@@ -759,7 +759,7 @@ describe("collectCodexTurnsAndEvents", () => {
           type: "function_call",
           name: "exec_command",
           arguments: JSON.stringify({
-            cmd: "python3 .trellis/scripts/task.py create --slug str-cmd",
+            cmd: "python3 .heap/scripts/task.py create --slug str-cmd",
           }),
         },
       },

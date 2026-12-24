@@ -17,7 +17,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
 import {
   clearManifestCache,
   getAllMigrations,
@@ -230,7 +238,7 @@ describe("regression: add_session.py runtime branch context (issue-106)", () => 
   });
 
   function writeTrellisScripts(): void {
-    const scriptsDir = path.join(tmpDir, ".trellis", "scripts");
+    const scriptsDir = path.join(tmpDir, ".heap", "scripts");
     for (const [relativePath, content] of getAllScripts()) {
       const absPath = path.join(scriptsDir, relativePath);
       fs.mkdirSync(path.dirname(absPath), { recursive: true });
@@ -276,7 +284,7 @@ ${separator}
 <!-- @@@/auto:session-history -->
 `;
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", "workspace", "test-dev", "index.md"),
+      path.join(tmpDir, ".heap", "workspace", "test-dev", "index.md"),
       indexContent,
       "utf-8",
     );
@@ -290,32 +298,32 @@ ${separator}
   }): void {
     writeTrellisScripts();
 
-    fs.mkdirSync(path.join(tmpDir, ".trellis", "workspace", "test-dev"), {
+    fs.mkdirSync(path.join(tmpDir, ".heap", "workspace", "test-dev"), {
       recursive: true,
     });
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", ".developer"),
+      path.join(tmpDir, ".heap", ".developer"),
       "name=test-dev\ninitialized_at=2026-03-22T00:00:00\n",
       "utf-8",
     );
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", "workspace", "test-dev", "journal-1.md"),
+      path.join(tmpDir, ".heap", "workspace", "test-dev", "journal-1.md"),
       "# Journal - test-dev (Part 1)\n\n---\n",
       "utf-8",
     );
     createWorkspaceIndex(options?.headerMode ?? "current5");
 
     if (options?.taskBranch || options?.taskBaseBranch) {
-      const taskDir = path.join(tmpDir, ".trellis", "tasks", "issue-106");
+      const taskDir = path.join(tmpDir, ".heap", "tasks", "issue-106");
       fs.mkdirSync(taskDir, { recursive: true });
-      fs.mkdirSync(path.join(tmpDir, ".trellis", ".runtime", "sessions"), {
+      fs.mkdirSync(path.join(tmpDir, ".heap", ".runtime", "sessions"), {
         recursive: true,
       });
       fs.writeFileSync(
-        path.join(tmpDir, ".trellis", ".runtime", "sessions", "session-a.json"),
+        path.join(tmpDir, ".heap", ".runtime", "sessions", "session-a.json"),
         JSON.stringify(
           {
-            current_task: ".trellis/tasks/issue-106",
+            current_task: ".heap/tasks/issue-106",
             platform: "test",
           },
           null,
@@ -352,7 +360,7 @@ ${separator}
     const command = [
       "python3",
       JSON.stringify(
-        path.join(tmpDir, ".trellis", "scripts", "add_session.py"),
+        path.join(tmpDir, ".heap", "scripts", "add_session.py"),
       ),
       "--title",
       JSON.stringify(title),
@@ -388,11 +396,11 @@ ${separator}
     runAddSession("CLI branch wins", { branch: "cli/from-arg" });
 
     const journal = fs.readFileSync(
-      path.join(tmpDir, ".trellis", "workspace", "test-dev", "journal-1.md"),
+      path.join(tmpDir, ".heap", "workspace", "test-dev", "journal-1.md"),
       "utf-8",
     );
     const index = fs.readFileSync(
-      path.join(tmpDir, ".trellis", "workspace", "test-dev", "index.md"),
+      path.join(tmpDir, ".heap", "workspace", "test-dev", "index.md"),
       "utf-8",
     );
 
@@ -416,11 +424,11 @@ ${separator}
     runAddSession("Task branch wins");
 
     const journal = fs.readFileSync(
-      path.join(tmpDir, ".trellis", "workspace", "test-dev", "journal-1.md"),
+      path.join(tmpDir, ".heap", "workspace", "test-dev", "journal-1.md"),
       "utf-8",
     );
     const index = fs.readFileSync(
-      path.join(tmpDir, ".trellis", "workspace", "test-dev", "index.md"),
+      path.join(tmpDir, ".heap", "workspace", "test-dev", "index.md"),
       "utf-8",
     );
 
@@ -440,11 +448,11 @@ ${separator}
     runAddSession("Git branch fallback");
 
     const journal = fs.readFileSync(
-      path.join(tmpDir, ".trellis", "workspace", "test-dev", "journal-1.md"),
+      path.join(tmpDir, ".heap", "workspace", "test-dev", "journal-1.md"),
       "utf-8",
     );
     const index = fs.readFileSync(
-      path.join(tmpDir, ".trellis", "workspace", "test-dev", "index.md"),
+      path.join(tmpDir, ".heap", "workspace", "test-dev", "index.md"),
       "utf-8",
     );
 
@@ -466,7 +474,7 @@ ${separator}
     runAddSession("Legacy 4-column migration");
 
     const index = fs.readFileSync(
-      path.join(tmpDir, ".trellis", "workspace", "test-dev", "index.md"),
+      path.join(tmpDir, ".heap", "workspace", "test-dev", "index.md"),
       "utf-8",
     );
 
@@ -483,11 +491,11 @@ ${separator}
     runAddSession("No branch available");
 
     const journal = fs.readFileSync(
-      path.join(tmpDir, ".trellis", "workspace", "test-dev", "journal-1.md"),
+      path.join(tmpDir, ".heap", "workspace", "test-dev", "journal-1.md"),
       "utf-8",
     );
     const index = fs.readFileSync(
-      path.join(tmpDir, ".trellis", "workspace", "test-dev", "index.md"),
+      path.join(tmpDir, ".heap", "workspace", "test-dev", "index.md"),
       "utf-8",
     );
 
@@ -503,7 +511,7 @@ ${separator}
 describe("regression: Windows path separator (beta.12)", () => {
   it("[beta.12] isManagedPath handles Windows backslash paths", () => {
     expect(isManagedPath(".claude\\commands\\foo.md")).toBe(true);
-    expect(isManagedPath(".trellis\\spec\\backend")).toBe(true);
+    expect(isManagedPath(".heap\\spec\\backend")).toBe(true);
     expect(isManagedPath(".codex\\agents\\trellis-check.toml")).toBe(true);
     expect(isManagedPath(".opencode\\config.json")).toBe(true);
     expect(isManagedPath(".github\\copilot\\hooks\\session-start.py")).toBe(
@@ -522,15 +530,15 @@ describe("regression: Windows path separator (beta.12)", () => {
 // =============================================================================
 
 describe("regression: task directory paths (0.2.14, 0.2.15, beta.13)", () => {
-  it("[0.2.15] PATHS.TASKS is .trellis/tasks (not .trellis/workspace/*/tasks)", () => {
-    expect(PATHS.TASKS).toBe(".trellis/tasks");
+  it("[0.2.15] PATHS.TASKS is .heap/tasks (not .heap/workspace/*/tasks)", () => {
+    expect(PATHS.TASKS).toBe(".heap/tasks");
     expect(PATHS.TASKS).not.toContain("workspace");
   });
 
-  it("[0.2.14] Claude agent templates do not contain hardcoded .trellis/workspace/*/tasks/ paths", () => {
+  it("[0.2.14] Claude agent templates do not contain hardcoded .heap/workspace/*/tasks/ paths", () => {
     const agents = getClaudeAgents();
     for (const agent of agents) {
-      expect(agent.content).not.toMatch(/\.trellis\/workspace\/[^/]+\/tasks\//);
+      expect(agent.content).not.toMatch(/\.heap\/workspace\/[^/]+\/tasks\//);
     }
   });
 
@@ -553,11 +561,6 @@ describe("regression: task directory paths (0.2.14, 0.2.15, beta.13)", () => {
 });
 
 describe("regression: resolve_task_dir path handling", () => {
-  it("[beta.12] resolve_task_dir handles .trellis prefix", () => {
-    // The function should recognize .trellis-prefixed paths as relative paths
-    expect(commonTaskUtils).toContain('.startswith(".trellis")');
-  });
-
   it("[current-task] resolve_task_dir normalizes backslash separators before path classification", () => {
     expect(commonTaskUtils).toContain('target_dir.replace("\\\\", "/")');
   });
@@ -574,7 +577,7 @@ describe("regression: resolve_task_dir containment chokepoint", () => {
   } {
     const result = spawnSync(
       pythonCmd,
-      [path.join(".trellis", "scripts", "task.py"), ...args],
+      [path.join(".heap", "scripts", "task.py"), ...args],
       { cwd: tmpDir, encoding: "utf-8" },
     );
     return {
@@ -585,7 +588,7 @@ describe("regression: resolve_task_dir containment chokepoint", () => {
   }
 
   function taskDir(...segments: string[]): string {
-    return path.join(tmpDir, ".trellis", "tasks", ...segments);
+    return path.join(tmpDir, ".heap", "tasks", ...segments);
   }
 
   function makeTask(name: string): void {
@@ -598,14 +601,14 @@ describe("regression: resolve_task_dir containment chokepoint", () => {
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-task-escape-"));
-    const scriptsDir = path.join(tmpDir, ".trellis", "scripts");
+    const scriptsDir = path.join(tmpDir, ".heap", "scripts");
     for (const [relativePath, content] of getAllScripts()) {
       const absPath = path.join(scriptsDir, relativePath);
       fs.mkdirSync(path.dirname(absPath), { recursive: true });
       fs.writeFileSync(absPath, content, "utf-8");
     }
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", ".developer"),
+      path.join(tmpDir, ".heap", ".developer"),
       "name=tester\n",
     );
     fs.mkdirSync(taskDir("archive"), { recursive: true });
@@ -614,6 +617,18 @@ describe("regression: resolve_task_dir containment chokepoint", () => {
 
   afterEach(() => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it("[beta.12] resolve_task_dir handles .heap prefix", () => {
+    // The function should recognize .heap-prefixed paths as relative paths
+    expect(commonTaskUtils).toContain("normalized.startswith(DIR_WORKFLOW)");
+    const result = spawnSync(
+      pythonCmd,
+      ["-c", "from common.task_utils import DIR_WORKFLOW; print(DIR_WORKFLOW)"],
+      { cwd: path.join(tmpDir, ".heap", "scripts"), encoding: "utf-8" },
+    );
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout.trim()).toBe(".heap");
   });
 
   it("[audit] set-meta on a traversal path fails and leaves the outside task.json untouched", () => {
@@ -680,9 +695,9 @@ describe("regression: resolve_task_dir containment chokepoint", () => {
     );
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain("--slug must be a plain name");
-    expect(fs.existsSync(path.join(tmpDir, ".trellis", "escaped"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir, ".heap", "escaped"))).toBe(false);
     expect(
-      fs.readdirSync(path.join(tmpDir, ".trellis", "tasks")).sort(),
+      fs.readdirSync(path.join(tmpDir, ".heap", "tasks")).sort(),
     ).toEqual(["08-09-real", "archive"]);
   });
 
@@ -691,7 +706,7 @@ describe("regression: resolve_task_dir containment chokepoint", () => {
       "add-context",
       "08-09-real",
       "../../../evil-ctx",
-      ".trellis/tasks/08-09-real/task.json",
+      ".heap/tasks/08-09-real/task.json",
     );
     expect(r.status).not.toBe(0);
     expect(r.stdout + r.stderr).toContain("must be a plain name");
@@ -701,17 +716,17 @@ describe("regression: resolve_task_dir containment chokepoint", () => {
     expect(fs.existsSync(path.join(tmpDir, "evil-ctx.jsonl"))).toBe(false);
   });
 
-  it("[audit] add-context on '..' fails instead of writing into .trellis/", () => {
+  it("[audit] add-context on '..' fails instead of writing into .heap/", () => {
     const r = runTask(
       "add-context",
       "..",
       "implement",
-      ".trellis/tasks/08-09-real/task.json",
+      ".heap/tasks/08-09-real/task.json",
     );
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain("invalid task name");
     expect(
-      fs.existsSync(path.join(tmpDir, ".trellis", "implement.jsonl")),
+      fs.existsSync(path.join(tmpDir, ".heap", "implement.jsonl")),
     ).toBe(false);
   });
 
@@ -744,12 +759,12 @@ describe("regression: resolve_task_dir containment chokepoint", () => {
 
     expect(runTask("set-meta", "08-09-real", "by-name", "1").status).toBe(0);
     expect(
-      runTask("set-meta", ".trellis/tasks/08-09-real", "by-path", "2").status,
+      runTask("set-meta", ".heap/tasks/08-09-real", "by-path", "2").status,
     ).toBe(0);
     expect(
       runTask(
         "set-meta",
-        ".trellis/tasks/archive/2026-07/08-09-old",
+        ".heap/tasks/archive/2026-07/08-09-old",
         "archived",
         "3",
       ).status,
@@ -786,7 +801,7 @@ describe("regression: task lifecycle overwrite and collision safety", () => {
   } {
     const result = spawnSync(
       pythonCmd,
-      [path.join(".trellis", "scripts", "task.py"), ...args],
+      [path.join(".heap", "scripts", "task.py"), ...args],
       { cwd: tmpDir, encoding: "utf-8" },
     );
     return {
@@ -797,7 +812,7 @@ describe("regression: task lifecycle overwrite and collision safety", () => {
   }
 
   function taskDir(...segments: string[]): string {
-    return path.join(tmpDir, ".trellis", "tasks", ...segments);
+    return path.join(tmpDir, ".heap", "tasks", ...segments);
   }
 
   function readTaskJson(...segments: string[]): Record<string, unknown> {
@@ -815,14 +830,14 @@ describe("regression: task lifecycle overwrite and collision safety", () => {
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-task-collision-"));
-    const scriptsDir = path.join(tmpDir, ".trellis", "scripts");
+    const scriptsDir = path.join(tmpDir, ".heap", "scripts");
     for (const [relativePath, content] of getAllScripts()) {
       const absPath = path.join(scriptsDir, relativePath);
       fs.mkdirSync(path.dirname(absPath), { recursive: true });
       fs.writeFileSync(absPath, content, "utf-8");
     }
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", ".developer"),
+      path.join(tmpDir, ".heap", ".developer"),
       "name=tester\n",
     );
     fs.mkdirSync(taskDir("archive"), { recursive: true });
@@ -931,7 +946,7 @@ describe("regression: task lifecycle overwrite and collision safety", () => {
     // Both sides of the collision must be named, or the user cannot tell
     // which archived task to move out of the way.
     expect(r.stderr).toContain(`archive/${yearMonth}/${dirName}`);
-    expect(r.stderr).toContain(`Task remains at: .trellis/tasks/${dirName}`);
+    expect(r.stderr).toContain(`Task remains at: .heap/tasks/${dirName}`);
 
     // No nesting, no partial state: the live task is untouched (not even
     // flipped to completed) and the archived copy still holds its own file.
@@ -982,7 +997,7 @@ describe("regression: task lifecycle overwrite and collision safety", () => {
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain("Parent task not resolved");
     expect(r.stderr).toContain("No task was created");
-    expect(fs.readdirSync(path.join(tmpDir, ".trellis", "tasks"))).toEqual([
+    expect(fs.readdirSync(path.join(tmpDir, ".heap", "tasks"))).toEqual([
       "archive",
     ]);
   });
@@ -1149,7 +1164,7 @@ describe("regression: JSON read/write failure reporting", () => {
   ): { status: number | null; stdout: string; stderr: string } {
     const result = spawnSync(
       pythonCmd,
-      [path.join(".trellis", "scripts", "task.py"), ...args],
+      [path.join(".heap", "scripts", "task.py"), ...args],
       { cwd: tmpDir, encoding: "utf-8", env: { ...process.env, ...env } },
     );
     return {
@@ -1160,7 +1175,7 @@ describe("regression: JSON read/write failure reporting", () => {
   }
 
   function taskDir(...segments: string[]): string {
-    return path.join(tmpDir, ".trellis", "tasks", ...segments);
+    return path.join(tmpDir, ".heap", "tasks", ...segments);
   }
 
   function taskJsonPath(name: string): string {
@@ -1176,14 +1191,14 @@ describe("regression: JSON read/write failure reporting", () => {
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-task-json-io-"));
-    const scriptsDir = path.join(tmpDir, ".trellis", "scripts");
+    const scriptsDir = path.join(tmpDir, ".heap", "scripts");
     for (const [relativePath, content] of getAllScripts()) {
       const absPath = path.join(scriptsDir, relativePath);
       fs.mkdirSync(path.dirname(absPath), { recursive: true });
       fs.writeFileSync(absPath, content, "utf-8");
     }
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", ".developer"),
+      path.join(tmpDir, ".heap", ".developer"),
       "name=tester\n",
     );
     fs.mkdirSync(taskDir("archive"), { recursive: true });
@@ -1679,7 +1694,7 @@ describe("regression: JSON read/write failure reporting", () => {
       ).toBe(0);
       expect(runTask(["start", `${datePrefix}-one`], env).status).toBe(0);
 
-      const sessionsDir = path.join(tmpDir, ".trellis", ".runtime", "sessions");
+      const sessionsDir = path.join(tmpDir, ".heap", ".runtime", "sessions");
       const sessionFile = path.join(sessionsDir, "json-io-session.json");
       expect(fs.existsSync(sessionFile)).toBe(true);
 
@@ -1698,7 +1713,7 @@ describe("regression: JSON read/write failure reporting", () => {
       const session = JSON.parse(fs.readFileSync(sessionFile, "utf-8")) as {
         current_task: string;
       };
-      expect(session.current_task).toBe(`.trellis/tasks/${datePrefix}-one`);
+      expect(session.current_task).toBe(`.heap/tasks/${datePrefix}-one`);
     },
   );
 });
@@ -1711,20 +1726,20 @@ describe("regression: is_within_tasks_dir archive boundary (issue #428)", () => 
     tmpDir = fs.mkdtempSync(
       path.join(os.tmpdir(), "trellis-within-tasks-dir-"),
     );
-    const scriptsDir = path.join(tmpDir, ".trellis", "scripts");
+    const scriptsDir = path.join(tmpDir, ".heap", "scripts");
     for (const [relativePath, content] of getAllScripts()) {
       const absPath = path.join(scriptsDir, relativePath);
       fs.mkdirSync(path.dirname(absPath), { recursive: true });
       fs.writeFileSync(absPath, content, "utf-8");
     }
-    fs.mkdirSync(path.join(tmpDir, ".trellis", "tasks", "archive"), {
+    fs.mkdirSync(path.join(tmpDir, ".heap", "tasks", "archive"), {
       recursive: true,
     });
     fs.mkdirSync(
-      path.join(tmpDir, ".trellis", "tasks", "archive", "2026-07", "old-task"),
+      path.join(tmpDir, ".heap", "tasks", "archive", "2026-07", "old-task"),
       { recursive: true },
     );
-    fs.mkdirSync(path.join(tmpDir, ".trellis", "tasks", "live-task"), {
+    fs.mkdirSync(path.join(tmpDir, ".heap", "tasks", "live-task"), {
       recursive: true,
     });
     fs.mkdirSync(path.join(tmpDir, "src"), { recursive: true });
@@ -1741,15 +1756,15 @@ import sys
 from pathlib import Path
 
 root = Path.cwd()
-sys.path.insert(0, str(root / ".trellis" / "scripts"))
+sys.path.insert(0, str(root / ".heap" / "scripts"))
 from common.task_utils import is_within_tasks_dir
 
 print(json.dumps({
-    "archive_root": is_within_tasks_dir(root / ".trellis" / "tasks" / "archive", root),
-    "archived_child": is_within_tasks_dir(root / ".trellis" / "tasks" / "archive" / "2026-07" / "old-task", root),
-    "tasks_root": is_within_tasks_dir(root / ".trellis" / "tasks", root),
+    "archive_root": is_within_tasks_dir(root / ".heap" / "tasks" / "archive", root),
+    "archived_child": is_within_tasks_dir(root / ".heap" / "tasks" / "archive" / "2026-07" / "old-task", root),
+    "tasks_root": is_within_tasks_dir(root / ".heap" / "tasks", root),
     "external_path": is_within_tasks_dir(root / "src", root),
-    "direct_child": is_within_tasks_dir(root / ".trellis" / "tasks" / "live-task", root),
+    "direct_child": is_within_tasks_dir(root / ".heap" / "tasks" / "live-task", root),
 }))
 `;
     const result = spawnSync(pythonCmd, ["-c", probe], {
@@ -1773,7 +1788,7 @@ describe("regression: write_json fd ownership and cleanup (issue #429)", () => {
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-write-json-"));
-    const scriptsDir = path.join(tmpDir, ".trellis", "scripts");
+    const scriptsDir = path.join(tmpDir, ".heap", "scripts");
     for (const [relativePath, content] of getAllScripts()) {
       const absPath = path.join(scriptsDir, relativePath);
       fs.mkdirSync(path.dirname(absPath), { recursive: true });
@@ -1798,7 +1813,7 @@ from pathlib import Path
 from unittest import mock
 
 root = Path.cwd()
-sys.path.insert(0, str(root / ".trellis" / "scripts"))
+sys.path.insert(0, str(root / ".heap" / "scripts"))
 from common.io import write_json
 
 ${probeBody}
@@ -1911,29 +1926,29 @@ describe("regression: task auto-activation failure diagnostics (issue #430)", ()
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-task-activate-"));
-    const scriptsDir = path.join(tmpDir, ".trellis", "scripts");
+    const scriptsDir = path.join(tmpDir, ".heap", "scripts");
     for (const [relativePath, content] of getAllScripts()) {
       const absPath = path.join(scriptsDir, relativePath);
       fs.mkdirSync(path.dirname(absPath), { recursive: true });
       fs.writeFileSync(absPath, content, "utf-8");
     }
-    fs.mkdirSync(path.join(tmpDir, ".trellis", "spec", "guides"), {
+    fs.mkdirSync(path.join(tmpDir, ".heap", "spec", "guides"), {
       recursive: true,
     });
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", "spec", "guides", "index.md"),
+      path.join(tmpDir, ".heap", "spec", "guides", "index.md"),
       "# Guides\n",
     );
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", "workflow.md"),
+      path.join(tmpDir, ".heap", "workflow.md"),
       "# Workflow\n",
     );
-    fs.mkdirSync(path.join(tmpDir, ".trellis", "tasks"), { recursive: true });
-    fs.mkdirSync(path.join(tmpDir, ".trellis", "workspace", "test-dev"), {
+    fs.mkdirSync(path.join(tmpDir, ".heap", "tasks"), { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, ".heap", "workspace", "test-dev"), {
       recursive: true,
     });
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", ".developer"),
+      path.join(tmpDir, ".heap", ".developer"),
       "name=test-dev\n",
       "utf-8",
     );
@@ -1970,7 +1985,7 @@ describe("regression: task auto-activation failure diagnostics (issue #430)", ()
   ] as const;
 
   function runCreate(env: NodeJS.ProcessEnv) {
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const blocked = new Set<string>(AMBIENT_SESSION_ENV_KEYS);
     const scrubbed: NodeJS.ProcessEnv = {};
     for (const [key, value] of Object.entries(process.env)) {
@@ -2011,7 +2026,7 @@ describe("regression: task auto-activation failure diagnostics (issue #430)", ()
     // FileExistsError — a real, portable failure mode (no chmod needed).
     const sessionsPathAsFile = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       ".runtime",
       "sessions",
     );
@@ -2134,7 +2149,7 @@ describe("regression: migration data integrity (beta.14)", () => {
   });
 
   it("[statusline-opt-in] statusline.py is not in claude's collected templates (update must not force-install it)", () => {
-    // The opt-in statusline (`trellis init --with-statusline`) must stay out
+    // The opt-in statusline (`heap init --with-statusline`) must stay out
     // of the unconditional template walk: analyzeChanges() classifies any
     // collected-but-absent file as `newFiles` and installs it on update,
     // which would force statusline onto opted-out projects.
@@ -2171,7 +2186,7 @@ describe("regression: migration data integrity (beta.14)", () => {
 describe("regression: update only configured platforms (beta.16)", () => {
   // NOTE: v0.5.0-beta.8 added collectTemplates for opencode. Before that,
   // opencode was the only configured platform with no update tracking —
-  // `trellis update` silently ignored .opencode/, so CLI-side changes to
+  // `heap update` silently ignored .opencode/, so CLI-side changes to
   // opencode plugins / agents / package.json never reached installed projects.
   // That was a bug, not a design choice. This test used to assert the bug;
   // now it asserts the fix.
@@ -2180,7 +2195,7 @@ describe("regression: update only configured platforms (beta.16)", () => {
     expect(result).toBeInstanceOf(Map);
     if (!result) throw new Error("unreachable");
     // Sanity: must include the three plugin files — the bug that prompted this
-    // fix was a plugin-shape change that couldn't be delivered via `trellis update`.
+    // fix was a plugin-shape change that couldn't be delivered via `heap update`.
     expect(result.has(".opencode/plugins/inject-subagent-context.js")).toBe(
       true,
     );
@@ -2329,21 +2344,21 @@ describe("regression: SessionStart reinject on clear/compact (MIN-231)", () => {
   });
 });
 
-describe("regression: agent-session Trellis update hint", () => {
+describe("regression: agent-session heap update hint", () => {
   let tmpDir: string;
   const pythonCmd = process.platform === "win32" ? "python" : "python3";
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-update-hint-"));
-    const scriptsDir = path.join(tmpDir, ".trellis", "scripts");
+    const scriptsDir = path.join(tmpDir, ".heap", "scripts");
     for (const [relativePath, content] of getAllScripts()) {
       const absPath = path.join(scriptsDir, relativePath);
       fs.mkdirSync(path.dirname(absPath), { recursive: true });
       fs.writeFileSync(absPath, content, "utf-8");
     }
-    fs.mkdirSync(path.join(tmpDir, ".trellis", "tasks"), { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, ".heap", "tasks"), { recursive: true });
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", ".developer"),
+      path.join(tmpDir, ".heap", ".developer"),
       "name=test-dev\ninitialized_at=2026-05-09T00:00:00Z\n",
       "utf-8",
     );
@@ -2358,7 +2373,7 @@ describe("regression: agent-session Trellis update hint", () => {
     trellisVersionOutput: string | null,
   ): string {
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", ".version"),
+      path.join(tmpDir, ".heap", ".version"),
       `${currentVersion}\n`,
       "utf-8",
     );
@@ -2369,7 +2384,7 @@ describe("regression: agent-session Trellis update hint", () => {
         "import os",
         "import sys",
         "from pathlib import Path",
-        "sys.path.insert(0, str(Path.cwd() / '.trellis' / 'scripts'))",
+        "sys.path.insert(0, str(Path.cwd() / '.heap' / 'scripts'))",
         "from common import session_context",
         "output = os.environ.get('TRELLIS_VERSION_OUTPUT')",
         "session_context._fetch_trellis_version_output = lambda: None if output == '__NONE__' else output",
@@ -2397,71 +2412,71 @@ describe("regression: agent-session Trellis update hint", () => {
     return match?.[0] ?? "";
   }
 
-  it("shows a concise update hint when trellis --version reports a newer version", () => {
+  it("shows a concise update hint when heap --version reports a newer version", () => {
     const output = runContextWithTrellisOutput(
       "0.5.0",
-      "Trellis update available: 0.5.0 → 0.5.9\nRun: trellis update\n0.5.9",
+      "heap update available: 0.5.0 → 0.5.9\nRun: heap update\n0.5.9",
     );
 
-    expect(output).toContain("Trellis update available: 0.5.0 -> 0.5.9");
-    expect(output).toContain("run trellis update");
-    expect(output).not.toContain("run trellis upgrade");
+    expect(output).toContain("heap update available: 0.5.0 -> 0.5.9");
+    expect(output).toContain("run heap update");
+    expect(output).not.toContain("run heap upgrade");
     expect(output).toContain("SESSION CONTEXT");
   });
 
   it("does not show a hint when installed version is equal or newer", () => {
     expect(runContextWithTrellisOutput("0.5.9", "0.5.9")).not.toContain(
-      "Trellis update available",
+      "heap update available",
     );
-    fs.rmSync(path.join(tmpDir, ".trellis", ".runtime"), {
+    fs.rmSync(path.join(tmpDir, ".heap", ".runtime"), {
       recursive: true,
       force: true,
     });
     expect(runContextWithTrellisOutput("0.6.0", "0.5.9")).not.toContain(
-      "Trellis update available",
+      "heap update available",
     );
   });
 
-  it("silently skips the hint when trellis --version fails or version parsing fails", () => {
+  it("silently skips the hint when heap --version fails or version parsing fails", () => {
     expect(runContextWithTrellisOutput("0.5.0", null)).not.toContain(
-      "Trellis update available",
+      "heap update available",
     );
-    fs.rmSync(path.join(tmpDir, ".trellis", ".runtime"), {
+    fs.rmSync(path.join(tmpDir, ".heap", ".runtime"), {
       recursive: true,
       force: true,
     });
     expect(runContextWithTrellisOutput("not-a-version", "0.5.9")).not.toContain(
-      "Trellis update available",
+      "heap update available",
     );
   });
 
   it("does not burn the once-per-session marker when version lookup fails", () => {
     expect(runContextWithTrellisOutput("0.5.0", null)).not.toContain(
-      "Trellis update available",
+      "heap update available",
     );
 
     const output = runContextWithTrellisOutput("0.5.0", "0.5.9");
 
-    expect(output).toContain("Trellis update available: 0.5.0 -> 0.5.9");
+    expect(output).toContain("heap update available: 0.5.0 -> 0.5.9");
   });
 
-  it("uses the final trellis --version token when no update line is present", () => {
+  it("uses the final heap --version token when no update line is present", () => {
     const output = runContextWithTrellisOutput("0.5.0", "0.5.9");
 
-    expect(output).toContain("Trellis update available: 0.5.0 -> 0.5.9");
+    expect(output).toContain("heap update available: 0.5.0 -> 0.5.9");
   });
 
   it("only attempts the default text update hint once per session", () => {
     const first = runContextWithTrellisOutput("0.5.0", "0.5.9");
     const second = runContextWithTrellisOutput("0.5.0", "0.5.9");
 
-    expect(first).toContain("Trellis update available: 0.5.0 -> 0.5.9");
-    expect(second).not.toContain("Trellis update available");
+    expect(first).toContain("heap update available: 0.5.0 -> 0.5.9");
+    expect(second).not.toContain("heap update available");
     expect(
       fs.existsSync(
         path.join(
           tmpDir,
-          ".trellis",
+          ".heap",
           ".runtime",
           "update-check-test-update-session.marker",
         ),
@@ -2481,7 +2496,7 @@ describe("regression: agent-session Trellis update hint", () => {
     ]) {
       expect(
         pythonFunctionBody(commonSessionContext, functionName),
-        `${functionName} should not check Trellis updates`,
+        `${functionName} should not check heap updates`,
       ).not.toContain("get_update_hint");
     }
     expect(commonGitContext).toContain('if args.mode == "record":');
@@ -2498,18 +2513,18 @@ describe("regression: issue #252 polyrepo Git context", () => {
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-polyrepo-git-"));
-    const scriptsDir = path.join(tmpDir, ".trellis", "scripts");
+    const scriptsDir = path.join(tmpDir, ".heap", "scripts");
     for (const [relativePath, content] of getAllScripts()) {
       const absPath = path.join(scriptsDir, relativePath);
       fs.mkdirSync(path.dirname(absPath), { recursive: true });
       fs.writeFileSync(absPath, content, "utf-8");
     }
-    fs.mkdirSync(path.join(tmpDir, ".trellis", "tasks"), { recursive: true });
-    fs.mkdirSync(path.join(tmpDir, ".trellis", "workspace", "test-dev"), {
+    fs.mkdirSync(path.join(tmpDir, ".heap", "tasks"), { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, ".heap", "workspace", "test-dev"), {
       recursive: true,
     });
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", ".developer"),
+      path.join(tmpDir, ".heap", ".developer"),
       "name=test-dev\n",
       "utf-8",
     );
@@ -2521,7 +2536,7 @@ describe("regression: issue #252 polyrepo Git context", () => {
 
   function writeConfigYaml(content: string): void {
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", "config.yaml"),
+      path.join(tmpDir, ".heap", "config.yaml"),
       content,
       "utf-8",
     );
@@ -2555,7 +2570,7 @@ describe("regression: issue #252 polyrepo Git context", () => {
         "import json",
         "import sys",
         "from pathlib import Path",
-        "sys.path.insert(0, str(Path.cwd() / '.trellis' / 'scripts'))",
+        "sys.path.insert(0, str(Path.cwd() / '.heap' / 'scripts'))",
         "from common import session_context",
         expression,
         "",
@@ -2666,7 +2681,7 @@ describe("regression: issue #252 polyrepo Git context", () => {
         "import subprocess",
         "import sys",
         "from pathlib import Path",
-        "sys.path.insert(0, str(Path.cwd() / '.trellis' / 'scripts'))",
+        "sys.path.insert(0, str(Path.cwd() / '.heap' / 'scripts'))",
         "from common.git import run_git",
         "captured = {}",
         "def fake_run(*args, **kwargs):",
@@ -2765,7 +2780,7 @@ describe("regression: current-task path normalization", () => {
     (hook) => hook.name === "session-start.py",
   )?.content;
   const firstReplyNoticeSentence =
-    "Trellis SessionStart 已注入：workflow、当前任务状态、开发者身份、git 状态、active tasks、spec 索引已加载。";
+    "heap SessionStart 已注入：workflow、当前任务状态、开发者身份、git 状态、active tasks、spec 索引已加载。";
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-current-task-"));
@@ -2776,7 +2791,7 @@ describe("regression: current-task path normalization", () => {
   });
 
   function writeTrellisScripts(): void {
-    const scriptsDir = path.join(tmpDir, ".trellis", "scripts");
+    const scriptsDir = path.join(tmpDir, ".heap", "scripts");
     for (const [relativePath, content] of getAllScripts()) {
       const absPath = path.join(scriptsDir, relativePath);
       fs.mkdirSync(path.dirname(absPath), { recursive: true });
@@ -2791,12 +2806,12 @@ describe("regression: current-task path normalization", () => {
   }
 
   function writeLegacyCurrentTask(taskRef: string): void {
-    writeProjectFile(path.join(".trellis", ".current-task"), `${taskRef}\n`);
+    writeProjectFile(path.join(".heap", ".current-task"), `${taskRef}\n`);
   }
 
   function writeSessionContext(contextKey: string, taskRef: string): void {
     writeProjectFile(
-      path.join(".trellis", ".runtime", "sessions", `${contextKey}.json`),
+      path.join(".heap", ".runtime", "sessions", `${contextKey}.json`),
       JSON.stringify(
         {
           current_task: taskRef,
@@ -2853,16 +2868,16 @@ describe("regression: current-task path normalization", () => {
   function setupTaskRepo(): void {
     writeTrellisScripts();
     writeProjectFile(
-      path.join(".trellis", ".developer"),
+      path.join(".heap", ".developer"),
       "name=test-dev\ninitialized_at=2026-03-27T00:00:00\n",
     );
-    writeProjectFile(path.join(".trellis", "workflow.md"), "# Workflow\n");
+    writeProjectFile(path.join(".heap", "workflow.md"), "# Workflow\n");
     writeProjectFile(
-      path.join(".trellis", "spec", "guides", "index.md"),
+      path.join(".heap", "spec", "guides", "index.md"),
       "# Guides\n",
     );
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "task.json"),
+      path.join(".heap", "tasks", "issue-106", "task.json"),
       JSON.stringify(
         {
           title: "Issue 106 task",
@@ -2874,11 +2889,11 @@ describe("regression: current-task path normalization", () => {
       ),
     );
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "prd.md"),
+      path.join(".heap", "tasks", "issue-106", "prd.md"),
       "# PRD\n",
     );
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "implement.jsonl"),
+      path.join(".heap", "tasks", "issue-106", "implement.jsonl"),
       '{"file":"src/example.ts","reason":"runtime regression"}\n',
     );
   }
@@ -2936,10 +2951,10 @@ describe("regression: current-task path normalization", () => {
     // prints a degraded-mode warning and returns 0 so the AI workflow can
     // proceed.
     setupTaskRepo();
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
 
     const output = execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".trellis\\\\tasks\\\\issue-106")}`,
+      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".heap\\\\tasks\\\\issue-106")}`,
       {
         cwd: tmpDir,
         encoding: "utf-8",
@@ -2953,10 +2968,10 @@ describe("regression: current-task path normalization", () => {
     expect(output).toContain("TRELLIS_CONTEXT_ID");
 
     // No active-task pointer written
-    expect(fs.existsSync(path.join(tmpDir, ".trellis", ".current-task"))).toBe(
+    expect(fs.existsSync(path.join(tmpDir, ".heap", ".current-task"))).toBe(
       false,
     );
-    expect(fs.existsSync(path.join(tmpDir, ".trellis", ".runtime"))).toBe(
+    expect(fs.existsSync(path.join(tmpDir, ".heap", ".runtime"))).toBe(
       false,
     );
 
@@ -2964,7 +2979,7 @@ describe("regression: current-task path normalization", () => {
     // mode preserves the existing status when not planning)
     const taskJsonPath = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       "tasks",
       "issue-106",
       "task.json",
@@ -2980,7 +2995,7 @@ describe("regression: current-task path normalization", () => {
     setupTaskRepo();
     const taskJsonPath = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       "tasks",
       "issue-106",
       "task.json",
@@ -2989,9 +3004,9 @@ describe("regression: current-task path normalization", () => {
     taskJson.status = "planning";
     fs.writeFileSync(taskJsonPath, JSON.stringify(taskJson, null, 2), "utf-8");
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const output = execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".trellis\\\\tasks\\\\issue-106")}`,
+      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".heap\\\\tasks\\\\issue-106")}`,
       { cwd: tmpDir, encoding: "utf-8", env: sessionEnv() },
     );
 
@@ -3002,10 +3017,10 @@ describe("regression: current-task path normalization", () => {
 
   it("[session-current-task] task.py start writes session runtime state when TRELLIS_CONTEXT_ID is set", () => {
     setupTaskRepo();
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
 
     const output = execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".trellis\\\\tasks\\\\issue-106")}`,
+      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".heap\\\\tasks\\\\issue-106")}`,
       {
         cwd: tmpDir,
         encoding: "utf-8",
@@ -3017,7 +3032,7 @@ describe("regression: current-task path normalization", () => {
     expect(output).not.toContain("Fallback:");
     const contextPath = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       ".runtime",
       "sessions",
       "session-a.json",
@@ -3025,25 +3040,25 @@ describe("regression: current-task path normalization", () => {
     const context = JSON.parse(fs.readFileSync(contextPath, "utf-8")) as {
       current_task: string;
     };
-    expect(context.current_task).toBe(".trellis/tasks/issue-106");
-    expect(fs.existsSync(path.join(tmpDir, ".trellis", ".current-task"))).toBe(
+    expect(context.current_task).toBe(".heap/tasks/issue-106");
+    expect(fs.existsSync(path.join(tmpDir, ".heap", ".current-task"))).toBe(
       false,
     );
   });
 
   it("[session-current-task] task.py finish deletes the session runtime context", () => {
     setupTaskRepo();
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const contextPath = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       ".runtime",
       "sessions",
       "session-finish.json",
     );
 
     execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".trellis/tasks/issue-106")}`,
+      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".heap/tasks/issue-106")}`,
       {
         cwd: tmpDir,
         encoding: "utf-8",
@@ -3075,12 +3090,12 @@ describe("regression: current-task path normalization", () => {
     // immediately when session identity is available.
     writeTrellisScripts();
     writeProjectFile(
-      path.join(".trellis", ".developer"),
+      path.join(".heap", ".developer"),
       "name=test-dev\ninitialized_at=2026-03-27T00:00:00\n",
     );
-    writeProjectFile(path.join(".trellis", "workflow.md"), "# Workflow\n");
+    writeProjectFile(path.join(".heap", "workflow.md"), "# Workflow\n");
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} create "r7-auto-active" --description "regression fixture" --slug r7-auto --assignee test-dev`,
       {
@@ -3092,13 +3107,13 @@ describe("regression: current-task path normalization", () => {
 
     // Resolve the new task directory (MM-DD-r7-auto)
     const taskDir = fs
-      .readdirSync(path.join(tmpDir, ".trellis", "tasks"))
+      .readdirSync(path.join(tmpDir, ".heap", "tasks"))
       .find((d) => d.includes("r7-auto"));
     expect(taskDir).toBeDefined();
 
     const contextPath = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       ".runtime",
       "sessions",
       "r7-session.json",
@@ -3107,18 +3122,18 @@ describe("regression: current-task path normalization", () => {
     const context = JSON.parse(fs.readFileSync(contextPath, "utf-8")) as {
       current_task: string;
     };
-    expect(context.current_task).toBe(`.trellis/tasks/${taskDir}`);
+    expect(context.current_task).toBe(`.heap/tasks/${taskDir}`);
   });
 
   it("[issue-397] task.py create stores the trimmed description and reports session activation", () => {
     writeTrellisScripts();
     writeProjectFile(
-      path.join(".trellis", ".developer"),
+      path.join(".heap", ".developer"),
       "name=test-dev\ninitialized_at=2026-03-27T00:00:00\n",
     );
-    writeProjectFile(path.join(".trellis", "workflow.md"), "# Workflow\n");
+    writeProjectFile(path.join(".heap", "workflow.md"), "# Workflow\n");
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const result = spawnSync(
       pythonCmd,
       [
@@ -3144,12 +3159,12 @@ describe("regression: current-task path normalization", () => {
     expect(result.stderr).toContain("Source: session:issue-397-session");
 
     const taskDir = fs
-      .readdirSync(path.join(tmpDir, ".trellis", "tasks"))
+      .readdirSync(path.join(tmpDir, ".heap", "tasks"))
       .find((d) => d.includes("described"));
     expect(taskDir).toBeDefined();
     const taskJson = JSON.parse(
       fs.readFileSync(
-        path.join(tmpDir, ".trellis", "tasks", taskDir as string, "task.json"),
+        path.join(tmpDir, ".heap", "tasks", taskDir as string, "task.json"),
         "utf-8",
       ),
     ) as { description: string };
@@ -3159,13 +3174,13 @@ describe("regression: current-task path normalization", () => {
   it("[issue-397] task.py create --no-start does not move the session pointer", () => {
     writeTrellisScripts();
     writeProjectFile(
-      path.join(".trellis", ".developer"),
+      path.join(".heap", ".developer"),
       "name=test-dev\ninitialized_at=2026-03-27T00:00:00\n",
     );
-    writeProjectFile(path.join(".trellis", "workflow.md"), "# Workflow\n");
-    writeSessionContext("batch-session", ".trellis/tasks/existing-task");
+    writeProjectFile(path.join(".heap", "workflow.md"), "# Workflow\n");
+    writeSessionContext("batch-session", ".heap/tasks/existing-task");
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const result = spawnSync(
       pythonCmd,
       [
@@ -3193,7 +3208,7 @@ describe("regression: current-task path normalization", () => {
       fs.readFileSync(
         path.join(
           tmpDir,
-          ".trellis",
+          ".heap",
           ".runtime",
           "sessions",
           "batch-session.json",
@@ -3201,15 +3216,15 @@ describe("regression: current-task path normalization", () => {
         "utf-8",
       ),
     ) as { current_task: string };
-    expect(context.current_task).toBe(".trellis/tasks/existing-task");
+    expect(context.current_task).toBe(".heap/tasks/existing-task");
 
     const taskDir = fs
-      .readdirSync(path.join(tmpDir, ".trellis", "tasks"))
+      .readdirSync(path.join(tmpDir, ".heap", "tasks"))
       .find((d) => d.includes("batch-backlog"));
     expect(taskDir).toBeDefined();
     const taskJson = JSON.parse(
       fs.readFileSync(
-        path.join(tmpDir, ".trellis", "tasks", taskDir as string, "task.json"),
+        path.join(tmpDir, ".heap", "tasks", taskDir as string, "task.json"),
         "utf-8",
       ),
     ) as { description: string };
@@ -3222,12 +3237,12 @@ describe("regression: current-task path normalization", () => {
     // written. Pre-R7 behavior parity for headless CLI usage.
     writeTrellisScripts();
     writeProjectFile(
-      path.join(".trellis", ".developer"),
+      path.join(".heap", ".developer"),
       "name=test-dev\ninitialized_at=2026-03-27T00:00:00\n",
     );
-    writeProjectFile(path.join(".trellis", "workflow.md"), "# Workflow\n");
+    writeProjectFile(path.join(".heap", "workflow.md"), "# Workflow\n");
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     // sessionEnv() with no overrides drops every session-identity env var.
     execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} create "r7-cli-only" --description "regression fixture" --slug r7-cli --assignee test-dev`,
@@ -3235,11 +3250,11 @@ describe("regression: current-task path normalization", () => {
     );
 
     const taskDir = fs
-      .readdirSync(path.join(tmpDir, ".trellis", "tasks"))
+      .readdirSync(path.join(tmpDir, ".heap", "tasks"))
       .find((d) => d.includes("r7-cli"));
     expect(taskDir).toBeDefined();
 
-    const sessionsDir = path.join(tmpDir, ".trellis", ".runtime", "sessions");
+    const sessionsDir = path.join(tmpDir, ".heap", ".runtime", "sessions");
     if (fs.existsSync(sessionsDir)) {
       const files = fs.readdirSync(sessionsDir);
       expect(files).toEqual([]);
@@ -3252,12 +3267,12 @@ describe("regression: current-task path normalization", () => {
     // still flip planning → in_progress correctly.
     writeTrellisScripts();
     writeProjectFile(
-      path.join(".trellis", ".developer"),
+      path.join(".heap", ".developer"),
       "name=test-dev\ninitialized_at=2026-03-27T00:00:00\n",
     );
-    writeProjectFile(path.join(".trellis", "workflow.md"), "# Workflow\n");
+    writeProjectFile(path.join(".heap", "workflow.md"), "# Workflow\n");
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} create "r7-idem" --description "regression fixture" --slug r7-idem --assignee test-dev`,
       {
@@ -3268,15 +3283,15 @@ describe("regression: current-task path normalization", () => {
     );
 
     const taskDir = fs
-      .readdirSync(path.join(tmpDir, ".trellis", "tasks"))
+      .readdirSync(path.join(tmpDir, ".heap", "tasks"))
       .find((d) => d.includes("r7-idem"));
     expect(taskDir).toBeDefined();
-    const relTaskDir = path.posix.join(".trellis", "tasks", taskDir as string);
+    const relTaskDir = path.posix.join(".heap", "tasks", taskDir as string);
 
     // Status should be planning after create.
     const taskJsonPath = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       "tasks",
       taskDir as string,
       "task.json",
@@ -3315,7 +3330,7 @@ describe("regression: current-task path normalization", () => {
     // Pointer still points at the same task.
     const contextPath = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       ".runtime",
       "sessions",
       "r7-idem-session.json",
@@ -3329,39 +3344,39 @@ describe("regression: current-task path normalization", () => {
 
   it("[session-current-task] task.py archive deletes runtime sessions pointing at the archived task", () => {
     setupTaskRepo();
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const contextA = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       ".runtime",
       "sessions",
       "session-a.json",
     );
     const contextB = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       ".runtime",
       "sessions",
       "session-b.json",
     );
     const contextOther = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       ".runtime",
       "sessions",
       "session-other.json",
     );
     writeProjectFile(
-      path.join(".trellis", ".runtime", "sessions", "session-a.json"),
-      JSON.stringify({ current_task: ".trellis/tasks/issue-106" }, null, 2),
+      path.join(".heap", ".runtime", "sessions", "session-a.json"),
+      JSON.stringify({ current_task: ".heap/tasks/issue-106" }, null, 2),
     );
     writeProjectFile(
-      path.join(".trellis", ".runtime", "sessions", "session-b.json"),
+      path.join(".heap", ".runtime", "sessions", "session-b.json"),
       JSON.stringify({ current_task: "issue-106" }, null, 2),
     );
     writeProjectFile(
-      path.join(".trellis", ".runtime", "sessions", "session-other.json"),
-      JSON.stringify({ current_task: ".trellis/tasks/other-task" }, null, 2),
+      path.join(".heap", ".runtime", "sessions", "session-other.json"),
+      JSON.stringify({ current_task: ".heap/tasks/other-task" }, null, 2),
     );
 
     execSync(
@@ -3381,13 +3396,13 @@ describe("regression: current-task path normalization", () => {
   it("[task-lifecycle] task.py create refuses an archived task dir-name collision", () => {
     writeTrellisScripts();
     writeProjectFile(
-      path.join(".trellis", ".developer"),
+      path.join(".heap", ".developer"),
       "name=test-dev\ninitialized_at=2026-03-27T00:00:00\n",
     );
-    writeProjectFile(path.join(".trellis", "workflow.md"), "# Workflow\n");
+    writeProjectFile(path.join(".heap", "workflow.md"), "# Workflow\n");
     fs.mkdirSync(path.join(tmpDir, ".claude"), { recursive: true });
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const createArgs = [
       taskScriptPath,
       "create",
@@ -3410,7 +3425,7 @@ describe("regression: current-task path normalization", () => {
       },
     );
 
-    const tasksDir = path.join(tmpDir, ".trellis", "tasks");
+    const tasksDir = path.join(tmpDir, ".heap", "tasks");
     const taskDirName = fs
       .readdirSync(tasksDir)
       .find((entry) => entry.endsWith("-web-auth-retry"));
@@ -3455,7 +3470,7 @@ describe("regression: current-task path normalization", () => {
 
     const contextPath = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       ".runtime",
       "sessions",
       "archive-collision.json",
@@ -3471,7 +3486,7 @@ describe("regression: current-task path normalization", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("Task already archived");
     expect(result.stderr).toContain(taskDirName as string);
-    expect(result.stderr).toContain(".trellis/tasks/archive/");
+    expect(result.stderr).toContain(".heap/tasks/archive/");
     expect(fs.existsSync(path.join(tasksDir, taskDirName as string))).toBe(
       false,
     );
@@ -3485,10 +3500,10 @@ describe("regression: current-task path normalization", () => {
   it("[issue-377] task.py create normalizes a --slug carrying today's date prefix", () => {
     writeTrellisScripts();
     writeProjectFile(
-      path.join(".trellis", ".developer"),
+      path.join(".heap", ".developer"),
       "name=test-dev\ninitialized_at=2026-03-27T00:00:00\n",
     );
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const now = new Date();
     const todayPrefix = `${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
@@ -3510,7 +3525,7 @@ describe("regression: current-task path normalization", () => {
 
     expect(result.status).toBe(0);
     expect(result.stderr).toContain("normalized to");
-    const tasksDir = path.join(tmpDir, ".trellis", "tasks");
+    const tasksDir = path.join(tmpDir, ".heap", "tasks");
     expect(
       fs.existsSync(path.join(tasksDir, `${todayPrefix}-example-task`)),
     ).toBe(true);
@@ -3524,10 +3539,10 @@ describe("regression: current-task path normalization", () => {
   it("[issue-377] task.py create rejects a --slug carrying a different date prefix", () => {
     writeTrellisScripts();
     writeProjectFile(
-      path.join(".trellis", ".developer"),
+      path.join(".heap", ".developer"),
       "name=test-dev\ninitialized_at=2026-03-27T00:00:00\n",
     );
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const now = new Date();
     // Pick a valid date prefix that is guaranteed not to be today.
     const otherPrefix =
@@ -3552,7 +3567,7 @@ describe("regression: current-task path normalization", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("date prefix");
     expect(result.stderr).toContain("--slug example-task");
-    const tasksDir = path.join(tmpDir, ".trellis", "tasks");
+    const tasksDir = path.join(tmpDir, ".heap", "tasks");
     const created = fs.existsSync(tasksDir) ? fs.readdirSync(tasksDir) : [];
     expect(created.filter((d) => d.endsWith("example-task"))).toEqual([]);
   });
@@ -3560,10 +3575,10 @@ describe("regression: current-task path normalization", () => {
   it("[issue-377] task.py create leaves non-date numeric slug prefixes untouched", () => {
     writeTrellisScripts();
     writeProjectFile(
-      path.join(".trellis", ".developer"),
+      path.join(".heap", ".developer"),
       "name=test-dev\ninitialized_at=2026-03-27T00:00:00\n",
     );
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const now = new Date();
     const todayPrefix = `${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
@@ -3590,7 +3605,7 @@ describe("regression: current-task path normalization", () => {
       fs.existsSync(
         path.join(
           tmpDir,
-          ".trellis",
+          ".heap",
           "tasks",
           `${todayPrefix}-13-45-example-task`,
         ),
@@ -3600,13 +3615,13 @@ describe("regression: current-task path normalization", () => {
 
   it("[task-input-contract] task.py archive accepts task name, relative path, and absolute path", () => {
     setupTaskRepo();
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
 
     // Create three additional task directories for the three input forms.
     const taskNames = ["issue-201", "issue-202", "issue-203"];
     for (const name of taskNames) {
       writeProjectFile(
-        path.join(".trellis", "tasks", name, "task.json"),
+        path.join(".heap", "tasks", name, "task.json"),
         JSON.stringify(
           {
             title: `Task ${name}`,
@@ -3631,7 +3646,7 @@ describe("regression: current-task path normalization", () => {
 
     // Form 2: relative path
     execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} archive ${JSON.stringify(`.trellis/tasks/${taskNames[1]}`)} --no-commit`,
+      `${pythonCmd} ${JSON.stringify(taskScriptPath)} archive ${JSON.stringify(`.heap/tasks/${taskNames[1]}`)} --no-commit`,
       {
         cwd: tmpDir,
         encoding: "utf-8",
@@ -3640,7 +3655,7 @@ describe("regression: current-task path normalization", () => {
     );
 
     // Form 3: absolute path
-    const absPath = path.join(tmpDir, ".trellis", "tasks", taskNames[2]);
+    const absPath = path.join(tmpDir, ".heap", "tasks", taskNames[2]);
     execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} archive ${JSON.stringify(absPath)} --no-commit`,
       {
@@ -3653,13 +3668,13 @@ describe("regression: current-task path normalization", () => {
     // All three task dirs should be removed from active tasks/.
     for (const name of taskNames) {
       expect(
-        fs.existsSync(path.join(tmpDir, ".trellis", "tasks", name)),
+        fs.existsSync(path.join(tmpDir, ".heap", "tasks", name)),
         `task ${name} should no longer exist in active tasks/`,
       ).toBe(false);
     }
 
     // All three should appear under archive/<YYYY-MM>/.
-    const archiveRoot = path.join(tmpDir, ".trellis", "tasks", "archive");
+    const archiveRoot = path.join(tmpDir, ".heap", "tasks", "archive");
     expect(fs.existsSync(archiveRoot)).toBe(true);
     const archivedNames = new Set<string>();
     for (const monthDir of fs.readdirSync(archiveRoot)) {
@@ -3685,10 +3700,10 @@ describe("regression: current-task path normalization", () => {
     // resolving end-to-end through `task.py start` — instead of covering a
     // fiction. Codex's surviving real name has its own test below.
     setupTaskRepo();
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
 
     const output = execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".trellis/tasks/issue-106")}`,
+      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".heap/tasks/issue-106")}`,
       {
         cwd: tmpDir,
         encoding: "utf-8",
@@ -3699,7 +3714,7 @@ describe("regression: current-task path normalization", () => {
     expect(output).toContain("Source: session:claude_native-a");
     const contextPath = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       ".runtime",
       "sessions",
       "claude_native-a.json",
@@ -3707,7 +3722,7 @@ describe("regression: current-task path normalization", () => {
     const context = JSON.parse(fs.readFileSync(contextPath, "utf-8")) as {
       current_task: string;
     };
-    expect(context.current_task).toBe(".trellis/tasks/issue-106");
+    expect(context.current_task).toBe(".heap/tasks/issue-106");
   });
 
 
@@ -3716,10 +3731,10 @@ describe("regression: current-task path normalization", () => {
 
   it("[session-current-task] task.py start uses Codex Desktop CODEX_THREAD_ID", () => {
     setupTaskRepo();
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
 
     const output = execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".trellis/tasks/issue-106")}`,
+      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".heap/tasks/issue-106")}`,
       {
         cwd: tmpDir,
         encoding: "utf-8",
@@ -3730,7 +3745,7 @@ describe("regression: current-task path normalization", () => {
     expect(output).toContain("Source: session:codex_thread-a");
     const contextPath = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       ".runtime",
       "sessions",
       "codex_thread-a.json",
@@ -3738,7 +3753,7 @@ describe("regression: current-task path normalization", () => {
     const context = JSON.parse(fs.readFileSync(contextPath, "utf-8")) as {
       current_task: string;
     };
-    expect(context.current_task).toBe(".trellis/tasks/issue-106");
+    expect(context.current_task).toBe(".heap/tasks/issue-106");
   });
 
   it("[session-current-task] task.py start ignores OPENCODE_RUN_ID and enters degraded mode", () => {
@@ -3751,10 +3766,10 @@ describe("regression: current-task path normalization", () => {
     // the env-table entry only ever pretended to work, and OpenCode now
     // degrades honestly — same shape as the Grok case above.
     setupTaskRepo();
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
 
     const output = execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".trellis/tasks/issue-106")}`,
+      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".heap/tasks/issue-106")}`,
       {
         cwd: tmpDir,
         encoding: "utf-8",
@@ -3765,7 +3780,7 @@ describe("regression: current-task path normalization", () => {
     expect(output).toContain("Session identity not available");
     expect(output).toContain("degraded");
     expect(output).not.toContain("session:opencode_run-a");
-    const sessionsDir = path.join(tmpDir, ".trellis", ".runtime", "sessions");
+    const sessionsDir = path.join(tmpDir, ".heap", ".runtime", "sessions");
     expect(fs.existsSync(path.join(sessionsDir, "opencode_run-a.json"))).toBe(
       false,
     );
@@ -3776,10 +3791,10 @@ describe("regression: current-task path normalization", () => {
     // only safe because the plugin injects the key into the bash command. This
     // reproduces exactly what plugins/inject-subagent-context.js prepends.
     setupTaskRepo();
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
 
     const output = execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".trellis/tasks/issue-106")}`,
+      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".heap/tasks/issue-106")}`,
       {
         cwd: tmpDir,
         encoding: "utf-8",
@@ -3792,7 +3807,7 @@ describe("regression: current-task path normalization", () => {
       fs.readFileSync(
         path.join(
           tmpDir,
-          ".trellis",
+          ".heap",
           ".runtime",
           "sessions",
           "opencode_run-a.json",
@@ -3800,7 +3815,7 @@ describe("regression: current-task path normalization", () => {
         "utf-8",
       ),
     ) as { current_task: string };
-    expect(context.current_task).toBe(".trellis/tasks/issue-106");
+    expect(context.current_task).toBe(".heap/tasks/issue-106");
   });
 
   // ==========================================================================
@@ -3828,7 +3843,7 @@ describe("regression: current-task path normalization", () => {
         "import json",
         "import os",
         "import sys",
-        `sys.path.insert(0, ${JSON.stringify(path.join(tmpDir, ".trellis", "scripts"))})`,
+        `sys.path.insert(0, ${JSON.stringify(path.join(tmpDir, ".heap", "scripts"))})`,
         "from common.active_task import (",
         "    _ENV_CONVERSATION_KEYS,",
         "    _ENV_SESSION_KEYS,",
@@ -3965,8 +3980,8 @@ describe("regression: current-task path normalization", () => {
 
   it("[session-current-task] task.py finish ignores legacy .current-task when no session task is set", () => {
     setupTaskRepo();
-    writeLegacyCurrentTask(".trellis/tasks/issue-106");
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    writeLegacyCurrentTask(".heap/tasks/issue-106");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
 
     const output = execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} finish`,
@@ -3978,15 +3993,15 @@ describe("regression: current-task path normalization", () => {
     );
 
     expect(output).toContain("No current task set");
-    expect(fs.existsSync(path.join(tmpDir, ".trellis", ".current-task"))).toBe(
+    expect(fs.existsSync(path.join(tmpDir, ".heap", ".current-task"))).toBe(
       true,
     );
   });
 
   it("[session-current-task] task.py current ignores legacy .current-task without context key", () => {
     setupTaskRepo();
-    writeLegacyCurrentTask(".trellis/tasks/issue-106");
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    writeLegacyCurrentTask(".heap/tasks/issue-106");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
 
     let output = "";
     let status = 0;
@@ -4014,16 +4029,16 @@ describe("regression: current-task path normalization", () => {
 
   it("[session-current-task] stale session task does not fall back to legacy .current-task", () => {
     setupTaskRepo();
-    writeLegacyCurrentTask(".trellis/tasks/issue-106");
+    writeLegacyCurrentTask(".heap/tasks/issue-106");
     writeProjectFile(
-      path.join(".trellis", ".runtime", "sessions", "session-b.json"),
+      path.join(".heap", ".runtime", "sessions", "session-b.json"),
       JSON.stringify(
-        { current_task: ".trellis/tasks/missing-task", platform: "test" },
+        { current_task: ".heap/tasks/missing-task", platform: "test" },
         null,
         2,
       ),
     );
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
 
     const output = execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} current --source`,
@@ -4034,7 +4049,7 @@ describe("regression: current-task path normalization", () => {
       },
     );
 
-    expect(output).toContain("Current task: .trellis/tasks/missing-task");
+    expect(output).toContain("Current task: .heap/tasks/missing-task");
     expect(output).toContain("Source: session:session-b");
     expect(output).toContain("State: stale");
     expect(output).not.toContain("issue-106");
@@ -4042,9 +4057,9 @@ describe("regression: current-task path normalization", () => {
 
   it("[session-current-task] Claude statusline uses session-scoped task when session_id is present", () => {
     setupTaskRepo();
-    writeLegacyCurrentTask(".trellis/tasks/issue-106");
+    writeLegacyCurrentTask(".heap/tasks/issue-106");
     writeProjectFile(
-      path.join(".trellis", "tasks", "session-task", "task.json"),
+      path.join(".heap", "tasks", "session-task", "task.json"),
       JSON.stringify(
         {
           title: "Session scoped task",
@@ -4056,10 +4071,10 @@ describe("regression: current-task path normalization", () => {
       ),
     );
     writeProjectFile(
-      path.join(".trellis", ".runtime", "sessions", "claude_status-a.json"),
+      path.join(".heap", ".runtime", "sessions", "claude_status-a.json"),
       JSON.stringify(
         {
-          current_task: ".trellis/tasks/session-task",
+          current_task: ".heap/tasks/session-task",
           platform: "claude",
         },
         null,
@@ -4105,7 +4120,7 @@ describe("regression: current-task path normalization", () => {
 
   it("[session-current-task] Claude statusline ignores legacy .current-task without session context", () => {
     setupTaskRepo();
-    writeLegacyCurrentTask(".trellis/tasks/issue-106");
+    writeLegacyCurrentTask(".heap/tasks/issue-106");
     writeProjectFile(
       path.join(".claude", "hooks", "statusline.py"),
       getStatuslineHook(),
@@ -4221,8 +4236,8 @@ describe("regression: current-task path normalization", () => {
 
   it("[session-current-task] Python session-start hooks resolve session backslash refs without stale pointer", () => {
     setupTaskRepo();
-    writeSessionContext("claude_session-a", ".trellis\\tasks\\issue-106");
-    writeSessionContext("codex_session-a", ".trellis\\tasks\\issue-106");
+    writeSessionContext("claude_session-a", ".heap\\tasks\\issue-106");
+    writeSessionContext("codex_session-a", ".heap\\tasks\\issue-106");
 
     writeProjectFile(
       path.join(".claude", "hooks", "session-start.py"),
@@ -4411,19 +4426,19 @@ describe("regression: current-task path normalization", () => {
 
   // ---------------------------------------------------------------------
   // SessionStart update reminder. `_get_update_hint` (now public as
-  // `get_update_hint`) computed "Trellis update available: X -> Y, run trellis
+  // `get_update_hint`) computed "heap update available: X -> Y, run heap
   // update" for months, but its only caller was `output_text()` — the
   // get_context.py text path. The hook
   // built its own payload and never went through it, so on hook-driven
-  // platforms the reminder was silent: this repo sat on .trellis/.version
-  // 0.6.2 against an installed 0.6.7 CLI while `.trellis/.runtime/` held six
+  // platforms the reminder was silent: this repo sat on .heap/.version
+  // 0.6.2 against an installed 0.6.7 CLI while `.heap/.runtime/` held six
   // codex_* update markers and not one claude_* marker. The hint now rides the
   // <first-reply-notice> block, the payload's existing "say it in the first
   // visible reply" channel, so it reaches the user and not just the model.
   //
-  // The fake `trellis` CLI below is a shell script on PATH. Windows
+  // The fake `heap` CLI below is a shell script on PATH. Windows
   // CreateProcess resolves a bare command name against .exe only, so
-  // subprocess.run(["trellis", ...]) would never find a .bat/.cmd shim —
+  // subprocess.run(["heap", ...]) would never find a .bat/.cmd shim —
   // those cases skip there.
   // ---------------------------------------------------------------------
 
@@ -4432,7 +4447,7 @@ describe("regression: current-task path normalization", () => {
   function writeFakeTrellisCli(body: string): NodeJS.ProcessEnv {
     const binDir = path.join(tmpDir, "fake-bin");
     fs.mkdirSync(binDir, { recursive: true });
-    const shimPath = path.join(binDir, "trellis");
+    const shimPath = path.join(binDir, "heap");
     fs.writeFileSync(shimPath, `#!/bin/sh\n${body}`, "utf-8");
     fs.chmodSync(shimPath, 0o755);
     return {
@@ -4491,11 +4506,11 @@ describe("regression: current-task path normalization", () => {
   // cannot catch a line that is added unconditionally, so this is pinned.
   const NOTICE_WITHOUT_UPDATE_HINT = [
     "<first-reply-notice>",
-    "On the first visible assistant reply in this session, briefly acknowledge that Trellis SessionStart context loaded.",
+    "On the first visible assistant reply in this session, briefly acknowledge that heap SessionStart context loaded.",
     "Choose the acknowledgment language in this order:",
     "1. Use the language of the user's current request (the user message that triggered this reply).",
     "2. If that request has no clear natural language, use an explicitly established project communication language.",
-    "3. If neither provides a language, output the language-neutral fallback exactly: `Trellis SessionStart ✓`.",
+    "3. If neither provides a language, output the language-neutral fallback exactly: `heap SessionStart ✓`.",
     "Continue directly with the user's request after the acknowledgment.",
     "The acknowledgment must not alter the language used for the remainder of the response.",
     "This notice is one-shot: do not repeat it after the first visible assistant reply in this session.",
@@ -4505,26 +4520,26 @@ describe("regression: current-task path normalization", () => {
   function updateMarkerPath(sessionId: string): string {
     return path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       ".runtime",
       `update-check-claude_${sessionId}.marker`,
     );
   }
 
   it.skipIf(isWindows)(
-    "[session-update-hint] a stale .trellis/.version reaches the user through the first-reply notice",
+    "[session-update-hint] a stale .heap/.version reaches the user through the first-reply notice",
     () => {
       setupTaskRepo();
       writeClaudeSessionStartHook();
       const fakeCli = writeFakeTrellisCli(REPORTS_0_5_9);
-      writeProjectFile(path.join(".trellis", ".version"), "0.5.0\n");
+      writeProjectFile(path.join(".heap", ".version"), "0.5.0\n");
 
       const context = sessionStartContext("update-stale", fakeCli);
 
       // Inside the notice, not merely somewhere in the payload: a hint the
       // assistant is not told to say out loud never reaches the maintainer.
       expect(firstReplyNotice(context)).toContain(
-        "Trellis update available: 0.5.0 -> 0.5.9, run trellis update",
+        "heap update available: 0.5.0 -> 0.5.9, run heap update",
       );
       expect(firstReplyNotice(context)).toContain(
         "on its own line in that same reply",
@@ -4540,14 +4555,14 @@ describe("regression: current-task path normalization", () => {
       writeClaudeSessionStartHook();
       const fakeCli = writeFakeTrellisCli(REPORTS_0_5_9);
 
-      // No .trellis/.version: the hint path cannot produce anything, so this
+      // No .heap/.version: the hint path cannot produce anything, so this
       // is the payload exactly as it was shipped before the change.
       const baseline = sessionStartContext("update-baseline", fakeCli);
 
-      writeProjectFile(path.join(".trellis", ".version"), "0.6.0\n");
+      writeProjectFile(path.join(".heap", ".version"), "0.6.0\n");
       const upToDate = sessionStartContext("update-current", fakeCli);
 
-      expect(baseline).not.toContain("Trellis update available");
+      expect(baseline).not.toContain("heap update available");
       expect(firstReplyNotice(upToDate)).toBe(NOTICE_WITHOUT_UPDATE_HINT);
       expect(upToDate).toBe(baseline);
     },
@@ -4559,14 +4574,14 @@ describe("regression: current-task path normalization", () => {
       setupTaskRepo();
       writeClaudeSessionStartHook();
       const fakeCli = writeFakeTrellisCli(REPORTS_0_5_9);
-      writeProjectFile(path.join(".trellis", ".version"), "0.5.0\n");
+      writeProjectFile(path.join(".heap", ".version"), "0.5.0\n");
 
       const first = sessionStartContext("update-marker", fakeCli);
       // SessionStart also fires on clear/compact within the same session.
       const second = sessionStartContext("update-marker", fakeCli);
 
-      expect(first).toContain("Trellis update available: 0.5.0 -> 0.5.9");
-      expect(second).not.toContain("Trellis update available");
+      expect(first).toContain("heap update available: 0.5.0 -> 0.5.9");
+      expect(second).not.toContain("heap update available");
       expect(trellisCliCallCount()).toBe(1);
       // The marker is keyed by the identity the hook resolved from stdin, not
       // by session_context's TERM_SESSION_ID / ppid fallback — the latter is a
@@ -4577,11 +4592,11 @@ describe("regression: current-task path normalization", () => {
   );
 
   it.skipIf(isWindows)(
-    "[session-update-hint] a failing or hanging trellis CLI stays silent and leaves the check for the next session",
+    "[session-update-hint] a failing or hanging heap CLI stays silent and leaves the check for the next session",
     () => {
       setupTaskRepo();
       writeClaudeSessionStartHook();
-      writeProjectFile(path.join(".trellis", ".version"), "0.5.0\n");
+      writeProjectFile(path.join(".heap", ".version"), "0.5.0\n");
 
       const failing = writeFakeTrellisCli(
         'echo called >> "$TRELLIS_FAKE_CALL_LOG"\necho boom >&2\nexit 1\n',
@@ -4595,7 +4610,7 @@ describe("regression: current-task path normalization", () => {
       const afterTimeout = sessionStartContext("update-hang", hanging);
 
       for (const context of [afterFailure, afterTimeout]) {
-        expect(context).not.toContain("Trellis update available");
+        expect(context).not.toContain("heap update available");
         expect(context).toContain("<first-reply-notice>");
         expect(context).toContain("<task-status>");
       }
@@ -4605,17 +4620,17 @@ describe("regression: current-task path normalization", () => {
     },
   );
 
-  it("[session-update-hint] an unreadable .trellis/.version leaves SessionStart working and silent", () => {
+  it("[session-update-hint] an unreadable .heap/.version leaves SessionStart working and silent", () => {
     setupTaskRepo();
     writeClaudeSessionStartHook();
     // A directory where the version file belongs: read_text raises OSError
     // (IsADirectoryError on POSIX, PermissionError on Windows) before the hint
-    // path ever reaches `trellis --version`.
-    fs.mkdirSync(path.join(tmpDir, ".trellis", ".version"));
+    // path ever reaches `heap --version`.
+    fs.mkdirSync(path.join(tmpDir, ".heap", ".version"));
 
     const context = sessionStartContext("update-unreadable");
 
-    expect(context).not.toContain("Trellis update available");
+    expect(context).not.toContain("heap update available");
     expect(context).toContain("<first-reply-notice>");
     expect(context).toContain("<task-status>");
   });
@@ -4691,7 +4706,7 @@ describe("regression: current-task path normalization", () => {
       setupTaskRepo();
       const hookPath = path.join(".custom", "hooks", SHELL_HOOK);
       writeSharedHook(hookPath, SHELL_HOOK);
-      const command = `${pythonCmd} ./.trellis/scripts/task.py start .trellis/tasks/issue-106`;
+      const command = `${pythonCmd} ./.heap/scripts/task.py start .heap/tasks/issue-106`;
       const result = spawnSync(pythonCmd, [path.join(tmpDir, hookPath)], {
         cwd: tmpDir,
         input: JSON.stringify({
@@ -4705,7 +4720,7 @@ describe("regression: current-task path normalization", () => {
       });
       expect(result.status, result.stderr).toBe(0);
       const startOutput = execSync(
-        `${pythonCmd} ${JSON.stringify(path.join(tmpDir, ".trellis", "scripts", "task.py"))} start ${JSON.stringify(".trellis/tasks/issue-106")}`,
+        `${pythonCmd} ${JSON.stringify(path.join(tmpDir, ".heap", "scripts", "task.py"))} start ${JSON.stringify(".heap/tasks/issue-106")}`,
         { cwd: tmpDir, encoding: "utf-8", env: hookEnv() },
       );
       expect(startOutput).toContain("Source: session:custom_own-session");
@@ -4728,7 +4743,7 @@ describe("regression: current-task path normalization", () => {
         );
 
         const sessionId = `e2e-${platform}`;
-        const command = `${pythonCmd} ./.trellis/scripts/task.py start .trellis/tasks/issue-106`;
+        const command = `${pythonCmd} ./.heap/scripts/task.py start .heap/tasks/issue-106`;
         const payload = isShellExecutionEvent
           ? { session_id: sessionId, cwd: tmpDir, command }
           : {
@@ -4759,7 +4774,7 @@ describe("regression: current-task path normalization", () => {
 
         const ticketDir = path.join(
           tmpDir,
-          ".trellis",
+          ".heap",
           ".runtime",
           "shell-tickets",
         );
@@ -4770,7 +4785,7 @@ describe("regression: current-task path normalization", () => {
         expect(ticket.context_key).toBeTruthy();
 
         const startOutput = execSync(
-          `${pythonCmd} ${JSON.stringify(path.join(tmpDir, ".trellis", "scripts", "task.py"))} start ${JSON.stringify(".trellis/tasks/issue-106")}`,
+          `${pythonCmd} ${JSON.stringify(path.join(tmpDir, ".heap", "scripts", "task.py"))} start ${JSON.stringify(".heap/tasks/issue-106")}`,
           { cwd: tmpDir, encoding: "utf-8", env: hookEnv() },
         );
         expect(startOutput).toContain(`Source: session:${ticket.context_key}`);
@@ -4778,7 +4793,7 @@ describe("regression: current-task path normalization", () => {
           fs.existsSync(
             path.join(
               tmpDir,
-              ".trellis",
+              ".heap",
               ".runtime",
               "sessions",
               `${ticket.context_key}.json`,
@@ -4790,7 +4805,7 @@ describe("regression: current-task path normalization", () => {
         // the platform's own hook can only find the task by computing exactly
         // the same context key the ticket carried. That agreement is the whole
         // point: a ticket keyed differently writes a file no hook ever reads.
-        writeSessionContext("decoy_other_window", ".trellis/tasks/issue-106");
+        writeSessionContext("decoy_other_window", ".heap/tasks/issue-106");
 
         // Whichever context hook this platform ships. The per-turn breadcrumb
         // names the task directory; session-start names its title.
@@ -4827,7 +4842,7 @@ describe("regression: current-task path normalization", () => {
       setupTaskRepo();
       const hookPath = path.join(".custom", "hooks", SHELL_HOOK);
       writeSharedHook(hookPath, SHELL_HOOK);
-      const command = `${pythonCmd} ./.trellis/scripts/task.py start .trellis/tasks/issue-106`;
+      const command = `${pythonCmd} ./.heap/scripts/task.py start .heap/tasks/issue-106`;
 
       // Two windows, same repo, same subcommand, both tickets fresh.
       for (const sessionId of ["window-a", "window-b"]) {
@@ -4848,18 +4863,18 @@ describe("regression: current-task path normalization", () => {
       }
       expect(
         fs.readdirSync(
-          path.join(tmpDir, ".trellis", ".runtime", "shell-tickets"),
+          path.join(tmpDir, ".heap", ".runtime", "shell-tickets"),
         ),
       ).toHaveLength(2);
 
       const startOutput = execSync(
-        `${pythonCmd} ${JSON.stringify(path.join(tmpDir, ".trellis", "scripts", "task.py"))} start ${JSON.stringify(".trellis/tasks/issue-106")}`,
+        `${pythonCmd} ${JSON.stringify(path.join(tmpDir, ".heap", "scripts", "task.py"))} start ${JSON.stringify(".heap/tasks/issue-106")}`,
         { cwd: tmpDir, encoding: "utf-8", env: hookEnv() },
       );
       // Degraded, never a guess: two candidate keys means neither wins.
       expect(startOutput).not.toContain("Source: session:");
       expect(
-        fs.existsSync(path.join(tmpDir, ".trellis", ".runtime", "sessions")),
+        fs.existsSync(path.join(tmpDir, ".heap", ".runtime", "sessions")),
       ).toBe(false);
     });
 
@@ -4907,7 +4922,7 @@ describe("regression: current-task path normalization", () => {
       }
       expect(
         fs.existsSync(
-          path.join(tmpDir, ".trellis", ".runtime", "shell-tickets"),
+          path.join(tmpDir, ".heap", ".runtime", "shell-tickets"),
         ),
       ).toBe(false);
     });
@@ -4921,19 +4936,19 @@ describe("regression: current-task path normalization", () => {
     setupTaskRepo();
     writeProjectFile(path.join(".git", "HEAD"), "ref: refs/heads/main\n");
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "implement.jsonl"),
+      path.join(".heap", "tasks", "issue-106", "implement.jsonl"),
       '{"file":"src/implement-context.md","reason":"implement contract"}\n',
     );
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "design.md"),
+      path.join(".heap", "tasks", "issue-106", "design.md"),
       "TOKEN_CODEX_DESIGN\n",
     );
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "implement.md"),
+      path.join(".heap", "tasks", "issue-106", "implement.md"),
       "TOKEN_CODEX_PLAN\n",
     );
     writeProjectFile("src/implement-context.md", "TOKEN_CODEX_IMPLEMENT\n");
-    writeSessionContext("codex_parent-a", ".trellis/tasks/issue-106");
+    writeSessionContext("codex_parent-a", ".heap/tasks/issue-106");
     const injectSubagentContextScript = getSharedHookScripts().find(
       (hook) => hook.name === "inject-subagent-context.py",
     )?.content;
@@ -4965,9 +4980,9 @@ describe("regression: current-task path normalization", () => {
 
     expect(parsed.hookSpecificOutput?.hookEventName).toBe("SubagentStart");
     expect(context).toContain("<!-- trellis-hook-injected -->");
-    expect(context).toContain("Trellis Native Implement Subagent");
+    expect(context).toContain("heap Native Implement Subagent");
     expect(context).toContain("`trellis-implement` role");
-    expect(context).toContain("Active task: .trellis/tasks/issue-106");
+    expect(context).toContain("Active task: .heap/tasks/issue-106");
     expect(context).toContain("TOKEN_CODEX_IMPLEMENT");
     expect(context).toContain("TOKEN_CODEX_DESIGN");
     expect(context).toContain("TOKEN_CODEX_PLAN");
@@ -4977,28 +4992,28 @@ describe("regression: current-task path normalization", () => {
     setupTaskRepo();
     writeProjectFile(path.join(".git", "HEAD"), "ref: refs/heads/main\n");
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "implement.jsonl"),
+      path.join(".heap", "tasks", "issue-106", "implement.jsonl"),
       '{"file":"src/implement-order.md","reason":"implement ordering"}\n',
     );
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "check.jsonl"),
+      path.join(".heap", "tasks", "issue-106", "check.jsonl"),
       '{"file":"src/check-order.md","reason":"check ordering"}\n',
     );
     writeProjectFile("src/implement-order.md", "TOKEN_IMPLEMENT_ORDER\n");
     writeProjectFile("src/check-order.md", "TOKEN_CHECK_ORDER\n");
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "prd.md"),
+      path.join(".heap", "tasks", "issue-106", "prd.md"),
       "TOKEN_PRD_ORDER\n",
     );
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "design.md"),
+      path.join(".heap", "tasks", "issue-106", "design.md"),
       "TOKEN_DESIGN_ORDER\n",
     );
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "implement.md"),
+      path.join(".heap", "tasks", "issue-106", "implement.md"),
       "TOKEN_PLAN_ORDER\n",
     );
-    writeSessionContext("codex_parent-order", ".trellis/tasks/issue-106");
+    writeSessionContext("codex_parent-order", ".heap/tasks/issue-106");
     const injectSubagentContextScript = getSharedHookScripts().find(
       (hook) => hook.name === "inject-subagent-context.py",
     )?.content;
@@ -5046,16 +5061,16 @@ describe("regression: current-task path normalization", () => {
     setupTaskRepo();
     writeProjectFile(path.join(".git", "HEAD"), "ref: refs/heads/main\n");
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "implement.jsonl"),
+      path.join(".heap", "tasks", "issue-106", "implement.jsonl"),
       '{"file":"src/implement-private.md","reason":"must stay isolated"}\n',
     );
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "check.jsonl"),
+      path.join(".heap", "tasks", "issue-106", "check.jsonl"),
       '{"file":"src/check-private.md","reason":"must stay isolated"}\n',
     );
     writeProjectFile("src/implement-private.md", "TOKEN_IMPLEMENT_PRIVATE\n");
     writeProjectFile("src/check-private.md", "TOKEN_CHECK_PRIVATE\n");
-    writeSessionContext("codex_research-parent", ".trellis/tasks/issue-106");
+    writeSessionContext("codex_research-parent", ".heap/tasks/issue-106");
     const injectSubagentContextScript = getSharedHookScripts().find(
       (hook) => hook.name === "inject-subagent-context.py",
     )?.content;
@@ -5082,7 +5097,7 @@ describe("regression: current-task path normalization", () => {
     };
     const context = parsed.hookSpecificOutput.additionalContext;
 
-    expect(context).toContain("Active task: .trellis/tasks/issue-106");
+    expect(context).toContain("Active task: .heap/tasks/issue-106");
     expect(context).toContain("Project Spec Directory Structure");
     expect(context).not.toContain("TOKEN_IMPLEMENT_PRIVATE");
     expect(context).not.toContain("TOKEN_CHECK_PRIVATE");
@@ -5093,7 +5108,7 @@ describe("regression: current-task path normalization", () => {
   it("[codex-native-subagents] unknown or malformed parents never borrow a sole session task", () => {
     setupTaskRepo();
     writeProjectFile(path.join(".git", "HEAD"), "ref: refs/heads/main\n");
-    writeSessionContext("codex_unrelated", ".trellis/tasks/issue-106");
+    writeSessionContext("codex_unrelated", ".heap/tasks/issue-106");
     const injectSubagentContextScript = getSharedHookScripts().find(
       (hook) => hook.name === "inject-subagent-context.py",
     )?.content;
@@ -5124,25 +5139,25 @@ describe("regression: current-task path normalization", () => {
     setupTaskRepo();
     writeProjectFile(path.join(".git", "HEAD"), "ref: refs/heads/main\n");
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "implement.jsonl"),
+      path.join(".heap", "tasks", "issue-106", "implement.jsonl"),
       '{"file":"src/session-a.md","reason":"session A only"}\n',
     );
     writeProjectFile("src/session-a.md", "TOKEN_CODEX_SESSION_A\n");
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-107", "task.json"),
+      path.join(".heap", "tasks", "issue-107", "task.json"),
       JSON.stringify({ title: "Issue 107", status: "in_progress" }, null, 2),
     );
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-107", "prd.md"),
+      path.join(".heap", "tasks", "issue-107", "prd.md"),
       "TOKEN_CODEX_PRD_B\n",
     );
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-107", "implement.jsonl"),
+      path.join(".heap", "tasks", "issue-107", "implement.jsonl"),
       '{"file":"src/session-b.md","reason":"session B only"}\n',
     );
     writeProjectFile("src/session-b.md", "TOKEN_CODEX_SESSION_B\n");
-    writeSessionContext("codex_parent-a", ".trellis/tasks/issue-106");
-    writeSessionContext("codex_parent-b", ".trellis/tasks/issue-107");
+    writeSessionContext("codex_parent-a", ".heap/tasks/issue-106");
+    writeSessionContext("codex_parent-b", ".heap/tasks/issue-107");
     const injectSubagentContextScript = getSharedHookScripts().find(
       (hook) => hook.name === "inject-subagent-context.py",
     )?.content;
@@ -5190,7 +5205,7 @@ describe("regression: current-task path normalization", () => {
   it("[codex-native-subagents] non-Trellis SubagentStart agents stay silent", () => {
     setupTaskRepo();
     writeProjectFile(path.join(".git", "HEAD"), "ref: refs/heads/main\n");
-    writeSessionContext("codex_parent-a", ".trellis/tasks/issue-106");
+    writeSessionContext("codex_parent-a", ".heap/tasks/issue-106");
     const injectSubagentContextScript = getSharedHookScripts().find(
       (hook) => hook.name === "inject-subagent-context.py",
     )?.content;
@@ -5219,9 +5234,9 @@ describe("regression: current-task path normalization", () => {
 
   it("[session-current-task] OpenCode resolver ignores legacy .current-task and uses plugin sessionID", () => {
     setupTaskRepo();
-    writeLegacyCurrentTask(".trellis/tasks/issue-106");
+    writeLegacyCurrentTask(".heap/tasks/issue-106");
     writeProjectFile(
-      path.join(".trellis", "tasks", "opencode-task", "task.json"),
+      path.join(".heap", "tasks", "opencode-task", "task.json"),
       JSON.stringify(
         {
           title: "OpenCode task",
@@ -5232,10 +5247,10 @@ describe("regression: current-task path normalization", () => {
       ),
     );
     writeProjectFile(
-      path.join(".trellis", ".runtime", "sessions", "opencode_oc-a.json"),
+      path.join(".heap", ".runtime", "sessions", "opencode_oc-a.json"),
       JSON.stringify(
         {
-          current_task: ".trellis/tasks/opencode-task",
+          current_task: ".heap/tasks/opencode-task",
           platform: "opencode",
         },
         null,
@@ -5254,7 +5269,7 @@ describe("regression: current-task path normalization", () => {
       sessionID: "oc-a",
     });
 
-    expect(active.taskPath).toBe(".trellis/tasks/opencode-task");
+    expect(active.taskPath).toBe(".heap/tasks/opencode-task");
     expect(active.source).toBe("session:opencode_oc-a");
     expect(active.stale).toBe(false);
   });
@@ -5268,7 +5283,7 @@ describe("regression: current-task path normalization", () => {
     // hijacked the resolver rather than helping it.
     setupTaskRepo();
     writeProjectFile(
-      path.join(".trellis", "tasks", "opencode-run-task", "task.json"),
+      path.join(".heap", "tasks", "opencode-run-task", "task.json"),
       JSON.stringify(
         {
           title: "OpenCode run task",
@@ -5280,10 +5295,10 @@ describe("regression: current-task path normalization", () => {
       ),
     );
     writeProjectFile(
-      path.join(".trellis", ".runtime", "sessions", "opencode_run-a.json"),
+      path.join(".heap", ".runtime", "sessions", "opencode_run-a.json"),
       JSON.stringify(
         {
-          current_task: ".trellis/tasks/opencode-run-task",
+          current_task: ".heap/tasks/opencode-run-task",
           platform: "opencode",
         },
         null,
@@ -5291,10 +5306,10 @@ describe("regression: current-task path normalization", () => {
       ),
     );
     writeProjectFile(
-      path.join(".trellis", ".runtime", "sessions", "opencode_oc-a.json"),
+      path.join(".heap", ".runtime", "sessions", "opencode_oc-a.json"),
       JSON.stringify(
         {
-          current_task: ".trellis/tasks/issue-106",
+          current_task: ".heap/tasks/issue-106",
           platform: "opencode",
         },
         null,
@@ -5310,7 +5325,7 @@ describe("regression: current-task path normalization", () => {
       });
 
       expect(active.source).toBe("session:opencode_oc-a");
-      expect(active.taskPath).toBe(".trellis/tasks/issue-106");
+      expect(active.taskPath).toBe(".heap/tasks/issue-106");
       expect(active.stale).toBe(false);
     } finally {
       if (previous === undefined) {
@@ -5364,7 +5379,7 @@ describe("regression: current-task path normalization", () => {
     ]);
     expect(codexPayload.suppressOutput).toBe(true);
     expect(codexPayload.systemMessage).toMatch(
-      /^Trellis context injected \(\d+ chars\)$/,
+      /^heap context injected \(\d+ chars\)$/,
     );
 
     for (const payload of [sharedPayload, codexPayload]) {
@@ -5376,7 +5391,7 @@ describe("regression: current-task path normalization", () => {
 
       const ctx = payload.hookSpecificOutput.additionalContext;
       expect(ctx.startsWith("<session-context>")).toBe(true);
-      expect(ctx).toContain("Trellis compact SessionStart context");
+      expect(ctx).toContain("heap compact SessionStart context");
       expect(ctx).toContain("<first-reply-notice>");
       expect(ctx).toContain("the user's current request");
       expect(ctx).toContain("the user message that triggered this reply");
@@ -5384,7 +5399,7 @@ describe("regression: current-task path normalization", () => {
       expect(ctx).toContain(
         "explicitly established project communication language",
       );
-      expect(ctx).toContain("Trellis SessionStart ✓");
+      expect(ctx).toContain("heap SessionStart ✓");
       expect(ctx).toContain("Continue directly with the user's request");
       expect(ctx).toContain(
         "must not alter the language used for the remainder of the response",
@@ -5395,7 +5410,7 @@ describe("regression: current-task path normalization", () => {
       );
       expect(
         ctx.indexOf("explicitly established project communication language"),
-      ).toBeLessThan(ctx.indexOf("Trellis SessionStart ✓"));
+      ).toBeLessThan(ctx.indexOf("heap SessionStart ✓"));
       expect(ctx.indexOf("<first-reply-notice>")).toBeLessThan(
         ctx.indexOf("<current-state>"),
       );
@@ -5428,7 +5443,7 @@ describe("regression: current-task path normalization", () => {
     const ctx = payload.hookSpecificOutput.additionalContext;
     expect(payload.hookSpecificOutput.hookEventName).toBe("SessionStart");
     expect(ctx.startsWith("<session-context>")).toBe(true);
-    expect(ctx).toContain("Trellis compact SessionStart context");
+    expect(ctx).toContain("heap compact SessionStart context");
     expect(ctx).toContain("Task context order for implementation/check");
     expect(ctx).toContain("design.md if present");
     expect(ctx).not.toContain("<sub-agent-notice>");
@@ -5453,7 +5468,7 @@ describe("regression: current-task path normalization", () => {
       "Copilot currently ignores sessionStart hook output",
     );
     expect(content).not.toContain("systemMessage");
-    expect(content).not.toContain("Trellis context injected");
+    expect(content).not.toContain("heap context injected");
     expect(content).not.toContain(firstReplyNoticeSentence);
   });
 
@@ -5494,7 +5509,7 @@ describe("regression: current-task path normalization", () => {
 
   it("[workflow-v2] shared session-start summarizes in-progress context without auto-dispatch approval", () => {
     setupTaskRepo();
-    writeSessionContext("claude_session-a", ".trellis/tasks/issue-106");
+    writeSessionContext("claude_session-a", ".heap/tasks/issue-106");
 
     writeProjectFile(
       path.join(".claude", "hooks", "session-start.py"),
@@ -5518,7 +5533,7 @@ describe("regression: current-task path normalization", () => {
 
   it("[trellis-hooks-env] runtime: shared hooks emit no additionalContext when TRELLIS_HOOKS=0", () => {
     setupTaskRepo();
-    writeSessionContext("claude_session-a", ".trellis/tasks/issue-106");
+    writeSessionContext("claude_session-a", ".heap/tasks/issue-106");
 
     const claudeSession = expectTemplateContent(
       claudeSessionStart,
@@ -5576,7 +5591,7 @@ describe("regression: current-task path normalization", () => {
 
   it("[session-current-task] OpenCode context layer normalizes backslash refs for downstream plugins", () => {
     setupTaskRepo();
-    writeSessionContext("opencode_oc-a", ".trellis\\tasks\\issue-106");
+    writeSessionContext("opencode_oc-a", ".heap\\tasks\\issue-106");
 
     const ctx = new TrellisContext(tmpDir) as TrellisContext & {
       getCurrentTask: (platformInput?: object | null) => string | null;
@@ -5584,10 +5599,10 @@ describe("regression: current-task path normalization", () => {
     };
 
     expect(ctx.getCurrentTask({ sessionID: "oc-a" })).toBe(
-      ".trellis/tasks/issue-106",
+      ".heap/tasks/issue-106",
     );
-    expect(ctx.resolveTaskDir(".trellis\\tasks\\issue-106")).toBe(
-      path.join(tmpDir, ".trellis", "tasks", "issue-106"),
+    expect(ctx.resolveTaskDir(".heap\\tasks\\issue-106")).toBe(
+      path.join(tmpDir, ".heap", "tasks", "issue-106"),
     );
   });
 
@@ -5599,7 +5614,7 @@ describe("regression: current-task path normalization", () => {
     output: string;
     status: number;
   } {
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     let output = "";
     let status = 0;
     try {
@@ -5623,7 +5638,7 @@ describe("regression: current-task path normalization", () => {
 
   it("[session-fallback] main CLI does not borrow a sole unrelated session", () => {
     setupTaskRepo();
-    writeSessionContext("codex_session_parent", ".trellis/tasks/issue-106");
+    writeSessionContext("codex_session_parent", ".heap/tasks/issue-106");
 
     const { output, status } = runTaskCurrent();
     expect(status).toBe(1);
@@ -5643,12 +5658,12 @@ describe("regression: current-task path normalization", () => {
 
   it("[session-fallback] multiple session files — refuses to guess, returns none", () => {
     setupTaskRepo();
-    writeSessionContext("codex_session_a", ".trellis/tasks/issue-106");
+    writeSessionContext("codex_session_a", ".heap/tasks/issue-106");
     writeProjectFile(
-      path.join(".trellis", "tasks", "other-task", "task.json"),
+      path.join(".heap", "tasks", "other-task", "task.json"),
       JSON.stringify({ title: "other", status: "in_progress" }, null, 2),
     );
-    writeSessionContext("codex_session_b", ".trellis/tasks/other-task");
+    writeSessionContext("codex_session_b", ".heap/tasks/other-task");
 
     const { output, status } = runTaskCurrent();
     expect(status).toBe(1);
@@ -5658,13 +5673,13 @@ describe("regression: current-task path normalization", () => {
 
   it("[session-fallback] explicit context-key match takes precedence over fallback", () => {
     setupTaskRepo();
-    writeSessionContext("codex_session_explicit", ".trellis/tasks/issue-106");
+    writeSessionContext("codex_session_explicit", ".heap/tasks/issue-106");
 
     const { output, status } = runTaskCurrent({
       TRELLIS_CONTEXT_ID: "codex_session_explicit",
     });
     expect(status).toBe(0);
-    expect(output).toContain("Current task: .trellis/tasks/issue-106");
+    expect(output).toContain("Current task: .heap/tasks/issue-106");
     // Source should be "session:" (precise match), not "session-fallback:"
     expect(output).toContain("Source: session:codex_session_explicit");
     expect(output).not.toContain("session-fallback");
@@ -5672,10 +5687,10 @@ describe("regression: current-task path normalization", () => {
 
   it("[issue #469] finish removes only the exact matched session file", () => {
     setupTaskRepo();
-    writeSessionContext("codex_exact", ".trellis/tasks/issue-106");
-    writeSessionContext("codex_thread_sibling", ".trellis/tasks/issue-106");
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
-    const sessionsDir = path.join(tmpDir, ".trellis", ".runtime", "sessions");
+    writeSessionContext("codex_exact", ".heap/tasks/issue-106");
+    writeSessionContext("codex_thread_sibling", ".heap/tasks/issue-106");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
+    const sessionsDir = path.join(tmpDir, ".heap", ".runtime", "sessions");
 
     const output = execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} finish`,
@@ -5697,11 +5712,11 @@ describe("regression: current-task path normalization", () => {
 
   it("[issue #469] finish preserves a sole unmatched session file", () => {
     setupTaskRepo();
-    writeSessionContext("codex_previous-thread", ".trellis/tasks/issue-106");
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    writeSessionContext("codex_previous-thread", ".heap/tasks/issue-106");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const fallbackPath = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       ".runtime",
       "sessions",
       "codex_previous-thread.json",
@@ -5728,10 +5743,10 @@ describe("regression: current-task path normalization", () => {
 
   it("[issue #469] finish deletes nothing when fallback resolution is ambiguous", () => {
     setupTaskRepo();
-    writeSessionContext("codex_thread_a", ".trellis/tasks/issue-106");
-    writeSessionContext("codex_thread_b", ".trellis/tasks/issue-106");
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
-    const sessionsDir = path.join(tmpDir, ".trellis", ".runtime", "sessions");
+    writeSessionContext("codex_thread_a", ".heap/tasks/issue-106");
+    writeSessionContext("codex_thread_b", ".heap/tasks/issue-106");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
+    const sessionsDir = path.join(tmpDir, ".heap", ".runtime", "sessions");
 
     const output = execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} finish`,
@@ -5754,12 +5769,12 @@ describe("regression: current-task path normalization", () => {
   it("[issue #469] finish preserves a malformed exact session when another session exists", () => {
     setupTaskRepo();
     writeProjectFile(
-      path.join(".trellis", ".runtime", "sessions", "codex_malformed.json"),
+      path.join(".heap", ".runtime", "sessions", "codex_malformed.json"),
       "{",
     );
-    writeSessionContext("codex_other", ".trellis/tasks/issue-106");
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
-    const sessionsDir = path.join(tmpDir, ".trellis", ".runtime", "sessions");
+    writeSessionContext("codex_other", ".heap/tasks/issue-106");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
+    const sessionsDir = path.join(tmpDir, ".heap", ".runtime", "sessions");
 
     const output = execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} finish`,
@@ -5785,13 +5800,13 @@ describe("regression: current-task path normalization", () => {
     // not UTF-8 raised straight out of a read whose whole contract is to
     // return None, and the hook path failed instead of degrading.
     setupTaskRepo();
-    const sessionsDir = path.join(tmpDir, ".trellis", ".runtime", "sessions");
+    const sessionsDir = path.join(tmpDir, ".heap", ".runtime", "sessions");
     fs.mkdirSync(sessionsDir, { recursive: true });
     fs.writeFileSync(
       path.join(sessionsDir, "codex_binary.json"),
       Buffer.from([0x7b, 0x22, 0xff, 0x22, 0x7d]),
     );
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
 
     const proc = spawnSync(pythonCmd, [taskScriptPath, "finish"], {
       cwd: tmpDir,
@@ -5814,7 +5829,7 @@ describe("regression: current-task path normalization", () => {
 
   function writeWorkflowStateHook(): void {
     writeProjectFile(
-      path.join(".trellis", "hooks", "inject-workflow-state.py"),
+      path.join(".heap", "hooks", "inject-workflow-state.py"),
       expectTemplateContent(injectWorkflowStateScript, "inject-workflow-state"),
     );
   }
@@ -5822,7 +5837,7 @@ describe("regression: current-task path normalization", () => {
   function setStatus(status: string): void {
     const taskJsonPath = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       "tasks",
       "issue-106",
       "task.json",
@@ -5835,7 +5850,7 @@ describe("regression: current-task path normalization", () => {
   }
 
   function writeWorkflowMd(body: string): void {
-    writeProjectFile(path.join(".trellis", "workflow.md"), body);
+    writeProjectFile(path.join(".heap", "workflow.md"), body);
   }
 
   function runInjectWorkflowState(cwdOverride?: string): string {
@@ -5847,14 +5862,14 @@ describe("regression: current-task path normalization", () => {
 
   function runInjectWorkflowStateWithInput(inputData: object): string {
     return runPython(
-      path.join(".trellis", "hooks", "inject-workflow-state.py"),
+      path.join(".heap", "hooks", "inject-workflow-state.py"),
       JSON.stringify(inputData),
     );
   }
 
   it("[workflow-state] missing/empty workflow.md degrades to generic line (post-R5: no fallback dict)", () => {
     setupTaskRepo();
-    writeSessionContext("session_workflow-a", ".trellis/tasks/issue-106");
+    writeSessionContext("session_workflow-a", ".heap/tasks/issue-106");
     writeWorkflowStateHook();
     // overwrite workflow.md with empty content (no tag blocks). After
     // v0.5.0-rc.0 the fallback dict was removed — the hook now degrades
@@ -5880,7 +5895,7 @@ describe("regression: current-task path normalization", () => {
 
   it("[workflow-state] in_progress tag in workflow.md mentions Phase 3.4 commit (R1 invariant)", () => {
     setupTaskRepo();
-    writeSessionContext("session_workflow-a", ".trellis/tasks/issue-106");
+    writeSessionContext("session_workflow-a", ".heap/tasks/issue-106");
     writeWorkflowStateHook();
     // Write a workflow.md containing only the in_progress tag with the
     // canonical Phase 3.4 commit reminder. This guards against future
@@ -5901,7 +5916,7 @@ describe("regression: current-task path normalization", () => {
 
   it("[workflow-state] workflow.md tag overrides hardcoded fallback", () => {
     setupTaskRepo();
-    writeSessionContext("session_workflow-a", ".trellis/tasks/issue-106");
+    writeSessionContext("session_workflow-a", ".heap/tasks/issue-106");
     writeWorkflowStateHook();
     writeWorkflowMd(
       "[workflow-state:in_progress]\nCUSTOM BODY from workflow.md\n[/workflow-state:in_progress]\n",
@@ -5949,7 +5964,7 @@ describe("regression: current-task path normalization", () => {
 
   it("[workflow-state] custom status with hyphen matches via regex", () => {
     setupTaskRepo();
-    writeSessionContext("session_workflow-a", ".trellis/tasks/issue-106");
+    writeSessionContext("session_workflow-a", ".heap/tasks/issue-106");
     writeWorkflowStateHook();
     setStatus("in-review");
     writeWorkflowMd(
@@ -5969,7 +5984,7 @@ describe("regression: current-task path normalization", () => {
 
   it("[workflow-state] unknown status with no tag emits generic fallback, not silent", () => {
     setupTaskRepo();
-    writeSessionContext("session_workflow-a", ".trellis/tasks/issue-106");
+    writeSessionContext("session_workflow-a", ".heap/tasks/issue-106");
     writeWorkflowStateHook();
     setStatus("weirdstate");
     writeWorkflowMd("# no matching tags\n");
@@ -5987,9 +6002,9 @@ describe("regression: current-task path normalization", () => {
     );
   });
 
-  it("[workflow-state] CWD drift: hook finds .trellis/ when invoked from subdirectory", () => {
+  it("[workflow-state] CWD drift: hook finds .heap/ when invoked from subdirectory", () => {
     setupTaskRepo();
-    writeSessionContext("session_workflow-a", ".trellis/tasks/issue-106");
+    writeSessionContext("session_workflow-a", ".heap/tasks/issue-106");
     writeWorkflowStateHook();
     // Create a subdirectory and invoke hook with that CWD
     const subDir = path.join(tmpDir, "packages", "cli");
@@ -6005,17 +6020,17 @@ describe("regression: current-task path normalization", () => {
 
   it("[workflow-state] no_task breadcrumb emitted when no session active task exists", () => {
     writeTrellisScripts();
-    writeProjectFile(path.join(".trellis", ".developer"), "name=test\n");
+    writeProjectFile(path.join(".heap", ".developer"), "name=test\n");
     // Post-R5: breadcrumb body is read exclusively from workflow.md tag
     // blocks. Provide a minimal no_task tag so the test can assert the
     // routing to trellis-brainstorm content surfaces.
     writeProjectFile(
-      path.join(".trellis", "workflow.md"),
+      path.join(".heap", "workflow.md"),
       "[workflow-state:no_task]\n" +
         "No active task. Load `trellis-brainstorm` skill to start.\n" +
         "[/workflow-state:no_task]\n",
     );
-    writeLegacyCurrentTask(".trellis/tasks/issue-106");
+    writeLegacyCurrentTask(".heap/tasks/issue-106");
     writeWorkflowStateHook();
     // Legacy repo-global state must not suppress the session no_task breadcrumb.
     const output = runInjectWorkflowState();
@@ -6033,7 +6048,7 @@ describe("regression: current-task path normalization", () => {
 
   it("reports task_error when task.json is malformed", () => {
     setupTaskRepo();
-    writeSessionContext("session_workflow-a", ".trellis/tasks/issue-106");
+    writeSessionContext("session_workflow-a", ".heap/tasks/issue-106");
     writeWorkflowStateHook();
     writeWorkflowMd(
       "[workflow-state:no_task]\n" +
@@ -6044,7 +6059,7 @@ describe("regression: current-task path normalization", () => {
         "[/workflow-state:task_error]\n",
     );
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "task.json"),
+      path.join(".heap", "tasks", "issue-106", "task.json"),
       "{not-json\n",
     );
 
@@ -6060,13 +6075,13 @@ describe("regression: current-task path normalization", () => {
 
   it("reports task_error when task.json has no usable status", () => {
     setupTaskRepo();
-    writeSessionContext("session_workflow-a", ".trellis/tasks/issue-106");
+    writeSessionContext("session_workflow-a", ".heap/tasks/issue-106");
     writeWorkflowStateHook();
     writeWorkflowMd(
       "[workflow-state:no_task]\nNo active task.\n[/workflow-state:no_task]\n",
     );
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "task.json"),
+      path.join(".heap", "tasks", "issue-106", "task.json"),
       JSON.stringify({ title: "Missing status" }),
     );
 
@@ -6082,13 +6097,13 @@ describe("regression: current-task path normalization", () => {
 
   it("reports task_error when task.json is not an object", () => {
     setupTaskRepo();
-    writeSessionContext("session_workflow-a", ".trellis/tasks/issue-106");
+    writeSessionContext("session_workflow-a", ".heap/tasks/issue-106");
     writeWorkflowStateHook();
     writeWorkflowMd(
       "[workflow-state:task_error]\nRepair the active task record before continuing.\n[/workflow-state:task_error]\n",
     );
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "task.json"),
+      path.join(".heap", "tasks", "issue-106", "task.json"),
       "[]",
     );
 
@@ -6127,11 +6142,11 @@ describe("regression: current-task path normalization", () => {
     );
   });
 
-  it("[workflow-state] silent exit 0 when not a Trellis project (no .trellis/ dir)", () => {
-    // No .trellis/ at all — hook should silently exit
+  it("[workflow-state] silent exit 0 when not a Trellis project (no .heap/ dir)", () => {
+    // No .heap/ at all — hook should silently exit
     writeWorkflowStateHook();
-    fs.rmSync(path.join(tmpDir, ".trellis"), { recursive: true, force: true });
-    fs.mkdirSync(path.join(tmpDir, ".trellis", "hooks"), { recursive: true });
+    fs.rmSync(path.join(tmpDir, ".heap"), { recursive: true, force: true });
+    fs.mkdirSync(path.join(tmpDir, ".heap", "hooks"), { recursive: true });
     fs.copyFileSync(
       path.join(
         __dirname,
@@ -6141,10 +6156,10 @@ describe("regression: current-task path normalization", () => {
         "shared-hooks",
         "inject-workflow-state.py",
       ),
-      path.join(tmpDir, ".trellis", "hooks", "inject-workflow-state.py"),
+      path.join(tmpDir, ".heap", "hooks", "inject-workflow-state.py"),
     );
-    // Now .trellis/ exists only as a parent for the hook script — need to move
-    // the hook out of .trellis/ so root-finding fails. Use a fully separate dir.
+    // Now .heap/ exists only as a parent for the hook script — need to move
+    // the hook out of .heap/ so root-finding fails. Use a fully separate dir.
     const nonTrellisDir = fs.mkdtempSync(
       path.join(os.tmpdir(), "non-trellis-"),
     );
@@ -6178,7 +6193,7 @@ describe("regression: current-task path normalization", () => {
 
     const hookPath = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       "hooks",
       "inject-workflow-state.py",
     );
@@ -6229,13 +6244,13 @@ describe("regression: current-task path normalization", () => {
 
   it("[workflow-v2] task.py create does NOT write legacy current_phase / next_action fields", () => {
     setupTaskRepo();
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} create "dummy task" --description "regression fixture" --slug dummy-task --assignee test-dev`,
       { cwd: tmpDir, encoding: "utf-8" },
     );
     // Locate the newly created task dir
-    const tasksDir = path.join(tmpDir, ".trellis", "tasks");
+    const tasksDir = path.join(tmpDir, ".heap", "tasks");
     const newDirs = fs
       .readdirSync(tasksDir)
       .filter((d) => d.includes("dummy-task"));
@@ -6256,12 +6271,12 @@ describe("regression: current-task path normalization", () => {
   it("[init-context-removal] task.py create does NOT seed jsonl when no sub-agent platform configured", () => {
     setupTaskRepo();
     // setupTaskRepo does not create any .{platform}/ dir → agent-less mode
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} create "plain task" --description "regression fixture" --slug plain-task --assignee test-dev`,
       { cwd: tmpDir, encoding: "utf-8" },
     );
-    const tasksDir = path.join(tmpDir, ".trellis", "tasks");
+    const tasksDir = path.join(tmpDir, ".heap", "tasks");
     const newDirs = fs
       .readdirSync(tasksDir)
       .filter((d) => d.includes("plain-task"));
@@ -6275,13 +6290,13 @@ describe("regression: current-task path normalization", () => {
     setupTaskRepo();
     // Simulate a Claude Code install
     fs.mkdirSync(path.join(tmpDir, ".claude"), { recursive: true });
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const output = execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} create "seeded task" --description "regression fixture" --slug seeded-task --assignee test-dev`,
       { cwd: tmpDir, encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] },
     );
     expect(output).toBeDefined();
-    const tasksDir = path.join(tmpDir, ".trellis", "tasks");
+    const tasksDir = path.join(tmpDir, ".heap", "tasks");
     const newDirs = fs
       .readdirSync(tasksDir)
       .filter((d) => d.includes("seeded-task"));
@@ -6300,7 +6315,7 @@ describe("regression: current-task path normalization", () => {
   it("[validation-preflight] task.py create prints jsonl curation instructions instead of writing them into the files", () => {
     setupTaskRepo();
     fs.mkdirSync(path.join(tmpDir, ".claude"), { recursive: true });
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const result = spawnSync(
       pythonCmd,
       [
@@ -6328,7 +6343,7 @@ describe("regression: current-task path normalization", () => {
     setupTaskRepo();
     fs.mkdirSync(path.join(tmpDir, ".codex"), { recursive: true });
     writeConfigYaml("codex:\n  dispatch_mode: inline\n");
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} create "codex inline task" --description "regression fixture" --slug codex-inline-task --assignee test-dev`,
       { cwd: tmpDir, encoding: "utf-8" },
@@ -6336,10 +6351,10 @@ describe("regression: current-task path normalization", () => {
 
     const taskDir = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       "tasks",
       fs
-        .readdirSync(path.join(tmpDir, ".trellis", "tasks"))
+        .readdirSync(path.join(tmpDir, ".heap", "tasks"))
         .find((d) => d.includes("codex-inline-task")) as string,
     );
     expect(fs.existsSync(path.join(taskDir, "implement.jsonl"))).toBe(false);
@@ -6350,10 +6365,10 @@ describe("regression: current-task path normalization", () => {
     setupTaskRepo();
     fs.mkdirSync(path.join(tmpDir, ".codex"), { recursive: true });
     writeProjectFile(
-      path.join(".trellis", "config.yaml"),
+      path.join(".heap", "config.yaml"),
       "codex:\n  dispatch_mode: sub-agent  # opt into trellis-* sub-agents\n",
     );
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} create "codex subagent task" --description "regression fixture" --slug codex-subagent-task --assignee test-dev`,
       { cwd: tmpDir, encoding: "utf-8" },
@@ -6361,10 +6376,10 @@ describe("regression: current-task path normalization", () => {
 
     const taskDir = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       "tasks",
       fs
-        .readdirSync(path.join(tmpDir, ".trellis", "tasks"))
+        .readdirSync(path.join(tmpDir, ".heap", "tasks"))
         .find((d) => d.includes("codex-subagent-task")) as string,
     );
     for (const jsonlName of ["implement.jsonl", "check.jsonl"]) {
@@ -6376,12 +6391,12 @@ describe("regression: current-task path normalization", () => {
 
   it("[init-context-removal] task.py init-context is deprecated with clear pointer to planning artifacts", () => {
     setupTaskRepo();
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     let threw = false;
     let stderr = "";
     try {
       execSync(
-        `${pythonCmd} ${JSON.stringify(taskScriptPath)} init-context .trellis/tasks/issue-106 fullstack`,
+        `${pythonCmd} ${JSON.stringify(taskScriptPath)} init-context .heap/tasks/issue-106 fullstack`,
         { cwd: tmpDir, encoding: "utf-8" },
       );
     } catch (err) {
@@ -6438,16 +6453,16 @@ print(len(entries))
   it("[#573] task.py validate fails for a freshly created task until manifests are curated", () => {
     setupTaskRepo();
     fs.mkdirSync(path.join(tmpDir, ".claude"), { recursive: true });
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} create "seed-only" --description "regression fixture" --slug seed-only-task --assignee test-dev`,
       { cwd: tmpDir, encoding: "utf-8" },
     );
     const taskDir = fs
-      .readdirSync(path.join(tmpDir, ".trellis", "tasks"))
+      .readdirSync(path.join(tmpDir, ".heap", "tasks"))
       .find((d) => d.includes("seed-only-task"));
     expect(taskDir).toBeDefined();
-    const relTaskDir = path.posix.join(".trellis", "tasks", taskDir as string);
+    const relTaskDir = path.posix.join(".heap", "tasks", taskDir as string);
 
     const result = spawnSync(
       pythonCmd,
@@ -6471,14 +6486,14 @@ print(len(entries))
     // Curated row for the manifest not under test: an empty manifest is
     // itself an error since #573, which would obscure the count under test.
     const curatedRow =
-      '{"file":".trellis/spec/guides/index.md","reason":"guideline"}\n';
+      '{"file":".heap/spec/guides/index.md","reason":"guideline"}\n';
 
     function validateWith(
       implementContent: string,
       checkContent: string,
     ): ReturnType<typeof spawnSync> {
       setupTaskRepo();
-      const taskDir = path.join(tmpDir, ".trellis", "tasks", "issue-106");
+      const taskDir = path.join(tmpDir, ".heap", "tasks", "issue-106");
       fs.writeFileSync(
         path.join(taskDir, "implement.jsonl"),
         implementContent,
@@ -6489,10 +6504,10 @@ print(len(entries))
         checkContent,
         "utf-8",
       );
-      const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+      const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
       return spawnSync(
         pythonCmd,
-        [taskScriptPath, "validate", ".trellis/tasks/issue-106"],
+        [taskScriptPath, "validate", ".heap/tasks/issue-106"],
         { cwd: tmpDir, encoding: "utf-8", env: sessionEnv() },
       );
     }
@@ -6538,15 +6553,15 @@ print(len(entries))
 
     it("passes for curated entries pointing at real files", () => {
       setupTaskRepo();
-      const taskDir = path.join(tmpDir, ".trellis", "tasks", "issue-106");
+      const taskDir = path.join(tmpDir, ".heap", "tasks", "issue-106");
       const curated =
-        '{"file":".trellis/spec/guides/index.md","reason":"guideline"}\n';
+        '{"file":".heap/spec/guides/index.md","reason":"guideline"}\n';
       fs.writeFileSync(path.join(taskDir, "implement.jsonl"), curated, "utf-8");
       fs.writeFileSync(path.join(taskDir, "check.jsonl"), curated, "utf-8");
-      const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+      const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
       const result = spawnSync(
         pythonCmd,
-        [taskScriptPath, "validate", ".trellis/tasks/issue-106"],
+        [taskScriptPath, "validate", ".heap/tasks/issue-106"],
         { cwd: tmpDir, encoding: "utf-8", env: sessionEnv() },
       );
       expect(result.status).toBe(0);
@@ -6577,29 +6592,29 @@ print(len(entries))
       // Same wrong-shape rows as the validate case above — list-context is a
       // read-only listing, so it skips them and still lists curated entries.
       setupTaskRepo();
-      const taskDir = path.join(tmpDir, ".trellis", "tasks", "issue-106");
+      const taskDir = path.join(tmpDir, ".heap", "tasks", "issue-106");
       fs.writeFileSync(
         path.join(taskDir, "implement.jsonl"),
-        '"just a string"\n[1, 2]\nnull\n{"file":".trellis/spec/guides/index.md","reason":"guideline"}\n',
+        '"just a string"\n[1, 2]\nnull\n{"file":".heap/spec/guides/index.md","reason":"guideline"}\n',
         "utf-8",
       );
       fs.writeFileSync(path.join(taskDir, "check.jsonl"), "", "utf-8");
-      const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+      const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
       const result = spawnSync(
         pythonCmd,
-        [taskScriptPath, "list-context", ".trellis/tasks/issue-106"],
+        [taskScriptPath, "list-context", ".heap/tasks/issue-106"],
         { cwd: tmpDir, encoding: "utf-8", env: sessionEnv() },
       );
       expect(result.status).toBe(0);
       expect(result.stderr).not.toContain("Traceback");
-      expect(result.stdout).toContain(".trellis/spec/guides/index.md");
+      expect(result.stdout).toContain(".heap/spec/guides/index.md");
     });
 
     it("rejects a placeholder row inside an archived task", () => {
       setupTaskRepo();
       const archivedDir = path.join(
         tmpDir,
-        ".trellis",
+        ".heap",
         "tasks",
         "archive",
         "2026-07",
@@ -6616,13 +6631,13 @@ print(len(entries))
         "utf-8",
       );
       fs.writeFileSync(path.join(archivedDir, "check.jsonl"), "", "utf-8");
-      const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+      const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
       const result = spawnSync(
         pythonCmd,
         [
           taskScriptPath,
           "validate",
-          ".trellis/tasks/archive/2026-07/07-01-archived-task",
+          ".heap/tasks/archive/2026-07/07-01-archived-task",
         ],
         { cwd: tmpDir, encoding: "utf-8", env: sessionEnv() },
       );
@@ -6633,10 +6648,10 @@ print(len(entries))
 
   describe("[#573] task.py start seed-only context gate", () => {
     const curatedRow =
-      '{"file":".trellis/spec/guides/index.md","reason":"guideline"}\n';
+      '{"file":".heap/spec/guides/index.md","reason":"guideline"}\n';
 
     function writeManifests(implement: string | null, check: string | null): void {
-      const taskDir = path.join(tmpDir, ".trellis", "tasks", "issue-106");
+      const taskDir = path.join(tmpDir, ".heap", "tasks", "issue-106");
       if (implement !== null) {
         fs.writeFileSync(path.join(taskDir, "implement.jsonl"), implement, "utf-8");
       }
@@ -6646,10 +6661,10 @@ print(len(entries))
     }
 
     function runStart(...extra: string[]): ReturnType<typeof spawnSync> {
-      const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+      const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
       return spawnSync(
         pythonCmd,
-        [taskScriptPath, "start", ".trellis/tasks/issue-106", ...extra],
+        [taskScriptPath, "start", ".heap/tasks/issue-106", ...extra],
         {
           cwd: tmpDir,
           encoding: "utf-8",
@@ -6709,16 +6724,16 @@ print(len(entries))
   it("[init-context-removal] task.py list-context prints 'no curated entries yet' for uncurated jsonl", () => {
     setupTaskRepo();
     fs.mkdirSync(path.join(tmpDir, ".claude"), { recursive: true });
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} create "seed-list" --description "regression fixture" --slug seed-list-task --assignee test-dev`,
       { cwd: tmpDir, encoding: "utf-8" },
     );
     const taskDir = fs
-      .readdirSync(path.join(tmpDir, ".trellis", "tasks"))
+      .readdirSync(path.join(tmpDir, ".heap", "tasks"))
       .find((d) => d.includes("seed-list-task"));
     expect(taskDir).toBeDefined();
-    const relTaskDir = path.posix.join(".trellis", "tasks", taskDir as string);
+    const relTaskDir = path.posix.join(".heap", "tasks", taskDir as string);
 
     const result = execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} list-context ${relTaskDir}`,
@@ -7002,15 +7017,15 @@ print(len(entries))
 
   it("[workflow-v2] get_context.py --mode phase returns compact Phase Index only", () => {
     writeTrellisScripts();
-    writeProjectFile(path.join(".trellis", ".developer"), "name=test\n");
+    writeProjectFile(path.join(".heap", ".developer"), "name=test\n");
     writeProjectFile(
-      path.join(".trellis", "workflow.md"),
+      path.join(".heap", "workflow.md"),
       templateWorkflowMd(),
     );
 
     const contextScript = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       "scripts",
       "get_context.py",
     );
@@ -7030,9 +7045,9 @@ print(len(entries))
 
   it("[workflow-v2] --mode phase --platform codex (sub-agent mode) filters out generic before-dev routing", () => {
     writeTrellisScripts();
-    writeProjectFile(path.join(".trellis", ".developer"), "name=test\n");
+    writeProjectFile(path.join(".heap", ".developer"), "name=test\n");
     writeProjectFile(
-      path.join(".trellis", "workflow.md"),
+      path.join(".heap", "workflow.md"),
       templateWorkflowMd(),
     );
     // Codex defaults to inline since 0.5.9; opt into sub-agent dispatch
@@ -7041,7 +7056,7 @@ print(len(entries))
 
     const contextScript = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       "scripts",
       "get_context.py",
     );
@@ -7059,14 +7074,14 @@ print(len(entries))
 
   it("[workflow-v2] step 2.1 for Codex describes native hook injection with child-side fallback", () => {
     writeTrellisScripts();
-    writeProjectFile(path.join(".trellis", ".developer"), "name=test\n");
+    writeProjectFile(path.join(".heap", ".developer"), "name=test\n");
     writeProjectFile(
-      path.join(".trellis", "workflow.md"),
+      path.join(".heap", "workflow.md"),
       templateWorkflowMd(),
     );
     const contextScript = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       "scripts",
       "get_context.py",
     );
@@ -7089,15 +7104,15 @@ print(len(entries))
     // Symmetric to the codex filter test: agent-less platforms MUST still
     // see `trellis-before-dev` because they write code in the main session.
     writeTrellisScripts();
-    writeProjectFile(path.join(".trellis", ".developer"), "name=test\n");
+    writeProjectFile(path.join(".heap", ".developer"), "name=test\n");
     writeProjectFile(
-      path.join(".trellis", "workflow.md"),
+      path.join(".heap", "workflow.md"),
       templateWorkflowMd(),
     );
 
     const contextScript = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       "scripts",
       "get_context.py",
     );
@@ -7116,9 +7131,9 @@ print(len(entries))
 
   it("[workflow-v2] session-start.py <trellis-workflow> block contains compact Phase Index", () => {
     writeTrellisScripts();
-    writeProjectFile(path.join(".trellis", ".developer"), "name=test\n");
+    writeProjectFile(path.join(".heap", ".developer"), "name=test\n");
     writeProjectFile(
-      path.join(".trellis", "workflow.md"),
+      path.join(".heap", "workflow.md"),
       templateWorkflowMd(),
     );
     writeProjectFile(
@@ -7155,19 +7170,19 @@ print(len(entries))
 
   it("[workflow-v2] session-start.py <guidelines> block lists context order and spec paths", () => {
     writeTrellisScripts();
-    writeProjectFile(path.join(".trellis", ".developer"), "name=test\n");
+    writeProjectFile(path.join(".heap", ".developer"), "name=test\n");
     writeProjectFile(
-      path.join(".trellis", "workflow.md"),
+      path.join(".heap", "workflow.md"),
       templateWorkflowMd(),
     );
     // Guides are no longer inlined in compact SessionStart.
     writeProjectFile(
-      path.join(".trellis", "spec", "guides", "index.md"),
+      path.join(".heap", "spec", "guides", "index.md"),
       "# Thinking Guides\n\nGUIDES_INLINE_MARKER\n",
     );
     // Package index — must be paths-only (content should NOT appear)
     writeProjectFile(
-      path.join(".trellis", "spec", "cli", "backend", "index.md"),
+      path.join(".heap", "spec", "cli", "backend", "index.md"),
       "# Backend\n\nBACKEND_INDEX_CONTENT_SHOULD_NOT_APPEAR\n",
     );
     writeProjectFile(
@@ -7190,7 +7205,7 @@ print(len(entries))
 
     expect(guidelinesBlock).toContain("Task context order");
     expect(guidelinesBlock).not.toContain("GUIDES_INLINE_MARKER");
-    expect(guidelinesBlock).toContain(".trellis/spec/cli/backend/index.md");
+    expect(guidelinesBlock).toContain(".heap/spec/cli/backend/index.md");
     expect(guidelinesBlock).not.toContain(
       "BACKEND_INDEX_CONTENT_SHOULD_NOT_APPEAR",
     );
@@ -7209,14 +7224,14 @@ print(len(entries))
     )?.content;
 
     writeTrellisScripts();
-    writeProjectFile(path.join(".trellis", ".developer"), "name=test\n");
-    writeProjectFile(path.join(".trellis", "workflow.md"), "# Minimal\n");
+    writeProjectFile(path.join(".heap", ".developer"), "name=test\n");
+    writeProjectFile(path.join(".heap", "workflow.md"), "# Minimal\n");
     // Session active task WITHOUT current_phase field (post-migration state)
     writeProjectFile(
-      path.join(".trellis", ".runtime", "sessions", "claude_phase-a.json"),
+      path.join(".heap", ".runtime", "sessions", "claude_phase-a.json"),
       JSON.stringify(
         {
-          current_task: ".trellis/tasks/issue-106",
+          current_task: ".heap/tasks/issue-106",
           platform: "claude",
         },
         null,
@@ -7224,7 +7239,7 @@ print(len(entries))
       ),
     );
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "task.json"),
+      path.join(".heap", "tasks", "issue-106", "task.json"),
       JSON.stringify(
         {
           id: "issue-106",
@@ -7237,11 +7252,11 @@ print(len(entries))
       ),
     );
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "prd.md"),
+      path.join(".heap", "tasks", "issue-106", "prd.md"),
       "# PRD\n",
     );
     writeProjectFile(
-      path.join(".trellis", "tasks", "issue-106", "implement.jsonl"),
+      path.join(".heap", "tasks", "issue-106", "implement.jsonl"),
       '{"file":"src/example.ts","reason":"spec"}\n',
     );
     writeProjectFile(
@@ -7267,7 +7282,7 @@ print(len(entries))
     // Assert task.json is NOT modified with current_phase
     const taskJson = JSON.parse(
       fs.readFileSync(
-        path.join(tmpDir, ".trellis", "tasks", "issue-106", "task.json"),
+        path.join(tmpDir, ".heap", "tasks", "issue-106", "task.json"),
         "utf-8",
       ),
     ) as Record<string, unknown>;
@@ -7302,15 +7317,15 @@ print(len(entries))
   }
 
   function writeConfigYaml(content: string): void {
-    writeProjectFile(path.join(".trellis", "config.yaml"), content);
+    writeProjectFile(path.join(".heap", "config.yaml"), content);
   }
 
   it("[issue-codex-dispatch-mode] codex breadcrumb defaults to native auto dispatch when config absent", () => {
     setupTaskRepo();
-    writeSessionContext("codex_workflow-a", ".trellis/tasks/issue-106");
+    writeSessionContext("codex_workflow-a", ".heap/tasks/issue-106");
     const codexHookPath = writeCodexInjectHook();
     writeProjectFile(
-      path.join(".trellis", "workflow.md"),
+      path.join(".heap", "workflow.md"),
       "[workflow-state:in_progress]\n" +
         "DISPATCH the trellis-implement / trellis-check sub-agents.\n" +
         "[/workflow-state:in_progress]\n" +
@@ -7332,10 +7347,10 @@ print(len(entries))
 
   it("[issue-codex-dispatch-mode] codex breadcrumb routes to plain status when codex.dispatch_mode=sub-agent", () => {
     setupTaskRepo();
-    writeSessionContext("codex_workflow-a", ".trellis/tasks/issue-106");
+    writeSessionContext("codex_workflow-a", ".heap/tasks/issue-106");
     const codexHookPath = writeCodexInjectHook();
     writeProjectFile(
-      path.join(".trellis", "workflow.md"),
+      path.join(".heap", "workflow.md"),
       "[workflow-state:in_progress]\n" +
         "DISPATCH the trellis-implement / trellis-check sub-agents.\n" +
         "[/workflow-state:in_progress]\n" +
@@ -7358,10 +7373,10 @@ print(len(entries))
 
   it("[issue-codex-dispatch-mode] codex breadcrumb routes to inline tag when codex.dispatch_mode=inline", () => {
     setupTaskRepo();
-    writeSessionContext("codex_workflow-a", ".trellis/tasks/issue-106");
+    writeSessionContext("codex_workflow-a", ".heap/tasks/issue-106");
     const codexHookPath = writeCodexInjectHook();
     writeProjectFile(
-      path.join(".trellis", "workflow.md"),
+      path.join(".heap", "workflow.md"),
       "[workflow-state:in_progress]\n" +
         "DISPATCH the trellis-implement / trellis-check sub-agents.\n" +
         "[/workflow-state:in_progress]\n" +
@@ -7385,7 +7400,7 @@ print(len(entries))
 
   it("[issue-codex-dispatch-mode] non-codex platform ignores codex.dispatch_mode=inline", () => {
     setupTaskRepo();
-    writeSessionContext("claude_workflow-a", ".trellis/tasks/issue-106");
+    writeSessionContext("claude_workflow-a", ".heap/tasks/issue-106");
     // Hook installed under .claude/ — _detect_platform returns "claude".
     const claudeHookPath = path.join(
       ".claude",
@@ -7397,7 +7412,7 @@ print(len(entries))
       expectTemplateContent(injectWorkflowStateScript, "inject-workflow-state"),
     );
     writeProjectFile(
-      path.join(".trellis", "workflow.md"),
+      path.join(".heap", "workflow.md"),
       "[workflow-state:in_progress]\n" +
         "DISPATCH the trellis-implement / trellis-check sub-agents.\n" +
         "[/workflow-state:in_progress]\n" +
@@ -7420,16 +7435,16 @@ print(len(entries))
 
   it("[issue-codex-dispatch-mode] get_context.py --platform codex swaps to inline block content", () => {
     writeTrellisScripts();
-    writeProjectFile(path.join(".trellis", ".developer"), "name=test\n");
+    writeProjectFile(path.join(".heap", ".developer"), "name=test\n");
     writeProjectFile(
-      path.join(".trellis", "workflow.md"),
+      path.join(".heap", "workflow.md"),
       templateWorkflowMd(),
     );
     writeConfigYaml("codex:\n  dispatch_mode: inline\n");
 
     const contextScript = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       "scripts",
       "get_context.py",
     );
@@ -7452,7 +7467,7 @@ print(len(entries))
     // rather than retesting an inline copy.
     writeTrellisScripts();
     writeProjectFile(
-      path.join(".trellis", "hooks", "inject-workflow-state.py"),
+      path.join(".heap", "hooks", "inject-workflow-state.py"),
       expectTemplateContent(injectWorkflowStateScript, "inject-workflow-state"),
     );
     const probePath = path.join(tmpDir, "probe_breadcrumb.py");
@@ -7462,7 +7477,7 @@ print(len(entries))
         "import importlib.util, json, sys",
         "from pathlib import Path",
         `hook_path = Path(${JSON.stringify(
-          path.join(tmpDir, ".trellis", "hooks", "inject-workflow-state.py"),
+          path.join(tmpDir, ".heap", "hooks", "inject-workflow-state.py"),
         )})`,
         "spec = importlib.util.spec_from_file_location('iws', hook_path)",
         "mod = importlib.util.module_from_spec(spec)",
@@ -7507,7 +7522,7 @@ print(len(entries))
     setupTaskRepo();
     writeTrellisScripts();
     writeProjectFile(
-      path.join(".trellis", "hooks", "trellis_config.py"),
+      path.join(".heap", "hooks", "trellis_config.py"),
       expectTemplateContent(
         getAllScripts().get("common/trellis_config.py") ?? "",
         "trellis_config",
@@ -7520,7 +7535,7 @@ print(len(entries))
         "import importlib.util, json, sys",
         "from pathlib import Path",
         `hook_path = Path(${JSON.stringify(
-          path.join(tmpDir, ".trellis", "hooks", "trellis_config.py"),
+          path.join(tmpDir, ".heap", "hooks", "trellis_config.py"),
         )})`,
         "spec = importlib.util.spec_from_file_location('tc', hook_path)",
         "mod = importlib.util.module_from_spec(spec)",
@@ -7551,7 +7566,7 @@ print(len(entries))
       probePath,
       [
         "import sys, json",
-        `sys.path.insert(0, ${JSON.stringify(path.join(tmpDir, ".trellis", "scripts"))})`,
+        `sys.path.insert(0, ${JSON.stringify(path.join(tmpDir, ".heap", "scripts"))})`,
         "from common.workflow_phase import resolve_effective_platform",
         "result = {",
         "  'codex_default': resolve_effective_platform('codex', {}),",
@@ -7594,7 +7609,7 @@ print(len(entries))
 
   it("[issue-codex-dispatch-mode] codex hook injects <codex-mode> banner reflecting dispatch_mode", () => {
     setupTaskRepo();
-    writeSessionContext("session_workflow-a", ".trellis/tasks/issue-106");
+    writeSessionContext("session_workflow-a", ".heap/tasks/issue-106");
     const codexHookPath = path.join(
       ".codex",
       "hooks",
@@ -7605,7 +7620,7 @@ print(len(entries))
       expectTemplateContent(injectWorkflowStateScript, "inject-workflow-state"),
     );
     writeProjectFile(
-      path.join(".trellis", "workflow.md"),
+      path.join(".heap", "workflow.md"),
       "[workflow-state:in_progress]\nDISPATCH the trellis-implement.\n[/workflow-state:in_progress]\n[workflow-state:in_progress-inline]\nMAIN SESSION inline edit.\n[/workflow-state:in_progress-inline]\n",
     );
 
@@ -7617,7 +7632,7 @@ print(len(entries))
       ),
     ) as { hookSpecificOutput: { additionalContext: string } };
     expect(defaultRun.hookSpecificOutput.additionalContext).toContain(
-      "<codex-mode>auto: implement/check work defaults to Trellis sub-agents; native Codex context injection is preferred and child-side loading is the fallback. The main session still coordinates, clarifies, updates specs, commits, and finishes.</codex-mode>",
+      "<codex-mode>auto: implement/check work defaults to heap sub-agents; native Codex context injection is preferred and child-side loading is the fallback. The main session still coordinates, clarifies, updates specs, commits, and finishes.</codex-mode>",
     );
 
     // Legacy sub-agent alias → the auto-dispatch banner.
@@ -7629,13 +7644,13 @@ print(len(entries))
       ),
     ) as { hookSpecificOutput: { additionalContext: string } };
     expect(subAgentRun.hookSpecificOutput.additionalContext).toContain(
-      "<codex-mode>auto: implement/check work defaults to Trellis sub-agents; native Codex context injection is preferred and child-side loading is the fallback. The main session still coordinates, clarifies, updates specs, commits, and finishes.</codex-mode>",
+      "<codex-mode>auto: implement/check work defaults to heap sub-agents; native Codex context injection is preferred and child-side loading is the fallback. The main session still coordinates, clarifies, updates specs, commits, and finishes.</codex-mode>",
     );
   });
 
   it("[issue-codex-dispatch-mode] non-codex hook does NOT inject <codex-mode> banner", () => {
     setupTaskRepo();
-    writeSessionContext("session_workflow-a", ".trellis/tasks/issue-106");
+    writeSessionContext("session_workflow-a", ".heap/tasks/issue-106");
     // Hook installed under .claude/ — _detect_platform returns "claude".
     const claudeHookPath = path.join(
       ".claude",
@@ -7647,7 +7662,7 @@ print(len(entries))
       expectTemplateContent(injectWorkflowStateScript, "inject-workflow-state"),
     );
     writeProjectFile(
-      path.join(".trellis", "workflow.md"),
+      path.join(".heap", "workflow.md"),
       "[workflow-state:in_progress]\nDISPATCH the trellis-implement.\n[/workflow-state:in_progress]\n",
     );
     writeConfigYaml("codex:\n  dispatch_mode: inline\n");
@@ -7665,7 +7680,7 @@ print(len(entries))
 
   it("[issue-395] task.py list --json emits a stable machine-readable schema", () => {
     setupTaskRepo();
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
 
     const output = execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} list --json`,
@@ -7685,7 +7700,7 @@ print(len(entries))
     };
     expect(parsed.tasks).toHaveLength(1);
     expect(parsed.tasks[0]).toMatchObject({
-      dir: ".trellis/tasks/issue-106",
+      dir: ".heap/tasks/issue-106",
       title: "Issue 106 task",
       status: "in_progress",
       parent: null,
@@ -7695,7 +7710,7 @@ print(len(entries))
 
   it("[issue-395] task.py current --json reports null when no task is active", () => {
     setupTaskRepo();
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
 
     const result = spawnSync(pythonCmd, [taskScriptPath, "current", "--json"], {
       cwd: tmpDir,
@@ -7710,10 +7725,10 @@ print(len(entries))
 
   it("[issue-395] task.py current --json reports the active task object", () => {
     setupTaskRepo();
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
 
     execSync(
-      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".trellis/tasks/issue-106")}`,
+      `${pythonCmd} ${JSON.stringify(taskScriptPath)} start ${JSON.stringify(".heap/tasks/issue-106")}`,
       {
         cwd: tmpDir,
         encoding: "utf-8",
@@ -7734,7 +7749,7 @@ print(len(entries))
       current_task: { dir: string; title: string; status: string } | null;
     };
     expect(parsed.current_task).toMatchObject({
-      dir: ".trellis/tasks/issue-106",
+      dir: ".heap/tasks/issue-106",
       title: "Issue 106 task",
       status: "in_progress",
     });
@@ -7765,19 +7780,19 @@ print(len(entries))
     );
     execSync("git checkout -q -b feature/some-work", { cwd: tmpDir });
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     execSync(
       `${pythonCmd} ${JSON.stringify(taskScriptPath)} create "base branch test" --description "regression fixture" --slug base-branch-test --assignee test-dev --no-start`,
       { cwd: tmpDir, encoding: "utf-8", env: sessionEnv() },
     );
 
     const taskDir = fs
-      .readdirSync(path.join(tmpDir, ".trellis", "tasks"))
+      .readdirSync(path.join(tmpDir, ".heap", "tasks"))
       .find((d) => d.includes("base-branch-test"));
     expect(taskDir).toBeDefined();
     const taskJson = JSON.parse(
       fs.readFileSync(
-        path.join(tmpDir, ".trellis", "tasks", taskDir as string, "task.json"),
+        path.join(tmpDir, ".heap", "tasks", taskDir as string, "task.json"),
         "utf-8",
       ),
     ) as { base_branch: string };
@@ -7795,7 +7810,7 @@ print(len(entries))
     execSync("git commit -q -m init", { cwd: tmpDir });
     // No origin remote configured at all.
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const result = spawnSync(
       pythonCmd,
       [
@@ -7821,11 +7836,11 @@ print(len(entries))
     expect(result.stderr).toContain("solo-branch");
 
     const taskDir = fs
-      .readdirSync(path.join(tmpDir, ".trellis", "tasks"))
+      .readdirSync(path.join(tmpDir, ".heap", "tasks"))
       .find((d) => d.includes("no-remote-test"));
     const taskJson = JSON.parse(
       fs.readFileSync(
-        path.join(tmpDir, ".trellis", "tasks", taskDir as string, "task.json"),
+        path.join(tmpDir, ".heap", "tasks", taskDir as string, "task.json"),
         "utf-8",
       ),
     ) as { base_branch: string };
@@ -7841,7 +7856,7 @@ print(len(entries))
     execSync("git commit -q -m init", { cwd: tmpDir });
     // No origin remote configured at all — would otherwise fall back with a warning.
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const result = spawnSync(
       pythonCmd,
       [
@@ -7866,12 +7881,12 @@ print(len(entries))
     );
 
     const taskDir = fs
-      .readdirSync(path.join(tmpDir, ".trellis", "tasks"))
+      .readdirSync(path.join(tmpDir, ".heap", "tasks"))
       .find((d) => d.includes("explicit-base-branch-test"));
     expect(taskDir).toBeDefined();
     const taskJson = JSON.parse(
       fs.readFileSync(
-        path.join(tmpDir, ".trellis", "tasks", taskDir as string, "task.json"),
+        path.join(tmpDir, ".heap", "tasks", taskDir as string, "task.json"),
         "utf-8",
       ),
     ) as { base_branch: string };
@@ -7888,7 +7903,7 @@ print(len(entries))
 
     const taskJsonPath = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       "tasks",
       "issue-106",
       "task.json",
@@ -7897,10 +7912,10 @@ print(len(entries))
     data.branch = "task/deleted-branch-does-not-exist";
     fs.writeFileSync(taskJsonPath, JSON.stringify(data, null, 2));
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const result = spawnSync(
       pythonCmd,
-      [taskScriptPath, "validate", ".trellis/tasks/issue-106"],
+      [taskScriptPath, "validate", ".heap/tasks/issue-106"],
       { cwd: tmpDir, encoding: "utf-8", env: sessionEnv() },
     );
 
@@ -7919,7 +7934,7 @@ print(len(entries))
 
     const taskJsonPath = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       "tasks",
       "issue-106",
       "task.json",
@@ -7928,10 +7943,10 @@ print(len(entries))
     data.branch = "task/deleted-branch-does-not-exist";
     fs.writeFileSync(taskJsonPath, JSON.stringify(data, null, 2));
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const result = spawnSync(
       pythonCmd,
-      [taskScriptPath, "archive", ".trellis/tasks/issue-106", "--no-commit"],
+      [taskScriptPath, "archive", ".heap/tasks/issue-106", "--no-commit"],
       { cwd: tmpDir, encoding: "utf-8", env: sessionEnv() },
     );
 
@@ -7959,7 +7974,7 @@ print(len(entries))
   function patchIssue106Task(fields: Record<string, unknown>): string {
     const taskJsonPath = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       "tasks",
       "issue-106",
       "task.json",
@@ -7975,7 +7990,7 @@ print(len(entries))
   function readIssue106Task(): { branch: string | null; status: string } {
     return JSON.parse(
       fs.readFileSync(
-        path.join(tmpDir, ".trellis", "tasks", "issue-106", "task.json"),
+        path.join(tmpDir, ".heap", "tasks", "issue-106", "task.json"),
         "utf-8",
       ),
     );
@@ -7987,10 +8002,10 @@ print(len(entries))
     execSync("git checkout -q -b feature/record-me", { cwd: tmpDir });
     patchIssue106Task({ status: "planning", branch: null, base_branch: "main" });
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const result = spawnSync(
       pythonCmd,
-      [taskScriptPath, "start", ".trellis/tasks/issue-106"],
+      [taskScriptPath, "start", ".heap/tasks/issue-106"],
       {
         cwd: tmpDir,
         encoding: "utf-8",
@@ -8015,10 +8030,10 @@ print(len(entries))
       base_branch: "main",
     });
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const result = spawnSync(
       pythonCmd,
-      [taskScriptPath, "start", ".trellis/tasks/issue-106"],
+      [taskScriptPath, "start", ".heap/tasks/issue-106"],
       {
         cwd: tmpDir,
         encoding: "utf-8",
@@ -8036,10 +8051,10 @@ print(len(entries))
     execSync("git checkout -q --detach", { cwd: tmpDir });
     patchIssue106Task({ status: "planning", branch: null, base_branch: "main" });
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const result = spawnSync(
       pythonCmd,
-      [taskScriptPath, "start", ".trellis/tasks/issue-106"],
+      [taskScriptPath, "start", ".heap/tasks/issue-106"],
       {
         cwd: tmpDir,
         encoding: "utf-8",
@@ -8060,10 +8075,10 @@ print(len(entries))
     initTaskGitRepo("main", true);
     patchIssue106Task({ branch: null, base_branch: "main" });
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const result = spawnSync(
       pythonCmd,
-      [taskScriptPath, "archive", ".trellis/tasks/issue-106", "--no-commit"],
+      [taskScriptPath, "archive", ".heap/tasks/issue-106", "--no-commit"],
       { cwd: tmpDir, encoding: "utf-8", env: sessionEnv() },
     );
 
@@ -8073,7 +8088,7 @@ print(len(entries))
     expect(result.stderr).toContain("--skip-branch-validation");
     // Refused before any mutation: the task stays put, still un-completed.
     expect(
-      fs.existsSync(path.join(tmpDir, ".trellis", "tasks", "issue-106")),
+      fs.existsSync(path.join(tmpDir, ".heap", "tasks", "issue-106")),
     ).toBe(true);
     expect(readIssue106Task().status).toBe("in_progress");
   });
@@ -8083,10 +8098,10 @@ print(len(entries))
     initTaskGitRepo("main", true);
     patchIssue106Task({ branch: "main", base_branch: "main" });
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const result = spawnSync(
       pythonCmd,
-      [taskScriptPath, "archive", ".trellis/tasks/issue-106", "--no-commit"],
+      [taskScriptPath, "archive", ".heap/tasks/issue-106", "--no-commit"],
       { cwd: tmpDir, encoding: "utf-8", env: sessionEnv() },
     );
 
@@ -8094,7 +8109,7 @@ print(len(entries))
     expect(result.stderr).toContain("branch and base_branch are both 'main'");
     expect(result.stderr).toContain("task.py set-base-branch");
     expect(
-      fs.existsSync(path.join(tmpDir, ".trellis", "tasks", "issue-106")),
+      fs.existsSync(path.join(tmpDir, ".heap", "tasks", "issue-106")),
     ).toBe(true);
   });
 
@@ -8103,13 +8118,13 @@ print(len(entries))
     initTaskGitRepo("main", true);
     patchIssue106Task({ branch: null, base_branch: "main" });
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const result = spawnSync(
       pythonCmd,
       [
         taskScriptPath,
         "archive",
-        ".trellis/tasks/issue-106",
+        ".heap/tasks/issue-106",
         "--no-commit",
         "--skip-branch-validation",
       ],
@@ -8118,7 +8133,7 @@ print(len(entries))
 
     expect(result.status).toBe(0);
     expect(
-      fs.existsSync(path.join(tmpDir, ".trellis", "tasks", "issue-106")),
+      fs.existsSync(path.join(tmpDir, ".heap", "tasks", "issue-106")),
     ).toBe(false);
   });
 
@@ -8130,10 +8145,10 @@ print(len(entries))
       base_branch: "main",
     });
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const result = spawnSync(
       pythonCmd,
-      [taskScriptPath, "archive", ".trellis/tasks/issue-106", "--no-commit"],
+      [taskScriptPath, "archive", ".heap/tasks/issue-106", "--no-commit"],
       { cwd: tmpDir, encoding: "utf-8", env: sessionEnv() },
     );
 
@@ -8142,7 +8157,7 @@ print(len(entries))
       "recorded branch 'feature/merged-and-deleted' no longer exists locally",
     );
     expect(
-      fs.existsSync(path.join(tmpDir, ".trellis", "tasks", "issue-106")),
+      fs.existsSync(path.join(tmpDir, ".heap", "tasks", "issue-106")),
     ).toBe(false);
   });
 });
@@ -8576,8 +8591,8 @@ describe("regression: migration manifest consistency", () => {
     expect(shellArchives.length).toBe(19);
     for (const m of shellArchives) {
       expect(m.type).toBe("rename");
-      expect(m.from).toMatch(/\.trellis\/scripts\/.*\.sh$/);
-      expect(m.to).toMatch(/\.trellis\/scripts-shell-archive\/.*\.sh$/);
+      expect(m.from).toMatch(/\.heap\/scripts\/.*\.sh$/);
+      expect(m.to).toMatch(/\.heap\/scripts-shell-archive\/.*\.sh$/);
       // The filename should be preserved
       const fromFile = m.from.split("/").pop();
       const toFile = (m.to as string).split("/").pop();
@@ -8727,7 +8742,7 @@ describe("regression: migration manifest consistency", () => {
     it("breaking + recommendMigrate flags are both set (drives gate)", () => {
       // The update.ts breaking-change gate only fires when BOTH flags are true.
       // If either gets dropped accidentally, users upgrading from 0.4.x can half-migrate
-      // by running `trellis update` without `--migrate`.
+      // by running `heap update` without `--migrate`.
       const manifestPath = path.join(
         path.dirname(fileURLToPath(import.meta.url)),
         "../src/migrations/manifests/0.5.0-beta.0.json",
@@ -9052,7 +9067,7 @@ describe("regression: class-2 platforms use pull-based sub-agent context", () =>
       it("implement/check definitions contain pull-based prelude", () => {
         for (const file of preludeAgents) {
           const content = fs.readFileSync(path.join(tmpDir, file), "utf-8");
-          expect(content).toContain("Required: Load Trellis Context First");
+          expect(content).toContain("Required: Load heap Context First");
           expect(content).toContain("task.py current --source");
         }
       });
@@ -9065,7 +9080,7 @@ describe("regression: class-2 platforms use pull-based sub-agent context", () =>
         for (const file of preludeAgents) {
           const content = fs.readFileSync(path.join(tmpDir, file), "utf-8");
           const occurrences =
-            content.split("Required: Load Trellis Context First").length - 1;
+            content.split("Required: Load heap Context First").length - 1;
           expect(occurrences, `${file} should have exactly one prelude`).toBe(
             1,
           );
@@ -9081,12 +9096,12 @@ describe("regression: class-2 platforms use pull-based sub-agent context", () =>
       });
 
       it("research definition does NOT contain pull-based prelude", () => {
-        // research is orthogonal: it searches .trellis/spec/ and doesn't
+        // research is orthogonal: it searches .heap/spec/ and doesn't
         // depend on an active task. Prelude would make it fail when Phase 1.2
         // runs before planning-time jsonl curation.
         for (const file of nonPreludeAgents) {
           const content = fs.readFileSync(path.join(tmpDir, file), "utf-8");
-          expect(content).not.toContain("Required: Load Trellis Context First");
+          expect(content).not.toContain("Required: Load heap Context First");
         }
       });
 
@@ -9159,7 +9174,7 @@ describe("regression: Codex uses native SubagentStart context delivery", () => {
       );
       expect(content).toContain("<!-- trellis-hook-injected -->");
       expect(content).toContain("Active task:");
-      expect(content).not.toContain("Required: Load Trellis Context First");
+      expect(content).not.toContain("Required: Load heap Context First");
     }
   });
 });
@@ -9542,7 +9557,7 @@ describe("regression: sub-agent context injection fallback (0.5.3)", () => {
   //
   // The fix: hook output now begins with a `<!-- trellis-hook-injected -->`
   // marker, and every class-1 trellis-implement / trellis-check definition
-  // file carries a Trellis Context Loading Protocol section telling the
+  // file carries a heap Context Loading Protocol section telling the
   // sub-agent to load context itself when the marker is absent.
   const HOOK_INJECTED_MARKER = "<!-- trellis-hook-injected -->";
 
@@ -9607,7 +9622,7 @@ describe("regression: sub-agent context injection fallback (0.5.3)", () => {
       // 1. References the marker
       expect(content).toContain(HOOK_INJECTED_MARKER);
       // 2. Has the protocol heading
-      expect(content).toContain("Trellis Context Loading Protocol");
+      expect(content).toContain("heap Context Loading Protocol");
       // 3. Tells AI how to find the active task path
       expect(content).toContain("Active task:");
       // 4. Tells AI which task files to Read in fallback path
@@ -9692,18 +9707,18 @@ describe("regression: configSectionsAdded (issue-codex-dispatch-mode)", () => {
   it("[config-sections] applyConfigSectionsAdded appends section when sentinel missing, idempotent on rerun", async () => {
     const { applyConfigSectionsAdded } =
       await import("../src/commands/update.js");
-    const trellisDir = path.join(tmpDir, ".trellis");
+    const trellisDir = path.join(tmpDir, ".heap");
     fs.mkdirSync(trellisDir, { recursive: true });
     const userConfigPath = path.join(trellisDir, "config.yaml");
     const userConfig = [
-      "# Trellis Configuration",
+      "# Heap Configuration",
       'session_commit_message: "chore: record journal"',
       "",
     ].join("\n");
     fs.writeFileSync(userConfigPath, userConfig);
 
     const bundledTemplate = [
-      "# Trellis Configuration",
+      "# Heap Configuration",
       'session_commit_message: "chore: record journal"',
       "",
       "#-------------------------------------------------------------------------------",
@@ -9716,13 +9731,13 @@ describe("regression: configSectionsAdded (issue-codex-dispatch-mode)", () => {
 
     const entries = [
       {
-        file: ".trellis/config.yaml",
+        file: ".heap/config.yaml",
         sentinel: "codex:",
         sectionHeading: "Codex (sub-agent dispatch behavior)",
       },
     ];
     const bundled = new Map<string, string>([
-      [".trellis/config.yaml", bundledTemplate],
+      [".heap/config.yaml", bundledTemplate],
     ]);
 
     const first = applyConfigSectionsAdded(entries, tmpDir, bundled);
@@ -9745,13 +9760,13 @@ describe("regression: configSectionsAdded (issue-codex-dispatch-mode)", () => {
     const result = applyConfigSectionsAdded(
       [
         {
-          file: ".trellis/config.yaml",
+          file: ".heap/config.yaml",
           sentinel: "codex:",
           sectionHeading: "Codex (sub-agent dispatch behavior)",
         },
       ],
       tmpDir,
-      new Map<string, string>([[".trellis/config.yaml", "# fake template"]]),
+      new Map<string, string>([[".heap/config.yaml", "# fake template"]]),
     );
     expect(result.appended).toBe(0);
   });
@@ -9800,42 +9815,42 @@ describe("regression: configSectionsAdded (issue-codex-dispatch-mode)", () => {
 });
 
 // =============================================================================
-// safe-commit: gitignored .trellis/ recovery (0.5.10 → 0.5.11)
+// safe-commit: gitignored .heap/ recovery (0.5.10 → 0.5.11)
 // =============================================================================
 //
-// Real user incident: project .gitignore listed `.trellis/`. add_session.py's
-// auto-commit ran `git add .trellis/workspace .trellis/tasks`, got `ignored
-// by .gitignore`, fell back to a hint suggesting `git add .trellis &&
+// Real user incident: project .gitignore listed `.heap/`. add_session.py's
+// auto-commit ran `git add .heap/workspace .heap/tasks`, got `ignored
+// by .gitignore`, fell back to a hint suggesting `git add .heap &&
 // commit`. The AI agent driving the workflow extrapolated that to
-// `git add -f .trellis/`, which forced in `.trellis/.backup-*/`,
-// `.trellis/worktrees/`, `.trellis/.template-hashes.json`, etc. — 548 files
+// `git add -f .heap/`, which forced in `.heap/.backup-*/`,
+// `.heap/worktrees/`, `.heap/.template-hashes.json`, etc. — 548 files
 // / 83474 lines of caches/backups committed.
 //
 // 0.5.10 fix (since reverted):
 //   - Scripts only stage SPECIFIC product paths.
 //   - On `ignored by` the scripts retried with `git add -f <specific paths>`.
-// That auto-`-f` was an over-fix — when a user gitignores `.trellis/` they
-// mean "keep .trellis/ local-only", and forcing the commit through (even on
+// That auto-`-f` was an over-fix — when a user gitignores `.heap/` they
+// mean "keep .heap/ local-only", and forcing the commit through (even on
 // narrow paths) violates user intent. Group-chat report: a finish-work auto
-// committed `.trellis/workspace/` straight into a repo whose .gitignore
-// excluded `.trellis/`.
+// committed `.heap/workspace/` straight into a repo whose .gitignore
+// excluded `.heap/`.
 //
 // 0.5.11 fix (current):
 //   - Plain `git add <specific>` is tried once. On `ignored by`, the script
 //     warns and skips the auto-commit — never `-f`.
 //   - New `session_auto_commit: false` config opts the user out of auto-stage
 //     and auto-commit entirely (issue #245).
-//   - The warning explicitly says ``Do NOT use `git add -f .trellis/```` so
+//   - The warning explicitly says ``Do NOT use `git add -f .heap/```` so
 //     AI re-reading the log doesn't reinvent the bug, and points at the new
 //     `session_auto_commit: false` knob.
 //
-// These tests synthesize a tmp git repo with `.trellis/` gitignored and
+// These tests synthesize a tmp git repo with `.heap/` gitignored and
 // verify (a) on `ignored by` the script warns + skips (no commit, no -f),
 // (b) `session_auto_commit: false` skips git entirely in any state, and
 // (c) the negative-rule warning + new config hint are reachable.
 // =============================================================================
 
-describe("regression: safe auto-commit when .trellis/ is gitignored (0.5.10 → 0.5.11)", () => {
+describe("regression: safe auto-commit when .heap/ is gitignored (0.5.10 → 0.5.11)", () => {
   let tmpDir: string;
   const pyCmd = process.platform === "win32" ? "python" : "python3";
 
@@ -9858,7 +9873,7 @@ describe("regression: safe auto-commit when .trellis/ is gitignored (0.5.10 → 
   }
 
   function writeTrellisScripts(): void {
-    const scriptsDir = path.join(tmpDir, ".trellis", "scripts");
+    const scriptsDir = path.join(tmpDir, ".heap", "scripts");
     for (const [rel, content] of getAllScripts()) {
       const abs = path.join(scriptsDir, rel);
       fs.mkdirSync(path.dirname(abs), { recursive: true });
@@ -9868,7 +9883,7 @@ describe("regression: safe auto-commit when .trellis/ is gitignored (0.5.10 → 
 
   function writeWorkspaceIndex(): void {
     writeFile(
-      ".trellis/workspace/test-dev/index.md",
+      ".heap/workspace/test-dev/index.md",
       [
         "# Workspace Index - test-dev",
         "",
@@ -9902,35 +9917,35 @@ describe("regression: safe auto-commit when .trellis/ is gitignored (0.5.10 → 
   function setupRepo(options?: { gitignoreTrellis?: boolean }): void {
     writeTrellisScripts();
     writeFile(
-      ".trellis/.developer",
+      ".heap/.developer",
       "name=test-dev\ninitialized_at=2026-05-09T00:00:00\n",
     );
     writeFile(
-      ".trellis/workspace/test-dev/journal-1.md",
+      ".heap/workspace/test-dev/journal-1.md",
       "# Journal - test-dev (Part 1)\n\n---\n",
     );
     writeWorkspaceIndex();
     // Ignored caches/backups must exist on disk to prove they don't get
     // staged when -f is forced on specific paths.
     writeFile(
-      ".trellis/.backup-2026-05-09/should-not-be-committed.txt",
+      ".heap/.backup-2026-05-09/should-not-be-committed.txt",
       "secret-backup\n",
     );
     writeFile(
-      ".trellis/worktrees/wt-a/should-not-be-committed.txt",
+      ".heap/worktrees/wt-a/should-not-be-committed.txt",
       "secret-worktree\n",
     );
     writeFile(
-      ".trellis/.template-hashes.json",
+      ".heap/.template-hashes.json",
       '{"_": "should-not-be-committed"}\n',
     );
     writeFile(
-      ".trellis/.runtime/sessions/should-not-be-committed.json",
+      ".heap/.runtime/sessions/should-not-be-committed.json",
       "{}\n",
     );
 
     if (options?.gitignoreTrellis) {
-      writeFile(".gitignore", ".trellis/\n");
+      writeFile(".gitignore", ".heap/\n");
     }
     // Seed an initial commit so HEAD exists.
     writeFile("README.md", "test\n");
@@ -9944,7 +9959,7 @@ describe("regression: safe auto-commit when .trellis/ is gitignored (0.5.10 → 
   function runAddSession(): { stdout: string; stderr: string } {
     const scriptPath = path.join(
       tmpDir,
-      ".trellis",
+      ".heap",
       "scripts",
       "add_session.py",
     );
@@ -9971,7 +9986,7 @@ describe("regression: safe auto-commit when .trellis/ is gitignored (0.5.10 → 
     return out.split("\n").filter((l) => l.length > 0);
   }
 
-  it("[gitignore-trellis] add_session warns and skips when .trellis/ is ignored (default mode)", () => {
+  it("[gitignore-trellis] add_session warns and skips when .heap/ is ignored (default mode)", () => {
     setupRepo({ gitignoreTrellis: true });
     const { stderr } = runAddSession();
 
@@ -9980,16 +9995,16 @@ describe("regression: safe auto-commit when .trellis/ is gitignored (0.5.10 → 
     // "Auto-committed" line, and the warning fires.
     expect(stderr).not.toContain("Auto-committed");
     expect(stderr).toContain("ignored by your .gitignore");
-    expect(stderr).toContain("Do NOT use `git add -f .trellis/`");
+    expect(stderr).toContain("Do NOT use `git add -f .heap/`");
     expect(stderr).toContain("session_auto_commit: false");
 
-    // Nothing under .trellis/ should be tracked: the user's .gitignore
+    // Nothing under .heap/ should be tracked: the user's .gitignore
     // intent is preserved.
     const tracked = listCommittedFiles();
     for (const tracked_path of tracked) {
       expect(
-        tracked_path.startsWith(".trellis/"),
-        `should not commit anything under .trellis/ (got: ${tracked_path})`,
+        tracked_path.startsWith(".heap/"),
+        `should not commit anything under .heap/ (got: ${tracked_path})`,
       ).toBe(false);
     }
 
@@ -9997,23 +10012,23 @@ describe("regression: safe auto-commit when .trellis/ is gitignored (0.5.10 → 
     // before attempting auto-commit) — only git was untouched.
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".trellis/workspace/test-dev/journal-1.md"),
+        path.join(tmpDir, ".heap/workspace/test-dev/journal-1.md"),
       ),
     ).toBe(true);
     expect(
-      fs.existsSync(path.join(tmpDir, ".trellis/workspace/test-dev/index.md")),
+      fs.existsSync(path.join(tmpDir, ".heap/workspace/test-dev/index.md")),
     ).toBe(true);
   });
 
-  it("[gitignore-trellis] add_session works normally when .trellis/ is NOT ignored", () => {
+  it("[gitignore-trellis] add_session works normally when .heap/ is NOT ignored", () => {
     // Regression guard: pre-existing behavior must not change for users
-    // whose .gitignore does not exclude .trellis/.
+    // whose .gitignore does not exclude .heap/.
     setupRepo({ gitignoreTrellis: false });
     const { stderr } = runAddSession();
     expect(stderr).toContain("Auto-committed");
 
     const tracked = listCommittedFiles();
-    expect(tracked).toContain(".trellis/workspace/test-dev/journal-1.md");
+    expect(tracked).toContain(".heap/workspace/test-dev/journal-1.md");
   });
 
   it("[gitignore-trellis] safe_commit module ships and contains the negative warning + new config hint", () => {
@@ -10023,7 +10038,7 @@ describe("regression: safe auto-commit when .trellis/ is gitignored (0.5.10 → 
     // new session_auto_commit hint.
     const safeCommit = getAllScripts().get("common/safe_commit.py");
     expect(safeCommit).toBeTruthy();
-    expect(safeCommit).toContain("Do NOT use `git add -f .trellis/`");
+    expect(safeCommit).toContain("Do NOT use `git add -f .heap/`");
     expect(safeCommit).toContain("safe_trellis_paths_to_add");
     expect(safeCommit).toContain("safe_archive_paths_to_add");
     expect(safeCommit).toContain("safe_git_add");
@@ -10034,20 +10049,20 @@ describe("regression: safe auto-commit when .trellis/ is gitignored (0.5.10 → 
     expect(safeCommit).not.toMatch(/\["add", "-f", "--",/);
   });
 
-  it("[gitignore-trellis] task.py archive warns and skips when .trellis/ is ignored (default mode)", () => {
+  it("[gitignore-trellis] task.py archive warns and skips when .heap/ is ignored (default mode)", () => {
     setupRepo({ gitignoreTrellis: true });
     // Create a task to archive.
     writeFile(
-      ".trellis/tasks/issue-500/task.json",
+      ".heap/tasks/issue-500/task.json",
       JSON.stringify(
         { title: "Test archive", status: "in_progress", package: null },
         null,
         2,
       ),
     );
-    writeFile(".trellis/tasks/issue-500/prd.md", "# PRD\n");
+    writeFile(".heap/tasks/issue-500/prd.md", "# PRD\n");
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const result = spawnSync(pyCmd, [taskScriptPath, "archive", "issue-500"], {
       cwd: tmpDir,
       encoding: "utf-8",
@@ -10058,23 +10073,23 @@ describe("regression: safe auto-commit when .trellis/ is gitignored (0.5.10 → 
     // surface so the user knows their .gitignore won.
     expect(stderr).not.toContain("Auto-committed");
     expect(stderr).toContain("ignored by your .gitignore");
-    expect(stderr).toContain("Do NOT use `git add -f .trellis/`");
+    expect(stderr).toContain("Do NOT use `git add -f .heap/`");
 
     const tracked = listCommittedFiles();
-    // Nothing under .trellis/ should be tracked.
+    // Nothing under .heap/ should be tracked.
     for (const t of tracked) {
       expect(
-        t.startsWith(".trellis/"),
-        `should not commit anything under .trellis/ (got: ${t})`,
+        t.startsWith(".heap/"),
+        `should not commit anything under .heap/ (got: ${t})`,
       ).toBe(false);
     }
 
     // The archive directory move on disk still happened — only git was
     // untouched.
     const archiveExists = fs
-      .readdirSync(path.join(tmpDir, ".trellis/tasks/archive"))
+      .readdirSync(path.join(tmpDir, ".heap/tasks/archive"))
       .some((monthDir) => {
-        const monthPath = path.join(tmpDir, ".trellis/tasks/archive", monthDir);
+        const monthPath = path.join(tmpDir, ".heap/tasks/archive", monthDir);
         return (
           fs.statSync(monthPath).isDirectory() &&
           fs.existsSync(path.join(monthPath, "issue-500"))
@@ -10088,7 +10103,7 @@ describe("regression: safe auto-commit when .trellis/ is gitignored (0.5.10 → 
   // ===========================================================================
 
   function writeConfigYaml(content: string): void {
-    writeFile(".trellis/config.yaml", content);
+    writeFile(".heap/config.yaml", content);
   }
 
   it("[session_auto_commit=false] add_session skips git entirely (no add, no commit)", () => {
@@ -10118,7 +10133,7 @@ describe("regression: safe auto-commit when .trellis/ is gitignored (0.5.10 → 
     // Files were still written to disk.
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".trellis/workspace/test-dev/journal-1.md"),
+        path.join(tmpDir, ".heap/workspace/test-dev/journal-1.md"),
       ),
     ).toBe(true);
   });
@@ -10128,16 +10143,16 @@ describe("regression: safe auto-commit when .trellis/ is gitignored (0.5.10 → 
     writeConfigYaml("session_auto_commit: false\n");
 
     writeFile(
-      ".trellis/tasks/issue-600/task.json",
+      ".heap/tasks/issue-600/task.json",
       JSON.stringify(
         { title: "Test archive", status: "in_progress", package: null },
         null,
         2,
       ),
     );
-    writeFile(".trellis/tasks/issue-600/prd.md", "# PRD\n");
+    writeFile(".heap/tasks/issue-600/prd.md", "# PRD\n");
 
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const result = spawnSync(pyCmd, [taskScriptPath, "archive", "issue-600"], {
       cwd: tmpDir,
       encoding: "utf-8",
@@ -10155,9 +10170,9 @@ describe("regression: safe auto-commit when .trellis/ is gitignored (0.5.10 → 
 
     // Archive directory move still happened on disk.
     const archiveExists = fs
-      .readdirSync(path.join(tmpDir, ".trellis/tasks/archive"))
+      .readdirSync(path.join(tmpDir, ".heap/tasks/archive"))
       .some((monthDir) => {
-        const monthPath = path.join(tmpDir, ".trellis/tasks/archive", monthDir);
+        const monthPath = path.join(tmpDir, ".heap/tasks/archive", monthDir);
         return (
           fs.statSync(monthPath).isDirectory() &&
           fs.existsSync(path.join(monthPath, "issue-600"))
@@ -10266,25 +10281,25 @@ describe("regression: bounded index.lock retry on archive auto-commit", () => {
   }
 
   function setupRepo(): void {
-    const scriptsDir = path.join(tmpDir, ".trellis", "scripts");
+    const scriptsDir = path.join(tmpDir, ".heap", "scripts");
     for (const [rel, content] of getAllScripts()) {
       const abs = path.join(scriptsDir, rel);
       fs.mkdirSync(path.dirname(abs), { recursive: true });
       fs.writeFileSync(abs, content, "utf-8");
     }
     writeFile(
-      ".trellis/.developer",
+      ".heap/.developer",
       "name=test-dev\ninitialized_at=2026-08-09T00:00:00\n",
     );
     writeFile(
-      `.trellis/tasks/${taskName}/task.json`,
+      `.heap/tasks/${taskName}/task.json`,
       JSON.stringify(
         { title: "Locked archive", status: "in_progress", package: null },
         null,
         2,
       ),
     );
-    writeFile(`.trellis/tasks/${taskName}/prd.md`, "# PRD\n");
+    writeFile(`.heap/tasks/${taskName}/prd.md`, "# PRD\n");
     writeFile("README.md", "test\n");
     // The task must be tracked: an untracked task dir makes a failed
     // auto-commit inconsequential, which is not the case under test.
@@ -10293,7 +10308,7 @@ describe("regression: bounded index.lock retry on archive auto-commit", () => {
   }
 
   function runArchive(): { status: number | null; stderr: string } {
-    const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
+    const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     const result = spawnSync(pyCmd, [taskScriptPath, "archive", taskName], {
       cwd: tmpDir,
       encoding: "utf-8",
@@ -10303,7 +10318,7 @@ describe("regression: bounded index.lock retry on archive auto-commit", () => {
   }
 
   function archivedTaskExists(): boolean {
-    const archiveRoot = path.join(tmpDir, ".trellis/tasks/archive");
+    const archiveRoot = path.join(tmpDir, ".heap/tasks/archive");
     if (!fs.existsSync(archiveRoot)) return false;
     return fs.readdirSync(archiveRoot).some((monthDir) => {
       const monthPath = path.join(archiveRoot, monthDir);
@@ -10331,7 +10346,7 @@ import sys
 from pathlib import Path
 
 root = Path.cwd()
-sys.path.insert(0, str(root / ".trellis" / "scripts"))
+sys.path.insert(0, str(root / ".heap" / "scripts"))
 import common.git as g
 
 # Real backoff would make this probe sleep for its whole runtime.
@@ -10424,7 +10439,7 @@ print(json.dumps({
     expect(status, stderr).toBe(0);
     expect(stderr).toContain("Auto-committed");
     expect(archivedTaskExists()).toBe(true);
-    expect(fs.existsSync(path.join(tmpDir, ".trellis/tasks", taskName))).toBe(
+    expect(fs.existsSync(path.join(tmpDir, ".heap/tasks", taskName))).toBe(
       false,
     );
 
@@ -10438,7 +10453,7 @@ print(json.dumps({
       cwd: tmpDir,
       encoding: "utf-8",
     });
-    expect(dirty).not.toContain(`.trellis/tasks/${taskName}/`);
+    expect(dirty).not.toContain(`.heap/tasks/${taskName}/`);
   });
 
   it("[index-lock] a lock that never clears aborts with a diagnostic naming it", () => {
@@ -10460,7 +10475,7 @@ print(json.dumps({
 
     // Consistent state: the move completed, nothing is half-moved.
     expect(archivedTaskExists()).toBe(true);
-    expect(fs.existsSync(path.join(tmpDir, ".trellis/tasks", taskName))).toBe(
+    expect(fs.existsSync(path.join(tmpDir, ".heap/tasks", taskName))).toBe(
       false,
     );
 
@@ -10471,38 +10486,57 @@ print(json.dumps({
       cwd: tmpDir,
       encoding: "utf-8",
     });
-    expect(dirty).toContain(`.trellis/tasks/${taskName}/`);
+    expect(dirty).toContain(`.heap/tasks/${taskName}/`);
   });
 });
 
 // =============================================================================
-// regression: dogfood ↔ shipped Python script parity
+// regression: installed Heap scripts match the source templates
 // =============================================================================
 
-describe("regression: .trellis/scripts stays byte-identical to templates/trellis/scripts", () => {
-  // `.trellis/scripts/` is Trellis's own dogfood copy;
-  // `packages/cli/src/templates/trellis/scripts/` is what ships to users.
-  // They are two physical copies of the same 28 files and nothing enforced
-  // parity, so one-sided edits landed silently — PR #390 changed the template's
-  // `common/session_context.py` upgrade hint and left the dogfood copy on the
-  // old wording for a month. This test turns that whole class of drift into a
-  // build failure.
-  const __dirnameParity = path.dirname(fileURLToPath(import.meta.url));
-  const parityRepoRoot = path.resolve(__dirnameParity, "../../..");
-  const dogfoodScriptsRoot = path.join(parityRepoRoot, ".trellis", "scripts");
-  const templateScriptsRoot = path.join(
-    parityRepoRoot,
-    "packages/cli/src/templates/trellis/scripts",
+describe("regression: heap init installs byte-identical scripts", () => {
+  const cliRoot = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "..",
   );
+  const templateScriptsRoot = path.join(
+    cliRoot,
+    "src/templates/trellis/scripts",
+  );
+  let projectRoot: string;
+  let installedScriptsRoot: string;
 
-  function listPyFiles(root: string): string[] {
+  beforeAll(() => {
+    projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "heap-script-parity-"));
+    installedScriptsRoot = path.join(projectRoot, ".heap", "scripts");
+    const result = spawnSync(
+      process.execPath,
+      [
+        path.join(cliRoot, "bin/heap.js"),
+        "init",
+        "--core-only",
+        "-y",
+        "-u",
+        "verifier",
+      ],
+      { cwd: projectRoot, encoding: "utf-8", timeout: 20_000 },
+    );
+    if (result.error) throw result.error;
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+  }, 25_000);
+
+  afterAll(() => {
+    if (projectRoot) fs.rmSync(projectRoot, { recursive: true, force: true });
+  });
+
+  function listScriptFiles(root: string): string[] {
     const found: string[] = [];
     function walk(dir: string, prefix: string): void {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         if (entry.isDirectory()) {
           if (entry.name === "__pycache__") continue;
           walk(path.join(dir, entry.name), `${prefix}${entry.name}/`);
-        } else if (entry.name.endsWith(".py")) {
+        } else {
           found.push(`${prefix}${entry.name}`);
         }
       }
@@ -10511,34 +10545,28 @@ describe("regression: .trellis/scripts stays byte-identical to templates/trellis
     return found.sort();
   }
 
-  const templateFiles = listPyFiles(templateScriptsRoot);
+  const templateFiles = listScriptFiles(templateScriptsRoot);
 
-  it("both trees hold the same set of .py files", () => {
-    const dogfoodFiles = listPyFiles(dogfoodScriptsRoot);
-    expect(
-      dogfoodFiles,
-      "`.trellis/scripts/` and `packages/cli/src/templates/trellis/scripts/` " +
-        "must hold the same .py files — a script added to (or deleted from) " +
-        "one tree must be mirrored in the other.",
-    ).toEqual(templateFiles);
+  it("both trees hold the same set of script files", () => {
+    expect(templateFiles.length).toBeGreaterThan(0);
+    expect(listScriptFiles(installedScriptsRoot)).toEqual(templateFiles);
   });
 
   for (const relativePath of templateFiles) {
     it(`${relativePath} is byte-identical in both trees`, () => {
-      const dogfoodPath = path.join(dogfoodScriptsRoot, relativePath);
+      const installedPath = path.join(installedScriptsRoot, relativePath);
       expect(
-        fs.existsSync(dogfoodPath),
-        `.trellis/scripts/${relativePath} is missing (template has it)`,
+        fs.existsSync(installedPath),
+        `.heap/scripts/${relativePath} is missing (template has it)`,
       ).toBe(true);
-      const dogfoodBytes = fs.readFileSync(dogfoodPath);
+      const installedBytes = fs.readFileSync(installedPath);
       const templateBytes = fs.readFileSync(
         path.join(templateScriptsRoot, relativePath),
       );
       expect(
-        dogfoodBytes.equals(templateBytes),
-        `.trellis/scripts/${relativePath} has drifted from ` +
-          `packages/cli/src/templates/trellis/scripts/${relativePath}. ` +
-          `Edit both copies, never one.`,
+        installedBytes.equals(templateBytes),
+        `.heap/scripts/${relativePath} has drifted from ` +
+          `packages/cli/src/templates/trellis/scripts/${relativePath}.`,
       ).toBe(true);
     });
   }
@@ -10605,12 +10633,12 @@ describe("regression: task.py rename rewrites every reference in one pass", () =
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-task-rename-"));
     for (const [rel, content] of getAllScripts()) {
-      const abs = path.join(tmpDir, ".trellis", "scripts", rel);
+      const abs = path.join(tmpDir, ".heap", "scripts", rel);
       fs.mkdirSync(path.dirname(abs), { recursive: true });
       fs.writeFileSync(abs, content, "utf-8");
     }
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", ".developer"),
+      path.join(tmpDir, ".heap", ".developer"),
       "name=test-dev\ninitialized_at=2026-08-09T00:00:00\n",
     );
     fs.mkdirSync(taskDir("archive"), { recursive: true });
@@ -10627,7 +10655,7 @@ describe("regression: task.py rename rewrites every reference in one pass", () =
   } {
     const proc = spawnSync(
       pyCmd,
-      [path.join(".trellis", "scripts", "task.py"), ...args],
+      [path.join(".heap", "scripts", "task.py"), ...args],
       { cwd: tmpDir, encoding: "utf-8" },
     );
     return {
@@ -10638,7 +10666,7 @@ describe("regression: task.py rename rewrites every reference in one pass", () =
   }
 
   function taskDir(...segments: string[]): string {
-    return path.join(tmpDir, ".trellis", "tasks", ...segments);
+    return path.join(tmpDir, ".heap", "tasks", ...segments);
   }
 
   function readTaskJson(name: string): Record<string, unknown> {
@@ -10663,7 +10691,7 @@ describe("regression: task.py rename rewrites every reference in one pass", () =
     return `${datePrefix}-${slug}`;
   }
 
-  /** Every `<file>:<line>` under .trellis/tasks/ that still names `taskName`. */
+  /** Every `<file>:<line>` under .heap/tasks/ that still names `taskName`. */
   function scanForName(taskName: string): string[] {
     const pattern = new RegExp(`(?<![0-9A-Za-z_-])${taskName}(?![0-9A-Za-z_-])`);
     const hits: string[] = [];
@@ -10734,10 +10762,10 @@ describe("regression: task.py rename rewrites every reference in one pass", () =
     create("kid", target);
     fs.writeFileSync(
       path.join(taskDir(target), "implement.jsonl"),
-      `{"file": ".trellis/tasks/${target}/research.md", "reason": "findings"}\n`,
+      `{"file": ".heap/tasks/${target}/research.md", "reason": "findings"}\n`,
     );
     fs.writeFileSync(
-      path.join(tmpDir, ".trellis", "workflow.md"),
+      path.join(tmpDir, ".heap", "workflow.md"),
       `The plan is tracked in ${target}.\n`,
     );
 
@@ -10755,21 +10783,21 @@ describe("regression: task.py rename rewrites every reference in one pass", () =
     // The whole point of the dry run: what it printed is what the real run did.
     expect(applied.stdout).toBe(dry.stdout);
     expect(dry.stdout).toContain(
-      `dir: .trellis/tasks/${target} -> .trellis/tasks/${datePrefix}-renamed`,
+      `dir: .heap/tasks/${target} -> .heap/tasks/${datePrefix}-renamed`,
     );
     expect(dry.stdout).toContain("task.json: id: target -> renamed");
     expect(dry.stdout).toContain(
-      `backref: .trellis/tasks/${parent}/task.json: children[0]: ${target} -> ${datePrefix}-renamed`,
+      `backref: .heap/tasks/${parent}/task.json: children[0]: ${target} -> ${datePrefix}-renamed`,
     );
     expect(dry.stdout).toContain(
-      `jsonl: .trellis/tasks/${target}/implement.jsonl:1:`,
+      `jsonl: .heap/tasks/${target}/implement.jsonl:1:`,
     );
     // References outside the task dir are reported, never rewritten.
     expect(dry.stdout).toContain(
-      "reported (not rewritten): .trellis/workflow.md:1",
+      "reported (not rewritten): .heap/workflow.md:1",
     );
     expect(
-      fs.readFileSync(path.join(tmpDir, ".trellis", "workflow.md"), "utf-8"),
+      fs.readFileSync(path.join(tmpDir, ".heap", "workflow.md"), "utf-8"),
     ).toContain(target);
   });
 
@@ -10779,9 +10807,9 @@ describe("regression: task.py rename rewrites every reference in one pass", () =
     fs.writeFileSync(
       path.join(taskDir(target), "check.jsonl"),
       [
-        `{"file": ".trellis/tasks/${target}/research.md", "reason": "findings"}`,
-        `{"file": ".trellis/spec/guides/style.md", "reason": "spec"}`,
-        `{"file": ".trellis/tasks/${sibling}/notes.md", "reason": "sibling"}`,
+        `{"file": ".heap/tasks/${target}/research.md", "reason": "findings"}`,
+        `{"file": ".heap/spec/guides/style.md", "reason": "spec"}`,
+        `{"file": ".heap/tasks/${sibling}/notes.md", "reason": "sibling"}`,
         "",
       ].join("\n"),
     );
@@ -10793,10 +10821,10 @@ describe("regression: task.py rename rewrites every reference in one pass", () =
       path.join(taskDir(renamed), "check.jsonl"),
       "utf-8",
     );
-    expect(after).toContain(`".trellis/tasks/${renamed}/research.md"`);
-    expect(after).toContain('".trellis/spec/guides/style.md"');
+    expect(after).toContain(`".heap/tasks/${renamed}/research.md"`);
+    expect(after).toContain('".heap/spec/guides/style.md"');
     // `target` is a prefix of `target-other`; the sibling must survive intact.
-    expect(after).toContain(`".trellis/tasks/${sibling}/notes.md"`);
+    expect(after).toContain(`".heap/tasks/${sibling}/notes.md"`);
   });
 
   it("[task-rename] refuses an existing destination, an archived name, a bad slug and an unknown task", () => {
@@ -10850,18 +10878,18 @@ describe("regression: task.py rename rewrites every reference in one pass", () =
     // very next turn resolved the active task as stale/missing.
     const target = create("target");
     const other = create("bystander");
-    const sessionsDir = path.join(tmpDir, ".trellis", ".runtime", "sessions");
+    const sessionsDir = path.join(tmpDir, ".heap", ".runtime", "sessions");
     fs.mkdirSync(sessionsDir, { recursive: true });
     const sessionFile = path.join(sessionsDir, "sess-a.json");
     const bystanderFile = path.join(sessionsDir, "sess-b.json");
     fs.writeFileSync(
       sessionFile,
-      JSON.stringify({ current_task: `.trellis/tasks/${target}` }),
+      JSON.stringify({ current_task: `.heap/tasks/${target}` }),
       "utf-8",
     );
     fs.writeFileSync(
       bystanderFile,
-      JSON.stringify({ current_task: `.trellis/tasks/${other}` }),
+      JSON.stringify({ current_task: `.heap/tasks/${other}` }),
       "utf-8",
     );
 
@@ -10871,11 +10899,11 @@ describe("regression: task.py rename rewrites every reference in one pass", () =
     const renamed = `${datePrefix}-renamed`;
     expect(
       JSON.parse(fs.readFileSync(sessionFile, "utf-8")).current_task,
-    ).toBe(`.trellis/tasks/${renamed}`);
+    ).toBe(`.heap/tasks/${renamed}`);
     // A session on a different task is left exactly as it was.
     expect(
       JSON.parse(fs.readFileSync(bystanderFile, "utf-8")).current_task,
-    ).toBe(`.trellis/tasks/${other}`);
+    ).toBe(`.heap/tasks/${other}`);
   });
 
   it("[task-rename] refuses to rename an archived task", () => {
@@ -10884,7 +10912,7 @@ describe("regression: task.py rename rewrites every reference in one pass", () =
 
     const r = runTask(
       "rename",
-      path.posix.join(".trellis", "tasks", "archive", yearMonth, target),
+      path.posix.join(".heap", "tasks", "archive", yearMonth, target),
       "renamed",
     );
     expect(r.status).not.toBe(0);
@@ -10896,7 +10924,7 @@ describe("regression: task.py rename rewrites every reference in one pass", () =
 });
 
 describe("regression: a linked worktree inherits developer identity", () => {
-  // `.trellis/.developer` is gitignored (it carries a personal identity), so a
+  // `.heap/.developer` is gitignored (it carries a personal identity), so a
   // fresh `git worktree add` used to start with no identity at all and every
   // task.py command failed with "No developer set" until init_developer.py was
   // re-run per worktree — which blocks worktree-per-worker parallel runs.
@@ -10917,7 +10945,7 @@ describe("regression: a linked worktree inherits developer identity", () => {
 
   function writeScripts(root: string): void {
     for (const [rel, content] of getAllScripts()) {
-      const abs = path.join(root, ".trellis", "scripts", rel);
+      const abs = path.join(root, ".heap", "scripts", rel);
       fs.mkdirSync(path.dirname(abs), { recursive: true });
       fs.writeFileSync(abs, content, "utf-8");
     }
@@ -10928,12 +10956,12 @@ describe("regression: a linked worktree inherits developer identity", () => {
     writeScripts(mainDir);
     fs.writeFileSync(
       path.join(mainDir, ".gitignore"),
-      ".trellis/.developer\n",
+      ".heap/.developer\n",
       "utf-8",
     );
     if (developerName !== null) {
       fs.writeFileSync(
-        path.join(mainDir, ".trellis", ".developer"),
+        path.join(mainDir, ".heap", ".developer"),
         `name=${developerName}\ninitialized_at=2026-08-09T00:00:00\n`,
         "utf-8",
       );
@@ -10959,7 +10987,7 @@ describe("regression: a linked worktree inherits developer identity", () => {
     }
     const proc = spawnSync(
       pyCmd,
-      [path.join(cwd, ".trellis", "scripts", "task.py"), ...args],
+      [path.join(cwd, ".heap", "scripts", "task.py"), ...args],
       { cwd, encoding: "utf-8", env },
     );
     return {
@@ -10994,7 +11022,7 @@ describe("regression: a linked worktree inherits developer identity", () => {
   function assigneeOf(cwd: string, slug: string): unknown {
     const taskJson = path.join(
       cwd,
-      ".trellis",
+      ".heap",
       "tasks",
       `${datePrefix}-${slug}`,
       "task.json",
@@ -11020,7 +11048,7 @@ describe("regression: a linked worktree inherits developer identity", () => {
 
     // The premise: git did not carry the gitignored identity file across.
     expect(
-      fs.existsSync(path.join(worktreeDir, ".trellis", ".developer")),
+      fs.existsSync(path.join(worktreeDir, ".heap", ".developer")),
     ).toBe(false);
 
     const created = createTask(worktreeDir, "inherited");
@@ -11042,7 +11070,7 @@ describe("regression: a linked worktree inherits developer identity", () => {
     // Inheritance is read-only: copying the file in would go stale and shadow
     // later changes made in the main checkout.
     expect(
-      fs.existsSync(path.join(worktreeDir, ".trellis", ".developer")),
+      fs.existsSync(path.join(worktreeDir, ".heap", ".developer")),
     ).toBe(false);
   });
 
@@ -11052,7 +11080,7 @@ describe("regression: a linked worktree inherits developer identity", () => {
     expect(assigneeOf(worktreeDir, "first")).toBe("main-dev");
 
     fs.writeFileSync(
-      path.join(mainDir, ".trellis", ".developer"),
+      path.join(mainDir, ".heap", ".developer"),
       "name=renamed-dev\ninitialized_at=2026-08-09T00:00:00\n",
       "utf-8",
     );
@@ -11070,7 +11098,7 @@ describe("regression: a linked worktree inherits developer identity", () => {
 
     // 3. a local file in the worktree wins over the main checkout
     fs.writeFileSync(
-      path.join(worktreeDir, ".trellis", ".developer"),
+      path.join(worktreeDir, ".heap", ".developer"),
       "name=local-dev\ninitialized_at=2026-08-09T00:00:00\n",
       "utf-8",
     );
@@ -11153,9 +11181,9 @@ describe("regression: a linked worktree inherits developer identity", () => {
     // answer looks exactly like a right one. git must name the main worktree.
     buildRepo("main-dev");
     const outerDir = path.join(tmpDir, "outer");
-    fs.mkdirSync(path.join(outerDir, ".trellis"), { recursive: true });
+    fs.mkdirSync(path.join(outerDir, ".heap"), { recursive: true });
     fs.writeFileSync(
-      path.join(outerDir, ".trellis", ".developer"),
+      path.join(outerDir, ".heap", ".developer"),
       "name=unrelated-stranger\ninitialized_at=2026-08-09T00:00:00\n",
       "utf-8",
     );

@@ -12,7 +12,7 @@ Core Design Philosophy:
 
 Trigger: PreToolUse (before Task tool call)
 
-Context Source: Trellis active task resolver points to task directory
+Context Source: heap active task resolver points to task directory
 - implement.jsonl - Implement agent dedicated context
 - check.jsonl     - Check agent dedicated context
 - prd.md          - Requirements document
@@ -54,7 +54,7 @@ if sys.platform.startswith("win"):
 # Path Constants (change here to rename directories)
 # =============================================================================
 
-DIR_WORKFLOW = ".trellis"
+DIR_WORKFLOW = ".heap"
 DIR_SPEC = "spec"
 FILE_TASK_JSON = "task.json"
 
@@ -73,9 +73,11 @@ AGENTS_ALL = (AGENT_IMPLEMENT, AGENT_CHECK, AGENT_RESEARCH)
 
 
 def find_repo_root(start_path: str) -> str | None:
-    """Find the nearest directory containing a Trellis installation."""
+    """Find the nearest directory containing a heap installation."""
     current = Path(start_path).resolve()
     while True:
+        if os.path.lexists(current / ".trellis"):
+            return None
         if (current / DIR_WORKFLOW).is_dir():
             return str(current)
         if current == current.parent:
@@ -269,9 +271,9 @@ def _read_file_bytes(base_path: str, file_path: str) -> bytes | None:
     full_path = os.path.join(base_path, file_path)
     try:
         root_real = os.path.realpath(base_path)
-        # `.trellis` may itself be a symlink into a store outside the repo
+        # `.heap` may itself be a symlink into a store outside the repo
         # (#567); its real location is a second legitimate containment base.
-        workflow_real = os.path.realpath(os.path.join(base_path, ".trellis"))
+        workflow_real = os.path.realpath(os.path.join(base_path, ".heap"))
         full_real = os.path.realpath(full_path)
         if not _real_path_contained(root_real, full_real) and not (
             _real_path_contained(workflow_real, full_real)
@@ -289,7 +291,7 @@ def _read_file_bytes(base_path: str, file_path: str) -> bytes | None:
 
 
 def _truncate_notice(path: str, cap: int) -> str:
-    return f"\n[Trellis: truncated at {cap} bytes — read {path} for the full content]"
+    return f"\n[heap: truncated at {cap} bytes — read {path} for the full content]"
 
 
 def _is_binary_content(data: bytes) -> bool:
@@ -305,14 +307,14 @@ def _is_binary_content(data: bytes) -> bool:
 
 def _binary_notice(path: str, size: int, reason: str) -> str:
     return (
-        f"[Trellis: not inlined (binary file) — "
+        f"[heap: not inlined (binary file) — "
         f"{path} ({size} bytes): {reason}]"
     )
 
 
 def _index_notice(path: str, size: int, reason: str) -> str:
     return (
-        f"[Trellis: not inlined (total context limit reached) — "
+        f"[heap: not inlined (total context limit reached) — "
         f"{path} ({size} bytes): {reason}]"
     )
 
@@ -405,7 +407,7 @@ def read_jsonl_entries(base_path: str, jsonl_path: str) -> list[dict]:
         {"file": "path/to/dir/", "type": "directory", "reason": "..."}
         {"_example": "..."}          # legacy placeholder — skipped (no `file` field)
 
-    Rows without a ``file`` field (e.g. the placeholder line older Trellis
+    Rows without a ``file`` field (e.g. the placeholder line older heap
     versions wrote at ``task.py create`` time) are skipped silently. If the
     resulting entry list is empty, a stderr warning is emitted so the operator
     can debug missing context.
@@ -503,9 +505,9 @@ def get_agent_context(
         # the prompt itself so the sub-agent compensates instead of assuming
         # the spec context was complete.
         return (
-            f"[Trellis] {agent_jsonl} has no curated entries, so no spec/research "
+            f"[heap] {agent_jsonl} has no curated entries, so no spec/research "
             "context was injected. Before working, read the guidelines relevant "
-            "to the code you will touch under .trellis/spec/, and treat the task "
+            "to the code you will touch under .heap/spec/, and treat the task "
             "artifacts below as the only prepared context."
         )
     return "\n\n".join(blocks)
@@ -891,7 +893,7 @@ def _hook_event_name(input_data: dict) -> str:
 
 
 def _codex_subagent_type(input_data: dict) -> str:
-    """Return a Trellis Codex agent type only for a native start event."""
+    """Return a heap Codex agent type only for a native start event."""
     if _hook_event_name(input_data) != "SubagentStart":
         return ""
     agent_type = _string_value(
@@ -908,11 +910,11 @@ def build_codex_subagent_context(
     """Build developer context for a native, already-dispatched Codex role."""
     role = subagent_type.removeprefix("trellis-")
     return f"""<!-- trellis-hook-injected -->
-# Trellis Native {role.title()} Subagent
+# heap Native {role.title()} Subagent
 
 You are the dispatched `{subagent_type}` role for this task. Perform that role
 directly; do not follow main-session dispatch or wait instructions, and do not
-spawn another Trellis subagent.
+spawn another heap subagent.
 
 Active task: {task_dir}
 
@@ -922,7 +924,7 @@ Active task: {task_dir}
 
 
 def _handle_codex_subagent_start(input_data: dict) -> None:
-    """Emit Codex developer context for a recognised native Trellis subagent.
+    """Emit Codex developer context for a recognised native heap subagent.
 
     Bind to the parent session in the event, ignoring the child environment.
     """
@@ -1142,15 +1144,15 @@ def main():
             sys.exit(0)
         # Contain the pointer before reading anything through it. `task.py` now
         # refuses to store a ref that leaves the repo, but a session file
-        # written before that fix can still hold one, and `trellis update`
+        # written before that fix can still hold one, and `heap update`
         # does not rewrite session files — so a poisoned pointer outlives the
         # upgrade that closed the writer. This is the last hop before the
         # task's prd.md/design.md reach the model prompt, so it checks again.
         try:
             root_real = os.path.realpath(repo_root)
-            # `.trellis` may itself be a symlink into a store outside the
+            # `.heap` may itself be a symlink into a store outside the
             # repo (#567); its real location is a second legitimate base.
-            workflow_real = os.path.realpath(os.path.join(repo_root, ".trellis"))
+            workflow_real = os.path.realpath(os.path.join(repo_root, ".heap"))
             task_dir_full = os.path.realpath(os.path.join(repo_root, task_dir))
             if not _real_path_contained(root_real, task_dir_full) and not (
                 _real_path_contained(workflow_real, task_dir_full)

@@ -124,7 +124,7 @@ export function loadHashes(cwd: string): TemplateHashes {
 
 /** Validate a package spec root before trusting it as an update boundary. */
 export function isValidPackageSpecRoot(root: string): boolean {
-  if (!root.startsWith(".trellis/spec/")) return false;
+  if (!root.startsWith(".heap/spec/")) return false;
   return !root.split("/").some(part =>
     part === "" || part === "." || part === ".." || part.includes("\\") || part.includes("\0"),
   );
@@ -164,7 +164,7 @@ export function loadPackageSpecRoots(cwd: string): Set<string> {
   if (!Array.isArray(roots) || roots.some((root: unknown) =>
     typeof root !== "string" || !isValidPackageSpecRoot(root),
   )) {
-    throw new Error("Invalid packageSpecRoots in .trellis/.template-hashes.json");
+    throw new Error("Invalid packageSpecRoots in .heap/.template-hashes.json");
   }
   return new Set(roots as string[]);
 }
@@ -337,7 +337,7 @@ export function getModificationStatus(
 }
 
 /**
- * Patterns to exclude from hash tracking (only applied to the .trellis/ walk).
+ * Patterns to exclude from hash tracking (only applied to the .heap/ walk).
  */
 const EXCLUDE_FROM_HASH = [
   ".template-hashes.json", // Hash file itself
@@ -347,7 +347,7 @@ const EXCLUDE_FROM_HASH = [
   "workspace/", // Workspace files (user data)
   "tasks/", // Task files (user data)
   ".current-task", // Current task marker (file, not directory)
-  ".trellis/spec/", // User-customized spec files
+  ".heap/spec/", // User-customized spec files
   ".backup-", // Backup directories
 ];
 
@@ -399,7 +399,7 @@ function collectFiles(cwd: string, dir: string): string[] {
 /** Options accepted by {@link initializeHashes}. */
 export interface InitializeHashesOptions {
   /**
-   * POSIX-style relative paths trellis actually wrote during the init run
+   * POSIX-style relative paths heap actually wrote during the init run
    * (captured via `startRecordingWrites` in `file-writer.ts`). Only these
    * paths are hashed for platform/root-level coverage and, in merge mode,
    * workflow coverage. Other files are left alone, even if they exist on
@@ -432,9 +432,9 @@ export interface InitializeHashesOptions {
  * where a blind directory walk of `.codex/` / `.claude/` swept up
  * user-owned runtime data (chat history, session JSONLs).
  *
- * Fresh init walks `.trellis/` recursively with `EXCLUDE_FROM_HASH`. Merge
+ * Fresh init walks `.heap/` recursively with `EXCLUDE_FROM_HASH`. Merge
  * mode hashes only recorded workflow writes so untouched local changes do not
- * become the new baselines used by `trellis update`.
+ * become the new baselines used by `heap update`.
  *
  * @returns Number of files hashed in the final manifest.
  */
@@ -448,8 +448,8 @@ export function initializeHashes(
   // Platform + root files: hash only paths actually written this run.
   if (trackedPaths) {
     for (const relativePath of trackedPaths) {
-      // `.trellis/` paths are handled below — don't double-track.
-      if (relativePath.startsWith(".trellis/") || relativePath === ".trellis") {
+      // `.heap/` paths are handled below — don't double-track.
+      if (relativePath.startsWith(".heap/") || relativePath === ".heap") {
         continue;
       }
       const fullPath = path.join(cwd, ...relativePath.split("/"));
@@ -470,10 +470,10 @@ export function initializeHashes(
   const files = merge
     ? [...(trackedPaths ?? [])].filter(
         (relativePath) =>
-          relativePath.startsWith(".trellis/") &&
+          relativePath.startsWith(".heap/") &&
           !shouldExcludeFromHash(relativePath),
       )
-    : collectFiles(cwd, ".trellis");
+    : collectFiles(cwd, ".heap");
   for (const relativePath of files) {
     const fullPath = path.join(cwd, relativePath);
     try {

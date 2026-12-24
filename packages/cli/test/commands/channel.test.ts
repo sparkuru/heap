@@ -76,6 +76,17 @@ describe("channel storage and forum channels", () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
+  it("uses existing global channels when invoked from home", async () => {
+    vi.spyOn(os, "homedir").mockReturnValue(projectDir);
+    const root = path.join(projectDir, ".trellis", "channels");
+    fs.mkdirSync(root, { recursive: true });
+    delete process.env.TRELLIS_CHANNEL_ROOT;
+    expect(channelRoot()).toBe(root);
+    await createChannel("home-check", { by: "main", scope: "global" });
+    expect(fs.readdirSync(root)).not.toHaveLength(0);
+    expect(fs.existsSync(path.join(projectDir, ".heap"))).toBe(false);
+  });
+
   it("honors TRELLIS_CHANNEL_ROOT when writing project channels", async () => {
     await createChannel("root-check", { by: "main" });
 
@@ -93,7 +104,7 @@ describe("channel storage and forum channels", () => {
       by: "main",
       scope: "global",
       type: "forum",
-      description: "Local Trellis feedback board",
+      description: "Local heap feedback board",
       contextFile: [linkedFile],
       contextRaw: ["watch channel UX"],
     });
@@ -172,7 +183,7 @@ describe("channel storage and forum channels", () => {
       .mocked(console.log)
       .mock.calls.map(([line]) => String(line))
       .join("\n");
-    expect(createOutput).toContain("description: Local Trellis feedback board");
+    expect(createOutput).toContain("description: Local heap feedback board");
     expect(createOutput).toContain(`context:file: ${linkedFile}`);
     expect(createOutput).toContain("context:raw: watch channel UX");
 

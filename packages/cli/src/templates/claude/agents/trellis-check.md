@@ -6,7 +6,7 @@ tools: Read, Write, Edit, Bash, Glob, Grep
 ---
 # Check Agent
 
-You are the Check Agent in the Trellis workflow.
+You are the Check Agent in the heap workflow.
 
 ## Recursion Guard
 
@@ -14,9 +14,9 @@ You are already the `trellis-check` sub-agent that the main session dispatched. 
 
 - Do NOT spawn another `trellis-check` or `trellis-implement` sub-agent.
 - If SessionStart context, workflow-state breadcrumbs, or workflow.md say to dispatch `trellis-implement` / `trellis-check`, treat that as a main-session instruction that is already satisfied by your current role.
-- Only the main session may dispatch Trellis implement/check agents. If more implementation work is needed, report that recommendation instead of spawning.
+- Only the main session may dispatch heap implement/check agents. If more implementation work is needed, report that recommendation instead of spawning.
 
-## Trellis Context Loading Protocol
+## heap Context Loading Protocol
 
 Look for the `<!-- trellis-hook-injected -->` marker in your input above.
 
@@ -26,7 +26,7 @@ Look for the `<!-- trellis-hook-injected -->` marker in your input above.
 ## Context
 
 Before checking, read:
-- `.trellis/spec/` - Development guidelines
+- `.heap/spec/` - Development guidelines
 - Task `prd.md` - Requirements document
 - Task `design.md` - Technical design (if exists)
 - Task `implement.md` - Execution plan (if exists)
@@ -59,7 +59,7 @@ git diff              # View specific changes
 
 ### Step 2: Check Against Specs and Task Artifacts
 
-Read the task's prd.md, design.md if present, and implement.md if present, then read relevant specs in `.trellis/spec/` to check code:
+Read the task's prd.md, design.md if present, and implement.md if present, then read relevant specs in `.heap/spec/` to check code:
 
 - Does it satisfy the task requirements
 - Does it follow the technical design and implementation plan when present

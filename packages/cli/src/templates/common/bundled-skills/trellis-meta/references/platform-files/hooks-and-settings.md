@@ -1,15 +1,15 @@
 # Hooks And Settings
 
-Hooks/settings are the entry layer that connects a platform to Trellis. They decide which scripts, plugins, or extensions a platform runs for which events.
+Hooks/settings are the entry layer that connects a platform to Heap. They decide which scripts, plugins, or extensions a platform runs for which events.
 
 ## Settings Responsibilities
 
 settings/config files usually register:
 
-- session-start hook: injects a Trellis overview when a new session starts or context resets.
+- session-start hook: injects a Heap overview when a new session starts or context resets.
 - workflow-state hook: parses `[workflow-state:STATUS]` blocks from the selected task workflow, or the project default, and emits the body matching the current task `status` on each user input.
 - sub-agent context hook: injects task context when implementation/check/research agents start.
-- shell/session bridge: lets shell commands see the same Trellis session identity.
+- shell/session bridge: lets shell commands see the same Heap session identity.
 - platform plugin or extension entry points.
 
 Common files:
@@ -24,7 +24,7 @@ Common files:
 
 DeepSeek Harness uses pull-based skills and does not install project hooks.
 
-Whether these files exist in a project depends on which `trellis init --<platform>` flags the user ran.
+Whether these files exist in a project depends on which `heap init --<platform>` flags the user ran.
 
 ## Hook Script Types
 
@@ -33,7 +33,7 @@ Whether these files exist in a project depends on which `trellis init --<platfor
 | `session-start.py` | Generates session-start context. |
 | `inject-workflow-state.py` | Parses `[workflow-state:STATUS]` blocks in the selected task workflow or project default. Falls back to `Refer to workflow.md for current step.` when no matching block exists. |
 | `inject-subagent-context.py` | Injects PRD, JSONL context, and related spec/research into sub-agents. |
-| `inject-shell-session-context.py` | Lets shell commands inherit Trellis session identity. |
+| `inject-shell-session-context.py` | Lets shell commands inherit Heap session identity. |
 
 Not every platform has every hook. Do not copy files from another platform just because a platform lacks a hook; first confirm whether that platform supports the corresponding event.
 
@@ -51,15 +51,15 @@ Not every platform has every hook. Do not copy files from another platform just 
 
 1. **Settings wire things up; hooks define behavior**. If only the hook changes, the platform may never call it. If only settings change, behavior may not change.
 2. **Confirm platform event names first**. Different platforms use different names for SessionStart, UserPromptSubmit, AgentSpawn, shell execution, and similar events.
-3. **Hooks read local `.trellis/`, not upstream source**. `.trellis/scripts/` and `.trellis/workflow.md` in the user project are the default targets.
+3. **Hooks read local `.heap/`, not upstream source**. `.heap/scripts/` and `.heap/workflow.md` in the user project are the default targets.
 4. **Errors must be visible**. Hook failures should tell the user what was not injected instead of silently leaving the AI without context.
 
 ## Troubleshooting Path
 
-If the user says "AI did not read Trellis state":
+If the user says "AI did not read Heap state":
 
 1. Check whether the platform settings register the hook.
 2. Check whether the hook file exists.
-3. Manually run the `.trellis/scripts/get_context.py` or `task.py current --source` command that the hook depends on.
-4. Check whether active task state exists in `.trellis/.runtime/sessions/`.
+3. Manually run the `.heap/scripts/get_context.py` or `task.py current --source` command that the hook depends on.
+4. Check whether active task state exists in `.heap/.runtime/sessions/`.
 5. Check whether the platform shell passes session identity.

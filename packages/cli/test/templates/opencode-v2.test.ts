@@ -31,15 +31,15 @@ describe("generated OpenCode v2 adapters", () => {
     vi.stubEnv("TRELLIS_DISABLE_HOOKS", "");
     vi.stubEnv("OPENCODE_NON_INTERACTIVE", "");
     root = mkdtempSync(join(tmpdir(), "trellis-opencode-v2-"));
-    const task = join(root, ".trellis/tasks/demo");
-    const sessions = join(root, ".trellis/.runtime/sessions");
+    const task = join(root, ".heap/tasks/demo");
+    const sessions = join(root, ".heap/.runtime/sessions");
     mkdirSync(task, { recursive: true });
     mkdirSync(sessions, { recursive: true });
     writeFileSync(join(task, "prd.md"), "# Unique task requirements");
     writeFileSync(join(task, "task.json"), JSON.stringify({ id: "demo", status: "in_progress" }));
     writeFileSync(join(task, "implement.jsonl"), "");
-    writeFileSync(join(sessions, "opencode_parent.json"), JSON.stringify({ current_task: ".trellis/tasks/demo" }));
-    writeFileSync(join(root, ".trellis/workflow.md"), "[workflow-state:in_progress]\nDO THE TASK\n[/workflow-state:in_progress]\n");
+    writeFileSync(join(sessions, "opencode_parent.json"), JSON.stringify({ current_task: ".heap/tasks/demo" }));
+    writeFileSync(join(root, ".heap/workflow.md"), "[workflow-state:in_progress]\nDO THE TASK\n[/workflow-state:in_progress]\n");
   });
 
   afterEach(() => {

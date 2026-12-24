@@ -27,7 +27,7 @@ function run(repo: string, session: string | null, script: string, ...args: stri
   delete env.CLAUDE_CODE_SESSION_ID;
   delete env.DSH_SESSION_ID;
   if (session) env.TRELLIS_CONTEXT_ID = session;
-  return spawnSync("python3", [`.trellis/scripts/${script}.py`, ...args], {
+  return spawnSync("python3", [`.heap/scripts/${script}.py`, ...args], {
     cwd: repo,
     env,
     encoding: "utf-8",
@@ -54,10 +54,10 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
 
   beforeEach(() => {
     repo = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-task-workflow-"));
-    fs.mkdirSync(path.join(repo, ".trellis"), { recursive: true });
-    fs.cpSync(SCRIPTS, path.join(repo, ".trellis/scripts"), { recursive: true });
-    fs.writeFileSync(path.join(repo, ".trellis/workflow.md"), workflow("project"));
-    definitions = path.join(repo, ".trellis/workflows");
+    fs.mkdirSync(path.join(repo, ".heap"), { recursive: true });
+    fs.cpSync(SCRIPTS, path.join(repo, ".heap/scripts"), { recursive: true });
+    fs.writeFileSync(path.join(repo, ".heap/workflow.md"), workflow("project"));
+    definitions = path.join(repo, ".heap/workflows");
     fs.mkdirSync(definitions);
     fs.writeFileSync(path.join(definitions, "feature.md"), workflow("feature"));
     fs.writeFileSync(path.join(definitions, "bugfix.md"), workflow("bugfix"));
@@ -77,7 +77,7 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
 
     fs.writeFileSync(path.join(definitions, "feature.md"), workflow("changed definition"));
     fs.unlinkSync(path.join(definitions, "bugfix.md"));
-    fs.writeFileSync(path.join(repo, ".trellis/workflow.md"), workflow("changed project"));
+    fs.writeFileSync(path.join(repo, ".heap/workflow.md"), workflow("changed project"));
 
     expect(run(repo, "session-a", "get_context", "--mode", "phase").stdout).toContain("feature overview");
     expect(run(repo, "session-b", "get_context", "--mode", "phase", "--step", "1.1").stdout).toContain("bugfix step");
@@ -88,7 +88,7 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
   it("keeps unbound tasks on the live project default", () => {
     const task = create(repo, "legacy-session", "legacy");
     expect(task.status, task.stderr).toBe(0);
-    fs.writeFileSync(path.join(repo, ".trellis/workflow.md"), workflow("new project"));
+    fs.writeFileSync(path.join(repo, ".heap/workflow.md"), workflow("new project"));
     expect(run(repo, "legacy-session", "get_context", "--mode", "phase").stdout).toContain("new project overview");
   });
 
@@ -194,7 +194,7 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
   it.each(["../escape", "missing", "", "a".repeat(65)])("rejects an invalid or missing workflow before creating a task: %s", (name) => {
     const result = run(repo, null, "task", "create", "invalid", "--description", "fixture", "--workflow", name);
     expect(result.status).not.toBe(0);
-    expect(fs.existsSync(path.join(repo, ".trellis/tasks"))).toBe(false);
+    expect(fs.existsSync(path.join(repo, ".heap/tasks"))).toBe(false);
   });
 
   it.each([
@@ -204,7 +204,7 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
     fs.writeFileSync(path.join(definitions, "invalid.md"), content);
     const result = create(repo, null, "invalid", "invalid");
     expect(result.status).not.toBe(0);
-    expect(fs.existsSync(path.join(repo, ".trellis/tasks"))).toBe(false);
+    expect(fs.existsSync(path.join(repo, ".heap/tasks"))).toBe(false);
   });
 
   it("rejects an explicit task reference outside the project", () => {
@@ -237,7 +237,7 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
     const invalid = run(repo, null, "task", "create", "invalid", "--description", "fixture", "--meta", "trellis_workflow=broken");
     expect(invalid.status).not.toBe(0);
     expect(invalid.stderr).toMatch(/reserved/i);
-    expect(fs.existsSync(path.join(repo, ".trellis/tasks"))).toBe(false);
+    expect(fs.existsSync(path.join(repo, ".heap/tasks"))).toBe(false);
 
     const task = create(repo, "meta-session", "bound", "feature");
     expect(task.status, task.stderr).toBe(0);
@@ -253,7 +253,7 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
     fs.symlinkSync(path.join(definitions, "feature.md"), path.join(definitions, "alias.md"));
     const result = create(repo, null, "link-task", "alias");
     expect(result.status).not.toBe(0);
-    expect(fs.existsSync(path.join(repo, ".trellis/tasks"))).toBe(false);
+    expect(fs.existsSync(path.join(repo, ".heap/tasks"))).toBe(false);
   });
 
   it.skipIf(process.platform === "win32")("rejects a symlinked bound snapshot", () => {
@@ -271,19 +271,19 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
   it.skipIf(process.platform === "win32")("does not create task data through a symlinked tasks directory", () => {
     const outside = path.join(repo, "outside");
     fs.mkdirSync(outside);
-    fs.symlinkSync(outside, path.join(repo, ".trellis/tasks"), "dir");
+    fs.symlinkSync(outside, path.join(repo, ".heap/tasks"), "dir");
     const result = create(repo, null, "linked", "feature");
     expect(result.status).not.toBe(0);
     expect(result.stderr).toMatch(/symlink/i);
     expect(fs.readdirSync(outside)).toEqual([]);
   });
 
-  it.skipIf(process.platform === "win32")("allows the .trellis root itself to be a symlink", () => {
+  it.skipIf(process.platform === "win32")("allows the .heap root itself to be a symlink", () => {
     const store = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-workflow-store-"));
     try {
       const destination = path.join(store, "trellis");
-      fs.renameSync(path.join(repo, ".trellis"), destination);
-      fs.symlinkSync(destination, path.join(repo, ".trellis"), "dir");
+      fs.renameSync(path.join(repo, ".heap"), destination);
+      fs.symlinkSync(destination, path.join(repo, ".heap"), "dir");
       const task = create(repo, "linked-root", "linked-root", "feature");
       expect(task.status, task.stderr).toBe(0);
       const phase = run(repo, "linked-root", "get_context", "--mode", "phase");

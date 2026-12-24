@@ -1,6 +1,6 @@
 /* global process */
 /**
- * Trellis Context Injection Plugin
+ * heap Context Injection Plugin
  *
  * Injects context when Task tool is called with supported subagent types.
  * Uses OpenCode's tool.execute.before hook.
@@ -34,7 +34,7 @@ function extractActiveTaskHint(prompt) {
 
 /**
  * Get context for implement agent. `taskDir` may be relative
- * (`.trellis/tasks/foo`) or absolute; both are resolved via
+ * (`.heap/tasks/foo`) or absolute; both are resolved via
  * `ctx.resolveTaskDir`.
  *
  * Read order (mirrors Python `get_implement_context`):
@@ -162,16 +162,16 @@ function validatedResearchTask(ctx, taskRef) {
   if (typeof taskRef !== "string" || !taskRef.trim()) return null
   try {
     const normalized = ctx.normalizeTaskRef(taskRef)
-    const tasksRoot = realpathSync(join(ctx.directory, ".trellis", "tasks"))
+    const tasksRoot = realpathSync(join(ctx.directory, ".heap", "tasks"))
     const candidate = isAbsolute(normalized)
       ? normalized
-      : normalized.startsWith(".trellis/")
+      : normalized.startsWith(".heap/")
         ? resolve(ctx.directory, normalized)
-        : resolve(ctx.directory, ".trellis", "tasks", normalized)
+        : resolve(ctx.directory, ".heap", "tasks", normalized)
     const taskPath = realpathSync(candidate)
     const rel = relative(tasksRoot, taskPath)
     if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel) || !statSync(taskPath).isDirectory()) return null
-    const task = `.trellis/tasks/${rel.split(sep).join("/")}`
+    const task = `.heap/tasks/${rel.split(sep).join("/")}`
     if ([...task].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 || char === "`")) return null
     try {
       const research = lstatSync(join(taskPath, "research"))
@@ -190,7 +190,7 @@ function getResearchContext(ctx, taskDir) {
   const parts = []
 
   // Dynamic project structure (scan actual spec directory)
-  const specPath = ".trellis/spec"
+  const specPath = ".heap/spec"
   const specFull = join(ctx.directory, specPath)
 
   const structureLines = [`## Project Spec Directory Structure\n\n\`\`\`\n${specPath}/`]
@@ -230,8 +230,8 @@ function getResearchContext(ctx, taskDir) {
 
 ## Search Tips
 
-- Spec files: \`.trellis/spec/**/*.md\`
-- Known issues: \`.trellis/big-question/\`
+- Spec files: \`.heap/spec/**/*.md\`
+- Known issues: \`.heap/big-question/\`
 - Code search: Use Glob and Grep tools
 - Tech solutions: Use available, configured web search or documentation tools`)
 

@@ -1,3 +1,5 @@
+import os from "node:os";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -68,6 +70,14 @@ describe("readChannelEvents pagination", () => {
       await sendMessage({ channel: "c", by: "main", text: `m${i}` }); // seq 2..6
     }
   }
+
+  it("finds existing channel history under the default home directory", async () => {
+    vi.spyOn(os, "homedir").mockReturnValue(env.tmpDir);
+    process.env.TRELLIS_CHANNEL_ROOT = path.join(env.tmpDir, ".trellis", "channels");
+    await seed();
+    delete process.env.TRELLIS_CHANNEL_ROOT;
+    expect(await readChannelEvents({ channel: "c" })).toHaveLength(6);
+  });
 
   it("returns all events with no pagination options", async () => {
     await seed();

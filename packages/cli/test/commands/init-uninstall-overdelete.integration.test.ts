@@ -1,10 +1,10 @@
 /**
  * Integration tests for the init + uninstall data-loss fix
- * (.trellis/tasks/05-13-uninstall-overdelete-manifest-leak).
+ * (.heap/tasks/05-13-uninstall-overdelete-manifest-leak).
  *
  * Reproduces GitHub Issue #221 (.codex/sessions/ deletion) and PR #271 review
  * comment (pre-existing AGENTS.md deletion). Verifies:
- *   - init's manifest only contains paths trellis actually wrote
+ *   - init's manifest only contains paths heap actually wrote
  *   - uninstall does not touch user-owned files under platform-managed dirs
  *   - homedir guard refuses init/uninstall in $HOME
  *   - update prunes poisoned receipt entries and uninstall ignores them
@@ -164,17 +164,17 @@ describe("init + uninstall: manifest accuracy + homedir guard", () => {
     );
   });
 
-  // ----- R1.6: Trellis-written AGENTS.md with user content outside the block -----
+  // ----- R1.6: heap-written AGENTS.md with user content outside the block -----
 
-  it("#R1.6 uninstall strips only the Trellis block from a tracked AGENTS.md, preserving user content outside it", async () => {
-    // Trellis writes AGENTS.md (so it's manifest-tracked, unlike the
+  it("#R1.6 uninstall strips only the heap block from a tracked AGENTS.md, preserving user content outside it", async () => {
+    // heap writes AGENTS.md (so it's manifest-tracked, unlike the
     // skip-existing cases above). The user then adds their own instructions
     // OUTSIDE the <!-- TRELLIS:START/END --> block — a supported layout that
     // update.ts explicitly preserves. Uninstall must not unlink the whole
     // file and take the user content with it.
     await init({ yes: true, claude: true, force: true });
     const agentsPath = path.join(tmpDir, "AGENTS.md");
-    // Sanity: Trellis tracked it and wrote the managed block.
+    // Sanity: heap tracked it and wrote the managed block.
     expect(loadHashes(tmpDir)).toHaveProperty("AGENTS.md");
     const written = fs.readFileSync(agentsPath, "utf-8");
     expect(written).toContain("<!-- TRELLIS:START -->");
@@ -192,7 +192,7 @@ describe("init + uninstall: manifest accuracy + homedir guard", () => {
     expect(after).toContain("Always rebase.");
   });
 
-  it("#R1.7 uninstall leaves AGENTS.md when it only contains the Trellis block", async () => {
+  it("#R1.7 uninstall leaves AGENTS.md when it only contains the heap block", async () => {
     await init({ yes: true, claude: true, force: true });
     const agentsPath = path.join(tmpDir, "AGENTS.md");
     expect(fs.existsSync(agentsPath)).toBe(true);
@@ -280,17 +280,17 @@ describe("init + uninstall: manifest accuracy + homedir guard", () => {
     await init({ yes: true, claude: true, force: true });
 
     // We can't easily fabricate a real migration entry in this test, but we
-    // CAN assert the prune behavior preserves .trellis/ entries which is the
+    // CAN assert the prune behavior preserves .heap/ entries which is the
     // most common "not-in-collectTemplates-but-important" case. (Migration
     // paths share the same preservation logic in pruneOrphanManifestKeys.)
     const hashes = loadHashes(tmpDir);
-    hashes[".trellis/workflow.md"] = "ok";
+    hashes[".heap/workflow.md"] = "ok";
     saveHashes(tmpDir, hashes);
 
     await update({});
 
-    // .trellis/* entries are kept.
-    expect(loadHashes(tmpDir)).toHaveProperty(".trellis/workflow.md");
+    // .heap/* entries are kept.
+    expect(loadHashes(tmpDir)).toHaveProperty(".heap/workflow.md");
   });
 
   // ----- R2: homedir guard -----
@@ -337,15 +337,15 @@ describe("init + uninstall: manifest accuracy + homedir guard", () => {
       });
       expect(exitSpy).toHaveBeenCalledWith(1);
 
-      // No .trellis dir was created.
-      expect(fs.existsSync(path.join(fakeHome, ".trellis"))).toBe(false);
+      // No .heap dir was created.
+      expect(fs.existsSync(path.join(fakeHome, ".heap"))).toBe(false);
     } finally {
       fs.rmSync(fakeHome, { recursive: true, force: true });
     }
   });
 
   it("#R2.2 uninstall refuses to run when cwd === $HOME", async () => {
-    // Set up a valid trellis project, then pretend its cwd is the homedir.
+    // Set up a valid heap project, then pretend its cwd is the homedir.
     await init({ yes: true, claude: true, force: true });
 
     const exitSpy = vi
@@ -362,7 +362,7 @@ describe("init + uninstall: manifest accuracy + homedir guard", () => {
     expect(exitSpy).toHaveBeenCalledWith(1);
 
     // Project is unchanged.
-    expect(fs.existsSync(path.join(tmpDir, ".trellis"))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, ".heap"))).toBe(true);
   });
 
   it("#R2.3 TRELLIS_ALLOW_HOMEDIR=1 bypasses the guard for init", async () => {
@@ -375,7 +375,7 @@ describe("init + uninstall: manifest accuracy + homedir guard", () => {
         await init({ yes: true, claude: true, force: true });
       });
 
-      expect(fs.existsSync(path.join(fakeHome, ".trellis"))).toBe(true);
+      expect(fs.existsSync(path.join(fakeHome, ".heap"))).toBe(true);
     } finally {
       fs.rmSync(fakeHome, { recursive: true, force: true });
     }
@@ -393,7 +393,7 @@ describe("init + uninstall: manifest accuracy + homedir guard", () => {
         await init({ yes: true, claude: true, force: true });
       });
 
-      expect(fs.existsSync(path.join(subDir, ".trellis"))).toBe(true);
+      expect(fs.existsSync(path.join(subDir, ".heap"))).toBe(true);
     } finally {
       fs.rmSync(fakeHome, { recursive: true, force: true });
     }

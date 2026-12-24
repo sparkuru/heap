@@ -56,6 +56,7 @@ import {
 import {
   isCwdHomedir,
   homedirGuardMessage,
+  assertHeapProjectRoot,
   homedirBypassEnabled,
 } from "../utils/cwd-guard.js";
 import {
@@ -142,13 +143,13 @@ export function requireSupportedPython(command: string): string {
 
   if (!versionOutput) {
     throw new Error(
-      `Python command "${command}" not found. Trellis init requires Python ≥ 3.9.`,
+      `Python command "${command}" not found. heap init requires Python ≥ 3.9.`,
     );
   }
 
   if (!isSupportedPythonVersion(versionOutput)) {
     throw new Error(
-      `${versionOutput} detected via "${command}", but Trellis init requires Python ≥ 3.9.`,
+      `${versionOutput} detected via "${command}", but heap init requires Python ≥ 3.9.`,
     );
   }
 
@@ -161,7 +162,7 @@ export function requireSupportedPython(command: string): string {
  * Windows: `python` is the usual python.org installer choice, but Microsoft
  * Store ships `python3`, and the `py` launcher is `py -3`. We try all three
  * before giving up — fixes #236 where users with only `python3` (not
- * `python`) had `trellis init` fail outright.
+ * `python`) had `heap init` fail outright.
  *
  * Non-Windows: `python3` is canonical; `python` is a fallback for systems
  * where Python 3 is the only Python and is named `python` (some Arch
@@ -253,7 +254,7 @@ export function resolveSupportedPython(): {
   throw new Error(
     `No supported Python command found. Tried: ${candidates.join(", ")}.\n` +
       `Probe results:\n  ${probeFailures.join("\n  ")}\n\n` +
-      `Trellis init requires Python ≥ 3.9. ${installHint}\n` +
+      `heap init requires Python ≥ 3.9. ${installHint}\n` +
       `Last-resort escape hatch: set TRELLIS_SKIP_PYTHON_CHECK=1 to skip the probe entirely.`,
   );
 }
@@ -277,7 +278,7 @@ function logPythonAdaptationNotice(command: string): void {
   const osName = getOsDisplayName();
   console.log(
     chalk.blue(
-      `📌 ${osName} detected: Trellis rendered Python commands as "${command}" in generated hooks, settings, and help text`,
+      `📌 ${osName} detected: heap rendered Python commands as "${command}" in generated hooks, settings, and help text`,
     ),
   );
 }
@@ -371,15 +372,15 @@ function getBootstrapRelatedFiles(
 ): string[] {
   if (emptySpec) return [];
   if (packages && packages.length > 0) {
-    return packages.map((pkg) => `.trellis/spec/${sanitizePkgName(pkg.name)}/`);
+    return packages.map((pkg) => `.heap/spec/${sanitizePkgName(pkg.name)}/`);
   }
   if (projectType === "frontend") {
-    return [".trellis/spec/frontend/"];
+    return [".heap/spec/frontend/"];
   }
   if (projectType === "backend") {
-    return [".trellis/spec/backend/"];
+    return [".heap/spec/backend/"];
   }
-  return [".trellis/spec/backend/", ".trellis/spec/frontend/"];
+  return [".heap/spec/backend/", ".heap/spec/frontend/"];
 }
 
 function getBootstrapPrdContent(
@@ -406,8 +407,8 @@ Help the developer decide whether project-specific conventions would be useful. 
 When the developer is satisfied, guide them to run:
 
 \`\`\`bash
-${pythonCmd} ./.trellis/scripts/task.py finish
-${pythonCmd} ./.trellis/scripts/task.py archive 00-bootstrap-guidelines
+${pythonCmd} ./.heap/scripts/task.py finish
+${pythonCmd} ./.heap/scripts/task.py archive 00-bootstrap-guidelines
 \`\`\`
 `;
   }
@@ -420,12 +421,12 @@ ${pythonCmd} ./.trellis/scripts/task.py archive 00-bootstrap-guidelines
 
 **You (the AI) are running this task. The developer does not read this file.**
 
-The developer just ran \`trellis init\` on this project for the first time.
-\`.trellis/\` now exists with empty spec scaffolding, and this bootstrap task
-exists under \`.trellis/tasks/\`. When they want to work on it, they should start
-this task from a session that provides Trellis session identity.
+The developer just ran \`heap init\` on this project for the first time.
+\`.heap/\` now exists with empty spec scaffolding, and this bootstrap task
+exists under \`.heap/tasks/\`. When they want to work on it, they should start
+this task from a session that provides heap session identity.
 
-**Your job**: help them populate \`.trellis/spec/\` with the team's real
+**Your job**: help them populate \`.heap/spec/\` with the team's real
 coding conventions. Every future AI session — this project's
 \`trellis-implement\` and \`trellis-check\` sub-agents — auto-loads spec files
 listed in per-task jsonl manifests. Empty spec = sub-agents write generic
@@ -452,11 +453,11 @@ ${checklistMarkdown}
 
 | File | What to document |
 |------|------------------|
-| \`.trellis/spec/backend/directory-structure.md\` | Where different file types go (routes, services, utils) |
-| \`.trellis/spec/backend/database-guidelines.md\` | ORM, migrations, query patterns, naming conventions |
-| \`.trellis/spec/backend/error-handling.md\` | How errors are caught, logged, and returned |
-| \`.trellis/spec/backend/logging-guidelines.md\` | Log levels, format, what to log |
-| \`.trellis/spec/backend/quality-guidelines.md\` | Code review standards, testing requirements |
+| \`.heap/spec/backend/directory-structure.md\` | Where different file types go (routes, services, utils) |
+| \`.heap/spec/backend/database-guidelines.md\` | ORM, migrations, query patterns, naming conventions |
+| \`.heap/spec/backend/error-handling.md\` | How errors are caught, logged, and returned |
+| \`.heap/spec/backend/logging-guidelines.md\` | Log levels, format, what to log |
+| \`.heap/spec/backend/quality-guidelines.md\` | Code review standards, testing requirements |
 `;
 
   const frontendSection = `
@@ -465,19 +466,19 @@ ${checklistMarkdown}
 
 | File | What to document |
 |------|------------------|
-| \`.trellis/spec/frontend/directory-structure.md\` | Component/page/hook organization |
-| \`.trellis/spec/frontend/component-guidelines.md\` | Component patterns, props conventions |
-| \`.trellis/spec/frontend/hook-guidelines.md\` | Custom hook naming, patterns |
-| \`.trellis/spec/frontend/state-management.md\` | State library, patterns, what goes where |
-| \`.trellis/spec/frontend/type-safety.md\` | TypeScript conventions, type organization |
-| \`.trellis/spec/frontend/quality-guidelines.md\` | Linting, testing, accessibility |
+| \`.heap/spec/frontend/directory-structure.md\` | Component/page/hook organization |
+| \`.heap/spec/frontend/component-guidelines.md\` | Component patterns, props conventions |
+| \`.heap/spec/frontend/hook-guidelines.md\` | Custom hook naming, patterns |
+| \`.heap/spec/frontend/state-management.md\` | State library, patterns, what goes where |
+| \`.heap/spec/frontend/type-safety.md\` | TypeScript conventions, type organization |
+| \`.heap/spec/frontend/quality-guidelines.md\` | Linting, testing, accessibility |
 `;
 
   const footer = `
 
 ### Thinking guides (already populated)
 
-\`.trellis/spec/guides/\` contains general thinking guides pre-filled with
+\`.heap/spec/guides/\` contains general thinking guides pre-filled with
 best practices. Customize only if something clearly doesn't fit this project.
 
 ---
@@ -487,7 +488,7 @@ best practices. Customize only if something clearly doesn't fit this project.
 ### Step 1: Import from existing convention files first (preferred)
 
 Search the repo for existing convention docs. If any exist, read them and
-extract the relevant rules into the matching \`.trellis/spec/\` files —
+extract the relevant rules into the matching \`.heap/spec/\` files —
 usually much faster than documenting from scratch.
 
 | File / Directory | Tool |
@@ -527,7 +528,7 @@ is a separate conversation, not a bootstrap concern.
 - The platform hook auto-injects those spec files + the task's \`prd.md\`
   into every sub-agent prompt, so the sub-agent codes/reviews per team
   conventions without anyone pasting them manually.
-- Source of truth: \`.trellis/spec/\`. That's why filling it well now pays
+- Source of truth: \`.heap/spec/\`. That's why filling it well now pays
   off forever.
 
 ---
@@ -538,8 +539,8 @@ When the developer confirms the checklist items above are done with real
 examples (not placeholders), guide them to run:
 
 \`\`\`bash
-${pythonCmd} ./.trellis/scripts/task.py finish
-${pythonCmd} ./.trellis/scripts/task.py archive 00-bootstrap-guidelines
+${pythonCmd} ./.heap/scripts/task.py finish
+${pythonCmd} ./.heap/scripts/task.py archive 00-bootstrap-guidelines
 \`\`\`
 
 After archive, every new developer who joins this project will get a
@@ -549,7 +550,7 @@ After archive, every new developer who joins this project will get a
 
 ## Suggested opening line
 
-"Welcome to Trellis! Your init just set me up to help you fill the project
+"Welcome to heap! Your init just set me up to help you fill the project
 spec — a one-time setup so every future AI session follows the team's
 conventions instead of writing generic code. Before we start, do you have
 any existing convention docs (AGENTS.md, CLAUDE.md, CONTRIBUTING.md,
@@ -565,10 +566,10 @@ etc.) I can pull from, or should I scan the codebase from scratch?"
       const specName = sanitizePkgName(pkg.name);
       content += `\n### Package: ${pkg.name} (\`spec/${specName}/\`)\n`;
       if (pkgType !== "frontend") {
-        content += `\n- Backend guidelines: \`.trellis/spec/${specName}/backend/\`\n`;
+        content += `\n- Backend guidelines: \`.heap/spec/${specName}/backend/\`\n`;
       }
       if (pkgType !== "backend") {
-        content += `\n- Frontend guidelines: \`.trellis/spec/${specName}/frontend/\`\n`;
+        content += `\n- Frontend guidelines: \`.heap/spec/${specName}/frontend/\`\n`;
       }
     }
   } else if (projectType === "frontend") {
@@ -603,7 +604,7 @@ function getBootstrapTaskJson(
     name: BOOTSTRAP_TASK_NAME,
     title: emptySpec ? "Review Project Conventions" : "Bootstrap Guidelines",
     description: emptySpec
-      ? "Review whether project-specific Trellis specs are useful"
+      ? "Review whether project-specific heap specs are useful"
       : "Fill in project development guidelines for AI agents",
     status: "in_progress",
     dev_type: "docs",
@@ -613,8 +614,8 @@ function getBootstrapTaskJson(
     createdAt: today,
     relatedFiles,
     notes: emptySpec
-      ? "First-time setup task created by trellis init (empty spec mode)"
-      : `First-time setup task created by trellis init (${projectType} project)`,
+      ? "First-time setup task created by heap init (empty spec mode)"
+      : `First-time setup task created by heap init (${projectType} project)`,
   });
 }
 
@@ -648,9 +649,9 @@ function getJoinerTaskJson(developer: string, taskName: string): TaskJson {
   return emptyTaskJson({
     id: taskName,
     name: taskName,
-    title: `Joining: Onboard to this Trellis project (${developer})`,
+    title: `Joining: Onboard to this heap project (${developer})`,
     description:
-      "Onboard a new developer to an existing Trellis project: learn the workflow, conventions, and find assigned work",
+      "Onboard a new developer to an existing heap project: learn the workflow, conventions, and find assigned work",
     status: "in_progress",
     dev_type: "docs",
     priority: "P1",
@@ -658,7 +659,7 @@ function getJoinerTaskJson(developer: string, taskName: string): TaskJson {
     assignee: developer,
     createdAt: today,
     notes:
-      "Generated by trellis init for a new developer joining an existing Trellis project",
+      "Generated by heap init for a new developer joining an existing heap project",
   });
 }
 
@@ -672,12 +673,12 @@ function getJoinerPrdContent(developer: string, pythonCmd: string): string {
 
 **You (the AI) are running this task. The developer does not read this file.**
 
-\`${developer}\` just ran \`trellis init\` on a fresh clone, saw "Developer
+\`${developer}\` just ran \`heap init\` on a fresh clone, saw "Developer
 initialized", and will now start asking you questions in chat. This joiner task
-exists under \`.trellis/tasks/\`; when they want to work on it, they should
-start it from a session that provides Trellis session identity.
+exists under \`.heap/tasks/\`; when they want to work on it, they should
+start it from a session that provides heap session identity.
 
-Your job is to orient them to Trellis. Don't dump all of this at them — open
+Your job is to orient them to heap. Don't dump all of this at them — open
 with a short greeting, ask where they want to start, and fill in the rest as
 they engage.
 
@@ -685,16 +686,16 @@ they engage.
 
 ## Topics to cover (adapt order to their questions)
 
-### 1. What Trellis is + the workflow
+### 1. What heap is + the workflow
 
-Trellis is a workflow layer for coding agents that keeps AI
+heap is a workflow layer for coding agents that keeps AI
 agents consistent with project-specific conventions instead of writing generic
 code every session.
 
 - **Three phases**: Plan (brainstorm → \`prd.md\`) → Execute (code + check) →
-  Finish (capture + wrap). Full reference: \`.trellis/workflow.md\`.
+  Finish (capture + wrap). Full reference: \`.heap/workflow.md\`.
 - **Task lifecycle**: planning → in_progress → done → archive, under
-  \`.trellis/tasks/\`.
+  \`.heap/tasks/\`.
 - **Core slash commands**:
   - \`/trellis:continue\` — resume the current session's active task
   - \`/trellis:finish-work\` — wrap up a finished task
@@ -719,17 +720,17 @@ code every session.
   — reviews changes against specs, auto-fixes issues, runs lint/typecheck.
 
 File layout (mention when they ask "where does what live"):
-- \`.trellis/.runtime/sessions/<session>.json\` — session active-task state, gitignored
-- \`.trellis/tasks/<task>/{implement,check}.jsonl\` — per-task context manifests
-- \`.trellis/spec/\` — project-wide conventions (source of truth)
-- \`.trellis/workspace/${developer}/journal-*.md\` — their session log,
+- \`.heap/.runtime/sessions/<session>.json\` — session active-task state, gitignored
+- \`.heap/tasks/<task>/{implement,check}.jsonl\` — per-task context manifests
+- \`.heap/spec/\` — project-wide conventions (source of truth)
+- \`.heap/workspace/${developer}/journal-*.md\` — their session log,
   rotated at ~2000 lines
 
 ### 3. This project's actual conventions
 
-- Summarize \`.trellis/spec/\` for them — what coding conventions this
+- Summarize \`.heap/spec/\` for them — what coding conventions this
   specific team enforces.
-- Point at the last 5 entries in \`.trellis/tasks/archive/\` as a rhythm
+- Point at the last 5 entries in \`.heap/tasks/archive/\` as a rhythm
   example of how people actually work here. **If archive is empty** (the
   project just started), skip this — don't invent examples.
 - Not your job in this onboarding to teach them the business code itself —
@@ -737,9 +738,9 @@ File layout (mention when they ask "where does what live"):
 
 ### 4. Their assigned work
 
-- Check if \`.trellis/workspace/${developer}/\` already exists — if yes, it's
+- Check if \`.heap/workspace/${developer}/\` already exists — if yes, it's
   their journal from another machine and worth mentioning.
-- Run \`${pythonCmd} ./.trellis/scripts/task.py list --assignee ${developer}\` to
+- Run \`${pythonCmd} ./.heap/scripts/task.py list --assignee ${developer}\` to
   show tasks assigned to them. (Quote the name if it contains spaces.)
 - Remind them that the "My Tasks" section appears in the SessionStart context
   on every new session.
@@ -760,15 +761,15 @@ When they feel oriented (or after you've covered the four topics with
 reasonable back-and-forth), guide them to run:
 
 \`\`\`bash
-${pythonCmd} ./.trellis/scripts/task.py finish
-${pythonCmd} ./.trellis/scripts/task.py archive 00-join-${slug}
+${pythonCmd} ./.heap/scripts/task.py finish
+${pythonCmd} ./.heap/scripts/task.py archive 00-join-${slug}
 \`\`\`
 
 ---
 
 ## Suggested opening line
 
-"Welcome! Your \`trellis init\` set me up to onboard you to this project. I
+"Welcome! Your \`heap init\` set me up to onboard you to this project. I
 can walk you through the workflow, show you the runtime mechanics under the
 hood, summarize the team's spec, or jump to what you're already curious about
 — which would you prefer?"
@@ -776,7 +777,7 @@ hood, summarize the team's spec, or jump to what you're already curious about
 }
 
 /**
- * Create joiner onboarding task for a new developer on an existing Trellis
+ * Create joiner onboarding task for a new developer on an existing heap
  * project. Task name is slugified to be filesystem-safe for arbitrary
  * developer names (spaces, Unicode, punctuation).
  */
@@ -793,7 +794,7 @@ function createJoinerOnboardingTask(
 }
 
 /**
- * Handle re-init when .trellis/ already exists.
+ * Handle re-init when .heap/ already exists.
  * Returns true if handled (caller should return), false if user chose full re-init.
  */
 async function handleReinit(
@@ -837,7 +838,7 @@ async function handleReinit(
       {
         type: "list",
         name: "action",
-        message: "Trellis is already initialized. What would you like to do?",
+        message: "heap is already initialized. What would you like to do?",
         choices: [
           { name: "Add AI platform(s)", value: "add-platform" },
           {
@@ -922,7 +923,7 @@ async function handleReinit(
             if (platformId === "claude-code" && options.withStatusline) {
               console.log(
                 chalk.gray(
-                  "   ↳ Trellis statusLine installed (--with-statusline)",
+                  "   ↳ heap statusLine installed (--with-statusline)",
                 ),
               );
             }
@@ -962,7 +963,7 @@ async function handleReinit(
 
     // Capture pre-init state: if .developer did not exist before we ran
     // init_developer.py, this checkout had no identity → treat as a new
-    // joiner onboarding onto an existing Trellis project.
+    // joiner onboarding onto an existing heap project.
     const hadDeveloperFileBefore = fs.existsSync(
       path.join(cwd, DIR_NAMES.WORKFLOW, FILE_NAMES.DEVELOPER),
     );
@@ -980,7 +981,7 @@ async function handleReinit(
       );
       console.log(
         chalk.gray(
-          `  ${pythonCmd} .trellis/scripts/init_developer.py ${devName}`,
+          `  ${pythonCmd} .heap/scripts/init_developer.py ${devName}`,
         ),
       );
     }
@@ -1026,7 +1027,7 @@ async function maybePromptStatuslineOptIn(
       type: "confirm",
       name: "withStatusline",
       message:
-        "Install Trellis statusLine for Claude Code? (status bar: model, context, branch, rate limits)",
+        "Install heap statusLine for Claude Code? (status bar: model, context, branch, rate limits)",
       default: false,
     },
   ]);
@@ -1051,7 +1052,7 @@ interface InitOptions {
   append?: boolean;
   registry?: string;
   monorepo?: boolean;
-  /** Claude Code only: install the opt-in Trellis statusLine (--with-statusline) */
+  /** Claude Code only: install the opt-in heap statusLine (--with-statusline) */
   withStatusline?: boolean;
   workflow?: string;
   workflowSource?: string;
@@ -1125,8 +1126,8 @@ interface InitAnswers {
 
 export async function init(options: InitOptions): Promise<void> {
   // Refuse to run in $HOME — running here would scoop platform runtime data
-  // (Claude/Codex/OpenCode session histories etc.) into the trellis hash
-  // manifest, and a subsequent `trellis uninstall` would wipe it.
+  // (Claude/Codex/OpenCode session histories etc.) into the heap hash
+  // manifest, and a subsequent `heap uninstall` would wipe it.
   if (isCwdHomedir() && !homedirBypassEnabled()) {
     console.error(chalk.red(homedirGuardMessage("init")));
     process.exit(1);
@@ -1145,16 +1146,17 @@ export async function init(options: InitOptions): Promise<void> {
   let emptySpec = options.emptySpec ?? false;
 
   const cwd = process.cwd();
+  assertHeapProjectRoot(cwd);
   const isFirstInit = !fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW));
   // Captured here (before createWorkflowStructure + init_developer run) so
   // the three-branch dispatch at the bottom can tell "fresh clone joiner"
-  // (.trellis/ exists, .developer missing) apart from "creator first init".
+  // (.heap/ exists, .developer missing) apart from "creator first init".
   const hadDeveloperFileAtStart = fs.existsSync(
     path.join(cwd, DIR_NAMES.WORKFLOW, FILE_NAMES.DEVELOPER),
   );
 
   // Generate ASCII art banner dynamically using FIGlet "Rebel" font
-  const banner = figlet.textSync("Trellis", { font: "Rebel" });
+  const banner = figlet.textSync("heap", { font: "Rebel" });
   console.log(chalk.cyan(`\n${banner.trimEnd()}`));
   console.log(
     chalk.gray(
@@ -1208,10 +1210,10 @@ export async function init(options: InitOptions): Promise<void> {
   const { command: pythonCmd } = resolveSupportedPython();
 
   // ==========================================================================
-  // Re-init fast path: skip full flow when .trellis/ already exists
+  // Re-init fast path: skip full flow when .heap/ already exists
   // ==========================================================================
 
-  // Aborted-init recovery (issue #204): if .trellis/ exists but tasks/ is
+  // Aborted-init recovery (issue #204): if .heap/ exists but tasks/ is
   // empty, the previous init never reached bootstrap creation. Fall through
   // to the full flow so the main-dispatch tasksEmpty fallback fires —
   // handleReinit's joiner branch would otherwise mis-route the recovery.
@@ -1246,7 +1248,7 @@ export async function init(options: InitOptions): Promise<void> {
     // Ask for developer name if not detected and not in yes mode
     console.log(
       chalk.gray(
-        "\nTrellis supports team collaboration - each developer has their own\n" +
+        "\nheap supports team collaboration - each developer has their own\n" +
           `workspace directory (${PATHS.WORKSPACE}/{name}/) to track AI sessions.\n` +
           "Tip: Usually this is your git username (git config user.name).\n",
       ),
@@ -1368,7 +1370,7 @@ export async function init(options: InitOptions): Promise<void> {
       console.log(chalk.gray("  ✗ .gitmodules"));
       console.log(chalk.gray("  ✗ sibling .git directories (need ≥ 2)"));
       console.log("");
-      console.log("To configure manually, add to .trellis/config.yaml:");
+      console.log("To configure manually, add to .heap/config.yaml:");
       console.log("");
       console.log(chalk.cyan("  packages:"));
       console.log(chalk.cyan("    frontend:"));
@@ -1448,7 +1450,7 @@ export async function init(options: InitOptions): Promise<void> {
                 name: "specSource",
                 message: `Spec source for ${pkg.name} (${pkg.path}):`,
                 choices: [
-                  { name: "From scratch (Trellis default)", value: "blank" },
+                  { name: "From scratch (heap default)", value: "blank" },
                   { name: "Download remote template", value: "remote" },
                 ],
                 default: "blank",
@@ -1983,8 +1985,8 @@ export async function init(options: InitOptions): Promise<void> {
       console.log(chalk.gray("   Skipping spec generation."));
       skipAllSpecTemplates = true;
       const retryCmd = registry
-        ? `trellis init --registry ${registry.gigetSource} --template ${selectedTemplate}`
-        : `trellis init --template ${selectedTemplate}`;
+        ? `heap init --registry ${registry.gigetSource} --template ${selectedTemplate}`
+        : `heap init --template ${selectedTemplate}`;
       console.log(chalk.gray(`   You can retry later: ${retryCmd}`));
     }
   } else if (!emptySpec && registry && fetchedTemplates.length === 0) {
@@ -2051,7 +2053,7 @@ export async function init(options: InitOptions): Promise<void> {
       skipAllSpecTemplates = true;
       console.log(
         chalk.gray(
-          `   You can retry later: trellis init --registry ${registry.gigetSource}`,
+          `   You can retry later: heap init --registry ${registry.gigetSource}`,
         ),
       );
     }
@@ -2120,7 +2122,7 @@ export async function init(options: InitOptions): Promise<void> {
         });
         if (platformId === "claude-code" && options.withStatusline) {
           console.log(
-            chalk.gray("   ↳ Trellis statusLine installed (--with-statusline)"),
+            chalk.gray("   ↳ heap statusLine installed (--with-statusline)"),
           );
         }
       }
@@ -2188,7 +2190,7 @@ export async function init(options: InitOptions): Promise<void> {
   }
 
   // Non-native workflow is user-managed local content. Drop the
-  // `.trellis/workflow.md` hash entry so `trellis update` classifies it as
+  // `.heap/workflow.md` hash entry so `heap update` classifies it as
   // modified and does not silently restore native bytes. See design.md
   // "Durable-state contract".
   if (workflowMdOverride !== undefined && workflowId !== NATIVE_WORKFLOW_ID) {
@@ -2214,7 +2216,7 @@ export async function init(options: InitOptions): Promise<void> {
     //   isFirstInit=false + no .developer file → joiner onboarding (fresh clone)
     //   isFirstInit=false + .developer exists  → same-dev re-init, no task
     //
-    // Tasks-empty fallback (issue #204): if .trellis/ exists but tasks dir is
+    // Tasks-empty fallback (issue #204): if .heap/ exists but tasks dir is
     // empty, the previous init aborted before creating the bootstrap task. Run
     // bootstrap creation regardless of isFirstInit. writeTaskSkeleton is
     // idempotent so repeated triggers are safe.

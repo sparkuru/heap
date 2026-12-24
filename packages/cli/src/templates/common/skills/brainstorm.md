@@ -1,4 +1,4 @@
-# Trellis Brainstorm
+# Heap Brainstorm
 
 ## Non-Negotiable Planning Contract
 
@@ -24,17 +24,17 @@ Use this skill during Phase 1 planning to turn the user's request into clear req
 
 ## Preconditions
 
-Use this skill only after task-creation consent has been given and the user is ready to enter Trellis planning.
+Use this skill only after task-creation consent has been given and the user is ready to enter Heap planning.
 
 If no task exists yet, create one:
 
 ```bash
-TASK_DIR=$({{PYTHON_CMD}} ./.trellis/scripts/task.py create "<short task title>" --description "<one-line summary>" --slug <slug>)
+TASK_DIR=$({{PYTHON_CMD}} ./.heap/scripts/task.py create "<short task title>" --description "<one-line summary>" --slug <slug>)
 ```
 
 Use a concise title from the user's request. Both the title and `--description` must be non-empty — `create` rejects blanks, and a record with either one empty is refused at archive. Use a slug without a date prefix. `task.py create` adds the `MM-DD-` directory prefix automatically.
 
-If the user selects a reusable workflow in `.trellis/workflows/<name>.md`, add `--workflow <name>` when creating the task. The task receives its own snapshot; otherwise it follows the project default.
+If the user selects a reusable workflow in `.heap/workflows/<name>.md`, add `--workflow <name>` when creating the task. The task receives its own snapshot; otherwise it follows the project default.
 
 `task.py create` creates the default `prd.md`. Update that file with the current understanding before asking follow-up questions.
 
@@ -44,7 +44,7 @@ If the user selects a reusable workflow in `.trellis/workflows/<name>.md`, add `
 2. Inspect available evidence before asking questions:
    - code, tests, fixtures, and configs
    - README files, docs, existing specs, and domain notes
-   - related Trellis tasks, research files, and session history when present
+   - related Heap tasks, research files, and session history when present
 3. Separate what you found into:
    - confirmed facts
    - product intent still needed from the user

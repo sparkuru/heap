@@ -1,8 +1,8 @@
 /**
- * Trellis workflow templates
+ * Heap workflow templates
  *
  * These are GENERIC templates for user projects.
- * Do NOT use Trellis project's own .trellis/ directory (which may be customized).
+ * Do NOT use the Heap source project's own .trellis/ directory (which may be customized).
  *
  * Directory structure:
  *   trellis/
@@ -11,10 +11,10 @@
  *   │   ├── common/           # Shared utilities (Python)
  *   │   └── *.py              # Main scripts (Python)
  *   ├── agents/                # Channel runtime agent definitions
- *   │   └── *.md               # Loaded by `trellis channel spawn --agent <name>`
+ *   │   └── *.md               # Loaded by `heap channel spawn --agent <name>`
  *   ├── scripts-shell-archive/ # Archived shell scripts (for reference)
  *   ├── workflow.md           # Workflow guide
- *   ├── config.yaml            # Trellis configuration
+ *   ├── config.yaml            # Heap configuration
  *   ├── gitignore.txt         # .gitignore content
  *   └── gitattributes.txt     # project-root .gitattributes content
  */
@@ -79,9 +79,9 @@ export const gitignoreTemplate = readTemplate("gitignore.txt");
 export const gitattributesTemplate = readTemplate("gitattributes.txt");
 
 // Channel runtime agent definitions (loaded by
-// `packages/cli/src/commands/channel/agent-loader.ts` from `.trellis/agents/`).
-// These are platform-agnostic Trellis runtime files dispatched at `trellis init`
-// and refreshed by `trellis update`.
+// `packages/cli/src/commands/channel/agent-loader.ts` from `.heap/agents/`).
+// These are platform-agnostic Heap runtime files dispatched at `heap init`
+// and refreshed by `heap update`.
 export const implementAgentTemplate = readTemplate("agents/implement.md");
 export const checkAgentTemplate = readTemplate("agents/check.md");
 
@@ -130,10 +130,10 @@ export function getAllScripts(): Map<string, string> {
 
 /**
  * Get all channel runtime agent definitions as a map of relative path
- * (under `.trellis/agents/`) to content.
+ * (under `.heap/agents/`) to content.
  *
- * Consumed by `trellis init` (to dispatch on first install) and by
- * `trellis update` (to backfill missing files and surface conflicts on edited
+ * Consumed by `heap init` (to dispatch on first install) and by
+ * `heap update` (to backfill missing files and surface conflicts on edited
  * ones via the standard hash machinery).
  */
 export function getAllAgents(): Map<string, string> {

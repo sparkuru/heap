@@ -22,7 +22,7 @@ import {
  * User-set `model` / `model_reasoning_effort` top-level keys on a generated
  * `trellis-*.toml` agent profile. Users configure sub-agent models by
  * editing these files directly (matches Codex's own docs) — there is no
- * `.trellis/config.yaml` indirection.
+ * `.heap/config.yaml` indirection.
  */
 export interface CodexAgentModelKeys {
   model?: string;
@@ -249,7 +249,7 @@ export function preserveCodexAgentModelKeys(
 }
 
 /**
- * The Codex file set — written at init and diffed by `trellis update`.
+ * The Codex file set — written at init and diffed by `heap update`.
  * - .agents/skills/ — shared skills from common source, rendered with the
  *   neutral placeholder resolver so the auto-triggered skill templates from
  *   `common/skills/` are byte-identical regardless of which platform writes
@@ -296,7 +296,7 @@ export function collectCodexTemplates(): Map<string, string> {
  */
 export async function configureCodex(cwd: string): Promise<void> {
   // Build map → post-process map → write. Rendered up front so the preserved
-  // user keys are grafted onto exactly the bytes `trellis update` compares
+  // user keys are grafted onto exactly the bytes `heap update` compares
   // against — update.ts runs preserveCodexAgentModelKeys over its already
   // rendered map too, and the two must agree. writeTemplateMap re-renders,
   // which is a no-op (replacePythonCommandLiterals is idempotent).
@@ -305,7 +305,7 @@ export async function configureCodex(cwd: string): Promise<void> {
   await writeTemplateMap(cwd, files);
 
   // RESIDUAL — not expressible as a path→content pair: a directory with no
-  // files in it. Trellis ships no Codex-specific skills (the workflow skills
+  // files in it. heap ships no Codex-specific skills (the workflow skills
   // all land in .agents/skills/, which Codex reads too), but users need the
   // conventional place for their own, and manifest-prune.ts treats
   // `.codex/skills/<custom>/` as user-owned data the manifest must not claim.
@@ -324,10 +324,10 @@ export async function configureCodex(cwd: string): Promise<void> {
     process.stderr.write(
       "⚠️  Codex hooks require `features.hooks = true` in your " +
         "~/.codex/config.toml (Codex 0.129+; older versions: `codex_hooks = true`). " +
-        "On Codex 0.129+ also run `/hooks` once to approve the Trellis " +
-        "hooks. Without these the Trellis workflow breadcrumb and native " +
+        "On Codex 0.129+ also run `/hooks` once to approve the heap " +
+        "hooks. Without these the heap workflow breadcrumb and native " +
         "sub-agent context won't auto-inject (agents retain a pull fallback). " +
-        "See Trellis docs for details.\n",
+        "See heap docs for details.\n",
     );
   }
 }

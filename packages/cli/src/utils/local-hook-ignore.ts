@@ -9,8 +9,8 @@ import {
   writeFileAtomic,
 } from "./atomic-write.js";
 
-const HOOK_CONFIG = ".trellis/hooks.local.json";
-export const LOCAL_HOOK_IGNORE_FILE = ".trellis/.gitignore";
+const HOOK_CONFIG = ".heap/hooks.local.json";
+export const LOCAL_HOOK_IGNORE_FILE = ".heap/.gitignore";
 const RULE = "/hooks.local.json";
 const HEADING = "# Machine-local hook configuration";
 

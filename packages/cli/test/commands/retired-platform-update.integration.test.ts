@@ -87,14 +87,14 @@ describe("retired platform updates", () => {
   it("leaves iFlow files untouched during ablation and restores their receipt", async () => {
     await init({ codex: true, emptySpec: true, yes: true, user: "probe" });
     const { oldPath, content, hash } = installLegacyIflowFixture();
-    const receiptPath = path.join(project, ".trellis/.template-hashes.json");
+    const receiptPath = path.join(project, ".heap/.template-hashes.json");
     const originalReceipt = fs.readFileSync(receiptPath);
 
     await ablate({ yes: true });
 
     expect(fs.readFileSync(path.join(project, oldPath), "utf8")).toBe(content);
     const transaction = getTransactionPaths(project);
-    expect(fs.readFileSync(path.join(transaction.backupDir, ".trellis/.template-hashes.json"))).toEqual(originalReceipt);
+    expect(fs.readFileSync(path.join(transaction.backupDir, ".heap/.template-hashes.json"))).toEqual(originalReceipt);
 
     await restore({ yes: true });
 
@@ -113,7 +113,7 @@ describe("retired platform updates", () => {
     );
     expect(previous).not.toBe(current);
     const oldPath = ".cursor/commands/onboard-developer.md";
-    const oldContent = "previous Trellis command with a local note\n";
+    const oldContent = "previous heap command with a local note\n";
     const sharedPath = ".agents/skills/custom-legacy/SKILL.md";
     const sharedContent = "user-owned shared skill\n";
     writeProjectFile(profile, previous);

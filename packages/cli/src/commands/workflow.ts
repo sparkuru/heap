@@ -1,11 +1,12 @@
+import { assertHeapProjectRoot } from "../utils/cwd-guard.js";
 /**
- * `trellis workflow` — list, switch the project default, or save a reusable definition.
+ * `heap workflow` — list, switch the project default, or save a reusable definition.
  *
  * Behavior contracts:
  *
  * - Hash boundary: after writing native content, refresh the
- *   `.trellis/workflow.md` entry in `.template-hashes.json`. After writing
- *   any non-native content, remove that entry. This prevents `trellis update`
+ *   `.heap/workflow.md` entry in `.template-hashes.json`. After writing
+ *   any non-native content, remove that entry. This prevents `heap update`
  *   from silently restoring native bytes over a user-selected variant
  *   (see design.md "Durable-state contract").
  *
@@ -14,8 +15,8 @@
  *   interactive runs prompt; non-interactive runs fail unless `--force` or
  *   `--create-new` was passed.
  *
- * - `--create-new`: never touches `.trellis/workflow.md`; writes
- *   `.trellis/workflow.md.new` and leaves the hash file alone.
+ * - `--create-new`: never touches `.heap/workflow.md`; writes
+ *   `.heap/workflow.md.new` and leaves the hash file alone.
  */
 
 import fs from "node:fs";
@@ -134,11 +135,11 @@ async function confirmOverwriteInteractively(): Promise<
       type: "list",
       name: "action",
       message:
-        "Your .trellis/workflow.md has local edits. What do you want to do?",
+        "Your .heap/workflow.md has local edits. What do you want to do?",
       choices: [
         { name: "Overwrite (replace local edits)", value: "overwrite" },
         {
-          name: "Write to .trellis/workflow.md.new and keep current",
+          name: "Write to .heap/workflow.md.new and keep current",
           value: "create-new",
         },
         { name: "Skip (no changes)", value: "skip" },
@@ -158,7 +159,7 @@ function applyHashContract(cwd: string, templateId: string): void {
     updateHashes(cwd, files);
   } else {
     // Non-native workflow is user-managed local content. Drop the hash entry
-    // so `trellis update` treats it as modified and does not silently restore
+    // so `heap update` treats it as modified and does not silently restore
     // native bytes.
     removeHash(cwd, relPath);
   }
@@ -250,9 +251,10 @@ export async function runWorkflowCommand(
   options: WorkflowCommandOptions,
 ): Promise<void> {
   const cwd = process.cwd();
+  assertHeapProjectRoot(cwd);
   if (!fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW))) {
     throw new WorkflowCommandError(
-      "No .trellis/ directory found. Run `trellis init` first.",
+      "No .heap/ directory found. Run `heap init` first.",
     );
   }
 
@@ -318,8 +320,8 @@ export async function runWorkflowCommand(
   }
 
   // Best-effort warning: if the resolved workflow references
-  // `.trellis/agents/<name>.md` files that don't exist on disk, point the user
-  // at `trellis update` so `trellis channel spawn --agent <name>` doesn't fail
+  // `.heap/agents/<name>.md` files that don't exist on disk, point the user
+  // at `heap update` so `heap channel spawn --agent <name>` doesn't fail
   // mid-session. Non-blocking; never errors a successful write.
   warnAboutMissingAgents(cwd, template.content);
 }
@@ -349,10 +351,10 @@ function warnAboutMissingAgents(cwd: string, workflowContent: string): void {
   if (missing.length === 0) return;
   process.stderr.write(
     chalk.yellow(
-      `\n⚠ The selected workflow references .trellis/agents/{${missing.join(",")}}.md, but those files are not on disk.\n`,
+      `\n⚠ The selected workflow references .heap/agents/{${missing.join(",")}}.md, but those files are not on disk.\n`,
     ) +
       chalk.yellow(
-        `  Run \`trellis update\` to backfill the bundled agent definitions, or create them under ${PATHS.AGENTS}/.\n`,
+        `  Run \`heap update\` to backfill the bundled agent definitions, or create them under ${PATHS.AGENTS}/.\n`,
       ),
   );
 }

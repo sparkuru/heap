@@ -28,7 +28,7 @@ import { channelTitleClear, channelTitleSet } from "./title.js";
 import { runSupervisor } from "./supervisor.js";
 import { channelWait, parseDuration } from "./wait.js";
 import { parseCsv } from "./store/schema.js";
-import { parseInboxPolicy } from "@mindfoldhq/trellis-core/channel";
+import { parseInboxPolicy } from "@sparkuru/heap-core/channel";
 
 function parseNonNegativeInteger(value: string): number {
   if (!/^\d+$/.test(value)) {
@@ -51,7 +51,7 @@ export function registerChannelCommand(program: Command): void {
     .description("Create a new channel (collaboration session)")
     .option("--scope <scope>", "channel scope: project | global")
     .option("--type <type>", "channel type: chat | forum", "chat")
-    .option("--task <path>", "associated Trellis task directory")
+    .option("--task <path>", "associated heap task directory")
     .option("--project <slug>", "project slug")
     .option("--labels <csv>", "comma-separated labels")
     .option("--description <text>", "stable channel description")
@@ -280,7 +280,7 @@ export function registerChannelCommand(program: Command): void {
     .option("--scope <scope>", "channel scope: project | global")
     .option(
       "--agent <agent-name>",
-      "load .trellis/agents/<name>.md (sets default --provider / --model / system prompt)",
+      "load .heap/agents/<name>.md (sets default --provider / --model / system prompt)",
     )
     .option(
       "--provider <provider>",
@@ -313,7 +313,7 @@ export function registerChannelCommand(program: Command): void {
     )
     .option(
       "--jsonl <path>",
-      "parse a Trellis jsonl manifest ({file, reason} per line) and include each referenced file (repeatable)",
+      "parse a heap jsonl manifest ({file, reason} per line) and include each referenced file (repeatable)",
       (val: string, prev: string[] | undefined) => [...(prev ?? []), val],
       [] as string[],
     )
@@ -396,7 +396,7 @@ export function registerChannelCommand(program: Command): void {
     )
     .option(
       "--agent <agent-name>",
-      "load .trellis/agents/<name>.md (sets default --provider / --as / system prompt)",
+      "load .heap/agents/<name>.md (sets default --provider / --as / system prompt)",
     )
     .option(
       "--provider <provider>",
@@ -413,7 +413,7 @@ export function registerChannelCommand(program: Command): void {
     )
     .option(
       "--jsonl <path>",
-      "parse a Trellis jsonl manifest and include each referenced file (repeatable)",
+      "parse a heap jsonl manifest and include each referenced file (repeatable)",
       (val: string, prev: string[] | undefined) => [...(prev ?? []), val],
       [] as string[],
     )

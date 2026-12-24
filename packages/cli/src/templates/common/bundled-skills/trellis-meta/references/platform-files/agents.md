@@ -1,6 +1,6 @@
 # Agents
 
-Trellis agent files define specialized roles. Common Trellis agents in a user project are:
+Heap agent files define specialized roles. Common Heap agents in a user project are:
 
 - `trellis-research`
 - `trellis-implement`
@@ -30,7 +30,7 @@ Agent files should not become generic chat prompts. They should define input sou
 
 GitHub Copilot agent/prompt support is provided by a combination of directories such as `.github/agents/`, `.github/prompts/`, and `.github/skills/`; inspect the files actually generated in the user project.
 
-DeepSeek Harness uses skills to guide the main session and does not install Trellis sub-agent files.
+DeepSeek Harness uses skills to guide the main session and does not install Heap sub-agent files.
 
 ## Two Context Loading Modes
 
@@ -44,7 +44,7 @@ Common on platforms that support agent hooks.
 
 The agent file instructs the agent to read after startup:
 
-- `python3 ./.trellis/scripts/task.py current --source`
+- `python3 ./.heap/scripts/task.py current --source`
 - `implement.jsonl` or `check.jsonl`
 - spec/research files referenced by JSONL
 - current task `prd.md`
@@ -58,7 +58,7 @@ This mode fits platforms whose hooks cannot reliably rewrite sub-agent prompts.
 | User need | Edit location |
 | --- | --- |
 | Implement agent must follow extra restrictions | The platform's `trellis-implement` agent file. |
-| Check agent must run project-specific commands | `trellis-check` agent file, and `.trellis/spec/` if needed. |
+| Check agent must run project-specific commands | `trellis-check` agent file, and `.heap/spec/` if needed. |
 | Research agent must output a fixed format | `trellis-research` agent file. |
 | Agent cannot read task context | Agent prelude or `inject-subagent-context` hook. |
 | Add a project-specific agent | Platform agent directory + related workflow/command/skill entry point. |
@@ -72,4 +72,4 @@ This mode fits platforms whose hooks cannot reliably rewrite sub-agent prompts.
 
 ## Do Not Default To Editing Upstream Templates
 
-Local AI should default to modifying platform agent files inside the user project. Discuss upstream template source only when the user explicitly wants to contribute the change back to Trellis.
+Local AI should default to modifying platform agent files inside the user project. Discuss upstream template source only when the user explicitly wants to contribute the change back to Heap.
