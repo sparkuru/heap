@@ -59,3 +59,8 @@
 - [09-09-codex-session-fallback-isolation](../archive/2026-12/09-09-codex-session-fallback-isolation/prd.md) → [heap-sessions](../12-23-p0-heap-sessions/prd.md)
 - [12-07-project-todo-inbox](../archive/2026-12/12-07-project-todo-inbox/prd.md) → [heap-todo](../12-23-p3-heap-todo/prd.md)
 - [12-07-six-core-platforms](../archive/2026-12/12-07-six-core-platforms/prd.md) → [heap-platforms](../12-23-p0-heap-platforms/prd.md)
+
+## 实施进度
+
+2026-12-24 · [架构评估](research/architecture.md) 已完成。07 merged → 04，08 rejected，17 cancelled，18 implemented。01 开始核查本地基线。
+01 等待复现及候选范围，见 [交接](../12-23-p0-heap-upstream/HANDOFF.md)。继续 15。
