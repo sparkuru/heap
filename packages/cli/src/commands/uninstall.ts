@@ -7,6 +7,7 @@ import readline from "node:readline";
 import chalk from "chalk";
 import inquirer from "inquirer";
 
+import { isPrivateProject } from "../utils/private-init.js";
 import { DIR_NAMES, FILE_NAMES } from "../constants/paths.js";
 import {
   captureFileAccessSnapshot,
@@ -79,6 +80,13 @@ function planAgentsChange(cwd: string): AgentsChange | null {
 /** List uncommitted user-authored framework data before removing the directory. */
 export function collectUncommittedTrellisData(cwd: string): string[] {
   const w = DIR_NAMES.WORKFLOW;
+  // Private installs exclude the whole root from Git. Never list its paths.
+  try {
+    if (isPrivateProject(cwd)) return [`${w}/ (private project)`];
+  } catch {
+    return [`${w}/ (cannot verify private marker)`];
+  }
+
   const recordDirs = [`${w}/todo`, `${w}/fork`, `${w}/blueprints`].filter((dir) =>
     fs.lstatSync(path.join(cwd, dir), { throwIfNoEntry: false }),
   );

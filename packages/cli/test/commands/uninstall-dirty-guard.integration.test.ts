@@ -50,7 +50,7 @@ function git(cwd: string, ...args: string[]): void {
 describe.skipIf(!canRun)("uninstall uncommitted-data guard", () => {
   let tmpDir: string;
 
-  beforeEach(async () => {
+  beforeEach(() => {
     tmpDir = fs.realpathSync(
       fs.mkdtempSync(path.join(os.tmpdir(), "trellis-dirty-")),
     );
@@ -67,7 +67,6 @@ describe.skipIf(!canRun)("uninstall uncommitted-data guard", () => {
       value: true,
     });
     delete process.env.TRELLIS_ALLOW_DIRTY_UNINSTALL;
-    await init({ yes: true, claude: true, force: true });
   });
 
   afterEach(() => {
@@ -76,125 +75,197 @@ describe.skipIf(!canRun)("uninstall uncommitted-data guard", () => {
     delete process.env.TRELLIS_ALLOW_DIRTY_UNINSTALL;
   });
 
-  describe.each(["todo", "fork", "blueprints", ".runtime/unattended"])("%s records", (dir) => {
-    it.each(["modified", "staged", "untracked", "ignored", "no git"])(
-      "protects %s data from --yes",
-      async (mode) => {
-        const records = path.join(tmpDir, ".heap", dir);
-        const record = path.join(records, "private-plan", "done.json");
-        fs.mkdirSync(path.dirname(record), { recursive: true });
-        if (mode === "modified") {
-          fs.writeFileSync(record, "original");
-          git(tmpDir, "add", "-f", "--", record);
-        }
-        if (mode === "untracked" && dir.startsWith(".runtime")) {
-          fs.appendFileSync(path.join(tmpDir, ".heap/.gitignore"), "\n!.runtime/\n");
-        }
-        git(tmpDir, "add", "-A");
-        git(tmpDir, "commit", "-q", "-m", "baseline");
-        if (mode === "ignored") {
-          fs.appendFileSync(path.join(tmpDir, ".git/info/exclude"), "\n/.heap/\n");
-        }
-        if (mode === "no git") {
-          fs.renameSync(path.join(tmpDir, ".git"), path.join(tmpDir, "git-off"));
-        }
-        if (mode === "untracked") git(tmpDir, "config", "status.showUntrackedFiles", "no");
-        fs.writeFileSync(record, "private");
-        if (mode === "staged") git(tmpDir, "add", "-f", "--", record);
-        vi.spyOn(process, "exit").mockImplementation(() => {
-          throw new Error("refused");
-        });
-        await expect(uninstall({ yes: true })).rejects.toThrow("refused");
-        expect(fs.readFileSync(record, "utf8")).toBe("private");
-        expect(console.log).toHaveBeenCalledWith(expect.stringMatching(new RegExp(dir + ".*permanently deleted")));
-        for (const output of [console.log, console.warn, console.error]) {
-          expect(output).not.toHaveBeenCalledWith(expect.stringContaining("private-plan"));
-        }
-        expect(console.error).not.toHaveBeenCalledWith(expect.stringMatching(/commit or stash/i));
-        expect(console.warn).not.toHaveBeenCalledWith(expect.stringMatching(/commit or stash/i));
-      },
-    );
+  describe("private projects", () => {
+    beforeEach(async () => {
+      fs.writeFileSync(path.join(tmpDir, "prd.md"), "# Fixture");
+      await init({ yes: true, private: true, coreOnly: true, user: "fixture" });
+    });
+
+    it("preserves an ignored task and keeps its details out of diagnostics", async () => {
+      execFileSync(
+        "python3",
+        [
+          ".heap/scripts/task.py",
+          "create",
+          "Hidden plan",
+          "--description",
+          "Hidden details",
+          "--slug",
+          "hidden-plan",
+          "--no-start",
+        ],
+        { cwd: tmpDir, stdio: "pipe" },
+      );
+      const tasks = path.join(tmpDir, ".heap/tasks");
+      const task = fs.readdirSync(tasks).find((dir) => dir.endsWith("-hidden-plan"));
+      expect(task).toBeDefined();
+      const prd = path.join(tasks, task ?? "", "prd.md");
+      fs.writeFileSync(prd, "Hidden details");
+      git(tmpDir, "check-ignore", "-q", "--", prd);
+      vi.clearAllMocks();
+      vi.spyOn(process, "exit").mockImplementation(() => {
+        throw new Error("refused");
+      });
+
+      await expect(uninstall({ yes: true })).rejects.toThrow("refused");
+      expect(process.exit).toHaveBeenCalledWith(1);
+      expect(fs.readFileSync(prd, "utf8")).toBe("Hidden details");
+      for (const output of [console.log, console.warn, console.error]) {
+        expect(JSON.stringify(vi.mocked(output).mock.calls)).not.toMatch(/hidden/i);
+      }
+    });
+
+    it("allows explicit override", async () => {
+      process.env.TRELLIS_ALLOW_DIRTY_UNINSTALL = "1";
+      await uninstall({ yes: true });
+      expect(fs.existsSync(path.join(tmpDir, ".heap"))).toBe(false);
+    });
+
+    it("accepts interactive confirmation", async () => {
+      vi.mocked(inquirer.prompt).mockClear();
+      await uninstall({});
+      expect(inquirer.prompt).toHaveBeenCalled();
+      expect(fs.existsSync(path.join(tmpDir, ".heap"))).toBe(false);
+    });
   });
 
-  it("ignores ordinary runtime session files", () => {
-    git(tmpDir, "add", "-A");
-    git(tmpDir, "commit", "-q", "-m", "baseline");
-    const runtime = path.join(tmpDir, ".heap/.runtime");
-    fs.mkdirSync(runtime, { recursive: true });
-    fs.writeFileSync(path.join(runtime, "session.json"), "{}");
-    expect(collectUncommittedTrellisData(tmpDir)).toEqual([]);
-  });
+  describe("ordinary projects", () => {
+    beforeEach(async () => {
+      await init({ yes: true, claude: true, force: true });
+    });
 
-  it("accepts interactive confirmation for a new inbox before the first commit", async () => {
-    fs.mkdirSync(path.join(tmpDir, ".heap/todo"), { recursive: true });
-    fs.writeFileSync(path.join(tmpDir, ".heap/todo/item.md"), "idea");
-    await uninstall({});
-    expect(inquirer.prompt).toHaveBeenCalled();
-    expect(fs.existsSync(path.join(tmpDir, ".heap"))).toBe(false);
-  });
+    it("refuses an invalid private marker even with a clean Git status", async () => {
+      git(tmpDir, "add", "-A");
+      git(tmpDir, "commit", "-q", "-m", "baseline");
+      const marker = path.join(tmpDir, ".heap/.private");
+      fs.mkdirSync(marker);
+      vi.spyOn(process, "exit").mockImplementation(() => {
+        throw new Error("refused");
+      });
+      await expect(uninstall({ yes: true })).rejects.toThrow("refused");
+      expect(fs.existsSync(marker)).toBe(true);
+    });
 
-  it("detects a newly added spec file once the tree is committed", () => {
-    // Commit the init'd tree first so git reports the new file individually
-    // (an entirely-untracked .heap collapses to the dir name instead).
-    git(tmpDir, "add", "-A");
-    git(tmpDir, "commit", "-q", "-m", "trellis");
+    describe.each(["todo", "fork", "blueprints", ".runtime/unattended"])("%s records", (dir) => {
+      it.each(["modified", "staged", "untracked", "ignored", "no git"])(
+        "protects %s data from --yes",
+        async (mode) => {
+          const records = path.join(tmpDir, ".heap", dir);
+          const record = path.join(records, "private-plan", "done.json");
+          fs.mkdirSync(path.dirname(record), { recursive: true });
+          if (mode === "modified") {
+            fs.writeFileSync(record, "original");
+            git(tmpDir, "add", "-f", "--", record);
+          }
+          if (mode === "untracked" && dir.startsWith(".runtime")) {
+            fs.appendFileSync(path.join(tmpDir, ".heap/.gitignore"), "\n!.runtime/\n");
+          }
+          git(tmpDir, "add", "-A");
+          git(tmpDir, "commit", "-q", "-m", "baseline");
+          if (mode === "ignored") {
+            fs.appendFileSync(path.join(tmpDir, ".git/info/exclude"), "\n/.heap/\n");
+          }
+          if (mode === "no git") {
+            fs.renameSync(path.join(tmpDir, ".git"), path.join(tmpDir, "git-off"));
+          }
+          if (mode === "untracked") git(tmpDir, "config", "status.showUntrackedFiles", "no");
+          fs.writeFileSync(record, "private");
+          if (mode === "staged") git(tmpDir, "add", "-f", "--", record);
+          vi.spyOn(process, "exit").mockImplementation(() => {
+            throw new Error("refused");
+          });
+          await expect(uninstall({ yes: true })).rejects.toThrow("refused");
+          expect(fs.readFileSync(record, "utf8")).toBe("private");
+          expect(console.log).toHaveBeenCalledWith(expect.stringMatching(new RegExp(dir + ".*permanently deleted")));
+          for (const output of [console.log, console.warn, console.error]) {
+            expect(output).not.toHaveBeenCalledWith(expect.stringContaining("private-plan"));
+          }
+          expect(console.error).not.toHaveBeenCalledWith(expect.stringMatching(/commit or stash/i));
+          expect(console.warn).not.toHaveBeenCalledWith(expect.stringMatching(/commit or stash/i));
+        },
+      );
+    });
 
-    const specFile = path.join(tmpDir, ".heap", "spec", "my-rules.md");
-    fs.mkdirSync(path.dirname(specFile), { recursive: true });
-    fs.writeFileSync(specFile, "my custom spec");
+    it("ignores ordinary runtime session files", () => {
+      git(tmpDir, "add", "-A");
+      git(tmpDir, "commit", "-q", "-m", "baseline");
+      const runtime = path.join(tmpDir, ".heap/.runtime");
+      fs.mkdirSync(runtime, { recursive: true });
+      fs.writeFileSync(path.join(runtime, "session.json"), "{}");
+      expect(collectUncommittedTrellisData(tmpDir)).toEqual([]);
+    });
 
-    const dirty = collectUncommittedTrellisData(tmpDir);
-    expect(dirty.some((p) => p.includes("spec/my-rules.md"))).toBe(true);
-  });
+    it("accepts interactive confirmation for a new inbox before the first commit", async () => {
+      fs.mkdirSync(path.join(tmpDir, ".heap/todo"), { recursive: true });
+      fs.writeFileSync(path.join(tmpDir, ".heap/todo/item.md"), "idea");
+      await uninstall({});
+      expect(inquirer.prompt).toHaveBeenCalled();
+      expect(fs.existsSync(path.join(tmpDir, ".heap"))).toBe(false);
+    });
 
-  it("reports nothing once the .heap tree is committed", () => {
-    git(tmpDir, "add", "-A");
-    git(tmpDir, "commit", "-q", "-m", "trellis");
-    expect(collectUncommittedTrellisData(tmpDir)).toEqual([]);
-  });
+    it("detects a newly added spec file once the tree is committed", () => {
+      // Commit the init'd tree first so git reports the new file individually
+      // (an entirely-untracked .heap collapses to the dir name instead).
+      git(tmpDir, "add", "-A");
+      git(tmpDir, "commit", "-q", "-m", "trellis");
 
-  it("refuses --yes uninstall while user data is uncommitted, leaving .heap intact", async () => {
-    const specFile = path.join(tmpDir, ".heap", "spec", "my-rules.md");
-    fs.mkdirSync(path.dirname(specFile), { recursive: true });
-    fs.writeFileSync(specFile, "unsaved work");
+      const specFile = path.join(tmpDir, ".heap", "spec", "my-rules.md");
+      fs.mkdirSync(path.dirname(specFile), { recursive: true });
+      fs.writeFileSync(specFile, "my custom spec");
 
-    const exitSpy = vi
-      .spyOn(process, "exit")
-      .mockImplementation(((code?: number) => {
-        throw new Error(`process.exit(${code ?? 0})`);
-      }) as never);
+      const dirty = collectUncommittedTrellisData(tmpDir);
+      expect(dirty.some((p) => p.includes("spec/my-rules.md"))).toBe(true);
+    });
 
-    await expect(uninstall({ yes: true })).rejects.toThrow("process.exit(1)");
-    expect(exitSpy).toHaveBeenCalledWith(1);
-    // Nothing was deleted — the spec and the tree survive.
-    expect(fs.existsSync(specFile)).toBe(true);
-    expect(fs.existsSync(path.join(tmpDir, ".heap"))).toBe(true);
-  });
+    it("reports nothing once the .heap tree is committed", () => {
+      git(tmpDir, "add", "-A");
+      git(tmpDir, "commit", "-q", "-m", "trellis");
+      expect(collectUncommittedTrellisData(tmpDir)).toEqual([]);
+    });
 
-  it("TRELLIS_ALLOW_DIRTY_UNINSTALL=1 overrides the guard", async () => {
-    const specFile = path.join(tmpDir, ".heap", "spec", "my-rules.md");
-    fs.mkdirSync(path.dirname(specFile), { recursive: true });
-    fs.writeFileSync(specFile, "unsaved work");
-    fs.mkdirSync(path.join(tmpDir, ".heap/todo"), { recursive: true });
-    fs.writeFileSync(path.join(tmpDir, ".heap/todo/item.md"), "idea");
-    process.env.TRELLIS_ALLOW_DIRTY_UNINSTALL = "1";
+    it("refuses --yes uninstall while user data is uncommitted, leaving .heap intact", async () => {
+      const specFile = path.join(tmpDir, ".heap", "spec", "my-rules.md");
+      fs.mkdirSync(path.dirname(specFile), { recursive: true });
+      fs.writeFileSync(specFile, "unsaved work");
 
-    await uninstall({ yes: true });
+      const exitSpy = vi
+        .spyOn(process, "exit")
+        .mockImplementation(((code?: number) => {
+          throw new Error(`process.exit(${code ?? 0})`);
+        }) as never);
 
-    // Override honored — the tree is removed.
-    expect(fs.existsSync(path.join(tmpDir, ".heap"))).toBe(false);
-  });
+      await expect(uninstall({ yes: true })).rejects.toThrow("process.exit(1)");
+      expect(exitSpy).toHaveBeenCalledWith(1);
+      // Nothing was deleted — the spec and the tree survive.
+      expect(fs.existsSync(specFile)).toBe(true);
+      expect(fs.existsSync(path.join(tmpDir, ".heap"))).toBe(true);
+    });
 
-  it("committed user data does not block --yes uninstall", async () => {
-    fs.mkdirSync(path.join(tmpDir, ".heap/todo"), { recursive: true });
-    fs.writeFileSync(path.join(tmpDir, ".heap/todo/item.md"), "idea");
-    fs.mkdirSync(path.join(tmpDir, ".heap/fork"));
-    fs.writeFileSync(path.join(tmpDir, ".heap/fork/history.json"), "[]");
-    git(tmpDir, "add", "-A");
-    git(tmpDir, "commit", "-q", "-m", "trellis");
+    it("TRELLIS_ALLOW_DIRTY_UNINSTALL=1 overrides the guard", async () => {
+      const specFile = path.join(tmpDir, ".heap", "spec", "my-rules.md");
+      fs.mkdirSync(path.dirname(specFile), { recursive: true });
+      fs.writeFileSync(specFile, "unsaved work");
+      fs.mkdirSync(path.join(tmpDir, ".heap/todo"), { recursive: true });
+      fs.writeFileSync(path.join(tmpDir, ".heap/todo/item.md"), "idea");
+      process.env.TRELLIS_ALLOW_DIRTY_UNINSTALL = "1";
 
-    await uninstall({ yes: true });
+      await uninstall({ yes: true });
 
-    expect(fs.existsSync(path.join(tmpDir, ".heap"))).toBe(false);
+      // Override honored — the tree is removed.
+      expect(fs.existsSync(path.join(tmpDir, ".heap"))).toBe(false);
+    });
+
+    it("committed user data does not block --yes uninstall", async () => {
+      fs.mkdirSync(path.join(tmpDir, ".heap/todo"), { recursive: true });
+      fs.writeFileSync(path.join(tmpDir, ".heap/todo/item.md"), "idea");
+      fs.mkdirSync(path.join(tmpDir, ".heap/fork"));
+      fs.writeFileSync(path.join(tmpDir, ".heap/fork/history.json"), "[]");
+      git(tmpDir, "add", "-A");
+      git(tmpDir, "commit", "-q", "-m", "trellis");
+
+      await uninstall({ yes: true });
+
+      expect(fs.existsSync(path.join(tmpDir, ".heap"))).toBe(false);
+    });
   });
 });

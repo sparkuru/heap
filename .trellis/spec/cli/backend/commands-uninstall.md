@@ -37,3 +37,5 @@ Wrong: derive platform files to delete from `.template-hashes.json`. Correct: th
 ## Heap inbox
 
 For Heap, use the product root `.heap/`. Treat `.heap/todo/` as user data, including completion records. Report permanent deletion before removing the root. Reject unattended uninstall when the inbox has ignored or uncommitted data or Git status cannot be verified. Respect the existing explicit dirty-data override and interactive confirmation. Recommend a separate backup, especially for private projects. Update must never claim inbox paths as template files, migration destinations or backup contents.
+
+Private installs ignore the whole Heap root. A private marker or a failed marker check must enter the existing dirty-data guard even when Git reports no changes. Report only the root, never task names. Verify that unattended removal refuses and preserves an ignored task PRD. Keep interactive confirmation and the explicit dirty-data override.
