@@ -214,10 +214,4 @@ grep -l "newFileName" src/templates/trellis/index.ts  # Should match
 
 ### Template Sync Convention
 
-`.trellis/scripts/` (dogfooded) and `packages/cli/src/templates/trellis/scripts/` (template) must stay identical — build-enforced for every `.py` file, see `cli/backend/script-conventions.md` → "Two script trees, one content". After editing `.trellis/scripts/`, always sync:
-
-```bash
-rsync -av --delete --exclude='__pycache__' .trellis/scripts/ packages/cli/src/templates/trellis/scripts/
-```
-
-**Gotcha**: Running rsync with wrong source/destination paths can create nested garbage directories (e.g., `.trellis/scripts/packages/cli/...`). Always double-check paths before running.
+Verify Heap Python templates against .heap/scripts in a fresh temporary installation. Keep the source checkout’s Trellis framework independent. See cli/backend/script-conventions.md.

@@ -48,82 +48,36 @@ All workflow scripts target **Python 3.9+** for cross-platform compatibility (ma
 
 ---
 
-## Two script trees, one content
+## Heap script installation parity
 
-### 1. Scope / Trigger
+### 1. Scope
 
-Every file above exists **twice**: `.trellis/scripts/**` is Trellis's own
-dogfood copy, `packages/cli/src/templates/trellis/scripts/**` is what ships to
-users. Two physical copies of one thing drift, and this pair did: PR #390
-changed the `trellis upgrade` → `update` hint in the template copy only, and
-the dogfood copy sat on the old wording for a month.
-
-That is now a build failure. It is written here because until 2026-08-06 three
-specs described this pair with three different rules and none named a test.
+The repository runs its existing Trellis management framework until Heap is ready to replace it. Keep .trellis/scripts, agent hooks and the repository workflow independent of product changes.
 
 ### 2. Signatures
 
-No API — the contract is a test, `regression.test.ts` → `describe("regression:
-.trellis/scripts stays byte-identical to templates/trellis/scripts")`.
-
-```ts
-function listPyFiles(root: string): string[]   // recursive, skips __pycache__, sorted
-```
+Compare packages/cli/src/templates/trellis/scripts with .heap/scripts after a fresh heap init.
 
 ### 3. Contracts
 
-- **Identical path sets.** `listPyFiles()` over both roots must produce the same array. A script added to or deleted from one tree must be mirrored in the other.
-- **Byte-identical content.** One test case per `.py` file, `Buffer.equals`. Not a text diff — line endings and trailing whitespace count.
-- The file list is derived from the filesystem at describe-time, so a new script is covered the moment it is added. Never hard-code it.
-- Scope is **`.py` files only**, by construction: `listPyFiles` filters on the extension. *Open question, deliberately unresolved:* whether non-`.py` files under the two trees should also be required to match. Today there are none — both trees are pure Python — so nothing is being ignored. If a non-`.py` file is ever added to either tree, decide the rule then rather than assuming this test covers it.
-- Direction is irrelevant to the test. `guides/code-reuse-thinking-guide.md` documents a one-way `rsync` (`.trellis/scripts/` → template) as the convenient way to restore parity; the test only cares that they end up equal.
+Collect all Python files recursively, ignoring __pycache__. Require identical relative path sets and file bytes.
 
-### 4. Validation & Error Matrix
+### 4. Validation and errors
 
-| Condition | Failure |
-| --- | --- |
-| A `.py` file exists in one tree only | "both trees hold the same set of .py files" — the array compare shows exactly which |
-| Contents differ by any byte | "`<path>` has drifted … Edit both copies, never one." |
-| `__pycache__` present in either tree | Skipped — not a failure |
-| Someone edits `packages/cli/dist/**` instead | Not covered; `dist/` is generated. Never hand-edit it |
+Extra, missing or changed files fail the installation check. A legacy project must be migrated explicitly.
 
-### 5. Good / Base / Bad Cases
+### 5. Cases
 
-- **Good** — a fix to `common/active_task.py` is applied to both paths in one commit; the suite stays green.
-- **Base** — a new script `common/foo.py` is added to both trees. No test edit is needed; the derived list picks it up.
-- **Bad** — "the dogfood copy has local drift, so I'll apply the edit surgically and keep the drift." There is no such thing as acceptable drift here any more; that instruction now breaks CI.
+New Heap tasks resolve under .heap/tasks. Current repository tasks stay under .trellis/tasks. An installed Heap script must never fall back to the old project tree.
 
-### 6. Tests Required
+### 6. Required tests
 
-Already present and self-extending. When you touch either tree, the assertion
-point is the whole-tree comparison — do not add per-file tests of your own.
-Confirm locally with:
+Use a temporary install for the regression suite and verify the active Trellis task separately in the source checkout.
 
-```bash
-diff -rq .trellis/scripts packages/cli/src/templates/trellis/scripts -x __pycache__
-```
+### 7. Wrong and correct
 
-Silent output means parity.
+Wrong — synchronizing the development framework into shipped templates. Correct — edit the product template and verify its fresh installed copy.
 
-### 7. Wrong vs Correct
-
-#### Wrong
-
-```bash
-# edit only the copy you happened to open
-$EDITOR packages/cli/src/templates/trellis/scripts/common/session_context.py
-```
-
-#### Correct
-
-```bash
-$EDITOR .trellis/scripts/common/session_context.py
-rsync -av --delete --exclude='__pycache__' \
-  .trellis/scripts/ packages/cli/src/templates/trellis/scripts/
-diff -rq .trellis/scripts packages/cli/src/templates/trellis/scripts -x __pycache__
-```
-
----
 
 ## Script Types
 

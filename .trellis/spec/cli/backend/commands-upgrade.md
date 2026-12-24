@@ -1,98 +1,28 @@
-# `trellis upgrade` Command
+# Heap identity and CLI upgrade policy
 
-How `trellis upgrade` upgrades the globally installed Trellis CLI package.
+## Scope
+Applies to CLI startup, session notices and project maintenance. Distribution is paused until a trusted Heap release channel exists.
 
-This command is intentionally separate from `trellis update`:
+## Signatures
+The only binary is `heap` from `@sparkuru/heap`. Its version-locked SDK is `@sparkuru/heap-core`. Keep `heap upgrade [--tag <tag>] [--dry-run]` recognizable while unavailable.
 
-- `trellis upgrade` updates the **CLI binary** by running npm's global install.
-- `trellis update` updates a **project's bundled Trellis files** under `.trellis/`
-  and platform directories.
+## Contracts
+Use `.heap/` for new projects. Retain configuration keys and TRELLIS_* variables, including TRELLIS_CONTEXT_ID and TRELLIS_OPENCODE_MAJOR. Keep the defaults `~/.trellis/channels/` and `~/.trellis/ablations/v1/` so existing state stays discoverable. The repository itself still uses `.trellis/scripts/`. Its Python mirror chooses the root from the installed script location. Retain agent IDs, skill names and managed block markers.
 
----
+## Validation and errors
+| Input | Expected result |
+| --- | --- |
+| upgrade with or without a tag | Exit 1 with an unavailable message, no install or network request |
+| local version newer than project | Recommend heap update |
+| project newer than CLI | Recommend manual CLI update |
+| legacy project path, including a dangling link, alone or with .heap | Refuse init, update and uninstall before writes, require explicit migration |
 
-## User-facing contract
+## Cases
+Fresh init creates .heap. A local update uses the installed CLI even offline. Explicitly configured spec registries may still need network access. A forced init cannot convert an old project.
 
-```text
-trellis upgrade [--tag <tag-or-version>] [--dry-run]
-```
+## Required tests
+Verify the bin map, local SDK resolution, no spawn or fetch on upgrade, no npm probe on update, isolated sessions, template parity and unchanged legacy and mixed trees.
 
-Behavior:
-
-- Builds and runs `npm install -g @mindfoldhq/trellis@<tag>`.
-- POSIX execution must spawn `npm` directly without shell execution.
-- Windows execution must route through `cmd.exe /d /s /c npm install -g ...`
-  instead of directly spawning `npm.cmd`.
-- Uses the current CLI channel by default:
-  - stable versions install `@latest`
-  - `-beta.*` versions install `@beta`
-  - `-rc.*` versions install `@rc`
-- `--tag <tag-or-version>` overrides the inferred channel. Accept simple npm
-  dist-tags or versions such as `latest`, `beta`, `rc`, or `0.6.0-beta.8`.
-- `--dry-run` prints the exact npm command and exits without changing anything.
-
-The implementation does not detect or preserve the original installer. Trellis
-is published as an npm package, so npm is the upgrade backend even when the user
-installed Node through pnpm, Homebrew, Volta, proto, or another manager.
-
----
-
-## Failure behavior
-
-- If npm is unavailable, fail with the manual npm command.
-- If npm exits non-zero, surface the exit code.
-- If npm is interrupted by a signal, report the signal.
-- Append troubleshooting guidance for npm global prefix / PATH mismatches,
-  permissions, existing-bin or locked-file conflicts, and the manual command.
-- Do not automatically run `sudo`, pass `--force`, rewrite npm prefix, delete
-  files, or detect package managers.
-- Reject shell-shaped `--tag` input before spawning npm. Never build a shell
-  command string for POSIX execution.
-
-## Success behavior
-
-After npm reports success, print both:
-
-```text
-trellis --version
-```
-
-and a platform-specific binary-resolution check:
-
-```text
-which trellis   # POSIX
-where trellis   # Windows
-```
-
-This catches the common case where npm installed into one global prefix while
-the user's shell still resolves an older `trellis` binary earlier on PATH.
-
----
-
-## Update hints
-
-Any user-facing hint that previously said:
-
-```text
-npm install -g @mindfoldhq/trellis@latest
-```
-
-should now prefer:
-
-```text
-trellis upgrade
-```
-
-This applies to CLI startup warnings, `trellis update` downgrade guidance, and
-session-start update hints.
-
----
-
-## Test requirements
-
-- Tag inference: stable → `latest`, beta → `beta`, RC → `rc`.
-- Explicit tag override.
-- Invalid tag rejection.
-- POSIX direct npm command with `shell: false`.
-- Windows `cmd.exe /d /s /c npm ...` command plan with `shell: false`.
-- Dry-run does not spawn npm.
-- Non-zero npm exit becomes a command failure with troubleshooting guidance.
+## Wrong and correct
+Wrong — derive the npm install target from the package name and run a global install.
+Correct — fail before spawning npm. Preserve release preflight safeguards separately.

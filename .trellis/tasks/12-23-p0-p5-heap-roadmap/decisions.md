@@ -6,9 +6,9 @@
 
 按本地快照筛选。URL 等待触发证据，禁止全局去重。
 
-### 02 [统一 heap 命令和 .heap 目录](../12-23-p1-heap-identity/prd.md)
+### 02 [统一 heap 命令和 .heap 目录](../archive/2026-12/12-23-p1-heap-identity/prd.md)
 
-只提供 heap 和 .heap/，包名 @sparkuru/heap 与 @sparkuru/heap-core。保留环境变量和配置键。暂停联网自升级及版本探测，保留本地 update。
+只提供 heap 和 .heap/，包名 @sparkuru/heap 与 @sparkuru/heap-core。保留环境变量和配置键。暂停联网自升级及版本探测，保留本地 update。 保留用户主目录的频道与恢复备份位置。
 
 ### 03 [迁移现有 Trellis 项目](../12-23-p1-heap-migration/prd.md)
 
@@ -73,3 +73,7 @@ Git 提供变更事实，Heap 持续记录定制意图与决策。按需比较�
 ### 18 已完成
 
 在 [README](../../../readme.md#architecture) 中用目录树展示 CLI 源码和初始化后的项目结构。
+
+### 仓库自用框架
+
+本仓库继续使用现有 Trellis 作业框架和 .trellis/，catrice 调度 Codex。产品在独立项目使用 heap 与 .heap/。待 Heap 可以完整接替后再切换本仓库。不得把开发中的脚本覆盖到运行中的管理目录。

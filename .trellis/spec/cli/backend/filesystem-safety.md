@@ -228,16 +228,10 @@ an explicit env bypass, mirroring `TRELLIS_ALLOW_HOMEDIR`
 
 ---
 
-## 4. Dogfood twin sync
+## 4. Heap script installation parity
 
-Shipped Python (`packages/cli/src/templates/trellis/scripts/**`) has a dogfood
-twin at repo `.trellis/scripts/**`. **Every `.py` under the two trees must be
-byte-identical, and the build fails if it is not** — there is no such thing as
-acceptable local drift. Edit both copies, never one.
+The repository uses its existing Trellis framework. Compare shipped Python templates with a fresh .heap/scripts installation as specified in script-conventions.md. Never synchronize product scripts into the active .trellis management tree.
 
-The full contract, including what the test does and does not cover, is in
-`script-conventions.md` → "Two script trees, one content". `packages/cli/dist/**`
-and `.trellis/.backup-*/**` are generated/history — never hand-edit.
 
 ---
 
@@ -249,7 +243,7 @@ without the guard**:
 - Atomic write: write-succeeds + no tmp leftover + original survives a failed write (`test/utils/atomic-write.test.ts`; Python covered via `task-archive` integration).
 - Path traversal: `create '../../victim' --force` / `rm '../../victim'` throw and the external dir survives — reproduce in a sandbox (`test/channel/name-safety`, `test/commands/channel-name-safety`).
 - Ownership/backup gates: unowned source skipped (`update-internals` rename-dir gate), `archive src` refused with `src/` intact (`task-archive` integration), overwrite-fails-preserves-spec (`template-fetcher-overwrite`), uninstall refuses dirty `--yes` (`uninstall-dirty-guard`, real git).
-- Dogfood twin sync: identical `.py` path sets in both trees, plus one byte-compare case per file (`regression.test.ts` → "regression: .trellis/scripts stays byte-identical to templates/trellis/scripts"). The file list is derived from the filesystem, so a new script is covered the moment it is added.
+- Verify generated .heap/scripts against source templates for Python file sets and bytes.
 
 ---
 

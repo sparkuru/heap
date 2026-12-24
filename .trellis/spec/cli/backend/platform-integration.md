@@ -10,7 +10,7 @@ heap bundles exactly six integrations: Claude Code (`claude-code` / `--claude`),
 - Init and update use the same `collect<Platform>Templates()` map. Keep generated paths and bytes consistent and do not treat native directories alone as proof that heap owns their files.
 - Claude Code and Codex perform additional initialization; Copilot, OpenCode, dsh, and OMP use the common map writer. Copilot's agent source files live under its own template directory.
 - Codex and dsh share `.agents/skills/`. Render shared skill bytes neutrally and identically for both. Platform-private skills use the relevant platform context.
-- Python runtime helpers under `src/templates/trellis/scripts/` have a checked-in dogfood mirror under `.trellis/scripts/`; keep changed files byte-identical.
+- Installed .heap/scripts must match the Heap Python templates. The source checkout remains managed by its own Trellis scripts.
 - Shared hook distribution includes only the hooks needed by the built-in platforms. The generic shell-session bridge remains available to project-local integrations, without an automatic native integration for unknown tools.
 
 ## Active task identity
