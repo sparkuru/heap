@@ -34,9 +34,9 @@ Heap
     ├── Update           Refresh installed templates
     ├── Cleanup          Keep platform files during uninstall
     ├── Migrate          Move a 0.6.17 project to .heap/ or roll back
-    └── [P4] Fork        Track local changes across upstream syncs
-        ├── [P4] Review  Choose what to keep, adapt or drop
-        └── [P4] Record  List unresolved changes for the next sync
+    └── Fork             Track local changes across upstream syncs
+        ├── Review       Choose what to keep, adapt or drop
+        └── Record       List unresolved changes for the next sync
 ```
 
 ## architecture
@@ -88,10 +88,16 @@ Set `testing_policy` in `.heap/config.yaml` to `normal`, `focused` or `skip`. Fo
 
 `focused` limits test writing and execution to the risks of the change. Reuse earlier results only while their scope and inputs still match. `skip` stops automatic test generation and execution. Record the reason with `python3 .heap/scripts/task.py testing --record skipped --reason "Documentation only"`. Use `passed` or `failed` for actual runs. The command records agent-reported results. Review, lint, type checks and external CI remain in effect.
 
+## Fork review
+
+From a complete Git checkout, run `heap fork init --base <fork-point> --upstream <local-ref>`. This uses refs already available locally. It does not fetch or merge. In an enabled project, the agent captures work at commit time. Use `heap fork capture --task <dir> --reason "Why this change matters"` to associate the current HEAD with a task. Earlier commits remain available for review.
+
+`heap fork review` compares both sides and shows open items, local deletions and possible cross-file overlaps. Check callers, contracts and tests before deciding. Use `heap fork decide --help` to record proposals, approvals and outcomes separately. `heap fork sync-point --confirm` requires a current review with every item resolved. Inspection alone never advances the baseline. Keep manual notes separate from the numbered records in `.heap/fork/`.
+
 ## uninstall
 
 `heap uninstall` deletes the entire `.heap/` directory, including specs,
-tasks, the todo inbox, journals and memory. Back up anything you want to keep first.
+tasks, the todo inbox, fork decisions, journals and memory. Back up anything you want to keep first.
 It removes managed blocks from the root `AGENTS.md` and keeps platform files.
 Review any remaining hooks that refer to scripts under `.heap/`.
 

@@ -52,6 +52,10 @@ Then route:
   > "FYI, dirty files outside this task's scope — leaving them for the other window: `<list>`."
 - **Genuinely unsure** — ask the user once: "Are `<list>` this task's work I forgot to commit, or another window's? (commit / ignore)" — then route per their answer.
 
+### Before archive (only when `.heap/fork/` exists)
+
+Follow **Fork Mode → Capture** in `.heap/workflow.md`. Capture after each work commit. Before archive, proactively run `heap fork capture` for missed history. Add `--task <dir> --reason <text>` only for confirmed HEAD ownership and intent. These flags annotate HEAD alone. Link earlier commits manually in task notes by full ID and evidence. Preserve existing notes, report gaps and leave uncertain links open. Do not stage ledger changes or advance sync points.
+
 ## Step 3: Archive task(s)
 
 ```bash

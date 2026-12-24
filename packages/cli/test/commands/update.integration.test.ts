@@ -1131,10 +1131,10 @@ describe("update() integration", () => {
     expect(backupDirs.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("keeps the todo inbox outside forced updates, receipts and backups", async () => {
+  it.each(["todo", "fork"])("keeps %s outside forced updates, receipts and backups", async (dir) => {
     await setupProject();
-    const item = ".heap/todo/idea.md";
-    const done = ".heap/todo/history/idea.json";
+    const item = `.heap/${dir}/idea.md`;
+    const done = `.heap/${dir}/history/idea.json`;
     writeProjectFile(item, "private idea");
     writeProjectFile(done, "handled");
     writeProjectFile(MANAGED_FILE, "customized");
@@ -1148,13 +1148,13 @@ describe("update() integration", () => {
     expect(readProjectFile(item)).toBe("private idea");
     expect(readProjectFile(done)).toBe("handled");
     expect(Object.keys(readHashesV2(hashFilePath())).some(
-      (key) => key.startsWith(".heap/todo/"),
+      (key) => key.startsWith(`.heap/${dir}/`),
     )).toBe(false);
     const backups = fs.readdirSync(projectFile(".heap"))
       .filter((name) => name.startsWith(".backup-"));
     expect(backups.length).toBeGreaterThan(0);
     for (const backup of backups) {
-      expect(fs.existsSync(projectFile(`.heap/${backup}/.heap/todo`))).toBe(false);
+      expect(fs.existsSync(projectFile(`.heap/${backup}/.heap/${dir}`))).toBe(false);
     }
   });
 

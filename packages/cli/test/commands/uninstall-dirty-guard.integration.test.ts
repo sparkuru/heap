@@ -76,33 +76,36 @@ describe.skipIf(!canRun)("uninstall uncommitted-data guard", () => {
     delete process.env.TRELLIS_ALLOW_DIRTY_UNINSTALL;
   });
 
-  it.each(["modified", "untracked", "ignored", "no git"])(
-    "protects %s todo data from --yes",
-    async (mode) => {
-      const inbox = path.join(tmpDir, ".heap", "todo");
-      const record = path.join(inbox, "history", "done.json");
-      fs.mkdirSync(path.dirname(record), { recursive: true });
-      if (mode === "modified") fs.writeFileSync(record, "original");
-      git(tmpDir, "add", "-A");
-      git(tmpDir, "commit", "-q", "-m", "baseline");
-      if (mode === "ignored") {
-        fs.appendFileSync(path.join(tmpDir, ".git/info/exclude"), "\n/.heap/\n");
-      }
-      if (mode === "no git") {
-        fs.renameSync(path.join(tmpDir, ".git"), path.join(tmpDir, "git-off"));
-      }
-      if (mode === "untracked") git(tmpDir, "config", "status.showUntrackedFiles", "no");
-      fs.writeFileSync(record, "private");
-      vi.spyOn(process, "exit").mockImplementation(() => {
-        throw new Error("refused");
-      });
-      await expect(uninstall({ yes: true })).rejects.toThrow("refused");
-      expect(fs.readFileSync(record, "utf8")).toBe("private");
-      expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/todo.*permanently deleted/));
-      expect(console.error).not.toHaveBeenCalledWith(expect.stringMatching(/commit or stash/i));
-      expect(console.warn).not.toHaveBeenCalledWith(expect.stringMatching(/commit or stash/i));
-    },
-  );
+  describe.each(["todo", "fork"])("%s records", (dir) => {
+    it.each(["modified", "staged", "untracked", "ignored", "no git"])(
+      "protects %s data from --yes",
+      async (mode) => {
+        const records = path.join(tmpDir, ".heap", dir);
+        const record = path.join(records, "history", "done.json");
+        fs.mkdirSync(path.dirname(record), { recursive: true });
+        if (mode === "modified") fs.writeFileSync(record, "original");
+        git(tmpDir, "add", "-A");
+        git(tmpDir, "commit", "-q", "-m", "baseline");
+        if (mode === "ignored") {
+          fs.appendFileSync(path.join(tmpDir, ".git/info/exclude"), "\n/.heap/\n");
+        }
+        if (mode === "no git") {
+          fs.renameSync(path.join(tmpDir, ".git"), path.join(tmpDir, "git-off"));
+        }
+        if (mode === "untracked") git(tmpDir, "config", "status.showUntrackedFiles", "no");
+        fs.writeFileSync(record, "private");
+        if (mode === "staged") git(tmpDir, "add", "--", record);
+        vi.spyOn(process, "exit").mockImplementation(() => {
+          throw new Error("refused");
+        });
+        await expect(uninstall({ yes: true })).rejects.toThrow("refused");
+        expect(fs.readFileSync(record, "utf8")).toBe("private");
+        expect(console.log).toHaveBeenCalledWith(expect.stringMatching(new RegExp(dir + ".*permanently deleted")));
+        expect(console.error).not.toHaveBeenCalledWith(expect.stringMatching(/commit or stash/i));
+        expect(console.warn).not.toHaveBeenCalledWith(expect.stringMatching(/commit or stash/i));
+      },
+    );
+  });
 
   it("accepts interactive confirmation for a new inbox before the first commit", async () => {
     fs.mkdirSync(path.join(tmpDir, ".heap/todo"), { recursive: true });
@@ -167,6 +170,8 @@ describe.skipIf(!canRun)("uninstall uncommitted-data guard", () => {
   it("committed user data does not block --yes uninstall", async () => {
     fs.mkdirSync(path.join(tmpDir, ".heap/todo"), { recursive: true });
     fs.writeFileSync(path.join(tmpDir, ".heap/todo/item.md"), "idea");
+    fs.mkdirSync(path.join(tmpDir, ".heap/fork"));
+    fs.writeFileSync(path.join(tmpDir, ".heap/fork/history.json"), "[]");
     git(tmpDir, "add", "-A");
     git(tmpDir, "commit", "-q", "-m", "trellis");
 

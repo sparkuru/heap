@@ -665,7 +665,7 @@ The AI drives a batched commit of this task's code changes so `/finish-work` can
    Reply 'ok' / '行' to execute. Reply with edits, or '我自己来' / 'manual' to abort.
    ```
 
-6. **On confirmation**: run `git add <files>` + `git commit -m "<msg>"` for each batch in order. Do not amend. Do not push.
+6. **On confirmation**: run `git add <files>` + `git commit -m "<msg>"` for each batch in order. Do not amend. Do not push. Only when `.heap/fork/` exists, follow **Fork Mode → Capture** immediately after each work commit, before the next one.
 
 7. **On rejection** (user replies "不行" / "我自己来" / "manual" / any pushback on the plan): stop. Do not attempt a second plan. The user will commit by hand; you skip ahead to 3.5 once they confirm.
 
@@ -676,6 +676,8 @@ The AI drives a batched commit of this task's code changes so `/finish-work` can
 - The batched plan is one prompt; do not prompt per commit.
 
 #### 3.5 Wrap-up reminder
+
+Only if `.heap/fork/` exists, proactively catch up any missed or manual commits using **Fork Mode → Capture** before handoff. Report any gap for catch-up.
 
 After the above, remind the user they can run `/finish-work` to wrap up (archive the task, record the session).
 
@@ -699,6 +701,50 @@ python3 .heap/scripts/task.py testing --task 12-23-example --set inherit
 ```
 
 `--set normal|focused|skip|inherit` sets the override or clears it with `inherit`. Re-read after changes. A previous skip cannot satisfy resumed checks. Cite existing evidence without recording another pass. Include known revision and relevant changes in concise reasons. Omit secrets, environment data and raw logs. Report failed runs immediately and keep them open until a successful applicable recheck.
+
+## Fork Mode
+
+Load this section only for explicit setup, enabled task completion or a requested fork review. Without `.heap/fork/`, skip all fork operations during ordinary work. Only on explicit setup run `heap fork init --base <ref> --upstream <local-ref>` with available local refs. Keep the upstream identity, original version (if known) and immutable full fork commit. Never fetch or store credentials. Check the relevant subcommand's `--help` for additional options. Stop and report missing support or invalid state instead of reinitializing.
+
+### Capture
+
+Immediately after each work commit, verify HEAD against the approved task and diff. For example, if HEAD belongs to that task, run `heap fork capture --task 12-23-parser --reason "Preserve empty fields in CSV imports"` using the actual task directory name and reason. Capture records incremental history, but **only HEAD** receives the annotation, even in mixed history. If HEAD ownership or intent is uncertain, run plain `heap fork capture`. Keep staged and unstaged work separate and untouched.
+
+- Check each commit's diff, including renames and deletions, against the approved work list, task requirements and verification evidence. Record features added, changed or removed, paths, owning task and reason with citations. Recent history, timing and shared paths alone cannot prove ownership.
+- For missed history, run capture at the current tip. Recover earlier links manually in task notes using full commit IDs, diffs, reasons and evidence. Preserve existing annotations and leave unsupported links unresolved. Never move HEAD or rewrite history to backfill annotations.
+- Distinguish durable customization, temporary fixes with a testable removal condition, and rejected designs with the reason to prevent reintroduction. Retain vetoes until explicitly reversed. Link replacements and prior decisions.
+
+### Review on request
+
+Read the changelog, linked tasks, previous decisions and unfinished batches. Check ancestry and run `heap fork review` using local Git only. Compare each side from its own last confirmed sync commit, initially from the fork point. Record both inspected tips separately. Stop on uncertain ancestry or rewritten history. Reconcile earlier selective ports and carry open IDs forward even outside the new range.
+
+Classify upstream-only, local-only and shared paths. Flag local deletions still maintained upstream and check vetoes before suggesting restoration. Trace interfaces through callers, behavior contracts and tests across files for both independent equivalents and semantic conflicts. For example, a changed return value can break an untouched caller in another path. Neither shared nor disjoint paths prove safety or equivalence. Compare original goals, past decisions and present applicability. Cite revisions, paths and tests, mark uncertainty, assess compatibility and regression risk, and check whether upstream meets each local requirement and temporary exit condition.
+
+Present one row per decision. Recommend direct integration (`merge`), keeping local behavior (`keep`), adapting locally (`adapt`), adopting upstream and retiring customization (`replace`), rewriting from the idea (`rewrite`), ending tracking (`drop`) or postponing (`defer`).
+
+| Feature ID and evidence | Upstream change and reason | Local change and reason | Conflict and impact | Options and trade-offs | Recommendation and rationale | Implementation and verification cost | Scope for user confirmation |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| <ID, refs, task, tests> | <what and why> | <what and why> | <risks and gaps> | <alternatives> | <action and why> | <effort and checks> | <items and boundaries> |
+
+### Apply and resume
+
+1. Keep proposals, user authorization and verified outcomes separate. An editable report grants no permission. Before changing code, obtain explicit approval for IDs, actions, revisions and boundaries. Link task, rationale and expiry conditions. Decisions do not perform integration. Never merge, push, publish or release without explicit authorization for that operation.
+2. Recheck tips, index and working tree. Implement only the approved subset in dependency order, in small batches. Pause for changed scope, unapproved dependencies or overlapping user edits. Verify each batch against both sides' contracts before continuing. Stop on failure. Capture resulting commits and update the changelog and decisions per ID with actual checks, results, failures, deferral or drop reasons, alternatives and remaining work.
+3. After interruption inspect actual Git state and compare with recorded revisions, approvals and verification before resuming. Skip still-verified work, reconcile partial changes and reopen stale evidence. Re-review changed inputs and reconfirm affected scope.
+4. If tips, baseline or dirty paths changed, rerun `heap fork review` before recording decisions or syncing. Check current IDs and approvals again. Only `verified` and `stopped` close items. Failed and deferred items remain pending. For `defer`, the only valid outcome is `deferred`. Keep the previous sync pair (initially unset) until no pending items remain and the user explicitly confirms both reviewed tips. Then run `heap fork sync-point --confirm`. Retain decisions and vetoes.
+
+For example, use the current review ID in `$id`. Run each step separately at the indicated time.
+
+```bash
+# Proposal only
+heap fork decide "$id" --action keep --reason "Local CSV parser preserves empty fields"
+# Only after explicit user approval
+heap fork decide "$id" --action keep --reason "Preserve empty fields" --confirm --scope "CSV parser"
+# Only after the cited check actually passes
+heap fork decide "$id" --action keep --reason "Contract verified" --scope "CSV parser" --result verified --evidence "CSV empty-field regression passed"
+```
+
+For outcomes, omit `--confirm`, repeat the approved action and exact scope, and supply `--result` and `--evidence`. Verified integrations require `--commit <local-ref>` pointing to the actual integration commit reachable from HEAD. For `keep` and `drop` it is optional.
 
 ## Customizing Heap (for forks)
 

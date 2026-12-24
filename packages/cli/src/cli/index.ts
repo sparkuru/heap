@@ -4,6 +4,7 @@ import chalk from "chalk";
 import { Command } from "commander";
 import { migrate } from "../commands/migrate.js";
 import { registerHandoffCommands } from "../commands/handoff.js";
+import { registerForkCommand } from "../commands/fork.js";
 import { registerTodoCommand } from "../commands/todo.js";
 import { frontendToolsHelp } from "../commands/frontend-tools.js";
 import { init } from "../commands/init.js";
@@ -61,6 +62,7 @@ function checkForUpdates(cwd: string): void {
 const cwd = process.cwd();
 if (
   process.argv[2] !== "migrate" &&
+  process.argv[2] !== "fork" &&
   process.argv[2] !== "todo" &&
   process.argv[2] !== "handoff" &&
   process.argv[2] !== "continue" &&
@@ -395,6 +397,7 @@ program
     }
   });
 
+registerForkCommand(program);
 registerTodoCommand(program);
 registerHandoffCommands(program);
 registerChannelCommand(program);

@@ -290,3 +290,9 @@ Exercise real Python task creation and phase scripts, exact and unmatched sessio
 ### 7. Wrong vs correct
 
 Wrong: select a task workflow by replacing the shared `.trellis/workflow.md` or by guessing from a sole unrelated session. Correct: snapshot the selected named definition inside the task and resolve it from that session's validated task reference.
+
+## Opt-in Heap fork review
+
+The product workflow checks for .heap/fork/ only after opt-in. Capture after each confirmed work commit. An annotation belongs to HEAD alone. Users may keep manual notes alongside the numbered event files. Never rewrite events or interpret them as permission. Review inspects complete local Git history and refs without fetching, integrating or advancing the synchronized pair. Preserve prior removals and associated decisions across review cycles. Identifier overlap is a review hint only. Recheck actual behavior, tests and earlier vetoes. Require separate approval and evidence for each result. Keep open items visible and reject premature or stale sync points.
+
+Protect fork records as user data during update and uninstall, including ignored private records. Test repeated review, dirty and staged files, divergent branches, partial decisions, binary changes and a second review of a previously rejected feature.

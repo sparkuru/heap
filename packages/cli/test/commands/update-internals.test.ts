@@ -439,6 +439,22 @@ describe("classifyMigrations rename-dir ownership gate", () => {
     expect(result.skip[0].from).toBe(".windsurf/workflows");
   });
 
+  it("blocks owned directory moves into and out of fork records", () => {
+    const owned = ".windsurf/workflows";
+    const fork = ".heap/fork";
+    fs.mkdirSync(path.join(tmpDir, fork), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, fork, "history.json"), "[]");
+    const moves: MigrationItem[] = [
+      { type: "rename-dir", from: owned, to: ".heap/./fork/import" },
+      { type: "rename-dir", from: fork, to: ".heap/export" },
+    ];
+    const hashes = {
+      [`${owned}/user.md`]: "some-hash",
+      [`${fork}/history.json`]: "stale-hash",
+    };
+    expect(classifyMigrations(moves, tmpDir, hashes, new Map()).skip).toEqual(moves);
+  });
+
   it("auto-migrates when heap owns the source dir (manifest has entries)", () => {
     const hashes = { ".windsurf/workflows/user.md": "some-hash" };
     const result = classifyMigrations(migration, tmpDir, hashes, new Map());
