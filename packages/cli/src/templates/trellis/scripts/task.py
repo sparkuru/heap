@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import stat
 import sys
 from contextlib import contextmanager, nullcontext
@@ -176,6 +177,47 @@ def _record_start_state(
         )
 
 
+def _has_project_hooks(repo_root: Path) -> bool:
+    """Look for local host registrations without running hooks or probing the host."""
+    for name in (".claude/settings.json", ".codex/hooks.json",
+                 ".github/copilot/hooks.json", ".github/hooks/trellis.json"):
+        path = repo_root / name
+        try:
+            if not path.is_file() or path.is_symlink():
+                continue
+            config, _ = read_json_checked(path)
+            hooks = (config or {}).get("hooks")
+            if isinstance(hooks, dict) and any(hooks.values()):
+                return True
+        except (OSError, RecursionError):
+            continue
+
+    for name in (".opencode/plugins/inject-subagent-context.js",
+                 ".omp/extensions/trellis/index.ts"):
+        try:
+            if (repo_root / name).is_file():
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _print_context_hint(repo_root: Path, task_dir: str) -> None:
+    message = (
+        "Project hook configuration detected."
+        if _has_project_hooks(repo_root)
+        else "No known project hook configuration detected."
+    )
+    print(colored(
+        f"{message} Host support, approval and context injection are unverified.",
+        Colors.BLUE,
+    ))
+    python = "python" if sys.platform == "win32" else "python3"
+    target = shlex.quote(task_dir)
+    print("Manual context: run from the project root, then read the task PRD and listed files.")
+    print(f"  {python} ./{DIR_WORKFLOW}/scripts/task.py list-context {target}")
+
+
 def cmd_start(args: argparse.Namespace) -> int:
     """Set active task."""
     repo_root = get_repo_root()
@@ -261,6 +303,8 @@ def cmd_start(args: argparse.Namespace) -> int:
             Colors.YELLOW,
         ))
 
+        _print_context_hint(repo_root, task_dir)
+
         # Still flip task.json status: planning → in_progress so downstream phases proceed.
         if task_json_path.is_file():
             _record_start_state(task_json_path, repo_root, " (degraded)")
@@ -285,7 +329,7 @@ def cmd_start(args: argparse.Namespace) -> int:
             _record_start_state(task_json_path, repo_root)
 
         print()
-        print(colored("The hook will now inject context from this task's jsonl files.", Colors.BLUE))
+        _print_context_hint(repo_root, task_dir)
 
         run_task_hooks("after_start", task_json_path, repo_root)
         return 0

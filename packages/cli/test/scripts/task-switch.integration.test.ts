@@ -136,6 +136,31 @@ describe("task.py active-task switch guard", () => {
     expect(fs.readFileSync(path.join(repo, "hook.log"), "utf-8")).toBe("started");
   });
 
+  it("distinguishes project hook configuration from actual injection", () => {
+    const task = createTask(repo, "one", "manual", "--no-start");
+    fs.writeFileSync(path.join(repo, task, "implement.jsonl"), '{"file":"README.md"}\n');
+    fs.writeFileSync(path.join(repo, "README.md"), "Project context");
+    const started = runTask(repo, "one", "start", task);
+    expect(started.status, started.stderr).toBe(0);
+    expect(started.stdout).toContain("No known project hook configuration detected");
+    expect(started.stdout).not.toContain("will now inject");
+    expect(started.stdout).toContain(`${python} ./.heap/scripts/task.py list-context ${task}`);
+    const listed = runTask(repo, "one", "list-context", task);
+    expect(listed.status, listed.stderr).toBe(0);
+    expect(listed.stdout).toContain("README.md");
+
+    fs.mkdirSync(path.join(repo, ".codex"));
+    fs.writeFileSync(path.join(repo, ".codex/hooks.json"), JSON.stringify({
+      hooks: { SubagentStart: [{ hooks: [{ type: "command", command: "python .codex/hooks/inject-subagent-context.py" }] }] },
+    }));
+    const restarted = runTask(repo, "one", "start", task);
+    expect(restarted.status, restarted.stderr).toBe(0);
+    expect(restarted.stdout).toContain("Project hook configuration detected");
+    expect(restarted.stdout).toContain("Host support, approval and context injection are unverified");
+    expect(restarted.stdout).toContain(`list-context ${task}`);
+    expect(restarted.stdout).not.toContain("will now inject");
+  });
+
   it("restarts the same task through an absolute alias and keeps --no-start unchanged", () => {
     const first = createTask(repo, "one", "first");
     const restarted = runTask(repo, "one", "start", path.join(repo, first), "--allow-empty-context");
@@ -222,6 +247,7 @@ describe("task.py active-task switch guard", () => {
     const started = runTask(repo, null, "start", third, "--allow-empty-context");
     expect(started.status, started.stderr || String(started.error)).toBe(0);
     expect(started.stdout).toContain("degraded mode");
+    expect(started.stdout).toContain(`list-context ${third}`);
     expect(current(repo, "one")).toBe(first);
     const second = createTask(repo, "two", "second");
     expect(current(repo, "one")).toBe(first);
