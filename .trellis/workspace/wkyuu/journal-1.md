@@ -420,3 +420,28 @@ Completed remote spec path protection, optional empty-spec initialization, and t
 ### Next Steps
 
 - Handle lifecycle hook trust and other recorded limitations only as separately scoped work.
+
+
+## Session 13: P9 offline runtime and clone acceptance
+<!-- trellis-session: v=2 fp=bdf8d218d1f726d2 -->
+
+**Date**: 2026-12-24
+**Task**: P9 offline runtime and clone acceptance
+**Branch**: `heap/roadmap-p0`
+
+### Summary
+
+Six P9 tasks accepted. Independent offline clone delivered the loan ledger. Host injection still requires project trust and approval. See the active P9 handoff.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c91381d5` | fix(hooks): distinguish project configuration from observed injection |
+| `b3ca5173` | fix(cli): report private exclusion failures and undeliverable messages |
+| `0e89ef4d` | feat(runtime): distribute offline Python commands and protect Git operations |
+| `bfa34356` | test(project): verify offline continuation in an isolated clone |
+
+### Status
+
+P9 in progress. Six tasks archived, host verification blocked.

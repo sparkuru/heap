@@ -1,0 +1,24 @@
+/work
+5424e58e83aa09702f0ea414b47c48b56cdab1f7
+.heap/.developer absent
+.heap/.current-task absent
+.heap/.runtime absent
+.heap/.private absent
+git version 2.47.3
+Python 3.13.5
+heap absent
+trellis absent
+node absent
+nodejs absent
+npm absent
+npx absent
+pnpm absent
+yarn absent
+corepack absent
+codex absent
+Node libraries absent
+socket denied [Errno 1] Operation not permitted
+100755 a0a67017de5867d7372fd3eb00debac7b8a29d30 0	.heap/bin/heap
+.heap/bin/heap
+/work/.heap/bin/heap
+fa1931296dac31c25e3c5aefea295455acf5d8673e79d0d90e5ef130aa7c3c38  .heap/bin/heap
