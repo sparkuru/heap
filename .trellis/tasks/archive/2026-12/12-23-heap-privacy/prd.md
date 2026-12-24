@@ -17,4 +17,4 @@
 
 建议共享规范与需求，本地保留日志和会话。任务、归档及 todo 是否也默认私有？
 
-[集中决策](../../../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [README](../../../../../readme.md)
+[集中决策](../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [README](../../../../../readme.md)

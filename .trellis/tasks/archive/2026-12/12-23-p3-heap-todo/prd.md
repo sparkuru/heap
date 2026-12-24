@@ -15,4 +15,4 @@
 
 沿用已确认的项目级收件箱。普通项目可通过 Git 共享，私有项目留本地。不增加个人收件箱。
 
-[集中决策](../../../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [12-07-project-todo-inbox](../12-07-project-todo-inbox/prd.md)
+[集中决策](../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [12-07-project-todo-inbox](../12-07-project-todo-inbox/prd.md)

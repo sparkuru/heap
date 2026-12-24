@@ -15,4 +15,4 @@
 
 首版支持 Trellis v0.6.17 和当前 Heap fork。迁移前备份，失败或中断后可以回滚。更早版本不自动转换。
 
-[集中决策](../../../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [README](../../../../../readme.md)
+[集中决策](../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [README](../../../../../readme.md)

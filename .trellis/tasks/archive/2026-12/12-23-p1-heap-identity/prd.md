@@ -15,4 +15,4 @@
 
 只提供 heap 和 .heap/，包名 @sparkuru/heap 与 @sparkuru/heap-core。保留环境变量和配置键。暂停联网自升级及版本探测，保留本地 update。 保留用户主目录的频道与恢复备份位置。
 
-[集中决策](../../../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [README](../../../../../readme.md)
+[集中决策](../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [README](../../../../../readme.md)

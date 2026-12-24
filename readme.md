@@ -6,7 +6,7 @@ fork from [mindfold-ai/Trellis](https://github.com/mindfold-ai/Trellis.git) v0.6
 ## features
 
 These features are available in the local Heap build. See the
-[Heap roadmap](.trellis/tasks/12-23-p0-p5-heap-roadmap/prd.md).
+[Heap roadmap](.trellis/tasks/archive/2026-12/12-23-p0-p5-heap-roadmap/prd.md).
 
 ```text
 Heap

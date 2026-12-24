@@ -15,4 +15,4 @@
 
 CLI 和钩子无法识别会话时，即使只有一个旧会话也不自动继承其任务。允许显式指定上下文。
 
-[集中决策](../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [08-05-opencode-shell-env](../archive/2026-12/08-05-opencode-shell-env/prd.md)、[08-05-purge-fake-env-names](../archive/2026-12/08-05-purge-fake-env-names/prd.md)、[08-05-session-identity-hardening](../archive/2026-12/08-05-session-identity-hardening/prd.md)、[08-05-session-identity-propagation](../archive/2026-12/08-05-session-identity-propagation/prd.md)、[09-09-codex-session-fallback-isolation](../archive/2026-12/09-09-codex-session-fallback-isolation/prd.md)
+[集中决策](../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [08-05-opencode-shell-env](../08-05-opencode-shell-env/prd.md)、[08-05-purge-fake-env-names](../08-05-purge-fake-env-names/prd.md)、[08-05-session-identity-hardening](../08-05-session-identity-hardening/prd.md)、[08-05-session-identity-propagation](../08-05-session-identity-propagation/prd.md)、[09-09-codex-session-fallback-isolation](../09-09-codex-session-fallback-isolation/prd.md)

@@ -17,4 +17,4 @@
 
 保留本地草稿、纳入仓库文档，还是停止维护？
 
-[集中决策](../../../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [06-17-architecture-diagram](../06-17-architecture-diagram/prd.md)
+[集中决策](../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [06-17-architecture-diagram](../06-17-architecture-diagram/prd.md)

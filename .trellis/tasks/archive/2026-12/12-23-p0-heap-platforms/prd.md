@@ -15,4 +15,4 @@
 
 统一检查安装和更新的受管文件清单，保留自定义平台能力，不扩展插件系统。卸载只清理框架拥有的内容。
 
-[集中决策](../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [07-23-codex-inline-default-agent-model](../archive/2026-12/07-23-codex-inline-default-agent-model/prd.md)、[08-06-converge-platform-templates](../archive/2026-12/08-06-converge-platform-templates/prd.md)、[08-06-purge-stale-references](../archive/2026-12/08-06-purge-stale-references/prd.md)、[12-07-six-core-platforms](../archive/2026-12/12-07-six-core-platforms/prd.md)
+[集中决策](../12-23-p0-p5-heap-roadmap/decisions.md) · 来源 [07-23-codex-inline-default-agent-model](../07-23-codex-inline-default-agent-model/prd.md)、[08-06-converge-platform-templates](../08-06-converge-platform-templates/prd.md)、[08-06-purge-stale-references](../08-06-purge-stale-references/prd.md)、[12-07-six-core-platforms](../12-07-six-core-platforms/prd.md)
