@@ -16,6 +16,7 @@ import {
   operational,
   planMigration,
   receipt,
+  runtimeAddition,
   safeName,
 } from "../utils/migrate-plan.js";
 
@@ -31,13 +32,14 @@ const change = z.strictObject({
   name: z.string().refine(safeName),
   after: hash,
   createdAccess: hash.optional(),
-  access: hash.optional(), // absent only for the new dependency
+  access: hash.optional(), // absent for new runtime files
 });
 const transaction = z.strictObject({
   version: z.literal(1),
   root: z.string(),
   backup: z.array(record),
   changes: z.array(change).min(1),
+  createdBin: z.string().optional(),
 });
 type Transaction = z.infer<typeof transaction>;
 const stat = (file: string): fs.Stats | undefined =>
@@ -156,8 +158,7 @@ function validate(tx: Transaction, root: string): void {
   for (const c of tx.changes) {
     if (
       !(allowed.has(c.name) || operational(c.name) || c.name === receipt) ||
-      (c.access === undefined &&
-        c.name !== ".trellis/scripts/common/task_workflow.py") ||
+      (c.access === undefined && !runtimeAddition(c.name)) ||
       (c.createdAccess !== undefined) !== (c.access === undefined) ||
       (c.access !== undefined) !== names.has(c.name)
     )
@@ -172,6 +173,16 @@ function reconcile(
   expected: Direction,
   write?: "rollback" | Map<string, string>,
 ): void {
+  const bin = path.join(tx.root, heap ? ".heap/bin" : ".trellis/bin");
+  if (tx.createdBin) {
+    const dir = inspect(bin);
+    if (
+      dir &&
+      (!dir.isDirectory() || tx.createdBin !== `${dir.dev}:${dir.ino}`)
+    ) {
+      throw new Error("Migration conflict at " + bin);
+    }
+  }
   const files = new Map(tx.backup.map((f) => [f.name, f]));
   for (const c of tx.changes) {
     const file = path.join(tx.root, heap ? moved(c.name) : c.name);
@@ -189,7 +200,7 @@ function reconcile(
       bytes &&
       digest(bytes) === c.after &&
       (old !== undefined || access?.fingerprint === c.createdAccess);
-    // The new dependency was published from its original staged inode
+    // New files were published from their original staged inodes
     // before the root rename. Never recreate it during the replacement pass.
     if (write instanceof Map && !old) {
       if (!after) throw conflict();
@@ -275,6 +286,16 @@ function run(root: string, dir: string, rollback: boolean): void {
     const restoring = path.join(dir, "restoring." + sum + ".json");
     if (phase !== "restoring") fs.renameSync(file, restoring);
     reconcile(tx, heap, "either", "rollback");
+    if (tx.createdBin) {
+      const bin = path.join(root, heap ? ".heap/bin" : ".trellis/bin");
+      const dir = inspect(bin);
+      if (
+        dir &&
+        tx.createdBin === `${dir.dev}:${dir.ino}` &&
+        !fs.readdirSync(bin).length
+      )
+        fs.rmdirSync(bin);
+    }
     if (heap) moveRoot(root, true);
     reconcile(tx, false, "before");
     fs.unlinkSync(restoring);
@@ -310,23 +331,64 @@ function run(root: string, dir: string, rollback: boolean): void {
     reconcile(tx, false, "before");
     return suffix;
   }
-  const added = tx.changes.find((c) => !c.access);
-  let suffix = "";
-  if (added) {
-    const target = path.join(root, added.name);
-    const data = plan.get(added.name);
-    if (
-      data === undefined ||
-      inspect(target) ||
-      !inspect(path.dirname(target))?.isDirectory()
-    )
-      throw new Error("Invalid migration destination " + target);
-    stageCreation(target, data, 0o666, (source, publish) => {
-      added.createdAccess = captureFileAccessSnapshot(source).fingerprint;
+  // Keep every staged inode alive until the verified transaction contains
+  // all fingerprints. A new bin directory is published as one unit.
+  const additions = tx.changes.filter((c) => !c.access);
+  const bin = path.join(root, ".trellis/bin");
+  const newBin = !inspect(bin);
+  const files = additions.filter(
+    (c) => !newBin || !c.name.startsWith(".trellis/bin/"),
+  );
+  const launchers = additions.filter(
+    (c) => newBin && c.name.startsWith(".trellis/bin/"),
+  );
+  function content(name: string): string {
+    const value = plan.get(name);
+    if (value === undefined)
+      throw new Error("Missing migration content " + name);
+    return value;
+  }
+  function stage(index: number): string {
+    const file = files[index];
+    if (file) {
+      const target = path.join(root, file.name);
+      if (inspect(target) || !inspect(path.dirname(target))?.isDirectory())
+        throw new Error("Invalid migration destination " + target);
+      let suffix = "";
+      const executable =
+        file.name.endsWith("/heap") ||
+        file.name.startsWith(".trellis/scripts/heap");
+      stageCreation(
+        target,
+        content(file.name),
+        executable ? 0o755 : 0o666,
+        (source, publish) => {
+          file.createdAccess = captureFileAccessSnapshot(source).fingerprint;
+          suffix = stage(index + 1);
+          publish();
+        },
+      );
+      return suffix;
+    }
+    if (!launchers.length) return prepare();
+    const data = new Map(
+      launchers.map((c) => [path.basename(c.name), content(c.name)]),
+    );
+    let suffix = "";
+    stageCreation(bin, data, 0o755, (source, publish) => {
+      const dir = fs.lstatSync(source);
+      tx.createdBin = `${dir.dev}:${dir.ino}`;
+      for (const c of launchers) {
+        c.createdAccess = captureFileAccessSnapshot(
+          path.join(source, path.basename(c.name)),
+        ).fingerprint;
+      }
       suffix = prepare();
       publish();
     });
-  } else suffix = prepare();
+    return suffix;
+  }
+  const suffix = stage(0);
   const preparing = path.join(dir, "preparing" + suffix);
   moveRoot(root, false);
   reconcile(tx, true, "before", plan);

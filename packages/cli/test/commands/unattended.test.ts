@@ -3,9 +3,9 @@ import path from "node:path";
 import os from "node:os";
 import { beforeEach, afterEach, it, expect, vi } from "vitest";
 import { Command } from "commander";
-import { registerUnattended } from "../../src/commands/unattended.js";
-import { unattended, type Options } from "../../src/utils/unattended.js";
-import { store } from "../../src/utils/unattended-store.js";
+import { registerUnattended } from "../fixtures/p8/commands/unattended.js";
+import { unattended, type Options } from "../fixtures/p8/utils/unattended.js";
+import { store } from "../fixtures/p8/utils/unattended-store.js";
 
 let root: string;
 const file = (...parts: string[]) =>

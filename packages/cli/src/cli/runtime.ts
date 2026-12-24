@@ -1,0 +1,85 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import { constants } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Command } from "commander";
+
+const groups = new Map([
+  ["task", "Manage project tasks"],
+  ["todo", "Review project ideas"],
+  ["handoff", "Prepare a task handoff"],
+  ["continue", "Resume work from a handoff"],
+  ["fork", "Manage upstream changes in a fork"],
+  ["unattended", "Manage unattended task execution"],
+  ["blueprint", "Manage project blueprints"],
+]);
+
+export function isRuntimeCommand(name: string): boolean {
+  return groups.has(name);
+}
+
+const entry = fileURLToPath(
+  new URL("../templates/trellis/scripts/heap.py", import.meta.url),
+);
+
+// Never search the working directory implicitly (including on Windows).
+function findPython(): string | undefined {
+  const exe = process.platform === "win32" ? "python3.exe" : "python3";
+  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+    if (!path.isAbsolute(dir) || path.resolve(dir) === process.cwd()) continue;
+    const candidate = path.join(dir, exe);
+    try {
+      fs.accessSync(candidate, fs.constants.X_OK);
+      if (fs.statSync(candidate).isFile()) return candidate;
+    } catch {
+      // Continue searching the user's executable path.
+    }
+  }
+  return undefined;
+}
+
+function runRuntime(group: string, args: string[]): number {
+  if (!fs.statSync(entry, { throwIfNoEntry: false })?.isFile()) {
+    console.error(`Missing installed runtime ${entry}. Reinstall Heap.`);
+    return 1;
+  }
+  const python = findPython();
+  if (!python) {
+    console.error("Heap requires Python 3.9+ (python3 on PATH).");
+    return 1;
+  }
+  const result = spawnSync(
+    python,
+    ["-IS", entry, "--distribution", group, ...args],
+    {
+      stdio: "inherit",
+      shell: false,
+    },
+  );
+  if (result.error) {
+    console.error(`Cannot start Python 3.9+: ${result.error.message}`);
+    return 1;
+  }
+  if (result.signal) return 128 + constants.signals[result.signal];
+  return result.status ?? 1;
+}
+
+export function registerRuntimeCommands(
+  program: Command,
+  argv: string[],
+): void {
+  for (const [name, description] of groups) {
+    program
+      .command(name)
+      .description(description)
+      .helpOption(false)
+      .allowUnknownOption()
+      .passThroughOptions()
+      .argument("[args...]")
+      .action(() => {
+        // Commander consumes a leading "--". Forward the original tokens.
+        process.exitCode = runRuntime(name, argv.slice(argv.indexOf(name) + 1));
+      });
+  }
+}

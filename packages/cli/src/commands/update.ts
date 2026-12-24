@@ -41,7 +41,7 @@ import { compareVersions } from "../utils/compare-versions.js";
 import { toPosix } from "../utils/posix.js";
 import { setupProxy } from "../utils/proxy.js";
 import { emptyTaskJson } from "../utils/task-json.js";
-import { preflightFileAtomic } from "../utils/atomic-write.js";
+import { preflightFileAtomic, writeFileAtomic } from "../utils/atomic-write.js";
 import {
   assertSafeTemplateFile,
   createSafeTemplateDirectory,
@@ -55,7 +55,8 @@ import {
 
 // Import templates for comparison
 import {
-  getAllScripts,
+  runtimeTemplates,
+  preserveRuntimeAttributes,
   getAllAgents,
   // Configuration
   configYamlTemplate,
@@ -124,6 +125,7 @@ interface FileChange {
   relativePath: string;
   newContent: string;
   status: "new" | "unchanged" | "changed";
+  originalRuntime?: string;
 }
 
 interface ChangeAnalysis {
@@ -933,9 +935,8 @@ async function collectTemplateFiles(
     }
   }
 
-  // Python scripts (single source of truth: getAllScripts())
-  for (const [scriptPath, content] of getAllScripts()) {
-    files.set(`${PATHS.SCRIPTS}/${scriptPath}`, content);
+  for (const [name, content] of runtimeTemplates(replacePythonCommandLiterals)) {
+    files.set(`${DIR_NAMES.WORKFLOW}/${name}`, content);
   }
 
   // Channel runtime agent definitions (single source of truth: getAllAgents()).
@@ -1035,10 +1036,36 @@ async function collectTemplateFiles(
 
   // Apply python3→python replacement for Windows consistency with init-time writes
   for (const [filePath, content] of files) {
-    files.set(filePath, replacePythonCommandLiterals(content));
+    if (isRuntime(filePath)) {
+      const target = path.join(cwd, filePath);
+      await assertSafeTemplateFile(path.join(cwd, DIR_NAMES.WORKFLOW), target);
+      if (filePath === ".heap/.gitattributes" && fs.existsSync(target) &&
+          preserveRuntimeAttributes(fs.readFileSync(target, "utf8"))) files.delete(filePath);
+    } else {
+      files.set(filePath, replacePythonCommandLiterals(content));
+    }
   }
 
   return { files, registrySpecPaths };
+}
+
+function isRuntime(name: string): boolean {
+  return name === ".heap/.gitattributes" || name.startsWith(PATHS.SCRIPTS + "/") || name.startsWith(DIR_NAMES.WORKFLOW + "/bin/");
+}
+
+async function writeRuntime(cwd: string, file: FileChange, copy = false): Promise<void> {
+  const root = path.join(cwd, DIR_NAMES.WORKFLOW);
+  const target = file.path + (copy ? ".new" : "");
+  await createSafeTemplateDirectory(root, path.dirname(target));
+  await assertSafeTemplateFile(root, target);
+  const create = copy || file.status === "new";
+  if (!create && fs.readFileSync(target, "utf8") !== file.originalRuntime) {
+    throw new Error("Runtime changed during update, review and retry: " + target);
+  }
+  writeFileAtomic(target, file.newContent, create ? { requireMissing: true } : { requireExisting: true });
+  if (create && !copy && (target.endsWith(".py") || path.basename(target) === "heap")) {
+    fs.chmodSync(target, 0o755);
+  }
 }
 
 /**
@@ -1090,6 +1117,7 @@ function analyzeChanges(
         change.status = "unchanged";
         result.unchangedFiles.push(change);
       } else {
+        if (isRuntime(relativePath)) change.originalRuntime = existingContent;
         // Content differs - check if user modified or template updated
         const storedHash = hashes[relativePath];
         const currentHash = computeHash(existingContent);
@@ -2809,7 +2837,9 @@ export async function update(options: UpdateOptions): Promise<void> {
     for (const file of changes.newFiles) {
       const dir = path.dirname(file.path);
       const isRegistrySpec = registrySpecPaths.has(file.relativePath);
-      if (isRegistrySpec) {
+      if (isRuntime(file.relativePath)) {
+        await writeRuntime(cwd, file);
+      } else if (isRegistrySpec) {
         await createSafeTemplateDirectory(path.join(cwd, DIR_NAMES.WORKFLOW), dir);
         await assertSafeTemplateFile(path.join(cwd, DIR_NAMES.WORKFLOW), file.path);
         writeRegistrySpecFile(file.path, file.newContent, "create", file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"));
@@ -2820,7 +2850,7 @@ export async function update(options: UpdateOptions): Promise<void> {
 
       // Make scripts executable
       if (
-        !isRegistrySpec &&
+        !isRegistrySpec && !isRuntime(file.relativePath) &&
         (file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"))
       ) {
         fs.chmodSync(file.path, "755");
@@ -2836,7 +2866,9 @@ export async function update(options: UpdateOptions): Promise<void> {
     console.log(chalk.blue("\nAuto-updating template files..."));
     for (const file of changes.autoUpdateFiles) {
       const isRegistrySpec = registrySpecPaths.has(file.relativePath);
-      if (isRegistrySpec) {
+      if (isRuntime(file.relativePath)) {
+        await writeRuntime(cwd, file);
+      } else if (isRegistrySpec) {
         await assertSafeTemplateFile(path.join(cwd, DIR_NAMES.WORKFLOW), file.path);
         writeRegistrySpecFile(file.path, file.newContent, "replace", file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"));
       } else {
@@ -2845,7 +2877,7 @@ export async function update(options: UpdateOptions): Promise<void> {
 
       // Make scripts executable
       if (
-        !isRegistrySpec &&
+        !isRegistrySpec && !isRuntime(file.relativePath) &&
         (file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"))
       ) {
         fs.chmodSync(file.path, "755");
@@ -2867,14 +2899,16 @@ export async function update(options: UpdateOptions): Promise<void> {
       const isRegistrySpec = registrySpecPaths.has(file.relativePath);
 
       if (action === "overwrite") {
-        if (isRegistrySpec) {
+        if (isRuntime(file.relativePath)) {
+          await writeRuntime(cwd, file);
+        } else if (isRegistrySpec) {
           await assertSafeTemplateFile(path.join(cwd, DIR_NAMES.WORKFLOW), file.path);
           writeRegistrySpecFile(file.path, file.newContent, "replace", file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"));
         } else {
           fs.writeFileSync(file.path, file.newContent);
         }
         if (
-          !isRegistrySpec &&
+          !isRegistrySpec && !isRuntime(file.relativePath) &&
           (file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"))
         ) {
           fs.chmodSync(file.path, "755");
@@ -2883,7 +2917,9 @@ export async function update(options: UpdateOptions): Promise<void> {
         updated++;
       } else if (action === "create-new") {
         const newPath = file.path + ".new";
-        if (isRegistrySpec) {
+        if (isRuntime(file.relativePath)) {
+          await writeRuntime(cwd, file, true);
+        } else if (isRegistrySpec) {
           await assertSafeTemplateFile(path.join(cwd, DIR_NAMES.WORKFLOW), newPath);
           writeRegistrySpecFile(newPath, file.newContent, "create", false);
         } else {

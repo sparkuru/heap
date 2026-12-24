@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { DIR_NAMES } from "../constants/paths.js";
-import { writeFileAtomic } from "./atomic-write.js";
+import { DIR_NAMES } from "../../../../src/constants/paths.js";
+import { writeFileAtomic } from "../../../../src/utils/atomic-write.js";
 
 const idPattern = /^[a-f0-9]{24}$/;
 

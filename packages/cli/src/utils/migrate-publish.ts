@@ -14,7 +14,7 @@ if libc.renameat2(-100, os.fsencode(sys.argv[1]), -100, os.fsencode(sys.argv[2])
 
 export function stageCreation(
   target: string,
-  data: string,
+  data: string | ReadonlyMap<string, string>,
   mode: number,
   use: (source: string, publish: () => void) => void,
 ): void {
@@ -31,13 +31,27 @@ export function stageCreation(
       (stat.mode & 0o077) !== 0
     )
       throw new Error("Unsafe migration staging directory " + dir);
-    const fd = fs.openSync(source, "wx", mode);
-    pending = true;
-    try {
-      fs.writeFileSync(fd, data);
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
+    if (typeof data === "string") {
+      const fd = fs.openSync(source, "wx", mode);
+      pending = true;
+      try {
+        fs.writeFileSync(fd, data);
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+    } else {
+      fs.mkdirSync(source, { mode });
+      pending = true;
+      for (const [name, content] of data) {
+        if (name !== "heap" && name !== "heap.cmd")
+          throw new Error("Invalid launcher");
+        fs.writeFileSync(path.join(source, name), content, {
+          flag: "wx",
+          mode: name === "heap" ? 0o755 : 0o666,
+          flush: true,
+        });
+      }
     }
     use(source, () => {
       const result = spawnSync(
@@ -54,7 +68,12 @@ export function stageCreation(
       pending = false;
     });
   } finally {
-    if (pending) fs.rmSync(source, { force: true });
+    if (pending && typeof data === "string") fs.rmSync(source, { force: true });
+    if (pending && typeof data !== "string") {
+      for (const name of ["heap", "heap.cmd"])
+        fs.rmSync(path.join(source, name), { force: true });
+      fs.rmdirSync(source);
+    }
     fs.rmdirSync(dir);
   }
 }

@@ -26,7 +26,7 @@ describe("unattended guidance in installed templates", () => {
         );
         expect(prompts.length, route).toBeGreaterThan(0);
         for (const [path, body] of prompts) {
-          expect(body, path).toContain("heap unattended next");
+          expect(body, path).toContain("./.heap/bin/heap unattended next");
           if (route === "brainstorm") {
             expect(body).toContain("subsequent user message");
             expect(body).toContain("without waiting for a new reply");
@@ -68,7 +68,7 @@ describe("unattended guidance in installed templates", () => {
       const body = workflowMdTemplate
         .split(`\n[workflow-state:${key}]\n`)[1]
         ?.split(`[/workflow-state:${key}]`)[0];
-      expect(body, key).toContain("heap unattended next");
+      expect(body, key).toContain("./.heap/bin/heap unattended next");
     }
     for (const [step, guard] of [
       ["1.4", "without fresh confirmation"],

@@ -2,7 +2,7 @@
 
 **Before bookkeeping** verify archive and journal permissions separately. Check hook effects and staged ownership. For private projects or without explicit permission for the specific metadata commit, always append `--no-commit` to both `task.py archive` and `add_session.py` below. Never stage private metadata. Block unsafe operations.
 
-**Approved batches** follow Unattended execution and `heap unattended next`. Verify original scope, testing evidence, mode and task ownership. Claim only the authorized archive. Skip extra cleanup and journal unless explicitly covered. Block unresolved checks or outstanding required work commits, then continue independent work without another routine prompt.
+**Approved batches** follow Unattended execution and `./.heap/bin/heap unattended next`. Verify original scope, testing evidence, mode and task ownership. Claim only the authorized archive. Skip extra cleanup and journal unless explicitly covered. Block unresolved checks or outstanding required work commits, then continue independent work without another routine prompt.
 
 **Interactive defaults**
 
@@ -54,7 +54,7 @@ Then route:
 
 ### Before archive (only when `.heap/fork/` exists)
 
-Follow **Fork Mode → Capture** in `.heap/workflow.md`. Capture after each work commit. Before archive, proactively run `heap fork capture` for missed history. Add `--task <dir> --reason <text>` only for confirmed HEAD ownership and intent. These flags annotate HEAD alone. Link earlier commits manually in task notes by full ID and evidence. Preserve existing notes, report gaps and leave uncertain links open. Do not stage ledger changes or advance sync points.
+Follow **Fork Mode → Capture** in `.heap/workflow.md`. Capture after each work commit. Before archive, proactively run `./.heap/bin/heap fork capture` for missed history. Add `--task <dir> --reason <text>` only for confirmed HEAD ownership and intent. These flags annotate HEAD alone. Link earlier commits manually in task notes by full ID and evidence. Preserve existing notes, report gaps and leave uncertain links open. Do not stage ledger changes or advance sync points.
 
 ## Step 3: Archive task(s)
 

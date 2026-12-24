@@ -63,7 +63,7 @@ from common.paths import (
     get_workspace_dir,
 )
 from common.developer import ensure_developer
-from common.git import branch_exists_locally, run_git
+from common.git import branch_exists_locally, resolve_default_branch, run_git, worktree_problem
 from common.io import write_text_atomic
 from common.log import Colors, colored
 from common.safe_commit import (
@@ -534,19 +534,10 @@ def _repo_relative(repo_root: Path, path: Path) -> str | None:
 
 
 def _default_branch_local(repo_root: Path) -> str | None:
-    """Resolve the default branch without ever touching the network.
-
-    `resolve_default_branch()` falls back to `git remote show origin`, which
-    can block on a fetch. Session recording is a hot path, so it stops at the
-    local symbolic ref and the two conventional names.
-    """
-    rc, out, _ = run_git(
-        ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"],
-        cwd=repo_root,
-        timeout=GIT_PROBE_TIMEOUT,
-    )
-    if rc == 0 and out.strip():
-        return out.strip().rsplit("/", 1)[-1]
+    """Prefer local origin/HEAD, then conventional local branches."""
+    default = resolve_default_branch(repo_root)
+    if default:
+        return default
     for candidate in ("main", "master"):
         if branch_exists_locally(candidate, repo_root):
             return candidate
@@ -1093,16 +1084,10 @@ def _auto_commit_workspace(repo_root: Path) -> str:
         )
         return COMMIT_SKIPPED
 
-    # Not a git repository at all: like the gitignored case, this is an
-    # environment the user configured, not a transient git error — a retry
-    # can never succeed, so it must not be COMMIT_FAILED's exit-1 loop.
-    rc, _, _ = run_git(["rev-parse", "--is-inside-work-tree"], cwd=repo_root)
-    if rc != 0:
-        print(
-            "[WARN] Not a git repository — journal/index written, "
-            "skipping auto-commit.",
-            file=sys.stderr,
-        )
+    problem = worktree_problem(repo_root)
+    if problem:
+        print(f"[WARN] {problem} — journal/index written, skipping auto-commit.",
+              file=sys.stderr)
         return COMMIT_BLOCKED
 
     commit_msg = get_session_commit_message(repo_root)
@@ -1145,6 +1130,10 @@ def _auto_commit_workspace(repo_root: Path) -> str:
     if rc == 0:
         print("[OK] No workspace changes to commit.", file=sys.stderr)
         return COMMIT_SKIPPED
+
+    if rc != 1:
+        print("[WARN] Cannot check staged workspace changes. Inspect git status.", file=sys.stderr)
+        return COMMIT_FAILED
 
     # Commit with an explicit pathspec: a bare `git commit` would sweep any
     # unrelated entries the developer had staged before this script ran into

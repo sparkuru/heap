@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { Command } from "commander";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { registerTodoCommand } from "../../src/commands/todo.js";
-import { addTodo, finishTodo, listTodos } from "../../src/utils/todo-store.js";
+import { registerTodoCommand } from "../fixtures/p8/commands/todo.js";
+import { addTodo, finishTodo, listTodos } from "../fixtures/p8/utils/todo-store.js";
 
 let root: string;
 let heap: string;

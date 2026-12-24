@@ -11,10 +11,20 @@ it("keeps Codex triage light and preserves custom workflow guidance", async () =
   try {
     fs.writeFileSync(path.join(cwd, "prd.md"), "Check startup triage offline.");
     await init({ yes: true, codex: true, user: "tester", emptySpec: true });
+    const agents = fs.readFileSync(path.join(cwd, "AGENTS.md"), "utf8");
+    expect(agents).toContain("Python 3.9+");
+    expect(agents).toContain(".heap\\bin\\heap.cmd --help");
+    expect(agents).toContain("./.heap/bin/heap task current --source");
+    expect(agents).toContain("./.heap/bin/heap task list");
+    if (process.platform !== "win32") {
+      execFileSync("./.heap/bin/heap", ["task", "list"], { cwd });
+    }
     const skill = fs.readFileSync(
       path.join(cwd, ".agents/skills/trellis-start/SKILL.md"),
       "utf8",
     );
+    expect(skill).toContain("./.heap/bin/heap --help");
+    expect(skill).toContain(".heap\\bin\\heap.cmd --help");
     expect(skill).toContain("--step <X.Y> --platform codex");
     expect(Buffer.byteLength(skill)).toBeLessThan(2500);
     const python = process.platform === "win32" ? "python" : "python3";

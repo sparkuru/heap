@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { writeFileAtomic } from "./atomic-write.js";
+import { writeFileAtomic } from "../../../../src/utils/atomic-write.js";
 
 export function check(value: unknown, message: string): asserts value {
   if (!value) throw new Error(message);

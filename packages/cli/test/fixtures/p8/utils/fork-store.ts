@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { DIR_NAMES } from "../constants/paths.js";
-import { writeFileAtomic } from "./atomic-write.js";
+import { DIR_NAMES } from "../../../../src/constants/paths.js";
+import { writeFileAtomic } from "../../../../src/utils/atomic-write.js";
 import { digest, safeText } from "./fork-git.js";
 
 const oid = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);

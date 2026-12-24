@@ -19,7 +19,9 @@
  *   └── gitattributes.txt     # project-root .gitattributes content
  */
 
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { VERSION } from "../../constants/version.js";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -59,7 +61,9 @@ export const commonPackagesContext = readTemplate(
 export const commonWorkflowPhase = readTemplate(
   "scripts/common/workflow_phase.py",
 );
-export const commonTaskWorkflow = readTemplate("scripts/common/task_workflow.py");
+export const commonTaskWorkflow = readTemplate(
+  "scripts/common/task_workflow.py",
+);
 export const commonTrellisConfig = readTemplate(
   "scripts/common/trellis_config.py",
 );
@@ -91,41 +95,20 @@ export const checkAgentTemplate = readTemplate("agents/check.md");
 export function getAllScripts(): Map<string, string> {
   const scripts = new Map<string, string>();
 
-  // Package init
-  scripts.set("__init__.py", scriptsInit);
-
-  // Common
-  scripts.set("common/__init__.py", commonInit);
-  scripts.set("common/paths.py", commonPaths);
-  scripts.set("common/developer.py", commonDeveloper);
-  scripts.set("common/git_context.py", commonGitContext);
-  scripts.set("common/task_queue.py", commonTaskQueue);
-  scripts.set("common/task_utils.py", commonTaskUtils);
-  scripts.set("common/active_task.py", commonActiveTask);
-  scripts.set("common/cli_adapter.py", commonCliAdapter);
-  scripts.set("common/config.py", commonConfig);
-  scripts.set("common/io.py", commonIo);
-  scripts.set("common/log.py", commonLog);
-  scripts.set("common/git.py", commonGit);
-  scripts.set("common/types.py", commonTypes);
-  scripts.set("common/tasks.py", commonTasks);
-  scripts.set("common/task_context.py", commonTaskContext);
-  scripts.set("common/task_store.py", commonTaskStore);
-  scripts.set("common/session_context.py", commonSessionContext);
-  scripts.set("common/packages_context.py", commonPackagesContext);
-  scripts.set("common/workflow_phase.py", commonWorkflowPhase);
-  scripts.set("common/task_workflow.py", commonTaskWorkflow);
-  scripts.set("common/trellis_config.py", commonTrellisConfig);
-  scripts.set("common/safe_commit.py", commonSafeCommit);
-
-  // Main
-  scripts.set("get_developer.py", getDeveloperScript);
-  scripts.set("init_developer.py", initDeveloperScript);
-  scripts.set("task.py", taskScript);
-  scripts.set("get_context.py", getContextScript);
-  scripts.set("add_session.py", addSessionScript);
-
-  return scripts;
+  function collect(prefix: string): void {
+    const entries = readdirSync(join(__dirname, "scripts", prefix), {
+      withFileTypes: true,
+    });
+    for (const entry of entries) {
+      const name = prefix + entry.name;
+      if (entry.isDirectory() && entry.name !== "__pycache__")
+        collect(name + "/");
+      if (entry.isFile() && name.endsWith(".py"))
+        scripts.set(name, readTemplate("scripts/" + name));
+    }
+  }
+  collect("");
+  return new Map([...scripts].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 /**
@@ -141,4 +124,51 @@ export function getAllAgents(): Map<string, string> {
   agents.set("implement.md", implementAgentTemplate);
   agents.set("check.md", checkAgentTemplate);
   return agents;
+}
+
+// Keep checkout bytes stable even when collaborators use core.autocrlf.
+export const runtimeAttributes = [
+  "/bin/heap text eol=lf",
+  "/bin/heap.cmd text eol=lf",
+  "/scripts/**/*.py text eol=lf",
+  "/scripts/runtime.json text eol=lf",
+  "",
+].join("\n");
+
+export function preserveRuntimeAttributes(content: string): boolean {
+  if (content.replaceAll("\r\n", "\n") === runtimeAttributes) return false;
+  console.warn(
+    "Preserved custom .heap/.gitattributes. Check LF checkout rules for bin/heap and scripts/**/*.py before sharing.",
+  );
+  return true;
+}
+
+// Hash the rendered package bytes, never a project's customized copies.
+export function runtimeTemplates(
+  render: (source: string) => string,
+): Map<string, string> {
+  const templates = new Map<string, string>();
+  const files: Record<string, string> = {};
+  for (const [name, source] of getAllScripts()) {
+    let content = render(source).replaceAll("\r\n", "\n");
+    if (name === "heap.py") {
+      const assignment = /^VERSION = "[^"\n]*"$/gm;
+      if (content.match(assignment)?.length !== 1)
+        throw new Error("Expected one VERSION assignment in heap.py");
+      content = content.replace(
+        assignment,
+        () => `VERSION = ${JSON.stringify(VERSION)}`,
+      );
+    }
+    templates.set("scripts/" + name, content);
+    files[name] = createHash("sha256").update(content).digest("hex");
+  }
+  templates.set(
+    "scripts/runtime.json",
+    JSON.stringify({ schema: 1, version: VERSION, files }, null, 2) + "\n",
+  );
+  for (const name of ["bin/heap", "bin/heap.cmd"])
+    templates.set(name, readTemplate(name).replaceAll("\r\n", "\n"));
+  templates.set(".gitattributes", runtimeAttributes);
+  return templates;
 }

@@ -17,13 +17,12 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
 from .active_task import resolve_context_key
 from .config import get_git_packages
-from .git import run_git
+from .git import run_git, worktree_problem
 from .packages_context import get_packages_section
 from .tasks import iter_active_tasks, load_task, get_all_statuses, children_progress
 from .paths import (
@@ -47,7 +46,6 @@ from .paths import (
 # =============================================================================
 
 _PACKAGE_NAME = "@sparkuru/heap"
-_UPDATE_CHECK_TIMEOUT_SECONDS = 1.0
 _VERSION_RE = re.compile(
     r"^\s*(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?\s*$"
 )
@@ -70,16 +68,6 @@ _POLYREPO_SCAN_MAX_REPOS = 8
 _GIT_PROBE_TIMEOUT_SECONDS = 2.0
 
 
-def _is_git_worktree(path: Path) -> bool:
-    """Return True when path is inside a Git worktree."""
-    rc, out, _ = run_git(
-        ["rev-parse", "--is-inside-work-tree"],
-        cwd=path,
-        timeout=_GIT_PROBE_TIMEOUT_SECONDS,
-    )
-    return rc == 0 and out.strip().lower() == "true"
-
-
 def _parse_recent_commits(log_output: str) -> list[dict]:
     """Parse `git log --oneline` output into structured commit entries."""
     commits = []
@@ -99,83 +87,61 @@ def _collect_git_repo_info(name: str, rel_path: str, repo_dir: Path) -> dict | N
     if not (repo_dir / ".git").exists():
         return None
 
-    status_rc, status_out, _ = run_git(
-        ["status", "--porcelain"],
-        cwd=repo_dir,
-        timeout=_GIT_PROBE_TIMEOUT_SECONDS,
-    )
-    if status_rc != 0:
-        return None
-    changes = len([line for line in status_out.splitlines() if line.strip()])
-
-    _, branch_out, _ = run_git(
-        ["branch", "--show-current"],
-        cwd=repo_dir,
-        timeout=_GIT_PROBE_TIMEOUT_SECONDS,
-    )
-    branch = branch_out.strip() or "unknown"
-
-    _, log_out, _ = run_git(
-        ["log", "--oneline", "-5"],
-        cwd=repo_dir,
-        timeout=_GIT_PROBE_TIMEOUT_SECONDS,
-    )
-
-    return {
-        "name": name,
-        "path": rel_path,
-        "branch": branch,
-        "isClean": changes == 0,
-        "uncommittedChanges": changes,
-        "recentCommits": _parse_recent_commits(log_out),
-    }
+    info = _collect_root_git_info(repo_dir)
+    info.pop("statusShort", None)
+    info.pop("isRepo")
+    return {"name": name, "path": rel_path, **info}
 
 
 def _collect_root_git_info(repo_root: Path) -> dict:
-    """Collect root Git info without pretending a non-Git root is clean."""
-    if not _is_git_worktree(repo_root):
-        return {
-            "isRepo": False,
-            "branch": "",
-            "isClean": False,
-            "uncommittedChanges": 0,
-            "recentCommits": [],
-        }
-
-    _, branch_out, _ = run_git(
-        ["branch", "--show-current"],
-        cwd=repo_root,
-        timeout=_GIT_PROBE_TIMEOUT_SECONDS,
-    )
-    branch = branch_out.strip() or "unknown"
-
-    status_rc, status_out, _ = run_git(
-        ["status", "--porcelain"],
-        cwd=repo_root,
-        timeout=_GIT_PROBE_TIMEOUT_SECONDS,
-    )
-    status_lines = [line for line in status_out.splitlines() if line.strip()]
-
-    _, short_out, _ = run_git(
-        ["status", "--short"],
-        cwd=repo_root,
-        timeout=_GIT_PROBE_TIMEOUT_SECONDS,
-    )
-
-    _, log_out, _ = run_git(
-        ["log", "--oneline", "-5"],
-        cwd=repo_root,
-        timeout=_GIT_PROBE_TIMEOUT_SECONDS,
-    )
-
-    return {
-        "isRepo": True,
-        "branch": branch,
-        "isClean": status_rc == 0 and len(status_lines) == 0,
-        "uncommittedChanges": len(status_lines),
-        "statusShort": short_out.splitlines(),
-        "recentCommits": _parse_recent_commits(log_out),
+    """Sample porcelain once. A failed probe never implies a clean tree."""
+    problem = worktree_problem(repo_root)
+    info = {
+        "isRepo": problem is None,
+        "branch": "",
+        "isClean": False,
+        "uncommittedChanges": 0,
+        "recentCommits": [],
     }
+    if problem:
+        if problem != "Not a git repository":
+            info["error"] = problem
+        return info
+
+    def probe(*args: str) -> tuple[int, str, str]:
+        return run_git(list(args), cwd=repo_root, timeout=_GIT_PROBE_TIMEOUT_SECONDS)
+
+    if not (repo_root / ".git").exists():
+        info["scope"] = "parent worktree"
+    sym_rc, ref, _ = probe("symbolic-ref", "-q", "HEAD")
+    ref = ref.rstrip("\n")
+    branch = ref[len("refs/heads/"):] if not sym_rc and ref.startswith("refs/heads/") else ""
+    info["branch"] = branch or "unknown"
+    head_rc, oid, _ = probe("rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    if not head_rc and (branch or sym_rc == 1):
+        info["head"] = oid.strip()
+        info["headState"] = "branch" if branch else "detached"
+        log_rc, log, _ = probe("log", "--oneline", "-5", info["head"])
+        if log_rc:
+            info["error"] = "Git history unavailable."
+        else:
+            info["recentCommits"] = _parse_recent_commits(log)
+    elif branch and probe("show-ref", "--verify", "--quiet", ref)[0] == 1:
+        info["headState"] = "unborn"
+    else:
+        info["error"] = "Cannot verify Git HEAD."
+        return info
+
+    rc, status, _ = probe("status", "--porcelain=v1", "-z", "--no-renames", "-uall")
+    if rc:
+        info["error"] = "Git status unavailable. Check repository access."
+        return info
+    entries = [entry for entry in status.split("\0") if entry]
+    info["isClean"] = not entries
+    info["uncommittedChanges"] = len(entries)
+    info["statusShort"] = [entry[:3] + (repr(entry[3:]) if not entry[3:].isprintable()
+                                       else entry[3:]) for entry in entries]
+    return info
 
 
 def _discover_child_git_repos(repo_root: Path) -> list[tuple[str, str]]:
@@ -263,14 +229,25 @@ def _collect_package_git_info(
     return discovered
 
 
+def _branch_description(info: dict) -> str:
+    if info.get("headState") == "detached":
+        return f"Detached HEAD: {info['head']}"
+    suffix = " (unborn)" if info.get("headState") == "unborn" else ""
+    return f"Branch: {info['branch']}{suffix}"
+
+
 def _append_root_git_context(lines: list[str], root_git_info: dict) -> None:
     """Append root Git status without misleading non-Git roots."""
     lines.append("## GIT STATUS")
-    if not root_git_info["isRepo"]:
+    if root_git_info.get("error"):
+        lines.append(f"Git unavailable: {root_git_info['error']}")
+    elif not root_git_info["isRepo"]:
         lines.append("Root is not a Git repository.")
         lines.append("Run Git commands from the package repository paths listed below.")
     else:
-        lines.append(f"Branch: {root_git_info['branch']}")
+        if root_git_info.get("scope"):
+            lines.append(f"Scope: {root_git_info['scope']}")
+        lines.append(_branch_description(root_git_info))
         if root_git_info["isClean"]:
             lines.append("Working directory: Clean")
         else:
@@ -285,7 +262,9 @@ def _append_root_git_context(lines: list[str], root_git_info: dict) -> None:
     lines.append("")
 
     lines.append("## RECENT COMMITS")
-    if not root_git_info["isRepo"]:
+    if root_git_info.get("error") and not root_git_info["recentCommits"]:
+        lines.append("(history unavailable)")
+    elif not root_git_info["isRepo"]:
         lines.append(
             "Root has no Git commit history because it is not a Git repository."
         )
@@ -301,7 +280,10 @@ def _append_package_git_context(lines: list[str], package_git_info: list[dict]) 
     """Append Git status and recent commits for package repositories."""
     for pkg in package_git_info:
         lines.append(f"## GIT STATUS ({pkg['name']}: {pkg['path']})")
-        lines.append(f"Branch: {pkg['branch']}")
+        if pkg.get("error"):
+            lines.append(f"Git unavailable: {pkg['error']}")
+            continue
+        lines.append(_branch_description(pkg))
         if pkg["isClean"]:
             lines.append("Working directory: Clean")
         else:
@@ -329,22 +311,16 @@ def _read_project_version(repo_root: Path) -> str | None:
 
 
 def _fetch_trellis_version_output() -> str | None:
+    """Read only the adjacent runtime receipt, never a command on PATH."""
     try:
-        result = subprocess.run(
-            ["heap", "--version"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=_UPDATE_CHECK_TIMEOUT_SECONDS,
-        )
-    except (OSError, subprocess.SubprocessError, TimeoutError):
+        receipt = Path(__file__).resolve().parents[1] / "runtime.json"
+        data = json.loads(receipt.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
         return None
-
-    if result.returncode != 0:
+    if not isinstance(data, dict) or data.get("schema") != 1:
         return None
-    output = f"{result.stdout}\n{result.stderr}".strip()
-    return output or None
+    version = data.get("version")
+    return version if isinstance(version, str) and _VERSION_RE.fullmatch(version) else None
 
 
 def _extract_available_update_version(output: str) -> str | None:
@@ -537,13 +513,7 @@ def get_context_json(repo_root: Path | None = None) -> dict:
 
     result = {
         "developer": developer or "",
-        "git": {
-            "isRepo": root_git_info["isRepo"],
-            "branch": root_git_info["branch"],
-            "isClean": root_git_info["isClean"],
-            "uncommittedChanges": root_git_info["uncommittedChanges"],
-            "recentCommits": root_git_info["recentCommits"],
-        },
+        "git": {k: v for k, v in root_git_info.items() if k != "statusShort"},
         "tasks": {
             "active": tasks,
             "directory": f"{DIR_WORKFLOW}/{DIR_TASKS}",
@@ -783,13 +753,7 @@ def get_context_record_json(repo_root: Path | None = None) -> dict:
 
     result = {
         "developer": developer or "",
-        "git": {
-            "isRepo": root_git_info["isRepo"],
-            "branch": root_git_info["branch"],
-            "isClean": root_git_info["isClean"],
-            "uncommittedChanges": root_git_info["uncommittedChanges"],
-            "recentCommits": root_git_info["recentCommits"],
-        },
+        "git": {k: v for k, v in root_git_info.items() if k != "statusShort"},
         "myTasks": my_tasks,
         "currentTask": current_task_info,
     }

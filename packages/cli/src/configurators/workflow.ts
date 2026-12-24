@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { DIR_NAMES, PATHS } from "../constants/paths.js";
-import { copyTrellisDir } from "../templates/extract.js";
 
 // Import heap templates (generic, not project-specific)
 import {
@@ -12,6 +11,8 @@ import {
   gitignoreTemplate,
   gitattributesTemplate,
   getAllAgents,
+  runtimeTemplates,
+  preserveRuntimeAttributes,
 } from "../templates/trellis/index.js";
 
 // Import markdown templates
@@ -39,7 +40,11 @@ import {
 } from "../templates/markdown/index.js";
 
 import { writeFile, ensureDir } from "../utils/file-writer.js";
-import { assertSafeTemplateDirectory } from "../utils/remote-template-installer.js";
+import {
+  assertSafeTemplateDirectory,
+  assertSafeTemplateFile,
+  createSafeTemplateDirectory,
+} from "../utils/remote-template-installer.js";
 import {
   localHookChoiceWarning,
   localHookGitChoice,
@@ -158,7 +163,7 @@ export function ensureGitattributes(cwd: string): void {
  * Create workflow structure based on project type
  *
  * This function creates the .heap/ directory structure by:
- * 1. Copying scripts/ directory directly (dogfooding)
+ * 1. Installing the bundled Python runtime
  * 2. Copying workflow.md and .gitignore (dogfooding)
  * 3. Creating workspace/ with index.md
  * 4. Creating tasks/ directory
@@ -180,10 +185,20 @@ export async function createWorkflowStructure(
   // Create base .heap directory
   ensureDir(path.join(cwd, DIR_NAMES.WORKFLOW));
 
-  // Copy scripts/ directory from templates
-  await copyTrellisDir("scripts", path.join(cwd, PATHS.SCRIPTS), {
-    executable: true,
-  });
+  const root = path.join(cwd, DIR_NAMES.WORKFLOW);
+  const runtime = runtimeTemplates(replacePythonCommandLiterals);
+  for (const name of runtime.keys()) {
+    await assertSafeTemplateFile(root, path.join(root, name));
+  }
+  for (const [name, content] of runtime) {
+    const file = path.join(root, name);
+    if (name === ".gitattributes" && fs.existsSync(file) &&
+        preserveRuntimeAttributes(fs.readFileSync(file, "utf8"))) continue;
+    await createSafeTemplateDirectory(root, path.dirname(file));
+    await writeFile(file, content, {
+      executable: name.endsWith(".py") || name === "bin/heap",
+    });
+  }
 
   // Copy workflow.md (native bundled template or selected marketplace variant)
   await writeFile(

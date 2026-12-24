@@ -22,6 +22,8 @@ Before reviewing, read in this order:
 
 ## Testing policy
 
+After reviewing and trusting the checkout, run `./.heap/bin/heap task testing --task <task-directory-name>` from the project root (Windows `.heap\bin\heap.cmd`). The equivalent Python entry point follows.
+
 Before writing or running tests, use `python3 .heap/scripts/task.py testing` for the effective policy, source and recent evidence. For a dispatched task append `--task <task-directory-name>` to every call. Never bind a task for testing. Honor explicit user and custom project requirements, including TDD. Keep review, lint, type-check and external CI intact.
 
 - `normal` checks relevant behavior. `focused` minimizes test generation and execution by risk. Avoid mirror tests for reversible low-impact edits. Broaden only for shared changes, changed inputs, failures or new risks.

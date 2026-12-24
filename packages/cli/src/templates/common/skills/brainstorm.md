@@ -6,7 +6,7 @@ A request to build, implement, fix, refactor, or "go ahead" is not approval to l
 
 In interactive work on a non-trivial task, the user must respond at least once after the initial request before implementation begins. If no clarification is needed, that response must approve the final planning summary described below.
 
-For an approved batch follow Unattended execution in the workflow and `heap unattended next`. Verify the original user authorization covers implementation of the reviewed scope. Record the final summary and follow 1.4 without waiting for a new reply when covered. If a decision or permission is missing, block this task and continue independent work. The interactive question and reply rules below apply outside batches.
+For an approved batch follow Unattended execution in the workflow and `./.heap/bin/heap unattended next`. Verify the original user authorization covers implementation of the reviewed scope. Record the final summary and follow 1.4 without waiting for a new reply when covered. If a decision or permission is missing, block this task and continue independent work. The interactive question and reply rules below apply outside batches.
 
 In interactive work, while any user-owned product, scope, UX, compatibility, risk, or acceptance decision remains unresolved, end the turn with exactly one highest-value question. Do not edit product code, dispatch implementation, or run `task.py start`.
 

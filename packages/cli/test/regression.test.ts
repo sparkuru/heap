@@ -13,6 +13,7 @@
  */
 
 import { execSync, spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -2368,39 +2369,24 @@ describe("regression: agent-session heap update hint", () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  function runContextWithTrellisOutput(
+  function runContextWithReceipt(
     currentVersion: string,
-    trellisVersionOutput: string | null,
+    version: string | null,
   ): string {
-    fs.writeFileSync(
-      path.join(tmpDir, ".heap", ".version"),
-      `${currentVersion}\n`,
-      "utf-8",
-    );
-    const runnerPath = path.join(tmpDir, "run-context.py");
-    fs.writeFileSync(
-      runnerPath,
-      [
-        "import os",
-        "import sys",
-        "from pathlib import Path",
-        "sys.path.insert(0, str(Path.cwd() / '.heap' / 'scripts'))",
-        "from common import session_context",
-        "output = os.environ.get('TRELLIS_VERSION_OUTPUT')",
-        "session_context._fetch_trellis_version_output = lambda: None if output == '__NONE__' else output",
-        "session_context.output_text(Path.cwd())",
-        "",
-      ].join("\n"),
-      "utf-8",
-    );
-    return execSync(`${pythonCmd} ${JSON.stringify(runnerPath)}`, {
+    fs.writeFileSync(path.join(tmpDir, ".heap", ".version"), currentVersion);
+    const manifest = path.join(tmpDir, ".heap/scripts/runtime.json");
+    if (version !== null) {
+      fs.writeFileSync(
+        manifest,
+        JSON.stringify({ schema: 1, version, files: {} }),
+      );
+    } else {
+      fs.rmSync(manifest, { force: true });
+    }
+    return execSync(`${pythonCmd} .heap/scripts/get_context.py`, {
       cwd: tmpDir,
       encoding: "utf-8",
-      env: {
-        ...process.env,
-        TRELLIS_VERSION_OUTPUT: trellisVersionOutput ?? "__NONE__",
-        TRELLIS_CONTEXT_ID: "test-update-session",
-      },
+      env: { ...process.env, TRELLIS_CONTEXT_ID: "test-update-session" },
     });
   }
 
@@ -2412,11 +2398,8 @@ describe("regression: agent-session heap update hint", () => {
     return match?.[0] ?? "";
   }
 
-  it("shows a concise update hint when heap --version reports a newer version", () => {
-    const output = runContextWithTrellisOutput(
-      "0.5.0",
-      "heap update available: 0.5.0 → 0.5.9\nRun: heap update\n0.5.9",
-    );
+  it("shows a concise update hint when the local receipt reports a newer version", () => {
+    const output = runContextWithReceipt("0.5.0", "0.5.9");
 
     expect(output).toContain("heap update available: 0.5.0 -> 0.5.9");
     expect(output).toContain("run heap update");
@@ -2425,50 +2408,50 @@ describe("regression: agent-session heap update hint", () => {
   });
 
   it("does not show a hint when installed version is equal or newer", () => {
-    expect(runContextWithTrellisOutput("0.5.9", "0.5.9")).not.toContain(
+    expect(runContextWithReceipt("0.5.9", "0.5.9")).not.toContain(
       "heap update available",
     );
     fs.rmSync(path.join(tmpDir, ".heap", ".runtime"), {
       recursive: true,
       force: true,
     });
-    expect(runContextWithTrellisOutput("0.6.0", "0.5.9")).not.toContain(
+    expect(runContextWithReceipt("0.6.0", "0.5.9")).not.toContain(
       "heap update available",
     );
   });
 
-  it("silently skips the hint when heap --version fails or version parsing fails", () => {
-    expect(runContextWithTrellisOutput("0.5.0", null)).not.toContain(
+  it("silently skips the hint when the receipt is missing or version parsing fails", () => {
+    expect(runContextWithReceipt("0.5.0", null)).not.toContain(
       "heap update available",
     );
     fs.rmSync(path.join(tmpDir, ".heap", ".runtime"), {
       recursive: true,
       force: true,
     });
-    expect(runContextWithTrellisOutput("not-a-version", "0.5.9")).not.toContain(
+    expect(runContextWithReceipt("not-a-version", "0.5.9")).not.toContain(
       "heap update available",
     );
   });
 
   it("does not burn the once-per-session marker when version lookup fails", () => {
-    expect(runContextWithTrellisOutput("0.5.0", null)).not.toContain(
+    expect(runContextWithReceipt("0.5.0", null)).not.toContain(
       "heap update available",
     );
 
-    const output = runContextWithTrellisOutput("0.5.0", "0.5.9");
+    const output = runContextWithReceipt("0.5.0", "0.5.9");
 
     expect(output).toContain("heap update available: 0.5.0 -> 0.5.9");
   });
 
-  it("uses the final heap --version token when no update line is present", () => {
-    const output = runContextWithTrellisOutput("0.5.0", "0.5.9");
+  it("reads the local receipt version without a CLI update line", () => {
+    const output = runContextWithReceipt("0.5.0", "0.5.9");
 
     expect(output).toContain("heap update available: 0.5.0 -> 0.5.9");
   });
 
   it("only attempts the default text update hint once per session", () => {
-    const first = runContextWithTrellisOutput("0.5.0", "0.5.9");
-    const second = runContextWithTrellisOutput("0.5.0", "0.5.9");
+    const first = runContextWithReceipt("0.5.0", "0.5.9");
+    const second = runContextWithReceipt("0.5.0", "0.5.9");
 
     expect(first).toContain("heap update available: 0.5.0 -> 0.5.9");
     expect(second).not.toContain("heap update available");
@@ -2693,9 +2676,13 @@ describe("regression: issue #252 polyrepo Git context", () => {
         "root_calls = []",
         "def fake_git(args, cwd=None, timeout=None):",
         "    root_calls.append({'args': args, 'timeout': timeout})",
-        "    if args == ['status', '--porcelain']:",
-        "        return (1, '', 'timed out')",
-        "    return (0, 'true\\n' if args[0] == 'rev-parse' else '', '')",
+        "    if args[0] == 'status':",
+        "        return (124, '', 'Git timed out.')",
+        "    if args[0] == 'symbolic-ref':",
+        "        return (0, 'refs/heads/main', '')",
+        "    return (0, 'true' if '--is-inside-work-tree' in args else 'a' * 40, '')",
+        "from common import git",
+        "git.run_git = fake_git",
         "session_context.run_git = fake_git",
         "root_info = session_context._collect_root_git_info(Path.cwd())",
         "print(json.dumps({'rc': rc, 'out': out, 'err': err, 'rootCalls': root_calls, 'rootInfo': root_info, **captured}))",
@@ -2720,7 +2707,7 @@ describe("regression: issue #252 polyrepo Git context", () => {
 
     expect(result).toEqual(
       expect.objectContaining({
-        rc: 1,
+        rc: 124,
         out: "",
         timeout: 0.25,
       }),
@@ -2728,10 +2715,10 @@ describe("regression: issue #252 polyrepo Git context", () => {
     expect(result.err).toContain("timed out");
     expect(result.rootCalls.map((call) => call.args[0])).toEqual([
       "rev-parse",
-      "branch",
-      "status",
-      "status",
+      "symbolic-ref",
+      "rev-parse",
       "log",
+      "status",
     ]);
     expect(result.rootCalls.every((call) => call.timeout === 2)).toBe(true);
     expect(result.rootInfo.isClean).toBe(false);
@@ -4436,14 +4423,7 @@ describe("regression: current-task path normalization", () => {
   // <first-reply-notice> block, the payload's existing "say it in the first
   // visible reply" channel, so it reaches the user and not just the model.
   //
-  // The fake `heap` CLI below is a shell script on PATH. Windows
-  // CreateProcess resolves a bare command name against .exe only, so
-  // subprocess.run(["heap", ...]) would never find a .bat/.cmd shim —
-  // those cases skip there.
-  // ---------------------------------------------------------------------
-
-  const isWindows = process.platform === "win32";
-
+  // The PATH shim is a tripwire. Only the adjacent receipt supplies the hint.
   function writeFakeTrellisCli(body: string): NodeJS.ProcessEnv {
     const binDir = path.join(tmpDir, "fake-bin");
     fs.mkdirSync(binDir, { recursive: true });
@@ -4526,99 +4506,100 @@ describe("regression: current-task path normalization", () => {
     );
   }
 
-  it.skipIf(isWindows)(
-    "[session-update-hint] a stale .heap/.version reaches the user through the first-reply notice",
-    () => {
-      setupTaskRepo();
-      writeClaudeSessionStartHook();
-      const fakeCli = writeFakeTrellisCli(REPORTS_0_5_9);
-      writeProjectFile(path.join(".heap", ".version"), "0.5.0\n");
+  it("[session-update-hint] a stale .heap/.version reaches the user through the first-reply notice", () => {
+    setupTaskRepo();
+    writeClaudeSessionStartHook();
+    const fakeCli = writeFakeTrellisCli(REPORTS_0_5_9);
+    writeProjectFile(
+      ".heap/scripts/runtime.json",
+      JSON.stringify({ schema: 1, version: "0.5.9", files: {} }),
+    );
+    writeProjectFile(path.join(".heap", ".version"), "0.5.0\n");
 
-      const context = sessionStartContext("update-stale", fakeCli);
+    const context = sessionStartContext("update-stale", fakeCli);
 
-      // Inside the notice, not merely somewhere in the payload: a hint the
-      // assistant is not told to say out loud never reaches the maintainer.
-      expect(firstReplyNotice(context)).toContain(
-        "heap update available: 0.5.0 -> 0.5.9, run heap update",
-      );
-      expect(firstReplyNotice(context)).toContain(
-        "on its own line in that same reply",
-      );
-      expect(trellisCliCallCount()).toBe(1);
-    },
-  );
+    // Inside the notice, not merely somewhere in the payload: a hint the
+    // assistant is not told to say out loud never reaches the maintainer.
+    expect(firstReplyNotice(context)).toContain(
+      "heap update available: 0.5.0 -> 0.5.9, run heap update",
+    );
+    expect(firstReplyNotice(context)).toContain(
+      "on its own line in that same reply",
+    );
+    expect(trellisCliCallCount()).toBe(0);
+  });
 
-  it.skipIf(isWindows)(
-    "[session-update-hint] an up-to-date project emits a byte-identical payload",
-    () => {
-      setupTaskRepo();
-      writeClaudeSessionStartHook();
-      const fakeCli = writeFakeTrellisCli(REPORTS_0_5_9);
+  it("[session-update-hint] an up-to-date project emits a byte-identical payload", () => {
+    setupTaskRepo();
+    writeClaudeSessionStartHook();
+    const fakeCli = writeFakeTrellisCli(REPORTS_0_5_9);
+    writeProjectFile(
+      ".heap/scripts/runtime.json",
+      JSON.stringify({ schema: 1, version: "0.5.9", files: {} }),
+    );
 
-      // No .heap/.version: the hint path cannot produce anything, so this
-      // is the payload exactly as it was shipped before the change.
-      const baseline = sessionStartContext("update-baseline", fakeCli);
+    // No .heap/.version: the hint path cannot produce anything, so this
+    // is the payload exactly as it was shipped before the change.
+    const baseline = sessionStartContext("update-baseline", fakeCli);
 
-      writeProjectFile(path.join(".heap", ".version"), "0.6.0\n");
-      const upToDate = sessionStartContext("update-current", fakeCli);
+    writeProjectFile(path.join(".heap", ".version"), "0.6.0\n");
+    const upToDate = sessionStartContext("update-current", fakeCli);
 
-      expect(baseline).not.toContain("heap update available");
-      expect(firstReplyNotice(upToDate)).toBe(NOTICE_WITHOUT_UPDATE_HINT);
-      expect(upToDate).toBe(baseline);
-    },
-  );
+    expect(baseline).not.toContain("heap update available");
+    expect(firstReplyNotice(upToDate)).toBe(NOTICE_WITHOUT_UPDATE_HINT);
+    expect(upToDate).toBe(baseline);
+  });
 
-  it.skipIf(isWindows)(
-    "[session-update-hint] the once-per-session marker suppresses the second version probe",
-    () => {
-      setupTaskRepo();
-      writeClaudeSessionStartHook();
-      const fakeCli = writeFakeTrellisCli(REPORTS_0_5_9);
-      writeProjectFile(path.join(".heap", ".version"), "0.5.0\n");
+  it("[session-update-hint] the once-per-session marker suppresses the second version probe", () => {
+    setupTaskRepo();
+    writeClaudeSessionStartHook();
+    const fakeCli = writeFakeTrellisCli(REPORTS_0_5_9);
+    writeProjectFile(
+      ".heap/scripts/runtime.json",
+      JSON.stringify({ schema: 1, version: "0.5.9", files: {} }),
+    );
+    writeProjectFile(path.join(".heap", ".version"), "0.5.0\n");
 
-      const first = sessionStartContext("update-marker", fakeCli);
-      // SessionStart also fires on clear/compact within the same session.
-      const second = sessionStartContext("update-marker", fakeCli);
+    const first = sessionStartContext("update-marker", fakeCli);
+    // SessionStart also fires on clear/compact within the same session.
+    const second = sessionStartContext("update-marker", fakeCli);
 
-      expect(first).toContain("heap update available: 0.5.0 -> 0.5.9");
-      expect(second).not.toContain("heap update available");
-      expect(trellisCliCallCount()).toBe(1);
-      // The marker is keyed by the identity the hook resolved from stdin, not
-      // by session_context's TERM_SESSION_ID / ppid fallback — the latter is a
-      // terminal window, which would mute the reminder for every later session
-      // opened in it.
-      expect(fs.existsSync(updateMarkerPath("update-marker"))).toBe(true);
-    },
-  );
+    expect(first).toContain("heap update available: 0.5.0 -> 0.5.9");
+    expect(second).not.toContain("heap update available");
+    expect(trellisCliCallCount()).toBe(0);
+    // The marker is keyed by the identity the hook resolved from stdin, not
+    // by session_context's TERM_SESSION_ID / ppid fallback — the latter is a
+    // terminal window, which would mute the reminder for every later session
+    // opened in it.
+    expect(fs.existsSync(updateMarkerPath("update-marker"))).toBe(true);
+  });
 
-  it.skipIf(isWindows)(
-    "[session-update-hint] a failing or hanging heap CLI stays silent and leaves the check for the next session",
-    () => {
-      setupTaskRepo();
-      writeClaudeSessionStartHook();
-      writeProjectFile(path.join(".heap", ".version"), "0.5.0\n");
+  it("[session-update-hint] a failing or hanging heap CLI stays silent and leaves the check for the next session", () => {
+    setupTaskRepo();
+    writeClaudeSessionStartHook();
+    writeProjectFile(path.join(".heap", ".version"), "0.5.0\n");
 
-      const failing = writeFakeTrellisCli(
-        'echo called >> "$TRELLIS_FAKE_CALL_LOG"\necho boom >&2\nexit 1\n',
-      );
-      const afterFailure = sessionStartContext("update-fail", failing);
+    const failing = writeFakeTrellisCli(
+      'echo called >> "$TRELLIS_FAKE_CALL_LOG"\necho boom >&2\nexit 1\n',
+    );
+    const afterFailure = sessionStartContext("update-fail", failing);
 
-      // Hangs well past the hint path's 1s subprocess timeout.
-      const hanging = writeFakeTrellisCli(
-        'echo called >> "$TRELLIS_FAKE_CALL_LOG"\nsleep 5\n',
-      );
-      const afterTimeout = sessionStartContext("update-hang", hanging);
+    writeProjectFile(".heap/scripts/runtime.json", "{invalid");
+    const hanging = writeFakeTrellisCli(
+      'echo called >> "$TRELLIS_FAKE_CALL_LOG"\nsleep 5\n',
+    );
+    const afterTimeout = sessionStartContext("update-hang", hanging);
 
-      for (const context of [afterFailure, afterTimeout]) {
-        expect(context).not.toContain("heap update available");
-        expect(context).toContain("<first-reply-notice>");
-        expect(context).toContain("<task-status>");
-      }
-      // A probe that never produced an answer must not burn the marker.
-      expect(fs.existsSync(updateMarkerPath("update-fail"))).toBe(false);
-      expect(fs.existsSync(updateMarkerPath("update-hang"))).toBe(false);
-    },
-  );
+    for (const context of [afterFailure, afterTimeout]) {
+      expect(context).not.toContain("heap update available");
+      expect(context).toContain("<first-reply-notice>");
+      expect(context).toContain("<task-status>");
+    }
+    expect(trellisCliCallCount()).toBe(0);
+    // A probe that never produced an answer must not burn the marker.
+    expect(fs.existsSync(updateMarkerPath("update-fail"))).toBe(false);
+    expect(fs.existsSync(updateMarkerPath("update-hang"))).toBe(false);
+  });
 
   it("[session-update-hint] an unreadable .heap/.version leaves SessionStart working and silent", () => {
     setupTaskRepo();
@@ -10555,7 +10536,29 @@ describe("regression: heap init installs byte-identical scripts", () => {
 
   it("both trees hold the same set of script files", () => {
     expect(templateFiles.length).toBeGreaterThan(0);
-    expect(listScriptFiles(installedScriptsRoot)).toEqual(templateFiles);
+    expect(listScriptFiles(installedScriptsRoot)).toEqual(
+      [...templateFiles, "runtime.json"].sort(),
+    );
+  });
+
+  it("records every installed Python script and its exact SHA-256", () => {
+    const files = Object.fromEntries(
+      templateFiles
+        .filter((name) => name.endsWith(".py"))
+        .map((name) => [
+          name,
+          createHash("sha256")
+            .update(fs.readFileSync(path.join(installedScriptsRoot, name)))
+            .digest("hex"),
+        ]),
+    );
+    const receipt = JSON.parse(
+      fs.readFileSync(path.join(installedScriptsRoot, "runtime.json"), "utf8"),
+    );
+    const { version } = JSON.parse(
+      fs.readFileSync(path.join(cliRoot, "package.json"), "utf8"),
+    );
+    expect(receipt).toEqual({ schema: 1, version, files });
   });
 
   for (const relativePath of templateFiles) {

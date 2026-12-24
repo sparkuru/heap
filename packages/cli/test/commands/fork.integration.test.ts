@@ -5,9 +5,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { registerForkCommand, runFork } from "../../src/commands/fork.js";
+import { registerForkCommand, runFork } from "../fixtures/p8/commands/fork.js";
 import { VERSION } from "../../src/constants/version.js";
-import { ledger } from "../../src/utils/fork-store.js";
+import { ledger } from "../fixtures/p8/utils/fork-store.js";
 
 const cwd = process.cwd();
 let tmp: string;

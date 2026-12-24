@@ -40,6 +40,8 @@ from .git import (
     has_git_remote,
     index_lock_path,
     resolve_default_branch,
+    current_branch_name,
+    worktree_problem,
     run_git,
     run_git_retry_index_lock,
     stderr_indicates_index_lock,
@@ -684,8 +686,6 @@ def cmd_create(args: argparse.Namespace) -> int:
     # back to the checked-out branch when the default can't be resolved
     # (no remote configured, offline, etc.) — the pre-existing behavior.
     # --base-branch lets the caller override both when neither is correct.
-    _, branch_out, _ = run_git(["branch", "--show-current"], cwd=repo_root)
-    current_branch = branch_out.strip() or "main"
     explicit_base_branch: str | None = getattr(args, "base_branch", None)
     if explicit_base_branch:
         base_branch = explicit_base_branch
@@ -694,12 +694,17 @@ def cmd_create(args: argparse.Namespace) -> int:
         if resolved_base_branch:
             base_branch = resolved_base_branch
         else:
-            base_branch = current_branch
+            current = current_branch_name(repo_root)
+            base_branch = current or "main"
+            source = "the checked-out branch"
+            if not current:
+                reason = worktree_problem(repo_root) or "no checked-out branch"
+                source = f"an unverified placeholder ({reason})"
             print(
                 colored(
                     f"warning: could not resolve the repository's default branch "
-                    f"(no remote configured, offline, etc.); stamping base_branch as "
-                    f"the checked-out branch '{base_branch}'. Pass --base-branch to override.",
+                    f"(local origin/HEAD unavailable); stamping base_branch as "
+                    f"{source} '{base_branch}'. Pass --base-branch to override.",
                     Colors.YELLOW,
                 ),
                 file=sys.stderr,
@@ -1721,12 +1726,20 @@ def _auto_commit_archive(
         )
         return True
 
+    problem = worktree_problem(repo_root)
+    if problem:
+        print(f"[WARN] {problem} — archive moved on disk, skipping auto-commit.", file=sys.stderr)
+        return True
+
     source_rel = f"{DIR_WORKFLOW}/{DIR_TASKS}/{task_name}"
     rc, tracked_out, _ = run_git(
         ["ls-files", "--", source_rel],
         cwd=repo_root,
     )
-    source_was_tracked = rc == 0 and bool(tracked_out.strip())
+    if rc:
+        print("[WARN] Cannot inspect tracked task paths. Skipping staging.", file=sys.stderr)
+        return False
+    source_was_tracked = bool(tracked_out.strip())
 
     paths = safe_archive_paths_to_add(
         repo_root,
@@ -1774,6 +1787,10 @@ def _auto_commit_archive(
         )
         return not source_was_tracked
 
+    if rc != 0:
+        print("[WARN] Cannot stage archived task deletions. Inspect git status.", file=sys.stderr)
+        return False
+
     # `source_rel` may only appear in a pathspec while git still knows that
     # path. `git commit -- <pathspec>` rejects the whole argument list with
     # "did not match any file(s) known to git" as soon as one entry matches
@@ -1787,6 +1804,10 @@ def _auto_commit_archive(
     if rc == 0:
         print("[OK] No task changes to commit.", file=sys.stderr)
         return True
+
+    if rc != 1:
+        print("[WARN] Cannot check staged task changes. Inspect git status.", file=sys.stderr)
+        return False
 
     commit_msg = f"chore(task): archive {task_name}"
     # Commit with an explicit pathspec: a bare `git commit` would sweep any

@@ -404,6 +404,9 @@ def run_task_hooks(event: str, task_json_path: Path, repo_root: Path) -> None:
     import os
     import subprocess
 
+    if os.environ.get("HEAP_DISTRIBUTION") == "1":
+        return
+
     from .config import get_hooks
     from .log import Colors, colored
 

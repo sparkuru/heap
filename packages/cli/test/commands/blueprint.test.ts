@@ -3,13 +3,13 @@ import os from "node:os";
 import path from "node:path";
 import { Command } from "commander";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { registerBlueprint } from "../../src/commands/blueprint.js";
+import { registerBlueprint } from "../fixtures/p8/commands/blueprint.js";
 import {
   makeDraft,
   exportPlan,
   importPlan,
   status,
-} from "../../src/utils/blueprint.js";
+} from "../fixtures/p8/utils/blueprint.js";
 
 let root: string,
   source: string,

@@ -1,13 +1,9 @@
-import { registerBlueprint } from "../commands/blueprint.js";
-import { registerUnattended } from "../commands/unattended.js";
+import { isRuntimeCommand, registerRuntimeCommands } from "./runtime.js";
 import fs from "node:fs";
 import path from "node:path";
 import chalk from "chalk";
 import { Command } from "commander";
 import { migrate } from "../commands/migrate.js";
-import { registerHandoffCommands } from "../commands/handoff.js";
-import { registerForkCommand } from "../commands/fork.js";
-import { registerTodoCommand } from "../commands/todo.js";
 import { frontendToolsHelp } from "../commands/frontend-tools.js";
 import { init } from "../commands/init.js";
 import { update } from "../commands/update.js";
@@ -60,16 +56,18 @@ function checkForUpdates(cwd: string): void {
   }
 }
 
+// Route "heap help <group>" to the same help as "heap <group> --help".
+const argv = process.argv.slice(2);
+if (argv[0] === "help" && isRuntimeCommand(argv[1])) {
+  argv.shift();
+  argv.push("--help");
+}
+
 // Check for updates at CLI startup (only if .heap exists)
 const cwd = process.cwd();
 if (
-  process.argv[2] !== "migrate" &&
-  process.argv[2] !== "fork" &&
-  process.argv[2] !== "todo" &&
-  process.argv[2] !== "unattended" &&
-  process.argv[2] !== "blueprint" &&
-  process.argv[2] !== "handoff" &&
-  process.argv[2] !== "continue" &&
+  argv[0] !== "migrate" &&
+  !isRuntimeCommand(argv[0]) &&
   fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW))
 ) {
   checkForUpdates(cwd);
@@ -405,11 +403,7 @@ program
     }
   });
 
-registerForkCommand(program);
-registerTodoCommand(program);
-registerUnattended(program);
-registerBlueprint(program);
-registerHandoffCommands(program);
+registerRuntimeCommands(program, argv);
 registerChannelCommand(program);
 
-program.parse();
+program.parse(argv, { from: "user" });

@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { InvalidArgumentError, type Command } from "commander";
-import { writeFileAtomic } from "../utils/atomic-write.js";
-import { DIR_NAMES } from "../constants/paths.js";
+import { writeFileAtomic } from "../../../../src/utils/atomic-write.js";
+import { DIR_NAMES } from "../../../../src/constants/paths.js";
 
 const entry = (name: string): fs.Stats | undefined =>
   fs.lstatSync(name, { throwIfNoEntry: false });

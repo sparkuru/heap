@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import { z } from "zod";
 import { collectPlatformTemplates } from "../configurators/index.js";
 import { replacePythonCommandLiterals } from "../configurators/shared.js";
@@ -11,7 +10,8 @@ import {
   getCopilotInstructions,
 } from "../templates/copilot/index.js";
 import {
-  getAllScripts,
+  runtimeTemplates,
+  preserveRuntimeAttributes,
   getAllAgents,
   workflowMdTemplate,
   configYamlTemplate,
@@ -20,7 +20,14 @@ import { TRELLIS_BLOCK_START, TRELLIS_BLOCK_END } from "./managed-paths.js";
 import { computeHash, isValidPackageSpecRoot } from "./template-hash.js";
 
 export const receipt = ".trellis/.template-hashes.json";
-const dependency = ".trellis/scripts/common/task_workflow.py";
+export function runtimeAddition(name: string): boolean {
+  return (
+    name === ".trellis/.gitattributes" ||
+    /^\.trellis\/(?:scripts\/(?:common\/task_workflow\.py|heap\w*\.py|runtime\.json)|bin\/heap(?:\.cmd)?)$/.test(
+      name,
+    )
+  );
+}
 const blocks = new Map([
   ["AGENTS.md", [TRELLIS_BLOCK_START, TRELLIS_BLOCK_END]],
   [
@@ -55,19 +62,9 @@ export function localTemplates(): Map<string, string> {
     [COPILOT_INSTRUCTIONS_PATH, getCopilotInstructions()],
     [".trellis/workflow.md", workflowMdTemplate],
     [".trellis/config.yaml", configYamlTemplate],
-    [
-      ".trellis/scripts/hooks/linear_sync.py",
-      fs.readFileSync(
-        new URL(
-          "../templates/trellis/scripts/hooks/linear_sync.py",
-          import.meta.url,
-        ),
-        "utf8",
-      ),
-    ],
   ]);
-  for (const [key, value] of getAllScripts())
-    files.set(".trellis/scripts/" + key, value);
+  for (const [key, value] of runtimeTemplates(replacePythonCommandLiterals))
+    files.set(".trellis/" + key, value);
   for (const [key, value] of getAllAgents())
     files.set(".trellis/agents/" + key, value);
   for (const id of Object.keys(AI_TOOLS) as AITool[]) {
@@ -201,8 +198,15 @@ export function planMigration(
   const changes = new Map<string, string>();
   const templates = localTemplates();
   for (const [name, template] of templates) {
-    const script = name.startsWith(".trellis/scripts/");
-    if (!hashes[name] && !script) continue;
+    const script =
+      name.startsWith(".trellis/scripts/") || name.startsWith(".trellis/bin/");
+    if (name === ".trellis/.gitattributes") {
+      const existing = read(name);
+      if (existing !== undefined) {
+        preserveRuntimeAttributes(existing);
+        continue;
+      }
+    } else if (!hashes[name] && !script) continue;
     // Both supported releases ship the same default config. Init may also
     // receipt generated package settings, which must survive even if clean.
     if (
@@ -216,10 +220,10 @@ export function planMigration(
       console.warn("Preserved status line, review " + name);
       continue;
     }
-    let next = replacePythonCommandLiterals(template);
+    let next = script ? template : replacePythonCommandLiterals(template);
     const markers = blocks.get(name);
     if (old === undefined) {
-      if (name !== dependency || hashes[name])
+      if (!runtimeAddition(name) || hashes[name])
         throw new Error("Missing managed file " + name);
     } else if (!hashes[name]) {
       throw new Error("Untracked script " + name);

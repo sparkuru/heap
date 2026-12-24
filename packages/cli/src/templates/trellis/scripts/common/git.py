@@ -6,6 +6,7 @@ Single source of truth for running git commands across all heap scripts.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -38,11 +39,59 @@ def run_git(
     may provide a timeout for best-effort probes; normal Git operations remain
     unbounded by default.
     """
+    env = os.environ.copy()
+    for key in sorted(env):
+        if key in {"GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"} and env[key] == os.devnull:
+            continue
+        if key in {
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_COMMON_DIR",
+            "GIT_INDEX_FILE",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_CONFIG_GLOBAL",
+            "GIT_CONFIG_SYSTEM",
+            "GIT_NAMESPACE",
+            "GIT_CONFIG",
+            "GIT_CONFIG_PARAMETERS",
+            "GIT_CONFIG_COUNT",
+            "GIT_LITERAL_PATHSPECS",
+            "GIT_GLOB_PATHSPECS",
+            "GIT_NOGLOB_PATHSPECS",
+            "GIT_ICASE_PATHSPECS",
+            "GIT_QUARANTINE_PATH",
+            "GIT_SHALLOW_FILE",
+        } or key.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")):
+            return (
+                128,
+                "",
+                f"Git override {key} detected. Retry in a clean environment.",
+            )
+
+    env.update(
+        GIT_NO_LAZY_FETCH="1",
+        GIT_NO_REPLACE_OBJECTS="1",
+        GIT_ALLOW_PROTOCOL="",
+        GIT_TERMINAL_PROMPT="0",
+        LC_ALL="C",
+    )
+    if args[0] not in {"add", "rm", "commit"}:
+        env["GIT_OPTIONAL_LOCKS"] = "0"
+        if timeout is None:
+            timeout = 5
     try:
-        git_args = ["git", "-c", "i18n.logOutputEncoding=UTF-8"] + args
+        git_args = [
+            "git",
+            "-c",
+            "i18n.logOutputEncoding=UTF-8",
+            "-c",
+            "core.fsmonitor=false",
+        ] + args
         result = subprocess.run(
             git_args,
             cwd=cwd,
+            env=env,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -50,15 +99,17 @@ def run_git(
             timeout=timeout,
         )
         return result.returncode, result.stdout, result.stderr
-    except Exception as e:
-        return 1, "", str(e)
+    except subprocess.TimeoutExpired:
+        return 124, "", "Git timed out."
+    except OSError:
+        return 126, "", "Cannot run Git. Check installation and permissions."
 
 
 def stderr_indicates_index_lock(stderr: str) -> bool:
     """git failed because another process holds `.git/index.lock`."""
     if not stderr:
         return False
-    return "index.lock" in stderr.lower()
+    return "index.lock" in stderr.lower() and "file exists" in stderr.lower()
 
 
 def run_git_retry_index_lock(
@@ -97,29 +148,37 @@ def index_lock_path(repo_root: Path) -> str:
     return ".git/index.lock"
 
 
+def worktree_problem(repo_root: Path) -> str | None:
+    """Return a safe diagnostic when the project cannot use a Git worktree."""
+    rc, out, err = run_git(
+        ["rev-parse", "--is-inside-work-tree"], cwd=repo_root, timeout=2
+    )
+    if rc == 0 and out.strip() == "true":
+        return None
+    if err.startswith("fatal: not a git repository") and not os.path.lexists(
+        repo_root / ".git"
+    ):
+        return "Not a git repository"
+    if rc in (124, 126) or err.startswith("Git override "):
+        return err
+    return "Git worktree unavailable. Check repository access."
+
+
 def resolve_default_branch(repo_root: Path) -> str | None:
-    """Resolve the repository's default branch (origin/HEAD target).
-
-    Tries the local `refs/remotes/origin/HEAD` symbolic ref first (no
-    network access), then falls back to `git remote show origin` (which
-    may hit the network but also repairs a missing/stale symbolic-ref).
-    Returns None when neither resolves, so callers can fall back to their
-    own pre-existing behavior.
-    """
-    rc, out, _ = run_git(["symbolic-ref", "refs/remotes/origin/HEAD"], cwd=repo_root)
-    if rc == 0 and out.strip():
-        return out.strip().rsplit("/", 1)[-1]
-
-    rc, out, _ = run_git(["remote", "show", "origin"], cwd=repo_root)
-    if rc == 0:
-        for line in out.splitlines():
-            line = line.strip()
-            if line.startswith("HEAD branch:"):
-                branch = line.split(":", 1)[1].strip()
-                if branch and branch != "(unknown)":
-                    return branch
-
-    return None
+    """Use only a locally verifiable origin/HEAD, preserving branch slashes."""
+    prefix = "refs/remotes/origin/"
+    rc, out, _ = run_git(
+        ["symbolic-ref", "--quiet", prefix + "HEAD"], cwd=repo_root, timeout=2
+    )
+    target = out.rstrip("\n")
+    if rc or not target.startswith(prefix):
+        return None
+    rc, _, _ = run_git(
+        ["rev-parse", "--verify", "--quiet", target + "^{commit}"],
+        cwd=repo_root,
+        timeout=2,
+    )
+    return None if rc else target[len(prefix) :]
 
 
 def current_branch_name(repo_root: Path) -> str | None:

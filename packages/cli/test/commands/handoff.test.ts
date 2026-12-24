@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { Command } from "commander";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { registerHandoffCommands } from "../../src/commands/handoff.js";
+import { registerHandoffCommands } from "../fixtures/p8/commands/handoff.js";
 
 let root: string;
 let heap: string;

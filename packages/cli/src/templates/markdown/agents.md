@@ -1,7 +1,14 @@
 <!-- TRELLIS:START -->
 # Heap Instructions
 
-These instructions are for AI assistants working in this project.
+Review and trust the checkout, including scripts and hooks, before running project code.
+From the project root, run `./.heap/bin/heap --help` (Windows `.heap\bin\heap.cmd --help`).
+Project commands work offline with Python 3.9+ on PATH (`python3`, or `python` on Windows)
+and the standard library. No global Heap installation is required.
+
+Run `./.heap/bin/heap task current --source` to check the session. If no task is selected,
+use `./.heap/bin/heap task list` and verify the directory against the user's request.
+For a handoff, read `./.heap/bin/heap continue --task <dir>` and verify the notes before acting.
 
 This project is managed by Heap. The working knowledge you need lives under `.heap/`:
 
