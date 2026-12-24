@@ -5,8 +5,8 @@ fork from [mindfold-ai/Trellis](https://github.com/mindfold-ai/Trellis.git) v0.6
 
 ## features
 
-Unmarked features are available in the local Heap build. Tags [P0] through
-[P5] mark planned work in the [Heap roadmap](.trellis/tasks/12-23-p0-p5-heap-roadmap/prd.md).
+These features are available in the local Heap build. See the
+[Heap roadmap](.trellis/tasks/12-23-p0-p5-heap-roadmap/prd.md).
 
 ```text
 Heap
@@ -28,8 +28,8 @@ Heap
 │   ├── Testing          Choose test scope and record results
 │   ├── Modes            Define when learning, discussion or creative work is done
 │   ├── Unattended       Continue approved work across tasks
-│   └── [P5] Blueprint   Turn a finished project into a reusable plan
-│       └── [P5] Import  Set milestones and track progress in another project
+│   └── Blueprint        Turn verified tasks into a reusable plan
+│       └── Import       Set milestones and track progress in another project
 └── Maintain a project
     ├── Update           Refresh installed templates
     ├── Cleanup          Keep platform files during uninstall
@@ -50,7 +50,7 @@ read the project workflow and specs, then record progress in the same project.
 ```text
 packages/cli/src/             # Heap source
 ├── cli/                      # register commands and flags
-├── commands/                 # run init, update and uninstall
+├── commands/                 # implement CLI operations
 ├── configurators/            # set up the workflow and selected platforms
 └── templates/                # files shipped with the CLI
 
@@ -61,6 +61,10 @@ your-project/                 # after init, with Codex as an example
     ├── spec/                 # project conventions
     ├── scripts/              # manage tasks and session context
     ├── tasks/                # requirements, plans and archived tasks
+    ├── todo/                 # ideas and completion records
+    ├── fork/                 # optional local decisions and sync history
+    ├── blueprints/           # imported plans and local progress
+    ├── .runtime/             # local sessions and batch checkpoints
     └── workspace/            # developer journals
 ```
 
@@ -115,10 +119,27 @@ Check the original approval, target and host permissions before acting. Use `beg
 
 Use `block` with a recovery condition to continue independent work. After interruption check actual effects before finishing a claim or recording a confirmed failure with `fail`. Use `resume` for a resolved blocker and `revoke` to end an approval. Keep credentials out of arguments, local checkpoints in `.heap/.runtime/unattended/` and handoffs. Local commit and archive require separate explicit approval. Use `--no-commit` for archive and journal scripts.
 
+## Reuse a verified task
+
+Run `heap blueprint draft --task 12-24-delivery --out draft.json` in the source project, substituting the archived task directory name. Repeat `--task` for more sources. Keep the draft local and outside version control. It contains source references.
+
+Heap looks for list items under Workflow, Milestones, Acceptance, Architecture and Rationale headings in the task PRD, design and implementation notes. Private projects require explicit headings such as `## Blueprint Architecture`. Fill the gaps, check the suggested dependency order and enter independent delivery evidence in each `sources[].evidence`. Review every field for confidential information.
+
+```sh
+heap blueprint export draft.json --out bundle.json --reviewed
+```
+
+Copy only the reviewed bundle to the new project. There, run `heap blueprint import bundle.json --name orders`. Edit `.heap/blueprints/orders/plan.json` to match the new business. All milestones start incomplete. Plan changes invalidate earlier progress, so adjust the plan before recording results.
+
+```sh
+heap blueprint status orders
+heap blueprint done orders m1 --evidence "Confirmed one receipt per order"
+```
+
 ## uninstall
 
 `heap uninstall` deletes the entire `.heap/` directory, including specs,
-tasks, the todo inbox, fork decisions, journals and memory. Back up anything you want to keep first.
+tasks, the todo inbox, fork decisions, blueprints, batch checkpoints, journals and memory. Back up anything you want to keep first.
 It removes managed blocks from the root `AGENTS.md` and keeps platform files.
 Review any remaining hooks that refer to scripts under `.heap/`.
 

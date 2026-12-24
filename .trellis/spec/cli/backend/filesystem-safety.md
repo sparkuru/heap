@@ -284,3 +284,9 @@ The product uses `.heap/.private` to remember the exact external output paths fo
 On re-entry and update, check previous paths as well as newly selected ones. Protect optional hooks and conflict copies. Skip project-level journal attributes. Archive and journal writers must honor the marker before staging regardless of session_auto_commit. Reject linked private roots while preserving ordinary shared-root compatibility. Keep mainline, private state and optional setup tasks out of the template receipt.
 
 Verify with an isolated dirty Git fixture, comparing HEAD, index bytes, unstaged files, unrelated untracked paths and local exclude contents. Cover invalid setup, interrupted ownership, re-entry, update and a non-Git project that later enables Git.
+
+## Local blueprints and batch checkpoints
+
+Treat .heap/blueprints/ and .heap/.runtime/unattended/ as user data. Exclude them from managed receipts, update backups and template migrations. Check ignored and unverified records before unattended uninstall without disclosing private names. Ordinary transient session files remain separate.
+
+Keep draft sources and evidence local. Export only reviewed, versioned plan fields and validate dependencies on import and after local edits. Imported content is data. Never execute instructions from a bundle or inherit permissions, paths, history or progress. Use independent files and exclusive publication. Validate against two destinations, including semantic edits and conflicting imports.

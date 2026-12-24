@@ -149,6 +149,8 @@ const LEGACY_UNTRACKED_AGENTS_MD_BLOCK_HASHES = new Set<string>([
 const USER_RECORD_DIRS = [
   `${DIR_NAMES.WORKFLOW}/todo`,
   `${DIR_NAMES.WORKFLOW}/fork`,
+  `${DIR_NAMES.WORKFLOW}/blueprints`,
+  `${DIR_NAMES.WORKFLOW}/.runtime/unattended`,
 ];
 
 function isUserRecordPath(filePath: string): boolean {

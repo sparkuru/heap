@@ -76,14 +76,20 @@ describe.skipIf(!canRun)("uninstall uncommitted-data guard", () => {
     delete process.env.TRELLIS_ALLOW_DIRTY_UNINSTALL;
   });
 
-  describe.each(["todo", "fork"])("%s records", (dir) => {
+  describe.each(["todo", "fork", "blueprints", ".runtime/unattended"])("%s records", (dir) => {
     it.each(["modified", "staged", "untracked", "ignored", "no git"])(
       "protects %s data from --yes",
       async (mode) => {
         const records = path.join(tmpDir, ".heap", dir);
-        const record = path.join(records, "history", "done.json");
+        const record = path.join(records, "private-plan", "done.json");
         fs.mkdirSync(path.dirname(record), { recursive: true });
-        if (mode === "modified") fs.writeFileSync(record, "original");
+        if (mode === "modified") {
+          fs.writeFileSync(record, "original");
+          git(tmpDir, "add", "-f", "--", record);
+        }
+        if (mode === "untracked" && dir.startsWith(".runtime")) {
+          fs.appendFileSync(path.join(tmpDir, ".heap/.gitignore"), "\n!.runtime/\n");
+        }
         git(tmpDir, "add", "-A");
         git(tmpDir, "commit", "-q", "-m", "baseline");
         if (mode === "ignored") {
@@ -94,17 +100,29 @@ describe.skipIf(!canRun)("uninstall uncommitted-data guard", () => {
         }
         if (mode === "untracked") git(tmpDir, "config", "status.showUntrackedFiles", "no");
         fs.writeFileSync(record, "private");
-        if (mode === "staged") git(tmpDir, "add", "--", record);
+        if (mode === "staged") git(tmpDir, "add", "-f", "--", record);
         vi.spyOn(process, "exit").mockImplementation(() => {
           throw new Error("refused");
         });
         await expect(uninstall({ yes: true })).rejects.toThrow("refused");
         expect(fs.readFileSync(record, "utf8")).toBe("private");
         expect(console.log).toHaveBeenCalledWith(expect.stringMatching(new RegExp(dir + ".*permanently deleted")));
+        for (const output of [console.log, console.warn, console.error]) {
+          expect(output).not.toHaveBeenCalledWith(expect.stringContaining("private-plan"));
+        }
         expect(console.error).not.toHaveBeenCalledWith(expect.stringMatching(/commit or stash/i));
         expect(console.warn).not.toHaveBeenCalledWith(expect.stringMatching(/commit or stash/i));
       },
     );
+  });
+
+  it("ignores ordinary runtime session files", () => {
+    git(tmpDir, "add", "-A");
+    git(tmpDir, "commit", "-q", "-m", "baseline");
+    const runtime = path.join(tmpDir, ".heap/.runtime");
+    fs.mkdirSync(runtime, { recursive: true });
+    fs.writeFileSync(path.join(runtime, "session.json"), "{}");
+    expect(collectUncommittedTrellisData(tmpDir)).toEqual([]);
   });
 
   it("accepts interactive confirmation for a new inbox before the first commit", async () => {

@@ -79,11 +79,23 @@ function planAgentsChange(cwd: string): AgentsChange | null {
 /** List uncommitted user-authored framework data before removing the directory. */
 export function collectUncommittedTrellisData(cwd: string): string[] {
   const w = DIR_NAMES.WORKFLOW;
-  const recordDirs = [`${w}/todo`, `${w}/fork`].filter((dir) =>
+  const recordDirs = [`${w}/todo`, `${w}/fork`, `${w}/blueprints`].filter((dir) =>
     fs.lstatSync(path.join(cwd, dir), { throwIfNoEntry: false }),
   );
   const risks: string[] = [];
-  // Check both directories together without exposing private filenames.
+  // Only batch checkpoints are durable user data under .runtime.
+  const runtime = path.join(cwd, w, ".runtime");
+  try {
+    if (
+      fs.lstatSync(runtime, { throwIfNoEntry: false })?.isDirectory() &&
+      fs.lstatSync(path.join(runtime, "unattended"), { throwIfNoEntry: false })
+    ) {
+      recordDirs.push(`${w}/.runtime/unattended`);
+    }
+  } catch {
+    risks.push(`${w}/.runtime/unattended (cannot verify checkpoints)`);
+  }
+  // Report only fixed scopes, never private record names.
   if (recordDirs.length > 0) {
     const scope = recordDirs.join(" or ");
     try {
@@ -165,6 +177,11 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
       `  - ${DIR_NAMES.WORKFLOW}/fork/ decisions and history will be permanently deleted without backup.`,
     ),
   );
+  console.log(
+    chalk.red(
+      `  - ${DIR_NAMES.WORKFLOW}/blueprints/ plans (milestones and architecture) and ${DIR_NAMES.WORKFLOW}/.runtime/unattended batch checkpoints will be permanently deleted without backup.`,
+    ),
+  );
   if (agents)
     console.log(
       chalk.yellow(`  ~ ${FILE_NAMES.AGENTS} (remove heap-managed block)`),
@@ -175,7 +192,7 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
   if (uncommitted.length > 0) {
     console.warn(
       chalk.red.bold(
-        `\n⚠ ${uncommitted.length} uncommitted, ignored or unverified path(s) under ${DIR_NAMES.WORKFLOW}/ (spec/tasks/workspace/todo/fork) will be permanently deleted with no backup:`,
+        `\n⚠ ${uncommitted.length} uncommitted, ignored or unverified path(s) under ${DIR_NAMES.WORKFLOW}/ (spec, tasks, workspace, todo, fork, blueprints and unattended checkpoints) will be permanently deleted with no backup:`,
       ),
     );
     for (const file of uncommitted.slice(0, 20))
@@ -197,7 +214,7 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
   ) {
     console.error(
       chalk.red(
-        `Refusing to uninstall with --yes while ${DIR_NAMES.WORKFLOW}/ has uncommitted, ignored or unverified user data (spec/tasks/workspace/todo/fork). Back it up, re-run without --yes to confirm interactively, or set TRELLIS_ALLOW_DIRTY_UNINSTALL=1 to override.`,
+        `Refusing to uninstall with --yes while ${DIR_NAMES.WORKFLOW}/ has uncommitted, ignored or unverified user data (spec, tasks, workspace, todo, fork, blueprints and unattended checkpoints). Back it up, re-run without --yes to confirm interactively, or set TRELLIS_ALLOW_DIRTY_UNINSTALL=1 to override.`,
       ),
     );
     process.exit(1);

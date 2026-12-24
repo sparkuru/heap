@@ -1131,7 +1131,7 @@ describe("update() integration", () => {
     expect(backupDirs.length).toBeGreaterThanOrEqual(1);
   });
 
-  it.each(["todo", "fork"])("keeps %s outside forced updates, receipts and backups", async (dir) => {
+  it.each(["todo", "fork", "blueprints", ".runtime/unattended"])("keeps %s outside forced updates, receipts and backups", async (dir) => {
     await setupProject();
     const item = `.heap/${dir}/idea.md`;
     const done = `.heap/${dir}/history/idea.json`;

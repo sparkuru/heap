@@ -1,3 +1,4 @@
+import { registerBlueprint } from "../commands/blueprint.js";
 import { registerUnattended } from "../commands/unattended.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -66,6 +67,7 @@ if (
   process.argv[2] !== "fork" &&
   process.argv[2] !== "todo" &&
   process.argv[2] !== "unattended" &&
+  process.argv[2] !== "blueprint" &&
   process.argv[2] !== "handoff" &&
   process.argv[2] !== "continue" &&
   fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW))
@@ -402,6 +404,7 @@ program
 registerForkCommand(program);
 registerTodoCommand(program);
 registerUnattended(program);
+registerBlueprint(program);
 registerHandoffCommands(program);
 registerChannelCommand(program);
 
