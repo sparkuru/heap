@@ -7,7 +7,7 @@
 ## P0 基础可靠性
 
 - 01 [上游修复与提交筛选](../12-23-p0-heap-upstream/prd.md) — 解决 URL 重复打开问题，筛选对 Heap 有价值的上游变更。
-- 15 [六平台维护与安全卸载](../12-23-p0-heap-platforms/prd.md) — 保留六平台和项目自定义集成，收尾模板一致性、过期引用与卸载。
+- 15 [六平台维护与安全卸载](../archive/2026-12/12-23-p0-heap-platforms/prd.md) — 保留六平台和项目自定义集成，收尾模板一致性、过期引用与卸载。
 - 16 [隔离会话和活动任务](../12-23-p0-heap-sessions/prd.md) — 验证六平台真实会话标识，防止并行会话串用任务。
 
 ## P1 产品独立化
@@ -48,19 +48,20 @@
 归档状态 completed 表示旧记录已关闭，未验收内容以新 PRD 为准。原始设计与历史结论仍可查阅。
 
 - [06-17-architecture-diagram](../archive/2026-12/06-17-architecture-diagram/prd.md) → [heap-architecture](../archive/2026-12/12-23-heap-architecture/prd.md)
-- [07-23-codex-inline-default-agent-model](../archive/2026-12/07-23-codex-inline-default-agent-model/prd.md) → [heap-platforms](../12-23-p0-heap-platforms/prd.md)
+- [07-23-codex-inline-default-agent-model](../archive/2026-12/07-23-codex-inline-default-agent-model/prd.md) → [heap-platforms](../archive/2026-12/12-23-p0-heap-platforms/prd.md)
 - [08-05-opencode-shell-env](../archive/2026-12/08-05-opencode-shell-env/prd.md) → [heap-sessions](../12-23-p0-heap-sessions/prd.md)
 - [08-05-purge-fake-env-names](../archive/2026-12/08-05-purge-fake-env-names/prd.md) → [heap-sessions](../12-23-p0-heap-sessions/prd.md)
 - [08-05-session-identity-hardening](../archive/2026-12/08-05-session-identity-hardening/prd.md) → [heap-sessions](../12-23-p0-heap-sessions/prd.md)
 - [08-05-session-identity-propagation](../archive/2026-12/08-05-session-identity-propagation/prd.md) → [heap-sessions](../12-23-p0-heap-sessions/prd.md)
-- [08-06-converge-platform-templates](../archive/2026-12/08-06-converge-platform-templates/prd.md) → [heap-platforms](../12-23-p0-heap-platforms/prd.md)
+- [08-06-converge-platform-templates](../archive/2026-12/08-06-converge-platform-templates/prd.md) → [heap-platforms](../archive/2026-12/12-23-p0-heap-platforms/prd.md)
 - [08-06-mem-full-recall](../archive/2026-12/08-06-mem-full-recall/prd.md) → [heap-recall](../archive/2026-12/12-23-heap-recall/prd.md)
-- [08-06-purge-stale-references](../archive/2026-12/08-06-purge-stale-references/prd.md) → [heap-platforms](../12-23-p0-heap-platforms/prd.md)
+- [08-06-purge-stale-references](../archive/2026-12/08-06-purge-stale-references/prd.md) → [heap-platforms](../archive/2026-12/12-23-p0-heap-platforms/prd.md)
 - [09-09-codex-session-fallback-isolation](../archive/2026-12/09-09-codex-session-fallback-isolation/prd.md) → [heap-sessions](../12-23-p0-heap-sessions/prd.md)
 - [12-07-project-todo-inbox](../archive/2026-12/12-07-project-todo-inbox/prd.md) → [heap-todo](../12-23-p3-heap-todo/prd.md)
-- [12-07-six-core-platforms](../archive/2026-12/12-07-six-core-platforms/prd.md) → [heap-platforms](../12-23-p0-heap-platforms/prd.md)
+- [12-07-six-core-platforms](../archive/2026-12/12-07-six-core-platforms/prd.md) → [heap-platforms](../archive/2026-12/12-23-p0-heap-platforms/prd.md)
 
 ## 实施进度
 
 2026-12-24 · [架构评估](research/architecture.md) 已完成。07 merged → 04，08 rejected，17 cancelled，18 implemented。01 开始核查本地基线。
 01 等待复现及候选范围，见 [交接](../12-23-p0-heap-upstream/HANDOFF.md)。继续 15。
+15 implemented · 4be0599b · [162 项回归和 CLI 验收](../archive/2026-12/12-23-p0-heap-platforms/verification.md)。下一项 16。
