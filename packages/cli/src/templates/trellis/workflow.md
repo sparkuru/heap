@@ -91,10 +91,9 @@ python3 ./.heap/scripts/task.py set-scope <name> <scope>
 # Hierarchy (parent/child)
 python3 ./.heap/scripts/task.py add-subtask <parent> <child>
 python3 ./.heap/scripts/task.py remove-subtask <parent> <child>
-
-# PR creation
-python3 ./.heap/scripts/task.py create-pr [name] [--dry-run]
 ```
+
+Branch fields record metadata only. For a PR, record distinct source and target branches. For direct work on the base branch, keep accurate metadata. Default archive rejects matching branches. Only for an authorized archive of work that was never PR-backed, use `task archive <name> --skip-branch-validation --no-commit`.
 
 > Run `python3 ./.heap/scripts/task.py --help` to see the authoritative, up-to-date list.
 
@@ -219,7 +218,7 @@ Create new children with `task.py create "<title>" --slug <name> --parent <paren
 <!-- Per-turn breadcrumb: shown when there is no active task (before Phase 1) -->
 
 [workflow-state:no_task]
-For approved batches use `./.heap/bin/heap unattended next` and Unattended execution. Verify original authority, then continue covered steps without re-asking. Block locally on gaps. Only authorized commits and archives.
+Approved batch only: verify scope and follow **Unattended execution** (`./.heap/bin/heap unattended next`).
 No active task. First classify the current turn and ask for task-creation consent before creating any Heap task.
 Simple conversation / small task: ask only whether this turn should create a Heap task. If the user says no, skip Heap for this session.
 Complex task: ask the user if you can create a Heap task and enter the planning phase. If the user says no, explain, clarify scope, or suggest a smaller split.
@@ -244,7 +243,7 @@ Preserve existing task fields and artifacts. If the correct status cannot be det
 <!-- Per-turn breadcrumb: shown throughout Phase 1 (status='planning') -->
 
 [workflow-state:planning]
-For approved batches use `./.heap/bin/heap unattended next` and Unattended execution. Verify original authority, then continue covered steps without re-asking. Block locally on gaps. Only authorized commits and archives.
+Approved batch only: verify scope and follow **Unattended execution** (`./.heap/bin/heap unattended next`).
 Check `task.py mode` and agree on MODE.md evidence before start.
 Load `trellis-brainstorm`; stay in planning.
 Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; review and verify start approval before `task.py start`.
@@ -259,7 +258,7 @@ Sub-agent mode: curate `implement.jsonl` and `check.jsonl` as spec/research mani
      into a sub-agent. -->
 
 [workflow-state:planning-inline]
-For approved batches use `./.heap/bin/heap unattended next` and Unattended execution. Verify original authority, then continue covered steps without re-asking. Block locally on gaps. Only authorized commits and archives.
+Approved batch only: verify scope and follow **Unattended execution** (`./.heap/bin/heap unattended next`).
 Check `task.py mode` and agree on MODE.md evidence before start.
 Load `trellis-brainstorm`; stay in planning.
 Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; review and verify start approval before `task.py start`.
@@ -268,7 +267,7 @@ Inline mode: skip jsonl curation; Phase 2 reads artifacts/specs via `trellis-bef
 [/workflow-state:planning-inline]
 
 [workflow-state:in_progress-mode]
-For approved batches use `./.heap/bin/heap unattended next` and Unattended execution. Verify original authority, then continue covered steps without re-asking. Block locally on gaps. Only authorized commits and archives.
+Approved batch only: verify scope and follow **Unattended execution** (`./.heap/bin/heap unattended next`).
 Follow `task.py mode` and the selected workflow. Record the learning exercise and mastery, discussion alternatives and conclusion including dissent, or creative iterations and reviewed work in task-local MODE.md. Verify before finish. No automatic coding, dispatch, code tests or commits for non-code work. Keep task.py testing, checks for code changes, permissions and pauses. Preserve failures.
 [/workflow-state:in_progress-mode]
 
@@ -286,7 +285,7 @@ Follow `task.py mode` and the selected workflow. Record the learning exercise an
 Sub-agent dispatch protocol applies to all built-in sub-agent platforms: every dispatch prompt starts with `Active task: <task path from task.py current>` before role-specific instructions. Codex uses native context injection with a pull fallback; Copilot uses a pull-based prelude.
 
 [workflow-state:in_progress]
-For approved batches use `./.heap/bin/heap unattended next` and Unattended execution. Verify original authority, then continue covered steps without re-asking. Block locally on gaps. Only authorized commits and archives.
+Approved batch only: verify scope and follow **Unattended execution** (`./.heap/bin/heap unattended next`).
 Check `task.py mode` first. For non-development work follow Task modes and MODE.md instead of the development flow below.
 Tools: `trellis-implement` / `trellis-research` are sub-agent types only (Task/Agent tool, NOT Skill; there is no skill by these names). `trellis-update-spec` is a skill. `trellis-check` exists as both; prefer the Agent form when verifying after code changes.
 Flow: `trellis-implement` -> `trellis-check` -> `trellis-update-spec` -> commit (Phase 3.4) -> `/trellis:finish-work`.
@@ -301,7 +300,7 @@ Use `task.py testing` before implementation, review and finish. Reuse valid evid
      instead of dispatching sub-agents. -->
 
 [workflow-state:in_progress-inline]
-For approved batches use `./.heap/bin/heap unattended next` and Unattended execution. Verify original authority, then continue covered steps without re-asking. Block locally on gaps. Only authorized commits and archives.
+Approved batch only: verify scope and follow **Unattended execution** (`./.heap/bin/heap unattended next`).
 Check `task.py mode` first. For non-development work follow Task modes and MODE.md instead of the development flow below.
 Flow: `trellis-before-dev` -> edit -> `trellis-check` -> validation -> `trellis-update-spec` -> commit (Phase 3.4) -> `/trellis:finish-work`.
 Do not dispatch implement/check sub-agents in inline mode.
@@ -326,7 +325,7 @@ Use `task.py testing` before implementation, review and finish. Reuse valid evid
      channel as the live blocks. -->
 
 [workflow-state:completed]
-For approved batches use `./.heap/bin/heap unattended next` and Unattended execution. Verify original authority, then continue covered steps without re-asking. Block locally on gaps. Only authorized commits and archives.
+Approved batch only: verify scope and follow **Unattended execution** (`./.heap/bin/heap unattended next`).
 Check actual commits and wrap-up permission before running `/trellis:finish-work`; if dirty, return to Phase 3.4 first.
 [/workflow-state:completed]
 
@@ -495,6 +494,8 @@ Curate `implement.jsonl` and `check.jsonl` so the Phase 2 sub-agents get the rig
 - `check.jsonl` → specs for the check sub-agent (quality guidelines, check conventions, same research if needed)
 
 These manifests do not replace `implement.md`. `implement.md` is the human-readable execution plan for a complex task; jsonl files only list context files to inject or load.
+
+If validation warns about size or injection is truncated, manually read the full referenced file before implementing or checking. Report any inaccessible sections.
 
 **How to discover relevant specs**:
 

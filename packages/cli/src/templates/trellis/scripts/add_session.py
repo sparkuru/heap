@@ -1445,7 +1445,8 @@ def add_session(
 def main() -> int:
     """CLI entry point."""
     parser = argparse.ArgumentParser(
-        description="Add a new session to journal file and update index.md"
+        description="Add a new session to journal file and update index.md",
+        epilog="Use heap developer NAME for setup. Example: heap session --title 'Review' --no-commit",
     )
     parser.add_argument("--title", required=True, help="Session title")
     parser.add_argument(

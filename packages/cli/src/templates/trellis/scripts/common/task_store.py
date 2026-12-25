@@ -913,7 +913,10 @@ def cmd_create(args: argparse.Namespace) -> int:
             f"      list available specs: python3 {DIR_WORKFLOW}/scripts/get_context.py --mode packages",
             file=sys.stderr,
         )
-    print("  - Use /trellis:continue or phase context to decide the next step", file=sys.stderr)
+    print(
+        f"  - Review planning steps: ./{DIR_WORKFLOW}/bin/heap context --mode phase --task {dir_name}",
+        file=sys.stderr,
+    )
     print("", file=sys.stderr)
 
     # Output relative path for script chaining
@@ -1434,7 +1437,7 @@ def _validate_branch_metadata(
             ),
             file=sys.stderr,
         )
-        print("Repair whichever field is wrong:", file=sys.stderr)
+        print("For PR-backed work, correct any inaccurate branch metadata:", file=sys.stderr)
         print(f"  {task_py} set-branch {task_name} <feature-branch>", file=sys.stderr)
         print(f"  {task_py} set-base-branch {task_name} <target-branch>", file=sys.stderr)
         print(

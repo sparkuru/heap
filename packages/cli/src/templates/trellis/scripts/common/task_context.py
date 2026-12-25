@@ -381,7 +381,7 @@ def _validate_jsonl(jsonl_file: Path, repo_root: Path, task_dir: Path | None = N
                 warning_message = (
                     f"{file_name}:{line_num}: Warning: {file_path} is {size} bytes, "
                     f"exceeds context_injection.max_file_bytes ({max_file_bytes}); "
-                    "injection will truncate it"
+                    "injection will truncate it. Manually read the full file before implementation or review."
                 )
                 print(f"  {colored(warning_message, Colors.YELLOW)}")
 

@@ -48,7 +48,11 @@ def main() -> None:
     """CLI entry point."""
     import argparse
 
-    parser = argparse.ArgumentParser(description="Get Session Context for AI Agent")
+    parser = argparse.ArgumentParser(
+        description="Get Session Context for AI Agent",
+        epilog="Use heap context --mode phase --task DIR for a task workflow or "
+               "heap context --mode packages for specs. See heap session --help to record work.",
+    )
     parser.add_argument(
         "--json",
         "-j",

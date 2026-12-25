@@ -165,14 +165,16 @@ def _record_start_state(
         print(
             colored(
                 f"Warning: '{base_branch_conflict}' is also this task's base_branch; "
-                "a PR cannot target its own branch, and archive will refuse it.",
+                "default archive rejects matching branches.",
                 Colors.YELLOW,
             ),
             file=sys.stderr,
         )
         print(
-            f"Once you branch off, run: python3 {DIR_WORKFLOW}/scripts/task.py "
-            "set-branch <task> <feature-branch>",
+            f"For a PR, record the actual feature branch: python3 {DIR_WORKFLOW}/scripts/task.py "
+            "set-branch <task> <feature-branch>\n"
+            "For direct work, keep accurate metadata. Only for a separately authorized "
+            "archive of non-PR work, use --skip-branch-validation.",
             file=sys.stderr,
         )
 

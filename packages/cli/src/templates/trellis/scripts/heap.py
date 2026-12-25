@@ -164,7 +164,9 @@ def dispatch(group: str, args: list[str]) -> int:
         return 0
     if group == "developer":
         if args and args[0] in HELP_FLAGS:
-            print("Usage: heap developer NAME")
+            print("Usage: heap developer NAME\n"
+                  "Initialize .heap/.developer and .heap/workspace/NAME/ with your own identity.\n"
+                  "See heap context --help for context and heap session --help for journal entries.")
             return 0
         if (len(args) != 1 or args[0] in ("", ".", "..") or args[0].startswith("-")
                 or any(c in args[0] for c in "/\\:\r\n\0")):
