@@ -627,6 +627,8 @@ async function runGit(args: string[]): Promise<GitCommandOutput> {
       args,
       {
         encoding: "utf-8",
+        // classifyGitError matches Git's English diagnostics.
+        env: { ...process.env, LC_ALL: "C", LANGUAGE: "C" },
         maxBuffer: 10 * 1024 * 1024,
         timeout: TIMEOUTS.DOWNLOAD_MS,
       },

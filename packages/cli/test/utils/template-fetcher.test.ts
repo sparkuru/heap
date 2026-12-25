@@ -15,6 +15,7 @@ import {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 // =============================================================================
@@ -859,7 +860,10 @@ gitDescribe("git-backed registry backend", () => {
     );
   });
 
-  it("classifies missing refs without falling back to direct mode", async () => {
+  async function expectMissingRefWithoutFallback(): Promise<void> {
+    vi.stubEnv("GIT_ALLOW_PROTOCOL", "file");
+    vi.stubGlobal("fetch", vi.fn());
+
     await withGitRegistry(
       {
         "marketplace/index.json": JSON.stringify({ version: 1, templates: [] }),
@@ -871,11 +875,27 @@ gitDescribe("git-backed registry backend", () => {
           { ...registry, ref: "missing-ref" },
         );
 
+        expect(result.backend).toBe("git");
+        expect(fetch).not.toHaveBeenCalled();
         expect(result.isNotFound).toBe(false);
         expect(result.error?.kind).toBe("ref-not-found");
       },
     );
-  });
+  }
+
+  it(
+    "classifies missing refs without falling back to direct mode",
+    expectMissingRefWithoutFallback,
+  );
+
+  it.each(["zh_CN.UTF-8", "C"])(
+    "classifies missing refs without fallback under %s",
+    async (locale) => {
+      vi.stubEnv("LC_ALL", locale);
+      vi.stubEnv("LANGUAGE", "zh_CN");
+      await expectMissingRefWithoutFallback();
+    },
+  );
 
   it("classifies missing registry paths without falling back to direct mode", async () => {
     await withGitRegistry(
@@ -943,7 +963,14 @@ gitDescribe("git-backed registry backend", () => {
   });
 });
 
-posixIt("classifies Git authentication failures", async () => {
+posixIt.each([
+  ["Authentication failed", "auth"],
+  ["Could not resolve host", "network"],
+  ["Repository not found", "not-found"],
+  ["Unexpected Git failure", "unknown"],
+])("classifies Git failure %s as %s", async (diagnostic, kind) => {
+  vi.stubEnv("GIT_ALLOW_PROTOCOL", "file");
+  vi.stubGlobal("fetch", vi.fn());
   const registry: RegistrySource = {
     provider: "gitlab",
     repo: "private/registry",
@@ -958,14 +985,17 @@ posixIt("classifies Git authentication failures", async () => {
     sourceKind: "ssh",
   };
 
-  await withFakeGit("Authentication failed", async () => {
+  await withFakeGit(diagnostic, async () => {
     const result = await probeRegistryIndex(
       `${registry.rawBaseUrl}/index.json`,
       registry,
     );
 
     expect(result.isNotFound).toBe(false);
-    expect(result.error?.kind).toBe("auth");
-    expect(result.error?.message).toContain("local Git credentials");
+    expect(fetch).not.toHaveBeenCalled();
+    expect(result.error?.kind).toBe(kind);
+    if (kind === "auth") {
+      expect(result.error?.message).toContain("local Git credentials");
+    }
   });
 });
