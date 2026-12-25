@@ -1,7 +1,21 @@
 
 engineering an engineering project like a heap management.
 
-fork from [mindfold-ai/Trellis](https://github.com/mindfold-ai/Trellis.git) v0.6.17.
+forked from [mindfold-ai/Trellis](https://github.com/mindfold-ai/Trellis.git) v0.6.17.
+
+## Heap P1–P10
+
+See the [milestone and acceptance record](.trellis/tasks/archive/2026-12/12-25-heap-close/HANDOFF.md)
+and [reusable project scenarios](PROJECT/README.md). Real host injection still
+needs verification. [P11](.trellis/tasks/12-25-heap-p11/prd.md) is planning only.
+Private currently keeps files inside the project.
+
+To use this checkout, run `pnpm install` and `pnpm build` at the repository root.
+Add `packages/cli/bin` to your PATH using its absolute path and use
+`heap.js init --codex` in the target directory, or expose that executable as
+`heap` for the examples below. For Trellis 0.6.17, review the
+[Linux migration and rollback requirements](MIGRATION.md) before running
+`heap migrate`. Resolve distribution warnings before sharing a commit.
 
 ## features
 
@@ -175,50 +189,49 @@ tasks, the todo inbox, fork decisions, blueprints, batch checkpoints, journals a
 It removes managed blocks from the root `AGENTS.md` and keeps platform files.
 Review any remaining hooks that refer to scripts under `.heap/`.
 
-## Workflows for individual tasks
+## project fixtures
 
-Save a marketplace workflow as a reusable definition without changing the project default, then choose it when creating a task:
+A fresh tmp dir for each [fixture](packages/cli/test/fixtures/project.ts).
+Stage here means what's in the project before install, regardless of Heap task status.
 
-```sh
-heap workflow --template tdd --save-as test-driven
-python3 ./.heap/scripts/task.py create "Add feature" --description "Implement the feature" --workflow test-driven
-```
-
-Definitions can also be authored as `.heap/workflows/<name>.md`.
-
-A task gets its own `workflow.md` copy, so editing or deleting the definition affects new tasks only.
-
-Tasks created without `--workflow` use `.heap/workflow.md`.
-
-When a shell has no Heap session identity,
-select the task explicitly with `python3 ./.heap/scripts/get_context.py --mode phase --task <task-path>`.
-
-Task workflows use Heap task statuses and phase headings.
-They guide the agent through each step.
+| Stage | Starting state | Required outcome |
+| --- | --- | --- |
+| New | Empty directory | init creates a readable workflow and task directory |
+| Planning | Only a PRD | keep the original requirements intact across both runs |
+| In progress | Git commit, staged and unstaged edits to the same source file, untracked notes | keep `HEAD`, index entries and all original file contents intact |
 
 ## todo
+
+The original ideas below have a narrower scope in some shipped commands.
+Test policy controls verification scope, batches need an active agent,
+and fork review and blueprint export require human decisions.
 
 - [ ] fix upstream PRs and BUGs.
     - [x] OpenCode compatibility. see `TRELLIS_OPENCODE_MAJOR`
 - [ ] pick some useful commits to impl.
 - [ ] my changes
+    - [x] switch the CLI to `heap` only
     - [x] `.trellis/` -> `.heap/`
-    - [ ] a migration tool to upgrade existing `.trellis/`
-    - [ ] trimmed the platform list down to a few built-in platforms: `codex`, `claude code`, `github copilot`, `opencode`, `deepseek harness`, `oh my pi`
+    - [x] later, provide a migration guide and tool for existing Trellis projects
+    - [x] trimmed the platform list down to a few built-in platforms: `codex`, `claude code`, `github copilot`, `opencode`, `deepseek harness`, `oh my pi`
 - [ ] my designs
-    - [ ] impl `trellis todo` to quick append/show some ideas while a task is in progress.
-    - [ ] impl `trellis plus` [procedure](https://github.com/sparkuru/genshin/tree/main/tsuki/21-agent-skills/share/trellis-plus) into `trellis init`
-    - [ ] better `trellis init` UX
-      - [ ] keep project history local with `heap init --private` and disable automatic commits
+    - [x] impl `heap todo` to quick append/show some ideas while a task is in progress.
+    - [ ] impl `trellis plus` [procedure](https://github.com/sparkuru/genshin/tree/main/tsuki/21-agent-skills/share/trellis-plus) into `heap init`
+    - [x] better `heap init` UX
+      - [x] keep project history local with `heap init --private` and disable automatic commits
       - [ ] the anonying `00-bootstrap-guidelines/`
-    - [ ] use `heap handoff` and `heap continue` to resume work across agents through a task-local `handoff.md`
-- [ ] impl `workflow mode`: learning, discussion, and creative work. each with its own process and completion criteria.
+      - [ ] `fronend` init: `awesome-design-md` + `impeccable` + `uiux-pro-max` + `gstack` + `browseros-neo` / `playwright`
+    - [x] use `heap handoff` and `heap continue` to resume work across agents through a task-local `HANDOFF.md`
+    - [ ] disable test process.
+    - [ ] `unattended mode`
+    - [ ] `fork mode`; keep a changelog of my changes automatically, when asked to sync upstream, use the changelog to decide what to keep, adapt or drop, and track what's left to do
+    - [ ] blueprint; package a completed heap project into a reusable, distributable workflow template that other heap projects can use to define milestones, plan development, and track progress against a proven workflow.
+- [x] impl `workflow mode`: learning, discussion, and creative work. each with its own process and completion criteria.
 
 ## refers
 
-- [upstream](https://github.com/mindfold-ai/Trellis.git), see trellis v0.6.17 [readme](./trellis-v0.6.17-readme.md)
+1. [upstream](https://github.com/mindfold-ai/Trellis.git), see [trellis v0.6.17 readme](./trellis-v0.6.17-readme.md)
 
 ## license
 
-[AGPL-3.0](./LICENSE) and [COPYRIGHT](./COPYRIGHT),
-same as upstream.
+[AGPL-3.0](./LICENSE) and [COPYRIGHT](./COPYRIGHT), same as upstream.

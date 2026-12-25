@@ -1,0 +1,1 @@
+Read staged modes and types with NUL framing, separate unknown and pending state from verified delivery. Stabilize diagnostics only inside registry Git processes. Keep private safety and recovery semantics.

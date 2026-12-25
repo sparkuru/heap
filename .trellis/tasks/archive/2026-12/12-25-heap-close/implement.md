@@ -1,0 +1,1 @@
+Catrice heap-close-mode owns distribution, migration tests, guide and acceptance. heap-close-locale owns template fetcher and tests. Master reviews, verifies serial builds, records baseline and transfers host checks.
