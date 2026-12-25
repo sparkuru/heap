@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+template=$(cd -- "$(dirname -- "$0")" && pwd -P)
+repo=$(dirname -- "$template")
+usage() {
+	printf 'Usage: %s [SAMPLE] (default FULL)\n' "$0"
+	for file in "$template"/*/PROMPT.md; do
+		basename -- "$(dirname -- "$file")"
+	done
+}
+if [[ $# -gt 1 ]]; then
+	usage >&2
+	exit 2
+fi
+case "${1:-FULL}" in
+-h | --help | --list)
+	usage
+	exit 0
+	;;
+esac
+name=${1:-FULL}
+sample="$template/$name"
+if [[ ! "$name" =~ ^[A-Z]+$ || ! -s "$sample/prd.md" || ! -s "$sample/PROMPT.md" ]]; then
+	usage >&2
+	exit 2
+fi
+if [[ ! -x "$repo/packages/cli/bin/heap.js" || ! -s "$repo/packages/cli/dist/cli/index.js" || ! -s "$repo/packages/core/dist/index.js" ]]; then
+	echo 'Build the local CLI and Core with pnpm build before preparing a sample.' >&2
+	exit 1
+fi
+
+base=$(mktemp -d /tmp/heap-p8.XXXXXX)
+project="$base/project"
+mkdir -- "$base/bin" "$project"
+ln -s -- "$repo/packages/cli/bin/heap.js" "$base/bin/heap"
+cp -- "$sample/prd.md" "$template/start" "$project/"
+chmod +x "$project/start"
+printf '%s\n' "$name" >"$base/sample"
+case "$name" in
+CLONE)
+	cp -- "$sample"/{PROMPT,COVERAGE}.md "$project/"
+	install -m 755 "$sample/peer" "$base/peer"
+	;;
+FULL) cp -- "$sample"/{PROMPT,COVERAGE}.md "$project/" ;;
+HANDOFF) cp -- "$sample/PROMPT.md" "$project/" ;;
+*) cat "$template/COMMON.md" "$sample/PROMPT.md" >"$project/PROMPT.md" ;;
+esac
+printf '%s\n' "$project"
+printf '%s: cd %q && ./start\n' "$name" "$project" >&2

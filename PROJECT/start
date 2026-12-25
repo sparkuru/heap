@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+cd -- "$(dirname -- "$0")"
+project=$(pwd -P)
+bin="$(dirname -- "$project")/bin"
+if [[ "$project" != /tmp/heap-p8.??????/project || ! -x "$bin/heap" || ! -s PROMPT.md || ! -s prd.md ]]; then
+	echo 'Run PROJECT/prepare in the Heap checkout, then run ./start in its output directory.' >&2
+	exit 1
+fi
+
+for tool in node git python3 codex; do
+	command -v "$tool" >/dev/null || {
+		printf 'Missing command: %s\n' "$tool" >&2
+		exit 1
+	}
+done
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+unset HEAP_CONTEXT_ID TRELLIS_CONTEXT_ID CODEX_THREAD_ID TRELLIS_CHANNEL_ROOT
+sample=$(cat "$project/../sample")
+if [[ "$sample" != CLONE ]]; then
+	export PATH="$bin:$PATH"
+else
+	export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+	export GIT_AUTHOR_NAME=alice GIT_COMMITTER_NAME=alice
+	export GIT_AUTHOR_EMAIL=alice@example.invalid GIT_COMMITTER_EMAIL=alice@example.invalid
+fi
+if [[ ! -e .git ]]; then
+	git init -q -b main
+fi
+if [[ "$sample" == HANDOFF ]]; then
+	if [[ ! -e .heap ]]; then
+		"$bin/heap" init --codex -y -u p8
+	fi
+	if [[ ! -s .heap/workflow.md || ! -s .codex/hooks.json ]]; then
+		echo 'Incomplete Heap installation. Inspect this project or prepare another sample.' >&2
+		exit 1
+	fi
+
+fi
+printf 'Sample: %s\n' "$sample"
+printf 'Project: %s\nChoose your model, then ask Codex to read PROMPT.md.\n' "$project"
+exec codex -c allow_login_shell=false "$@"
