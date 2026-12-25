@@ -3,6 +3,12 @@ import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import {
+  captureDistribution,
+  distributionBaseline,
+  reportDistribution,
+} from "../utils/migrate-distribution.js";
+import { reportLegacyPaths } from "../utils/migrate-guidance.js";
 import { stageCreation } from "../utils/migrate-publish.js";
 import { z } from "zod";
 import {
@@ -36,6 +42,7 @@ const change = z.strictObject({
 });
 const transaction = z.strictObject({
   version: z.literal(1),
+  distribution: distributionBaseline.optional(),
   root: z.string(),
   backup: z.array(record),
   changes: z.array(change).min(1),
@@ -136,6 +143,7 @@ function snapshot(root: string): {
   // Only changed external files belong in the private backup.
   const tx = transaction.parse({
     version: 1,
+    distribution: captureDistribution(root, contents.has(".trellis/.private")),
     root,
     backup: backup.filter(
       (f) => f.name.startsWith(".trellis") || plan.has(f.name),
@@ -243,6 +251,29 @@ function moveRoot(root: string, heap: boolean): void {
   fs.renameSync(from, to);
 }
 
+function reportApplied(tx: Transaction): void {
+  const files = tx.backup
+    .filter((f) => f.bytes !== undefined)
+    .map((f) => f.name);
+  files.push(...tx.changes.filter((c) => !c.access).map((c) => c.name));
+  if (
+    reportDistribution(
+      tx.root,
+      stat(path.join(tx.root, ".heap/.private")) ? "private" : tx.distribution,
+      files,
+      (name) => {
+        try {
+          return inspect(path.join(tx.root, name))?.isFile() === true;
+        } catch {
+          return false;
+        }
+      },
+    )
+  )
+    process.exitCode = 2;
+  reportLegacyPaths(tx.root);
+}
+
 const phases = ["preparing", "applied", "restoring"] as const;
 function run(root: string, dir: string, rollback: boolean): void {
   const heap = layout(root);
@@ -258,12 +289,15 @@ function run(root: string, dir: string, rollback: boolean): void {
     const name = entries[0];
     const [phase, sum, ext] = name.split(".");
     const file = path.join(dir, name);
+    const metadata = inspect(file);
     if (
       entries.length !== 1 ||
       !phases.some((p) => p === phase) ||
       ext !== "json" ||
       name !== phase + "." + sum + ".json" ||
-      !inspect(file)?.isFile()
+      !metadata?.isFile() ||
+      metadata.uid !== process.getuid?.() ||
+      (metadata.mode & 0o077) !== 0
     )
       throw new Error("Invalid migration state in " + dir);
     const raw = fs.readFileSync(file, "utf8");
@@ -274,6 +308,7 @@ function run(root: string, dir: string, rollback: boolean): void {
     if (!rollback) {
       if (heap && phase === "applied") {
         console.log("Already migrated. Backup " + file);
+        reportApplied(tx);
         return;
       }
       throw new Error(
@@ -395,6 +430,7 @@ function run(root: string, dir: string, rollback: boolean): void {
   reconcile(tx, true, "after");
   fs.renameSync(preparing, path.join(dir, "applied" + suffix));
   console.log("Migrated to .heap. To undo, run heap migrate --rollback");
+  reportApplied(tx);
 }
 
 export function migrate({

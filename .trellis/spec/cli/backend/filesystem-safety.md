@@ -285,6 +285,14 @@ On re-entry and update, check previous paths as well as newly selected ones. Pro
 
 Verify with an isolated dirty Git fixture, comparing HEAD, index bytes, unstaged files, unrelated untracked paths and local exclude contents. Cover invalid setup, interrupted ownership, re-entry, update and a non-Git project that later enables Git.
 
+## Heap migration and Git distribution
+
+Capture the shared project's filtered Git index before moving the root. Keep the baseline in the private transaction. On apply and repeat, check mapped destinations against disk, the current index and ignore rules without staging. Return 1 on command failure and 2 after application for missing or ignored previously indexed or required runtime files. Otherwise return 0. Visible untracked files and `unknown` Git results alone do not block. Never infer clone completeness or reconstruct an unknown baseline from the new index.
+
+Preserve absent optional platform files and receipt hashes. Report current legacy paths by file and line and missing archived context targets by count. Keep history intact. Skip both diagnostics and distribution checks for Private projects. Exclude local state from distribution advice and report workspace findings only as counts.
+
+Verify exact archive and bin paths, manual workspace review, rechecks after narrow ignore fixes and conflict-safe rollback with an unchanged index. Never force or bulk stage. Validate a reviewed revision in an independent local clone without copied state using only Git and Python 3.9+ for offline task access. See [migration steps](../../../../MIGRATION.md).
+
 ## Local blueprints and batch checkpoints
 
 Treat .heap/blueprints/ and .heap/.runtime/unattended/ as user data. Exclude them from managed receipts, update backups and template migrations. Check ignored and unverified records before unattended uninstall without disclosing private names. Ordinary transient session files remain separate.

@@ -57,6 +57,14 @@ export function moved(name: string): string {
 
 // Keep the old spelling as the key throughout planning and recovery.
 export function localTemplates(): Map<string, string> {
+  return templateCatalog().files;
+}
+
+function templateCatalog(): {
+  files: Map<string, string>;
+  owners: Map<string, AITool[]>;
+} {
+  const owners = new Map<string, AITool[]>();
   const files = new Map([
     ["AGENTS.md", agentsMdContent],
     [COPILOT_INSTRUCTIONS_PATH, getCopilotInstructions()],
@@ -67,11 +75,16 @@ export function localTemplates(): Map<string, string> {
     files.set(".trellis/" + key, value);
   for (const [key, value] of getAllAgents())
     files.set(".trellis/agents/" + key, value);
+  const core = new Set(files.keys());
+  core.delete(COPILOT_INSTRUCTIONS_PATH);
   for (const id of Object.keys(AI_TOOLS) as AITool[]) {
-    for (const [key, value] of collectPlatformTemplates(id) ?? [])
+    for (const [key, value] of collectPlatformTemplates(id) ?? []) {
+      if (core.has(key)) continue;
       files.set(key, value);
+      owners.set(key, [...(owners.get(key) ?? []), id]);
+    }
   }
-  return files;
+  return { files, owners };
 }
 
 const session = /^\.trellis\/\.runtime\/sessions\/[^/]+\.json$/;
@@ -196,7 +209,17 @@ export function planMigration(
   if (Object.keys(hashes).some((k) => k === ".heap" || k.startsWith(".heap/")))
     throw new Error("Mixed roots in " + receipt);
   const changes = new Map<string, string>();
-  const templates = localTemplates();
+  const { files: templates, owners } = templateCatalog();
+  // The reader also snapshots external files. Read each receipted path once.
+  const platformFiles = new Map<string, string | undefined>();
+  const present = new Set<AITool>();
+  for (const [name, ids] of owners) {
+    if (!hashes[name]) continue;
+    const content = read(name);
+    platformFiles.set(name, content);
+    // Shared skills alone cannot establish which host is installed.
+    if (content !== undefined && ids.length === 1) present.add(ids[0]);
+  }
   for (const [name, template] of templates) {
     const script =
       name.startsWith(".trellis/scripts/") || name.startsWith(".trellis/bin/");
@@ -215,7 +238,18 @@ export function planMigration(
         "a966e6d374e9e6ff283cf761ccd99631323ee1754856cef51ad154ca0afb9dfa"
     )
       continue;
-    const old = read(name);
+    const ids = owners.get(name);
+    const old = ids ? platformFiles.get(name) : read(name);
+    if (ids && old === undefined) {
+      // Keep the original hash so update continues to respect deletion.
+      const status = ids.some((id) => present.has(id))
+        ? "partially missing"
+        : "no confirmed installation";
+      console.warn(
+        `Platform ${ids.join("/")} (${status}): preserved missing ${name}; check Git tracking with git ls-files -- ${name}`,
+      );
+      continue;
+    }
     if (name === ".claude/settings.json" && old?.includes('"statusLine"')) {
       console.warn("Preserved status line, review " + name);
       continue;
@@ -241,7 +275,7 @@ export function planMigration(
       }
       next = old.slice(0, a) + next.slice(x, y) + old.slice(b);
     } else if (computeHash(old) !== hashes[name]) {
-      if (script || /\.(py|js|ts|sh)$/.test(name))
+      if (!ids && (script || /\.(py|js|ts|sh)$/.test(name)))
         throw new Error("Customized runtime file " + name);
       console.warn("Preserved customizations, review paths in " + name);
       continue;
