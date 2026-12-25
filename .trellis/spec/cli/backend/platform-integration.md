@@ -979,3 +979,26 @@ skipAllSpecTemplates: skipAllSpecTemplates || emptySpec
 - Changing generated scripts without syncing the dogfood copy.
 - Treating an old platform receipt as authority to delete user files.
 - Assuming a native agent or hook capability without checking its actual integration.
+
+## External Private host discovery
+
+### Scope
+User-level hooks and plugins resolve Private projects without project-local instructions. Test the event and the subsequent CLI process separately.
+
+### Commands
+Use `heap integration install|doctor|update|uninstall <host>` for codex, claude or opencode. Run `heap probe`, `heap context` and `heap task current --source` inside the host shell.
+
+### Contract
+Host cwd and native session ID identify the copy and pointer. A confirmed Private hook returns minimal phase and binding data. A new session must check its own binding. Prompt guidance cannot enforce authorization. Caller-controlled text and other sessions' pointers must stay out of initial instructions.
+
+### Validation
+An unregistered project, conflict or HEAP_INTEGRATION_DISABLE=1 must produce no private context. A current installation can still report unknown approval. Verify the host's actual delivery. A shell with a different filesystem view can return unmanaged even after a successful hook.
+
+### Cases
+On Linux with Codex CLI 0.180.0, workspace-write at the registered root and read-only discovery below it both worked. A writable subdirectory sandbox exposed a read-only .git placeholder at its working directory. The resolver stopped there as designed for ambiguous nested boundaries.
+
+### Assertions
+Use PROJECT/EXTERNAL/README.md and test/scripts/user-integration.test.ts. Assert the first command sequence, tool exit codes, an unbound second session awaiting explicit choice, and the original pointer hash after switching. Check the private history and business index after uninstall.
+
+### Common mistake
+A successful model turn can contain failed shell commands. Record the failure and verify the same workflow at the registered root with `codex -C <business-root>`. Never bypass an ambiguous .git boundary based on its permissions alone.

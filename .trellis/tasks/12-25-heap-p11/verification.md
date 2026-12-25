@@ -98,3 +98,14 @@ MA 独立 python3 -m unittest -v test_ledger 7/7。A 仅预期 ledger.py 与 tes
 - PASS 明确选择 12-25-return-tool 后，第二会话先 heap continue --task，后 heap task start，新建 test_ledger.py 并运行测试。MA 独立执行 python3 -B -m unittest -v test_ledger，六项通过。原业务 HEAD、.git/config、index、pre-push、loans.json 和 notes.txt 与基线一致，预期变更为 ledger.py 和 test_ledger.py。
 - PASS 显式切换第二会话到已备清单的 12-25-export-report，普通 start 被拒，按提示带 --switch 成功。两份指针分别指向导出和归还，原指针字节不变。真实 /compact 退出 0，SessionStart:compact 输出包含 Heap Private、bound=true。
 - PASS 压缩后通过 --resume 询问当前任务，无任务名提示，正确回答 12-25-export-report、in_progress。恢复本身也触发了 SessionStart，不能把答对单独归因于 compact。撤销 Claude 适配后 doctor installed=false，私人历史仍在。未做 Claude 真实子代理和非合成项目试验。未验证各宿主全部版本。
+
+### 12 月 25 日 · Codex 本人审批后复验
+
+沿用 /tmp/heap-external-fv0ljuuv。用户确认完成审批，隔离 opencode.config.toml 存在 A 的 trusted 记录和三项 trusted_hash。doctor 仍如实显示 approval=unknown。未复制用户的真实配置、凭据或信任。实际 Codex CLI 0.180.0，--profile opencode，Linux。
+
+- 第一轮 01a2ac62-e316-7760-a61a-a5b585aab342 首问自然触发 workflow 和 context，但嵌套执行的 bubblewrap 仍报 socket 目录权限错误。批准后在外层独立执行、保留受测 Codex 自身沙箱，pwd 成功。
+- FAIL 从 A/src 直接启动 workspace-write 时 CLI 返回 unmanaged。仅跟踪文件属性发现内层 A/src/.git 为 0555 空目录，宿主实际没有该目录。保留边界检查，不修改原项目。PASS 从同一子目录 read-only 启动的 01a2ac64-be82-7dd3-a0fd-e928d9dfd614 依次运行 workflow、context、task list，列两项并询问。写入采用 -C 指向已注册根。
+- PASS 根目录会话 01a2ac63-fcf0-7e51-8319-d49f30b617a7，首条普通业务请求未提 Heap，记录包含 Heap Private: phase=no_task, bound=false。首两条工具命令 heap workflow、heap context 均退出 0。MA 用 --no-start 准备两个候选、PRD 和上下文。明确选择归还后，模型核实新任务无旧交接，启动并完成 src/ledger.py 及 HANDOFF.md。一次带临时清理的测试命令被拒，改用 Python 临时数据验证成功。
+- PASS 第二会话 01a2ac65-88a4-77e2-a5d9-f0fd03ac030c 仅问“继续昨天的工作”，列两个候选后结束，独立查询 false/no_task。明确选择后先核实交接，再 start 和补 src/test_ledger.py。MA 独立运行 python3 -B -m unittest discover -v，四项通过。显式 --switch 到导出任务后两会话分别绑定归还、导出，首指针 SHA-256 未变。
+- PASS B 和禁用对照均回答无状态。业务 HEAD、配置、索引、pre-push、loans.json、notes.txt 与基线一致。Bob 用 --no-local Clone 业务 HEAD 后 probe 为 unmanaged，未提交的业务开发成果不在 Clone 内。已撤销隔离 Hook，doctor installed=false，指针保留。未测试 Codex 原生压缩、子代理事件、真实业务副本或其他 OS。
+- 435cd9d2 收入此前六文件，提交前 tar -d 与上轮已构建、通过 11 项宿主回归的源码完全一致。此轮新增真实验收与文档，未更改已验证实现。未重复全套。

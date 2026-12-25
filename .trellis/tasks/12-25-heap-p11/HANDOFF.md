@@ -27,3 +27,9 @@ PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin" python3 -I PROJECT/EXTERNAL
 ```
 
 本人核对 /hooks 后退出，不提前输入业务消息。后续先确认真实触发和命令执行权限，首轮 read-only exec 另报 socket 目录错误，不能仅凭批准推断修复。不要更改真实配置、放宽沙箱或继承宿主会话。现场失效时按 README 重建并重新核查权限。保留 C/D，待真实 Codex 验收后再处理六文件及任务归档。
+
+## 最新状态 · Codex 审批后
+
+本节取代上方待审批与待提交说明。本人已审阅临时项目与 Hook。Codex 根目录双会话、选择、交接、切换、未注册和禁用对照通过。已卸载临时 Hook。OpenCode、Claude Code、Codex 实现与测试已提交 435cd9d2。无需再次恢复六文件。详情见 verification.md 末节及 PROJECT/EXTERNAL/README.md。
+
+保留 C/D 开放。Codex 子目录只读发现通过，workspace-write 子目录受沙箱 .git 占位影响，写入请用 -C 指定业务根。不能把该限制计为通过，也不要放宽真实嵌套仓库隔离。仍有真实宿主压缩与子代理覆盖缺口、旧盘离线和另需授权的真实业务副本。未合并、推送、发布或归档。
