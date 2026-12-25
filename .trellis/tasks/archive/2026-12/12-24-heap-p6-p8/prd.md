@@ -6,3 +6,7 @@
 
 ## 进度
 P6、P7 已归档，见 archive/2026-12 下 12-24-p6-reliability 与 12-24-p7-light 的 verification.md。P8 见 ../12-24-p8-field/verification.md 和 HANDOFF.md。保留 Trellis 自管，等待可信宿主 hook 证据。
+
+## 2026-12-25 阶段结项
+
+按用户授权结束本阶段。真实自动注入仍未验收通过，原证据保留。用户级集成移交 P11-C，实机复验移交 P11-D。见[阶段交接](../12-25-heap-close/HANDOFF.md)。
