@@ -1,12 +1,14 @@
 # Heap
 
-Heap is a CLI for coding agents to share project rules, track tasks and pick up work across sessions. It supports Codex, Claude Code, GitHub Copilot, OpenCode, DeepSeek Harness and Oh My Pi.
+Heap is a CLI for coding agents to share project rules, track tasks and pick up work across sessions.
+
+It supports Codex, Claude Code, GitHub Copilot, OpenCode, DeepSeek Harness and Oh My Pi.
 
 Heap is a fork of [Trellis v0.6.17](trellis-v0.6.17-readme.md) from [mindfold-ai/Trellis](https://github.com/mindfold-ai/Trellis).
 
 ## features
 
-```text
+```markdown
 Heap
 ├── Project setup
 │   ├── `heap init --codex`; create .heap/ and configure Codex
