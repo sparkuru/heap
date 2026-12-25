@@ -10,6 +10,11 @@ import sys
 
 CLI = Path(__file__).resolve().parents[2] / "packages/cli/bin/heap.js"
 SITES = {"A/src": "A/src", "B/src": "B/src", "Clone/src": "bob/shop/src"}
+HOST_KEYS = {
+    "codex": ("OPENCODE_API_KEY",),
+    "claude": ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL"),
+    "opencode": ("OPENCODE_API_KEY",),
+}
 DIRECTORIES = (
     "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME",
     "XDG_RUNTIME_DIR", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "TMPDIR", "GIT_TEMPLATE_DIR",
@@ -102,14 +107,17 @@ def main(args):
     env["PATH"] = str(bindir) + os.pathsep + path
     if os.getenv("HEAP_INTEGRATION_DISABLE") == "1":
         env["HEAP_INTEGRATION_DISABLE"] = "1"
-    if argv[0] == "opencode":
-        options = opencode_args(argv[1:])
-        executable = shutil.which("opencode", path=path)
-        require(executable and executable == shutil.which("opencode"))
-        argv = [executable, *options]
-        env["OPENCODE_PRINT_LOGS"] = "0"
-        if "OPENCODE_API_KEY" in os.environ:
-            env["OPENCODE_API_KEY"] = os.environ["OPENCODE_API_KEY"]
+    command = argv[0]
+    if command in HOST_KEYS:
+        if command == "opencode":
+            argv[1:] = opencode_args(argv[1:])
+            env["OPENCODE_PRINT_LOGS"] = "0"
+        executable = shutil.which(command, path=path)
+        require(executable and executable == shutil.which(command))
+        argv[0] = executable
+        for key in HOST_KEYS[command]:
+            if key in os.environ:
+                env[key] = os.environ[key]
     os.chdir(cwd)
     os.execvpe(argv[0], argv, env)
 
