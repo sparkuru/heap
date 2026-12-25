@@ -445,3 +445,26 @@ Six P9 tasks accepted. Independent offline clone delivered the loan ledger. Host
 ### Status
 
 P9 in progress. Six tasks archived, host verification blocked.
+
+
+## Session 14: P11 收尾、私人会话隔离与本地体验包
+<!-- trellis-session: v=2 fp=efb219b9192f694e -->
+
+**Date**: 2026-12-25
+**Task**: P11 收尾、私人会话隔离与本地体验包
+**Branch**: `heap/p11`
+
+### Summary
+
+修复显式 ID 碰撞。交付 debug/ 体验、诊断、反馈与离线打包。全套 2746 通过，1 跳过。归档 P11，保留五项后续任务。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `4fd5cbb8` | fix(private): isolate explicit session IDs changed by normalization |
+| `4689f3cd` | feat(cli): ship opt-in local diagnostics and P11 offline trial kit with handoff |
+
+### Status
+
+[OK] **Completed**

@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 13
-- **Last Active**: 2026-12-24
+- **Total Sessions**: 14
+- **Last Active**: 2026-12-25
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~447 | Active |
+| `journal-1.md` | ~470 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 14 | 2026-12-25 | P11 收尾、私人会话隔离与本地体验包 | `4fd5cbb8`, `4689f3cd` | `heap/p11` |
 | 13 | 2026-12-24 | P9 offline runtime and clone acceptance | `c91381d5`, `b3ca5173`, `0e89ef4d`, `bfa34356` | `heap/roadmap-p0` |
 | 12 | 2026-12-04 | Complete upstream issue and PR backlog | `122cf1ef`, `241e6e3e`, `657bf348` | `main` |
 | 11 | 2026-12-03 | Track monorepo package spec baselines | `bc0b5fbe`, `13535ed1`, `df2bcae6` | `main` |
