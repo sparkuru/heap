@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { init } from "../../src/commands/init.js";
 import { update } from "../../src/commands/update.js";
 
@@ -299,4 +299,77 @@ it("saves stage evidence outside the receipt before publishing it", async () => 
   );
   await init({ ...setup, coreOnly: true });
   expect(fs.existsSync(receipt)).toBe(true);
+});
+
+function isolatedHome(): string {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "heap-team-home-"));
+  onTestFinished(() => fs.rmSync(home, { recursive: true, force: true }));
+  vi.stubEnv("HOME", home);
+  vi.stubEnv("USERPROFILE", home);
+  return home;
+}
+
+it("reuses external knowledge without importing or changing team files", async () => {
+  const home = isolatedHome();
+  dirtyRepo();
+  fs.mkdirSync(file(".trellis/scripts"), { recursive: true });
+  write(".trellis/scripts/init_developer.py", "raise RuntimeError('team script')");
+  write(".trellis/workflow.md", "team workflow");
+  write("AGENTS.md", "team rules");
+  git("add", ".trellis", "AGENTS.md");
+  const snapshot = () => [
+    git("rev-parse", "HEAD"),
+    git("ls-files", "--stage"),
+    git("diff"),
+    git("status", "--porcelain", "-uall"),
+    read(exclude),
+  ];
+  const before = snapshot();
+  const projects = path.join(home, ".heap/projects");
+  await init(setup);
+  const ids = fs.readdirSync(projects);
+  expect(ids).toHaveLength(1);
+  const knowledge = path.join(projects, ids[0], "knowledge");
+  const workflow = path.join(knowledge, "workflow.md");
+  expect(fs.readFileSync(workflow, "utf8")).not.toContain("team workflow");
+  expect(fs.existsSync(path.join(knowledge, "scripts"))).toBe(false);
+  fs.writeFileSync(workflow, "private edits");
+  await init(setup);
+  expect(fs.readdirSync(projects)).toEqual(ids);
+  expect(fs.readFileSync(workflow, "utf8")).toBe("private edits");
+  expect(fs.existsSync(file(".heap"))).toBe(false);
+  expect(snapshot()).toEqual(before);
+});
+
+it.each([
+  [".trellis", "file"],
+  [".trellis", "link"],
+  [".trellis", "dangling"],
+  [".heap", "directory"],
+  [".heap", "file"],
+  [".heap", "link"],
+  [".heap", "dangling"],
+])("rejects a team checkout with %s as a %s", async (name, kind) => {
+  const home = isolatedHome();
+  if (name === ".heap") fs.mkdirSync(file(".trellis"));
+  if (kind === "directory") legacyPrivate();
+  else if (kind === "file") write(name, "occupied");
+  else {
+    if (kind === "link") {
+      fs.mkdirSync(file("target"));
+      write("target/.private", "invalid");
+    }
+    fs.symlinkSync(file("target"), file(name), "dir");
+  }
+  await expect(init(setup)).rejects.toThrow(/Found \.trellis/);
+  expect(fs.readdirSync(home)).toEqual([]);
+});
+
+it("keeps Shared and invalid external options blocked alongside a team", async () => {
+  const home = isolatedHome();
+  fs.mkdirSync(file(".trellis"));
+  await expect(init({ yes: true })).rejects.toThrow(/Found \.trellis/);
+  await expect(init({ ...setup, emptySpec: true })).rejects.toThrow(/bundled specs/);
+  expect(fs.readdirSync(home)).toEqual([]);
+  expect(fs.readdirSync(root)).toEqual([".trellis"]);
 });

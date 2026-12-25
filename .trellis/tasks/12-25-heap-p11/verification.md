@@ -125,3 +125,13 @@ MA 独立 python3 -m unittest -v test_ledger 7/7。A 仅预期 ledger.py 与 tes
 | 独立交付 | 通过。另从 Heap 7d6e1317 独立 Clone，仅复制已安装的三个 node_modules 目录，确认 CLI 依赖解析至新 Clone 内的 core。pnpm build、integration --help、PROJECT/EXTERNAL/verify.py 全部通过，五组 PASS，构建后 Git 状态干净。见 build.log、external.log 与 /tmp/heap-external-00p6c_06。未验证全新依赖下载。 |
 
 本轮没有改产品代码。留存目录内有真实仓库副本，勿将其加入版本库或上传。业务快照验证与三宿主合成项目验收分别计结论。P11 仍不保证原 Trellis 原地共存，不能据此自动删除或迁移旧目录。
+
+### 12 月 25 日 · Trellis 团队项目与外置 Private 共存复验
+
+本轮经用户确认扩大范围，替代上一节对原结构 Luna 的限制。仅显式 init --private 可在普通 .trellis 目录、无 .heap 条目时使用外置登记。没有改变迁移、普通初始化或根目录解析。
+
+- PASS，完整 Luna moonlight 7e82ce9e 独立 clone --no-local。Git 树与原版一致，1200 个跟踪文件中包含 790 个 .trellis 文件，保留 AGENTS.md。临时现场 /tmp/heap-p11-luna.Hb5xyaOq/coexist，证据在上一级 coexist-*。仅在临时副本预置本地离线 remote、同文件暂存与未暂存修改、未跟踪便笺。
+- PASS，init -y --force 仍拒绝。init --private -u fixture 成功，未写入 .heap，私人 tasks 初始为空，无团队脚本目录，workflow 与外置版本一致。子目录创建私人任务后再次初始化，ID、路径、私人 HEAD 和新任务保持不变。
+- PASS，src/server 中校验上下文、绑定、交接与日志，独立模拟指针 fresh 初始 false/no_task，显式读取交接后绑定。Team 改名 TeamMoved，relocate 后绑定保留。仅测试副本任务用 --skip-branch-validation 归档。独立历史 032db3d、488eca8、528a400 均记录真实业务 HEAD，未设私人远端。
+- PASS，首次初始化、重复初始化、归档、detach 四阶段与基线的 status、索引条目、HEAD、远端、业务文件散列、权限与 .git 文件散列逐项一致。另一用户 --no-local Clone 与原树一致，保留团队 .trellis，两个用户下均 unmanaged，无 .heap 或共享对象库。detach 后外置归档仍在，git fsck 通过。原 Luna 的 HEAD、索引条目、状态未变。
+- PASS，init-private.integration.test.ts 25 项，heap-root.integration.test.ts 13 项，pnpm build、CLI typecheck、改动 TypeScript 文件 ESLint。只改 init 入口，未改共享模块，未重复全套。真实副本只进行本机 CLI 验收，未向模型发送 Luna 内容。团队宿主与个人 Hook 同时运行时的行为未做实机验证。

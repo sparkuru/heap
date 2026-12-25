@@ -946,8 +946,14 @@ export async function init(options: InitOptions): Promise<void> {
   let emptySpec = options.emptySpec ?? false;
 
   const cwd = process.cwd();
-  assertHeapProjectRoot(cwd);
-  const legacy = isPrivateProject(cwd);
+  // Only external Private may coexist with a plain team directory.
+  // Check both entries before probing .heap/.private through a possible link.
+  const alongsideTeam =
+    options.private &&
+    fs.lstatSync(path.join(cwd, ".trellis"), { throwIfNoEntry: false })?.isDirectory() &&
+    !fs.lstatSync(path.join(cwd, ".heap"), { throwIfNoEntry: false });
+  if (!alongsideTeam) assertHeapProjectRoot(cwd);
+  const legacy = !alongsideTeam && isPrivateProject(cwd);
   if (options.private && !legacy) {
     validatePrivateDeveloper(options.user);
     if (options.frontendTools !== undefined) {

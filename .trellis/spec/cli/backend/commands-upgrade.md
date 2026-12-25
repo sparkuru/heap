@@ -15,13 +15,15 @@ Use `.heap/` for new projects. Retain configuration keys and TRELLIS_* variables
 | upgrade with or without a tag | Exit 1 with an unavailable message, no install or network request |
 | local version newer than project | Recommend heap update |
 | project newer than CLI | Recommend manual CLI update |
-| legacy project path, including a dangling link, alone or with .heap | Refuse init, update and uninstall before writes, require explicit migration |
+| Regular .trellis directory, no .heap entry, explicit init --private | Initialize external knowledge using the installed runtime. Preserve the team's tree and Git state. |
+| .trellis with ordinary init, update or uninstall | Refuse before writes and require explicit migration even with --force. |
+| .trellis file or link, including dangling links, or mixed .trellis and .heap entries | Refuse even with init --private. Inspect entries without following links. |
 
 ## Cases
 Fresh init creates .heap. A local update uses the installed CLI even offline. Explicitly configured spec registries may still need network access. A forced init cannot convert an old project.
 
 ## Required tests
-Verify the bin map, local SDK resolution, no spawn or fetch on upgrade, no npm probe on update, isolated sessions, template parity and unchanged legacy and mixed trees.
+Verify the bin map, local SDK resolution, no spawn or fetch on upgrade, no npm probe on update, isolated sessions, template parity and unchanged legacy and mixed trees. Cover repeat Private initialization in init-private.integration.test.ts and the ordinary maintenance guards in heap-root.integration.test.ts. Verify that team tasks never become private tasks through initialization.
 
 ## Wrong and correct
 Wrong — derive the npm install target from the package name and run a global install.

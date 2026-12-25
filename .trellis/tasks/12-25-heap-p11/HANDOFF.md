@@ -39,3 +39,7 @@ PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin" python3 -I PROJECT/EXTERNAL
 原结构 Luna 检查了显式拒绝和零改动，不能直接初始化 Private。排除 .trellis 的 410 文件独立业务快照完成本机 CLI 启动、任务、双指针、历史恢复、移动、归档和独立 Clone 验收。7d6e1317 干净副本构建及 EXTERNAL 五组通过。详细边界见 verification.md 末节。没有对 Luna 执行迁移，也没有向外部模型发送真实业务内容。
 
 P11 维持有条件通过。上一节“真实业务副本”已完成本地隔离部分。不要把模拟会话计入真实模型证据。旧 Trellis 共存是否纳入产品范围需要单独决策。Codex 可写子目录、剩余宿主事件和旧盘离线仍按前述边界处理。
+
+## 最新状态 · 共存已实现
+
+上一节的产品决策已明确。已有普通 .trellis 目录、没有 .heap 的团队项目可显式使用 heap init --private，无需迁移。完整 Luna 真实副本本机 CLI 共存验收通过，证据见 verification.md 末节。用户项目规则与团队 Hook 保留，未验证两套真实 Hook 同时工作。Codex 可写子目录、旧盘离线等其余覆盖缺口不变。
