@@ -109,3 +109,19 @@ MA 独立 python3 -m unittest -v test_ledger 7/7。A 仅预期 ledger.py 与 tes
 - PASS 第二会话 01a2ac65-88a4-77e2-a5d9-f0fd03ac030c 仅问“继续昨天的工作”，列两个候选后结束，独立查询 false/no_task。明确选择后先核实交接，再 start 和补 src/test_ledger.py。MA 独立运行 python3 -B -m unittest discover -v，四项通过。显式 --switch 到导出任务后两会话分别绑定归还、导出，首指针 SHA-256 未变。
 - PASS B 和禁用对照均回答无状态。业务 HEAD、配置、索引、pre-push、loans.json、notes.txt 与基线一致。Bob 用 --no-local Clone 业务 HEAD 后 probe 为 unmanaged，未提交的业务开发成果不在 Clone 内。已撤销隔离 Hook，doctor installed=false，指针保留。未测试 Codex 原生压缩、子代理事件、真实业务副本或其他 OS。
 - 435cd9d2 收入此前六文件，提交前 tar -d 与上轮已构建、通过 11 项宿主回归的源码完全一致。此轮新增真实验收与文档，未更改已验证实现。未重复全套。
+
+### 12 月 25 日 · Luna 真实副本和独立构建
+
+验收版本 heap/p11 7d6e1317，Luna moonlight 7e82ce9eb830c4317a11b4a4cdea4124865f9934。Linux，临时现场 /tmp/heap-p11-luna.Hb5xyaOq。仅本机 CLI，未向模型发送 Luna 内容。原仓只读，前后 HEAD、Git 树、索引条目、porcelain v2 状态摘要一致。没有运行 Luna 业务构建或原仓脚本。
+
+| 检查 | 结果及证据 |
+| --- | --- |
+| 当前 Luna 原结构 | 通过保护检查。使用 git clone --no-local --single-branch 取得 1200 个跟踪条目，保留 790 个 .trellis 条目及项目规则。仅在副本设置离线 origin，预置同一文件暂存和未暂存修改及未跟踪文件。probe 返回 unmanaged，init --private -y -u field 退出 1 要求先处理迁移。before 和 refused 快照完全一致，隔离 HOME 未新增文件。未证明既有 Trellis 可直接使用外置 Private。 |
+| 不含 Trellis 的业务快照 | 通过。用 git archive 从同一 HEAD 导出时仅排除 .trellis，保留 AGENTS.md 和 .gitattributes。单独创建本地提交 78500e5，未继承原历史。用 core.quotePath=false 比较路径、对象 ID 和文件模式，410/410 一致。首次文本筛选多计一个被引号包围的非 ASCII 路径，修正比较方式后通过，未调整副本内容。 |
+| 初始化与交接 | 通过。重新预置脏状态，从根初始化，在 src/renderer 探测并读取 workflow。任务清单中 src/main.ts 正确按业务根解析，validate 提示代码文件及截断风险。用两个模拟 CODEX_THREAD_ID 验证第二指针起初未绑定，显式读取交接再绑定。并未在 Luna 上重复真实模型验收。 |
+| 改名和归档 | 通过。Business 改名 Renamed，从 src/server 探测得到 relocated，ID、知识和状态根不变，显式 relocate 后绑定仍在。测试任务在副本内使用 --skip-branch-validation 归档，两个指针均变为 no_task。日志和归档分别生成 63835f4 和 67da93d，未捎带手工 Todo，后者经 history commit 明确纳入。 |
+| 历史及恢复 | 通过。恢复 HEAD 到相同提交是无差异操作，退出 0 并保留本地编辑。改用内容不同的 HEAD~1 后明确拒绝覆盖未提交编辑。提交后恢复 HEAD~2 中的单个规范，字节与初版一致。私人 d2550d4，六条记录都关联副本业务 HEAD 及 dirty、staged 状态。无远端，fsck 通过。 |
+| 业务隔离 | 通过。对比 base 与 reg、active、final、restored 各阶段 status、索引、HEAD、远端、文件内容、权限、.git 文件哈希，均无差异。Bob 独立 Clone 的树和提交集合与业务快照一致，两个用户下均为 unmanaged，无外置知识、对象共享或个人绑定。 |
+| 独立交付 | 通过。另从 Heap 7d6e1317 独立 Clone，仅复制已安装的三个 node_modules 目录，确认 CLI 依赖解析至新 Clone 内的 core。pnpm build、integration --help、PROJECT/EXTERNAL/verify.py 全部通过，五组 PASS，构建后 Git 状态干净。见 build.log、external.log 与 /tmp/heap-external-00p6c_06。未验证全新依赖下载。 |
+
+本轮没有改产品代码。留存目录内有真实仓库副本，勿将其加入版本库或上传。业务快照验证与三宿主合成项目验收分别计结论。P11 仍不保证原 Trellis 原地共存，不能据此自动删除或迁移旧目录。

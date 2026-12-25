@@ -33,3 +33,9 @@ PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin" python3 -I PROJECT/EXTERNAL
 本节取代上方待审批与待提交说明。本人已审阅临时项目与 Hook。Codex 根目录双会话、选择、交接、切换、未注册和禁用对照通过。已卸载临时 Hook。OpenCode、Claude Code、Codex 实现与测试已提交 435cd9d2。无需再次恢复六文件。详情见 verification.md 末节及 PROJECT/EXTERNAL/README.md。
 
 保留 C/D 开放。Codex 子目录只读发现通过，workspace-write 子目录受沙箱 .git 占位影响，写入请用 -C 指定业务根。不能把该限制计为通过，也不要放宽真实嵌套仓库隔离。仍有真实宿主压缩与子代理覆盖缺口、旧盘离线和另需授权的真实业务副本。未合并、推送、发布或归档。
+
+## 最新状态 · Luna 副本验收
+
+原结构 Luna 检查了显式拒绝和零改动，不能直接初始化 Private。排除 .trellis 的 410 文件独立业务快照完成本机 CLI 启动、任务、双指针、历史恢复、移动、归档和独立 Clone 验收。7d6e1317 干净副本构建及 EXTERNAL 五组通过。详细边界见 verification.md 末节。没有对 Luna 执行迁移，也没有向外部模型发送真实业务内容。
+
+P11 维持有条件通过。上一节“真实业务副本”已完成本地隔离部分。不要把模拟会话计入真实模型证据。旧 Trellis 共存是否纳入产品范围需要单独决策。Codex 可写子目录、剩余宿主事件和旧盘离线仍按前述边界处理。
