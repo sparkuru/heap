@@ -1,0 +1,31 @@
+{
+  "id": "heap-p11",
+  "name": "heap-p11",
+  "title": "P11 — Private Workspace, Project Identity & Agent Integration",
+  "description": "让私人项目拥有独立本地 Git 历史，支持目录移动、按项目激活和用户级 Agent 自动接续，不改变业务工作树。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-25",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "12-25-p11-identity",
+    "12-25-p11-history",
+    "12-25-p11-integration",
+    "12-25-p11-field"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

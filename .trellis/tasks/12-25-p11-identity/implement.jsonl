@@ -1,0 +1,2 @@
+{"file":".trellis/spec/cli/backend/filesystem-safety.md","reason":"保护私人文件、链接边界与原子更新"}
+{"file":".trellis/spec/cli/backend/script-conventions.md","reason":"保持 CLI 与项目脚本的路径和运行约定"}
