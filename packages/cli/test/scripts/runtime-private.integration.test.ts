@@ -86,9 +86,9 @@ it("keeps business Git unchanged and scopes private history and native sessions"
     true,
   );
   expect(heap("context", "--mode", "phase")).toContain("Phase");
-  expect(fs.readFileSync(path.join(knowledge, "workflow.md"), "utf8")).toContain(
-    "heap context --mode packages",
-  );
+  expect(
+    fs.readFileSync(path.join(knowledge, "workflow.md"), "utf8"),
+  ).toContain("heap context --mode packages");
   const task = heap(
     "task",
     "create",
@@ -119,7 +119,9 @@ it("keeps business Git unchanged and scopes private history and native sessions"
   expect(history.match(/Business-HEAD:/g)).toHaveLength(3);
   expect(history).toContain(git("rev-parse", "HEAD").trim());
   expect(heap("history", "status")).toMatch(/^\?\? todo\//);
-  expect(heap("history", "status")).toContain("?? workspace/tester/journal-0.md");
+  expect(heap("history", "status")).toContain(
+    "?? workspace/tester/journal-0.md",
+  );
   expect(snapshot()).toEqual(before);
 }, 20000);
 
@@ -162,4 +164,51 @@ it("prints only the external workflow from a nested directory and refuses links"
   const linked = run("workflow");
   expect(linked.status).toBe(1);
   expect(linked.stdout).toBe("");
+}, 15000);
+
+it("isolates lossy private overrides and preserves native bindings", async () => {
+  await init({ private: true, user: "tester" });
+  const task = heap("task", "create", "isolated", "--description", "work");
+  const start = (id: string) => {
+    vi.stubEnv("TRELLIS_CONTEXT_ID", id);
+    heap("task", "start", task, "--allow-empty-context");
+  };
+  const current = (id: string) => {
+    vi.stubEnv("TRELLIS_CONTEXT_ID", id);
+    const result = run("task", "current", "--json");
+    return JSON.parse(result.stdout).current_task;
+  };
+
+  start("dev:1");
+  expect(current("dev_1")).toBeNull();
+  expect(current("dev/1")).toBeNull();
+  expect(current("dev:1")?.title).toBe("isolated");
+  start("dev_1");
+  expect(current("dev/1")).toBeNull();
+  expect(current(" dev_1 ")).toBeNull();
+
+  const prefix = "x".repeat(160);
+  start(prefix + "a");
+  expect(current(prefix)).toBeNull();
+  expect(current(prefix + "b")).toBeNull();
+  expect(current(prefix + "a")?.title).toBe("isolated");
+
+  start("codex_native");
+  expect(current("")?.title).toBe("isolated");
+  expect(current("  ")?.title).toBe("isolated");
+  start("opencode_ses_123");
+  vi.stubEnv("TRELLIS_CONTEXT_ID", undefined);
+  expect(
+    JSON.parse(
+      heap(
+        "context",
+        "--minimal",
+        "--json",
+        "--host",
+        "opencode",
+        "--session",
+        "ses_123",
+      ),
+    ).bound,
+  ).toBe(true);
 }, 15000);

@@ -411,9 +411,15 @@ def resolve_context_key(
     scripts and subprocesses. It does not store the task itself.
     """
     if allow_environment_context:
-        override = _string_value(os.environ.get("TRELLIS_CONTEXT_ID"))
+        raw = os.environ.get("TRELLIS_CONTEXT_ID", "")
+        override = _string_value(raw)
         if override:
-            return _sanitize_key(override) or _hash_value(override)
+            safe = _sanitize_key(override)
+            if private.identity and raw != safe:
+                # "~" cannot occur in a sanitized key. Never fall back to the
+                # old filename: another override may own that binding.
+                return f"~{_hash_value(raw)}"
+            return safe or _hash_value(override)
 
     data = _as_dict(platform_input)
     platform_name = _detect_platform(data, platform) if data or platform else None
