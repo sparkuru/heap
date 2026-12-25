@@ -1,5 +1,16 @@
 # Heap P11 交接 · 2026-12-25
 
+## 归档结论 · heap-p11-complete
+
+P11 按已验证范围收尾。下面各轮的临时指令和未提交状态仅作历史记录。新会话先读[体验与反馈入口](../../../../../debug/README.md)、[验收记录](verification.md)和对应的后续任务。不要恢复旧快照或在真实业务仓复跑现场。
+
+外置 Private、独立 Git 历史、团队 Trellis 共存及用户级适配已交付。Codex、Claude Code、OpenCode 在隔离样本中验证真实会话，Luna 完整副本验证本机 CLI。两类证据分开计算。未承诺全部宿主事件、强制询问或任意沙箱目录下自动发现。
+
+- P1 [Codex 可写子目录](../../../12-25-codex-subdir/prd.md) · [两套 Hook 共存](../../../12-25-dual-hook/prd.md)
+- P2 [强制确认](../../../12-25-explicit-choice/prd.md) · [剩余宿主事件](../../../12-25-host-events/prd.md) · [旧盘离线](../../../12-25-offline-volume/prd.md)
+
+## 历次现场记录
+
 在 heap/p11 接续。基线 c4e67290。24df3983 包含外置身份、运行时、私人历史、转换、Shell 和迁移兼容，bd4865b9 包含样本、文档和规范。未合并、推送或归档。无活动 SA。详见 [验收](verification.md) 和 [账本](catrice.md)。
 
 当前任务 12-25-p11-field。五个任务都保留。不要从 main 重开，也不要遗失工作树中的宿主 CLI 注册、heap_integration.py、integration_config.py、integration_store.py、user-integration.test.ts 和依赖这三个脚本的 migrate.test.ts。完整工作树全套通过，提交版单独构建及 EXTERNAL 通过。只有完整工作树提供 integration。

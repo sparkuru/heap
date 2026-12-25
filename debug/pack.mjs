@@ -1,0 +1,169 @@
+// Run node debug/pack.mjs after pnpm build. Requires GNU tar and gzip.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import * as fs from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const debug = dirname(fileURLToPath(import.meta.url));
+const repo = dirname(debug);
+const cli = join(repo, "packages/cli");
+const core = join(repo, "packages/core");
+const store = join(repo, "node_modules/.pnpm");
+const out = join(debug, "dist");
+const name = "heap-p11";
+const archive = name + ".tar.gz";
+const revision = execFileSync("git", ["rev-parse", "--short=12", "HEAD"], {
+  cwd: repo,
+  encoding: "utf8",
+}).trim();
+
+function checkDirectory(path) {
+  if (fs.realpathSync(path) !== path || !fs.statSync(path).isDirectory()) {
+    throw new Error("Expected local directory: " + path);
+  }
+}
+
+function copyDocument(source, target) {
+  if (!fs.lstatSync(source).isFile())
+    throw new Error("Invalid document: " + source);
+  fs.mkdirSync(dirname(target), { recursive: true });
+  fs.copyFileSync(source, target);
+}
+
+function copy(source, target) {
+  fs.cpSync(source, target, {
+    recursive: true,
+    filter(path) {
+      const entry = basename(path);
+      if (
+        /^(node_modules|\.git|\.trellis|\.heap|\.npmrc|\.pnpmfile.cjs|\.yarnrc.*|\.env.*|\.cache|\.ssh|__pycache__|logs?|\.DS_Store)$/i.test(
+          entry,
+        ) ||
+        /\.(log(\.\d+)?|pyc|pem|key)$/i.test(entry)
+      )
+        return false;
+      const stat = fs.lstatSync(path);
+      if (!stat.isDirectory() && !stat.isFile()) {
+        throw new Error("Unexpected link or special file: " + path);
+      }
+      return true;
+    },
+  });
+}
+
+// Resolve only direct links in each pnpm dependency group. Never search
+// ancestor node_modules, NODE_PATH or a user's global installation.
+function resolveDependency(source, dep, optional) {
+  if (!/^(?:@[\w.-]+\/)?[\w-][\w.-]*$/.test(dep)) {
+    throw new Error("Invalid dependency name: " + dep);
+  }
+  const group =
+    source === cli || source === core
+      ? join(source, "node_modules")
+      : join(
+          source.slice(0, source.lastIndexOf("/node_modules/")),
+          "node_modules",
+        );
+  const link = join(group, dep);
+  if (optional && !fs.lstatSync(link, { throwIfNoEntry: false })) return;
+  const path = fs.realpathSync(link);
+  if (path !== core && !path.startsWith(store + "/")) {
+    throw new Error("Unexpected package location for " + dep);
+  }
+  return path;
+}
+
+const packages = new Map();
+function collect(source, target) {
+  packages.set(source, target);
+  const manifest = join(source, "package.json");
+  if (!fs.lstatSync(manifest).isFile()) throw new Error("Invalid " + manifest);
+  const pkg = JSON.parse(fs.readFileSync(manifest, "utf8"));
+  if (source === cli || source === core) {
+    copy(join(source, "dist"), join(target, "dist"));
+    if (source === cli) copy(join(source, "bin"), join(target, "bin"));
+    delete pkg.devDependencies;
+    delete pkg.scripts;
+    fs.writeFileSync(
+      join(target, "package.json"),
+      JSON.stringify(pkg, null, 2) + "\n",
+    );
+  } else {
+    copy(source, target);
+  }
+
+  const deps = {
+    ...pkg.peerDependencies,
+    ...pkg.dependencies,
+    ...pkg.optionalDependencies,
+  };
+  for (const dep of Object.keys(deps).sort()) {
+    const optional =
+      Object.hasOwn(pkg.optionalDependencies ?? {}, dep) ||
+      (!Object.hasOwn(pkg.dependencies ?? {}, dep) &&
+        pkg.peerDependenciesMeta?.[dep]?.optional);
+    const path = resolveDependency(source, dep, optional);
+    if (!path) continue;
+    if (!packages.has(path)) {
+      collect(path, join(root, "node_modules/.deps", String(packages.size)));
+    }
+    const link = join(target, "node_modules", dep);
+    fs.mkdirSync(dirname(link), { recursive: true });
+    fs.symlinkSync(relative(dirname(link), packages.get(path)), link);
+  }
+}
+
+for (const path of [cli, core, store]) checkDirectory(path);
+fs.mkdirSync(out, { recursive: true });
+checkDirectory(out);
+const temp = fs.mkdtempSync(join(out, ".pack-"));
+const root = join(temp, name);
+try {
+  collect(cli, root);
+  for (const entry of [
+    join(root, "dist/cli/index.js"),
+    join(packages.get(core), "dist/index.js"),
+  ]) {
+    if (!fs.statSync(entry).isFile())
+      throw new Error("Missing build entry: " + entry);
+  }
+  for (const file of ["LICENSE", "COPYRIGHT", "readme.md", "MIGRATION.md"]) {
+    copyDocument(join(repo, file), join(root, file));
+  }
+  for (const file of ["README.md", "FEEDBACK.md"]) {
+    const source = join(debug, file);
+    if (fs.existsSync(source)) copyDocument(source, join(root, "debug", file));
+  }
+  fs.writeFileSync(join(root, "BUILD_ID"), revision + "\n");
+  fs.chmodSync(join(root, "bin/heap.js"), 0o755);
+  fs.symlinkSync("heap.js", join(root, "bin/heap"));
+  execFileSync(
+    "tar",
+    [
+      "--sort=name",
+      "--mtime=@0",
+      "--owner=0",
+      "--group=0",
+      "--numeric-owner",
+      "--mode=u+rwX,go+rX,go-w",
+      "-czf",
+      archive,
+      name,
+    ],
+    { cwd: temp, env: { PATH: process.env.PATH, LC_ALL: "C" } },
+  );
+  const digest = createHash("sha256")
+    .update(fs.readFileSync(join(temp, archive)))
+    .digest("hex");
+  fs.writeFileSync(
+    join(temp, archive + ".sha256"),
+    digest + "  " + archive + "\n",
+  );
+  for (const file of [archive, archive + ".sha256"]) {
+    fs.renameSync(join(temp, file), join(out, file));
+  }
+  console.log(`debug/dist/${archive}  ${revision}  ${digest}`);
+} finally {
+  fs.rmSync(temp, { recursive: true, force: true });
+}

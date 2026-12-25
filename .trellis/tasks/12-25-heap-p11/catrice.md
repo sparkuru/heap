@@ -69,3 +69,7 @@ Codex CLI gpt-6.3-astra low，均首轮 pass。输入不含缓存，推理已计
 | p11-coexist-review | 独立静态复核 | 23517 | 165414 | 959 | 15 |
 
 MA 以完整副本补足静态复核指出的团队历史和 Git 元数据取证范围。已 end，MA 快照未缓存输入 20896、缓存读 5070179、输出 4871（含推理 243）。
+
+## p11-close
+
+Codex MA，四单均显式 Codex gpt-6.3-astra low。p11-milestone-review 独立审查，p11-explicit-key 修复复现的上下文碰撞，p11-debug-cli 实现本地诊断，p11-offline-kit 实现离线打包。各一轮 review pass，MA 复验见 verification.md。已 end。账本汇总输入 4642527，缓存 4572215，未缓存 70312，输出 9314，推理 325。

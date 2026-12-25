@@ -1,0 +1,11 @@
+# Only explicitly reviewed handoff material belongs in Git.
+*
+!.gitignore
+!README.md
+!FEEDBACK.md
+!pack.mjs
+!pack.py
+!pack.sh
+!inbox/
+inbox/*
+!inbox/.gitkeep

@@ -3,12 +3,12 @@ engineering an engineering project like a heap management.
 
 forked from [mindfold-ai/Trellis](https://github.com/mindfold-ai/Trellis.git) v0.6.17.
 
-## Heap P1–P10
+## Heap P1–P11
 
 See the [milestone and acceptance record](.trellis/tasks/archive/2026-12/12-25-heap-close/HANDOFF.md)
-and [reusable project scenarios](PROJECT/README.md). Real host injection still
-needs verification. [P11](.trellis/tasks/12-25-heap-p11/prd.md) changes fresh
-Private installations. Use a disposable project while field acceptance is open.
+and [reusable project scenarios](PROJECT/README.md). For External Private, see the
+[P11 acceptance and known limits](.trellis/tasks/archive/2026-12/12-25-heap-p11/HANDOFF.md)
+and the [offline kit, walkthrough and diagnostic guide](debug/README.md).
 
 To use this checkout, run `pnpm install` and `pnpm build` at the repository root.
 Add `packages/cli/bin` to your PATH using its absolute path and use
@@ -118,7 +118,7 @@ still depends on reviewing the source and its provenance.
 
 Run `heap init` in the project root. A root `prd.md` stays in place. When Heap finds project evidence it records paths and recognized package scripts in `.heap/mainline.md`. It does not run those scripts. If multiple PRDs or package managers disagree, an optional `00-bootstrap-guidelines` task lists what to clarify. You can start other work immediately.
 
-### External Private (P11 preview)
+### External Private (P11)
 
 Run `heap init --private -u alice` in the business checkout. Keep the installed CLI available as `heap`. This uses the native workflow and bundled specs. It leaves project instructions and Git settings alone. Shared continues to use the local `.heap/` tree and project Git. See [legacy Private conversion](MIGRATION.md#legacy-private).
 
@@ -130,7 +130,7 @@ Run `heap probe` from a subdirectory to check the business root, knowledge root 
 
 Knowledge lives in `~/.heap/projects/<uuid>/knowledge` with no default remote. Back up this directory independently. Journal and archive operations normally create private commits. Review `heap history status`, `heap history log` and `heap history diff`. Record manual changes with `heap history commit -m "Review" spec`. After a failed commit, preserve pending files, resolve the reported cause and run `heap history retry`. Review `heap history restore HEAD~1 workflow.md` before repeating with `--apply`. Resolve overlapping edits first. Business HEAD metadata does not capture uncommitted source.
 
-On POSIX, use `heap integration install codex` or `heap integration install claude` for user hooks. Substitute `doctor`, `update` or `uninstall` for `install`. Keep CODEX_HOME and CLAUDE_CONFIG_DIR inside a user-owned HOME without group or other write access. Review approvals yourself. Installation does not demonstrate event delivery or model behavior. Set `HEAP_INTEGRATION_DISABLE=1` to suspend output. Start a new session when changing projects. Optional Bash or Zsh hints use `heap shell install --shell bash` and `heap shell uninstall --shell bash`. Custom ZDOTDIR is unsupported. See the [isolated acceptance exercise](PROJECT/EXTERNAL/README.md).
+On POSIX, use `heap integration install codex`, `heap integration install claude` or `heap integration install opencode` for user hooks. Substitute `doctor`, `update` or `uninstall` for `install`. Keep CODEX_HOME and CLAUDE_CONFIG_DIR inside a user-owned HOME without group or other write access. Review approvals yourself. Installation does not demonstrate event delivery or model behavior. Set `HEAP_INTEGRATION_DISABLE=1` to suspend output. Start a new session when changing projects. Optional Bash or Zsh hints use `heap shell install --shell bash` and `heap shell uninstall --shell bash`. Custom ZDOTDIR is unsupported. See the [isolated acceptance exercise](PROJECT/EXTERNAL/README.md).
 
 For Codex sessions that edit files, start at the registered business root with `codex -C /path/to/project`. On Linux, Codex CLI 0.180.0 in workspace-write mode can expose an empty read-only `.git` in a subdirectory. Heap stops discovery at that boundary. If a hook reports Private but a shell command reports unmanaged, check `heap probe` at the registered root before doing any work. Do not register the subdirectory again.
 

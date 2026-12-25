@@ -17,7 +17,7 @@
 
 ## 当前基线
 
-现有 `heap init --private` 在项目内写入 `.heap/.private` 等文件，使用 Git 本地排除规则并关闭日志、归档自动提交。见 [现有说明](../../../readme.md)、[预检](../../../packages/cli/src/utils/private-init.ts) 和 [提交策略](../../../packages/cli/src/templates/trellis/scripts/common/config.py)。P10 已验证迁移中共享历史、私人资料和可选平台配置需要分别处理。P8/P9 的宿主注入仍有实测缺口。
+现有 `heap init --private` 在项目内写入 `.heap/.private` 等文件，使用 Git 本地排除规则并关闭日志、归档自动提交。见 [现有说明](../../../../../readme.md)、[预检](../../../../../packages/cli/src/utils/private-init.ts) 和 [提交策略](../../../../../packages/cli/src/templates/trellis/scripts/common/config.py)。P10 已验证迁移中共享历史、私人资料和可选平台配置需要分别处理。P8/P9 的宿主注入仍有实测缺口。
 
 ## 需求与验收
 

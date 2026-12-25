@@ -1,3 +1,4 @@
+import { recordOnExit, runDebug } from "./debug.js";
 import { isRuntimeCommand, registerRuntimeCommands, runRuntime } from "./runtime.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -58,6 +59,7 @@ function checkForUpdates(cwd: string): void {
 
 // Route "heap help <group>" to the same help as "heap <group> --help".
 const argv = process.argv.slice(2);
+recordOnExit(argv);
 if (argv[0] === "help" && isRuntimeCommand(argv[1])) {
   argv.shift();
   argv.push("--help");
@@ -66,6 +68,7 @@ if (argv[0] === "help" && isRuntimeCommand(argv[1])) {
 // Check for updates at CLI startup (only if .heap exists)
 const cwd = process.cwd();
 if (
+  argv[0] !== "debug" &&
   argv[0] !== "migrate" &&
   !isRuntimeCommand(argv[0]) &&
   fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW))
@@ -407,6 +410,12 @@ program
       process.exit(1);
     }
   });
+
+program
+  .command("debug")
+  .description("Print local diagnostics as JSON (HEAP_DEBUG=1 records recent commands)")
+  .option("--clear", "Delete recorded command events")
+  .action(runDebug);
 
 registerRuntimeCommands(program, argv);
 registerChannelCommand(program);

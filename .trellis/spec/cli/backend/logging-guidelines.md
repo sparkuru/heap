@@ -264,3 +264,13 @@ console.log(
 // Coming soon feature
 console.log(chalk.yellow("Coming soon: update command"));
 ```
+
+## Opt-in local diagnostics
+
+- **Scope**. Node CLI only. The debug command must produce a single JSON document without update banners, prompts or network requests.
+- **Interface**. `HEAP_DEBUG=1 heap <command>` enables local exit recording. `heap debug` reads schema 1. `heap debug --clear` deletes recognized event files only.
+- **Contract**. Retain the latest 32 events per HOME under ~/.heap/debug. Store only time, durationMs, exitCode and allowlisted command and subcommand. Revalidate on read. Project, binding, tool and integration fields describe the current probe. buildId is optional.
+- **Failures**. Do not execute project scripts for diagnosis. Reject unsafe storage and links. Degrade unavailable probes to unknown or null. Preserve normal stdout, stderr and exit status. A failed clear must report failure.
+- **Cases**. Default execution and debug itself create no events. Unknown input must never be echoed. Manual export is the only handoff.
+- **Tests**. Cover opt-in, pruning, malformed files, permissions, links and clear in test/commands/debug.test.ts. Check the built package outside the repository with successful and failed commands.
+- **Example**. Store the pair `todo/add`. Never store the idea, raw argv, stderr, environment, absolute paths or session IDs.

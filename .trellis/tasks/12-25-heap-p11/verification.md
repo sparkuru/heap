@@ -135,3 +135,10 @@ MA 独立 python3 -m unittest -v test_ledger 7/7。A 仅预期 ledger.py 与 tes
 - PASS，src/server 中校验上下文、绑定、交接与日志，独立模拟指针 fresh 初始 false/no_task，显式读取交接后绑定。Team 改名 TeamMoved，relocate 后绑定保留。仅测试副本任务用 --skip-branch-validation 归档。独立历史 032db3d、488eca8、528a400 均记录真实业务 HEAD，未设私人远端。
 - PASS，首次初始化、重复初始化、归档、detach 四阶段与基线的 status、索引条目、HEAD、远端、业务文件散列、权限与 .git 文件散列逐项一致。另一用户 --no-local Clone 与原树一致，保留团队 .trellis，两个用户下均 unmanaged，无 .heap 或共享对象库。detach 后外置归档仍在，git fsck 通过。原 Luna 的 HEAD、索引条目、状态未变。
 - PASS，init-private.integration.test.ts 25 项，heap-root.integration.test.ts 13 项，pnpm build、CLI typecheck、改动 TypeScript 文件 ESLint。只改 init 入口，未改共享模块，未重复全套。真实副本只进行本机 CLI 验收，未向模型发送 Luna 内容。团队宿主与个人 Hook 同时运行时的行为未做实机验证。
+
+### 收尾审查与本地交付
+
+- 独立审查发现 Private 显式 TRELLIS_CONTEXT_ID 清洗碰撞。原构建 dev:1 与 dev_1 共享绑定，已复现。修复后全新现场分别显示 bound 和 unbound。原样合法键保留，清洗或截断过的原值使用独立摘要键。旧歧义指针无法推断归属，需要用户核对，不自动迁移。
+- pnpm build、lint、typecheck、test 串行成功。Core 344 通过、1 跳过（SQLite 无 Python 时的占位用例），CLI 2402 通过。隔离 HOME，Linux x64，Node 20.19.2，Python 3.13.5，Git 2.47.3。
+- GNU tar 离线包在仓库外校验 SHA-256、解包、对照 CLI dist、检查无悬空链接。实际 bin/heap 完成手册中的 Private 初始化、工作流、上下文、Todo、日志、历史、任务隔离及解绑。未绑定 current 预期返回 1。业务工作树保持干净。
+- heap debug 初始 events 为空。开启后 todo add 成功与 task start 失败分别记录 0 和 1，报告未出现测试参数、会话 ID 或路径，清理后再次导出为空。仅验证 Linux 本机包。分发物、测试现场和反馈文件不进 Git。
