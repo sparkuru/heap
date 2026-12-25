@@ -101,6 +101,47 @@ describe.skipIf(process.platform !== "linux")("explicit migration", () => {
     expect(fingerprintPath(root)).toEqual(before);
   }, 20000);
 
+  it("installs the P11 runtime on a legacy project and restores it exactly", () => {
+    const scripts = [
+      "common/identity_files.py",
+      "common/identity_registry.py",
+      "common/integration_config.py",
+      "common/integration_store.py",
+      "common/private_convert.py",
+      "common/private_history.py",
+      "common/private_history_git.py",
+      "common/private_runtime.py",
+      "common/project_identity.py",
+      "common/shell_integration.py",
+      "heap_history.py",
+      "heap_integration.py",
+      "heap_private_convert.py",
+      "heap_probe.py",
+      "heap_project.py",
+      "heap_shell.py",
+      "private_runtime_entry.py",
+    ];
+    const metadata = JSON.parse(read(receipt));
+    for (const script of scripts) {
+      const name = ".trellis/scripts/" + script;
+      fs.unlinkSync(file(name));
+      Reflect.deleteProperty(metadata.hashes, name);
+    }
+    put(receipt, JSON.stringify(metadata));
+    const before = fingerprintPath(root);
+    migrate();
+    const templates = localTemplates();
+    const { hashes } = JSON.parse(read(".heap/.template-hashes.json"));
+    for (const script of scripts) {
+      const name = ".heap/scripts/" + script;
+      const content = read(name);
+      expect(content).toBe(templates.get(".trellis/scripts/" + script));
+      expect(hashes[name]).toBe(computeHash(content));
+    }
+    migrate({ rollback: true });
+    expect(fingerprintPath(root)).toEqual(before);
+  });
+
   it("recovers a partially applied migration without replaying old scripts", () => {
     const before = fingerprintPath(root);
     const rename = fs.renameSync;

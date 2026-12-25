@@ -10,6 +10,7 @@ const groups = new Map([
   ["project", "Register, list, attach or detach private projects"],
   ["history", "Inspect or restore private knowledge history"],
   ["private-convert", "Convert a legacy private project"],
+  ["integration", "Manage user-level host integrations"],
   ["shell", "Manage shell integration"],
   ["context", "Read project and session context"],
   ["developer", "Initialize a developer identity"],

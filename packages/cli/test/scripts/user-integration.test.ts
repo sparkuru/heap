@@ -1,0 +1,440 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, expect, it } from "vitest";
+
+const entry = path.resolve("src/templates/trellis/scripts/heap.py");
+let home: string, cwd: string;
+let env: NodeJS.ProcessEnv;
+
+function run(args: string[], input = "") {
+  return spawnSync("python3", ["-IS", entry, "--distribution", ...args], {
+    cwd,
+    env,
+    input,
+    encoding: "utf8",
+  });
+}
+
+function heap(...args: string[]) {
+  const result = run(args);
+  expect(result.status, result.stderr).toBe(0);
+  return result.stdout.trim();
+}
+
+beforeEach(() => {
+  home = fs.mkdtempSync("/tmp/heap hooks-");
+  cwd = path.join(home, "project");
+  fs.mkdirSync(cwd);
+  env = { HOME: home, PATH: "/usr/bin:/bin", CODEX_THREAD_ID: "native" };
+  heap("project", "register");
+});
+
+afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+
+for (const [host, variable, file] of [
+  ["codex", "CODEX_HOME", "hooks.json"],
+  ["claude", "CLAUDE_CONFIG_DIR", "settings.json"],
+]) {
+  it(`preserves ${host} settings and executes the installed command`, () => {
+    const dir = path.join(home, "user config");
+    env[variable] = dir;
+    fs.mkdirSync(dir, { mode: 0o700 });
+    const config = path.join(dir, file);
+    const original =
+      '{"mine":true, "hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo hello"}]}]}}\r\n';
+    fs.writeFileSync(config, original, { mode: 0o640 });
+    const manage = (action: string) =>
+      JSON.parse(heap("integration", action, host));
+    manage("install");
+    const installed = fs.readFileSync(config, "utf8");
+    manage("update");
+    manage("install");
+    expect(manage("doctor")).toMatchObject({
+      installed: true,
+      approval: "unknown",
+      triggered: "unknown",
+      model_received: "unknown",
+      followed: "unknown",
+    });
+    expect(fs.readFileSync(config, "utf8")).toBe(installed);
+    expect(fs.statSync(config).mode & 0o777).toBe(0o640);
+    const hooks = JSON.parse(installed).hooks;
+    for (const [event, source] of [
+      ["SessionStart", "startup"],
+      ["SessionStart", "compact"],
+      ["SessionStart", "resume"],
+      ["UserPromptSubmit", ""],
+      ["SubagentStart", ""],
+    ]) {
+      const command = hooks[event][0].hooks[0].command;
+      expect(command).toMatch(
+        /^\/.* -IS .*heap.py --distribution integration hook /,
+      );
+      const result = spawnSync("/bin/sh", ["-c", command], {
+        cwd: home,
+        env,
+        encoding: "utf8",
+        input: JSON.stringify({
+          cwd,
+          source,
+          session_id: "native",
+          hook_event_name: event,
+          prompt: "SECRET",
+        }),
+      });
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).not.toContain("SECRET");
+      if (event === "SubagentStart") {
+        expect(result.stdout).toContain("Do not claim its task");
+        expect(result.stdout).not.toContain("heap task list");
+      } else {
+        expect(result.stdout).toMatch(
+          /heap workflow.*heap context.*heap task list/,
+        );
+        expect(result.stdout).toMatch(/candidates.*ask.*end the turn/i);
+        expect(result.stdout).toMatch(
+          /explicit selection.*heap continue --task.*heap task start/,
+        );
+        expect(result.stdout).toMatch(/new task.*no prior handoff/i);
+        expect(result.stdout).toContain("ordinary requests");
+        expect(result.stdout).toMatch(/\.heap.*private storage.*other sessions/);
+      }
+      expect(JSON.parse(result.stdout).hookSpecificOutput).toMatchObject({
+        hookEventName: event,
+        additionalContext: expect.stringContaining("phase=no_task"),
+      });
+    }
+    fs.writeFileSync(
+      config,
+      installed.replace("integration hook", "integration edited"),
+    );
+    expect(run(["integration", "uninstall", host]).status).toBe(1);
+    expect(fs.readFileSync(config, "utf8")).toContain("integration edited");
+    fs.writeFileSync(config, installed);
+    manage("uninstall");
+    manage("uninstall");
+    expect(fs.readFileSync(config, "utf8")).toBe(original);
+    expect(fs.readdirSync(dir)).toEqual([file]);
+  }, 15000);
+}
+
+it("preserves JSONC and rejects links and unsafe template destinations", () => {
+  const template = path.join(home, "template.json");
+  const config = path.join(home, ".demo", "hooks.json");
+  fs.writeFileSync(template, "", { mode: 0o600 });
+  const spec = {
+    host: "demo",
+    config: ".demo/hooks.json",
+    events: ["SessionStart", "UserPromptSubmit"],
+    merge: "hooks",
+  };
+  for (const change of [
+    { config: "../hooks.json" },
+    { command: "touch BAD" },
+    { host: "codex" },
+  ]) {
+    fs.writeFileSync(template, JSON.stringify({ ...spec, ...change }));
+    expect(run(["integration", "register", template]).status).toBe(1);
+  }
+  fs.writeFileSync(template, JSON.stringify(spec));
+  heap("integration", "register", template);
+  heap("integration", "register", template);
+  fs.mkdirSync(path.dirname(config), { mode: 0o700 });
+  fs.symlinkSync(template, config);
+  expect(run(["integration", "install", "demo"]).status).toBe(1);
+  fs.unlinkSync(config);
+  const original = '{ // keep\n "key": 1, /* mine */ }';
+  fs.writeFileSync(config, original, { mode: 0o600 });
+  heap("integration", "install", "demo");
+  expect(fs.readFileSync(config, "utf8")).toContain("SessionStart");
+  for (const hook_event_name of spec.events) {
+    const result = run(
+      ["integration", "hook", "demo"],
+      JSON.stringify({ cwd, session_id: "native", hook_event_name }),
+    );
+    expect(result.stdout).toContain(
+      hook_event_name === "SessionStart" ? "ask before" : "Recheck heap context",
+    );
+    expect(result.stdout).not.toContain("heap task list");
+  }
+  heap("integration", "uninstall", "demo");
+  expect(fs.readFileSync(config, "utf8")).toBe(original);
+});
+
+it("rejects foreign directories and disabled hooks without state or code execution", () => {
+  heap("integration", "install", "codex");
+  const event = (dir: string) => {
+    const result = run(
+      ["integration", "hook", "codex"],
+      JSON.stringify({
+        cwd: dir,
+        session_id: "native",
+        hook_event_name: "SessionStart",
+      }),
+    );
+    expect([result.status, result.stdout, result.stderr]).toEqual([0, "", ""]);
+  };
+  const other = path.join(home, "other");
+  fs.mkdirSync(other);
+  fs.writeFileSync(path.join(other, "json.py"), "open('BAD','w')");
+  event(other);
+  fs.mkdirSync(path.join(other, ".heap"));
+  event(other);
+  expect(fs.readdirSync(other)).toEqual([".heap", "json.py"]);
+  env.HEAP_INTEGRATION_DISABLE = "1";
+  event(cwd);
+  expect(fs.readdirSync(cwd)).toEqual([]);
+});
+
+it("isolates the current session and excludes private task text", () => {
+  heap("init-private", "tester");
+  heap("integration", "install", "codex");
+  const task = heap("task", "create", "SECRET", "--description", "PRIVATE");
+  heap("task", "start", task, "--allow-empty-context");
+  const event = (session_id: string) =>
+    run(
+      ["integration", "hook", "codex"],
+      JSON.stringify({
+        cwd,
+        session_id,
+        hook_event_name: "UserPromptSubmit",
+      }),
+    ).stdout;
+  const bound = event("native");
+  expect(bound).toContain("bound=true");
+  expect(bound).toContain("Recheck heap context before changes");
+  expect(bound).not.toMatch(/SECRET|PRIVATE|heap task list/);
+  expect(event("other")).toContain("bound=false");
+}, 15000);
+
+it("restores the original config when the ownership receipt cannot be written", () => {
+  const receipts = path.join(home, ".heap", "integrations");
+  fs.mkdirSync(receipts, { mode: 0o500 });
+  const config = path.join(home, ".codex", "hooks.json");
+  fs.mkdirSync(path.dirname(config), { mode: 0o700 });
+  fs.writeFileSync(config, '{ "before": true }', { mode: 0o640 });
+  expect(run(["integration", "install", "codex"]).status).toBe(1);
+  expect(fs.readFileSync(config, "utf8")).toBe('{ "before": true }');
+  expect(fs.statSync(config).mode & 0o777).toBe(0o640);
+  expect(fs.readdirSync(receipts)).toEqual([]);
+});
+
+it("manages user hooks from another directory and after the last detach", () => {
+  const registered = cwd;
+  heap("integration", "install", "codex");
+  cwd = path.join(home, "other");
+  fs.mkdirSync(cwd);
+  heap("integration", "uninstall", "codex");
+  heap("integration", "install", "codex");
+  const other = cwd;
+  cwd = registered;
+  heap("project", "detach");
+  cwd = other;
+  heap("integration", "uninstall", "codex");
+  expect(fs.existsSync(path.join(home, ".codex", "hooks.json"))).toBe(false);
+  heap("integration", "install", "claude");
+  heap("integration", "update", "claude");
+  heap("integration", "uninstall", "claude");
+  expect(fs.readdirSync(other)).toEqual([]);
+  expect(fs.readdirSync(registered)).toEqual([]);
+});
+
+it("rejects other registered roots, Git trees, escapes and conflicting identities", () => {
+  const registered = cwd;
+  fs.chmodSync(registered, 0o700);
+  cwd = path.join(home, "plain");
+  fs.mkdirSync(cwd, { mode: 0o700 });
+  const git = path.join(home, "repo");
+  fs.mkdirSync(git, { mode: 0o700 });
+  fs.mkdirSync(path.join(git, ".git"));
+  for (const root of [
+    registered,
+    git,
+    cwd,
+    home + "/../" + path.basename(home),
+  ]) {
+    env.CODEX_HOME = root + "/.codex";
+    expect(run(["integration", "install", "codex"]).status).toBe(1);
+    expect(fs.existsSync(env.CODEX_HOME)).toBe(false);
+  }
+  delete env.CODEX_HOME;
+  cwd = registered;
+  fs.mkdirSync(path.join(cwd, ".heap"));
+  expect(run(["integration", "install", "codex"]).status).toBe(1);
+  expect(fs.existsSync(path.join(home, ".codex"))).toBe(false);
+});
+
+function opencode(action: string) {
+  return JSON.parse(heap("integration", action, "opencode"));
+}
+
+it("owns only its OpenCode plugin and refuses foreign edits", () => {
+  env.XDG_CONFIG_HOME = path.join(home, "config dir");
+  const root = path.join(env.XDG_CONFIG_HOME, "opencode");
+  const plugins = path.join(root, "plugins");
+  fs.mkdirSync(plugins, { recursive: true, mode: 0o700 });
+  const other = path.join(plugins, "other.js");
+  const config = path.join(root, "opencode.jsonc");
+  fs.writeFileSync(config, "// keep\n{}");
+  fs.writeFileSync(other, "mine");
+  const file = opencode("doctor").config;
+  expect(path.dirname(file)).toBe(plugins);
+  fs.writeFileSync(file, "foreign");
+  expect(run(["integration", "install", "opencode"]).status).toBe(1);
+  expect(fs.readFileSync(file, "utf8")).toBe("foreign");
+  fs.unlinkSync(file);
+  opencode("install");
+  const source = fs.readFileSync(file, "utf8");
+  opencode("install");
+  opencode("update");
+  expect(opencode("doctor")).toMatchObject({ installed: true, current: true });
+  expect(fs.readFileSync(file, "utf8")).toBe(source);
+  fs.appendFileSync(file, "// edited");
+  for (const action of ["update", "doctor", "uninstall"]) {
+    expect(run(["integration", action, "opencode"]).status).toBe(1);
+  }
+  expect(fs.readFileSync(file, "utf8")).toBe(source + "// edited");
+  fs.writeFileSync(file, source);
+  opencode("uninstall");
+  opencode("uninstall");
+  expect(fs.readdirSync(plugins)).toEqual(["other.js"]);
+  expect(fs.readFileSync(other, "utf8")).toBe("mine");
+  expect(fs.readFileSync(config, "utf8")).toBe("// keep\n{}");
+});
+
+it("rolls back the OpenCode plugin on receipt failure", () => {
+  const file = opencode("doctor").config;
+  fs.mkdirSync(path.join(home, ".heap", "integrations"), { mode: 0o500 });
+  expect(run(["integration", "install", "opencode"]).status).toBe(1);
+  expect(fs.existsSync(file)).toBe(false);
+});
+
+it("uses OpenCode v2 request slots and native shell session pointers", () => {
+  heap("init-private", "tester");
+  const task = heap("task", "create", "SECRET", "--description", "PRIVATE");
+  const file = opencode("install").config;
+  const src = fs.readFileSync(file, "utf8");
+  expect(src).toContain(entry);
+  const plugin =
+    "data:text/javascript;base64," + Buffer.from(src).toString("base64");
+  const script = `
+    const hooks = {};
+    const domain = {hook(name, fn) {hooks[name] = fn}};
+    await (await import(${JSON.stringify(plugin)})).default.setup({
+      location: {directory: process.argv[1]}, session: domain, tool: domain
+    });
+    const [, , sessionID, agent] = process.argv;
+    const original = {role: "user", content: "hello"};
+    const messages = [original];
+    await hooks.context({messages, sessionID, agent});
+    await hooks.context({messages, sessionID, agent});
+    const input = {command: "heap task current"};
+    await hooks["execute.before"]({tool: "shell", input, sessionID, agent});
+    (await import("node:fs")).writeFileSync(1, JSON.stringify({original, messages, input}));
+  `;
+  const turn = (session: string, dir = cwd, agent = "build") => {
+    const result = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", script, dir, session, agent],
+      {
+        cwd: home,
+        env,
+        encoding: "utf8",
+      },
+    );
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+    expect(result.stdout).not.toMatch(/SECRET|PRIVATE/);
+    const { original, messages, input } = JSON.parse(result.stdout);
+    expect(original.content).toBe("hello");
+    const parts = messages[0].content;
+    if (Array.isArray(parts)) expect(parts).toHaveLength(2);
+    return {
+      text: typeof parts === "string" ? parts : parts[0].text,
+      command: input.command,
+    };
+  };
+  const shell = (command: string, status = 0) => {
+    const result = spawnSync(
+      "/bin/sh",
+      [
+        "-c",
+        command.replace("heap task", 'python3 -IS "$1" --distribution task'),
+        "sh",
+        entry,
+        task,
+      ],
+      {
+        cwd,
+        env,
+        encoding: "utf8",
+      },
+    );
+    expect(result.status, result.stderr).toBe(status);
+    return result.stdout;
+  };
+  env.TRELLIS_CONTEXT_ID = "outer";
+  const first = turn("ses_A");
+  expect(first.command).toBe(
+    "export TRELLIS_CONTEXT_ID='opencode_ses_A'; heap task current",
+  );
+  expect(first.text).toMatch(
+    /bound=false.*heap workflow.*heap context.*candidate.*handoff/,
+  );
+  shell(first.command.replace("current", 'start "$2" --allow-empty-context'));
+  expect(turn("ses_A").text).toContain("bound=true");
+  expect(shell(first.command).trim()).toBe(task);
+  const second = turn("ses_B");
+  expect(second.text).toContain("bound=false");
+  expect(shell(second.command, 1)).toBe("");
+  const silent = { text: "hello", command: "heap task current" };
+  for (const agent of [
+    "trellis-implement",
+    "project/trellis-check",
+    " org:trellis-research ",
+  ]) {
+    const child = turn("ses_child", cwd, agent);
+    expect(child.text).toBe("hello");
+    expect(child.command).toContain("opencode_ses_child");
+  }
+  expect(turn("ses_A", cwd, "trellis-check-extra").text).toContain(
+    "bound=true",
+  );
+  for (const [key, value] of [
+    ["HEAP_INTEGRATION_DISABLE", "1"],
+    ["TRELLIS_DISABLE_HOOKS", "1"],
+    ["TRELLIS_HOOKS", "0"],
+    ["OPENCODE_NON_INTERACTIVE", "1"],
+  ]) {
+    env[key] = value;
+    expect(opencode("doctor")).toMatchObject({
+      disabled: true,
+      disabled_by: [key],
+    });
+    expect(turn("ses_A")).toEqual(silent);
+    Reflect.deleteProperty(env, key);
+  }
+  expect(opencode("doctor")).toMatchObject({
+    disabled: false,
+    disabled_by: [],
+  });
+  for (const id of ["other", "ses_", "ses_A';", "ses_" + "a".repeat(148)]) {
+    expect(turn(id)).toEqual(silent);
+  }
+  for (const invalid of ["", "relative"]) {
+    env.HOME = invalid;
+    expect(turn("ses_A")).toEqual(silent);
+    expect(run(["integration", "doctor", "opencode"]).status).toBe(1);
+  }
+  delete env.HOME;
+  expect(turn("ses_A")).toEqual(silent);
+  env.HOME = home;
+  const other = path.join(home, "other");
+  fs.mkdirSync(other);
+  expect(turn("ses_A", other)).toEqual(silent);
+  fs.mkdirSync(path.join(other, ".heap"));
+  expect(turn("ses_A", other)).toEqual(silent);
+  fs.mkdirSync(path.join(cwd, ".heap"));
+  expect(turn("ses_A")).toEqual(silent);
+}, 30000);
