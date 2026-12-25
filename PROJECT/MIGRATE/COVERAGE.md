@@ -34,7 +34,8 @@ launcher with only python3 and git on PATH.
 | Preservation | Compare historical JSONL, workspace note, spec, task PRD and script mode. Active JSONL changes only the file reference. Full pointers move and identity stays local. Missing Codex files in the tracked clone produce a diagnostic without recreation. |
 | Recovery and Private | Full rollback twice returns 0 and restores the original tree. A separate synthetic marker checks distribution suppression and rollback only. |
 | Manual policy simulation | In tracked-only, reopen exact parents and ignore their children again. Allow only the three paths below. Verify unrelated siblings remain ignored. Repeat migration before staging must return 0. |
-| Independent reader | Stage named old paths, mapped targets, runtime and scoped external changes. Commit, clone with --no-local, check history, spec and absence of local state. Initialize a fresh identity, start the existing task, read current, write continuation.md and read JSON context offline. |
+| Indexed launcher | Stage the reviewed paths with core.filemode=false. Require 100644 despite a locally executable launcher, migration exit 2 and an unchanged index. Commit and clone with --no-local. Direct execution must exit 126. Change only the indexed mode to 100755, verify the same blob, recheck for 0 and commit. |
+| Independent reader | Clone the repaired commit with --no-local, check history, spec and absence of local state. Run the launcher directly for --version and task list. Initialize a fresh identity, start the existing task, read current, write continuation.md and read JSON context offline. |
 
 The only new exceptions for files are
 `.heap/tasks/archive/2025-01/01-01-demo/check.jsonl`,

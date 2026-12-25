@@ -263,9 +263,10 @@ function reportApplied(tx: Transaction): void {
       files,
       (name) => {
         try {
-          return inspect(path.join(tx.root, name))?.isFile() === true;
+          const entry = inspect(path.join(tx.root, name));
+          return entry?.isFile() ? entry.mode : undefined;
         } catch {
-          return false;
+          return undefined;
         }
       },
     )

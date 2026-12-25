@@ -25,7 +25,7 @@ Review any reported custom files and check paths in local hooks, CI, project-spe
 | --- | --- |
 | 0 | No blocking issue detected. Read warnings. Visible untracked files can still be absent from a clone. Private projects skip distribution and legacy path diagnostics. |
 | 1 | The command failed. Check the error and transaction state before retrying. See recovery below for interrupted writes. |
-| 2 | Migration applied. A previously indexed file or required runtime file is missing or ignored at its destination. Repair distribution and recheck. |
+| 2 | Migration applied. A previously indexed file or required runtime file is missing or ignored at its destination. An invalid runtime index entry also blocks distribution. Repair and recheck. |
 
 An `unknown` warning alone permits 0. For unknown Git distribution, check repository access and ignore rules, then retry in a clean process without the reported Git overrides. An unknown pre-migration index baseline stays unknown on retry. Compare against an independent pre-migration index record to identify previously tracked files.
 
@@ -37,8 +37,10 @@ Review reported file and line numbers for current instructions using old paths. 
 
 1. Compare `git status --short` and `git ls-files -- .trellis/` with the intended move. Reports show only sample paths. Check each ignored archive file or launcher separately with `git check-ignore -v -- <path>`, for example `.heap/tasks/archive/<month>/<task>/task.json` or `.heap/bin/heap`. Also check `.heap/bin/heap.cmd`. Restore missing files from a trusted backup and narrow ignore rules only for intended paths.
 2. Review workspace counts locally. Check each previously tracked journal individually and keep personal material local unless explicitly approved. Keep identities, session pointers and local runtime state private. If preparing a change, stage only individually reviewed exact paths, including corresponding old deletions. Never force or bulk stage. Review `git diff --cached --name-status`.
-3. Rerun `heap migrate` from the same checkout and account. An applied transaction rechecks current files and Git rules against its saved baseline. Without that transaction an existing `.heap/` returns immediately. Recheck visible untracked files even after 0.
-4. Once a reviewed revision is available, use `git clone --no-local <local-repository> <fresh-directory>`. Copy no local state. Inspect the clone's tracked archive, launchers, specs and active task context. Review scripts before running `python3 .heap/scripts/task.py list` offline with Python 3.9+ and Git. Confirm a fresh session can follow the task references without the original checkout.
+3. Inspect `git ls-files --stage -- .heap`. Every required script, runtime manifest, launcher and `.heap/.gitattributes` needs a regular stage-0 entry for delivery. Resolve conflicts and replace links, gitlinks or obstructing ancestors with reviewed files and directories. Both 100644 and 100755 work for regular files including `heap.cmd`, but `.heap/bin/heap` requires **100755**. A visible file without an index entry is pending and alone permits 0. An absent entry gives no assurance about the next clone.
+4. With `core.filemode=false`, a locally executable launcher may be indexed as 100644. Review both `git diff -- .heap/bin/heap` and `git diff --cached -- .heap/bin/heap`. Only for a trusted, conflict-free 100644 entry with identical working content, run `git update-index --chmod=+x -- .heap/bin/heap`. Confirm the same blob ID and mode 100755. If only the working copy lacks execute permission, check local permissions separately. Migration never changes the index.
+5. Rerun `heap migrate` from the same checkout and account. An applied transaction rechecks current files and Git rules against its saved baseline. Without that transaction an existing `.heap/` returns immediately. Recheck visible untracked files even after 0.
+6. Once a reviewed revision is available, use `git clone --no-local <local-repository> <fresh-directory>`. Copy no local state. Inspect the clone's tracked archive, launchers, specs and active task context. Review scripts before running `./.heap/bin/heap --version` and `./.heap/bin/heap task list` offline with Python 3.9+ and Git. Confirm a fresh session can follow the task references without the original checkout.
 
 ## Undo or recover
 

@@ -195,9 +195,29 @@ def share():
     additions += [*LAUNCHERS, ".heap/scripts/runtime.json", ".heap/.gitattributes"]
     external = git("diff", "--name-only", "--", ".gitignore", "AGENTS.md", ".agents/skills/")
     paths = sorted(set(old + new + additions + external.splitlines()))
+    git("config", "--local", "core.filemode", "false")
     git("--literal-pathspecs", "add", "--", *paths)
     git("diff", "--cached", "--name-status")
-    git("commit", "-qm", "Reviewed synthetic migration")
+    launcher = LAUNCHERS[0]
+    staged = git("ls-files", "--stage", "-z", "--", launcher)
+    require(staged.startswith("100644 ") and os.access(launcher, os.X_OK),
+            "expected executable worktree and non-executable index")
+    output = migrate(2)
+    require(all(s in output for s in (launcher, "100644", "100755", "git update-index --chmod=+x")),
+            "missing mode diagnostic")
+    git("commit", "-qm", "Synthetic migration with incorrect launcher mode")
+    git("clone", "-q", "--no-local", ".", base / "broken")
+    os.chdir(base / "broken")
+    require(Path(launcher).is_file() and not os.access(launcher, os.X_OK),
+            "broken clone did not reproduce mode loss")
+    run("/bin/sh", "-c", "./.heap/bin/heap --version", code=126)
+    os.chdir(base / "tracked")
+    git("update-index", "--chmod=+x", "--", launcher)
+    require(git("ls-files", "--stage", "-z", "--", launcher) == "100755" + staged[6:]
+            and git("diff", "--cached", "--name-only", "-z") == launcher + "\0",
+            "repair must change only the launcher mode")
+    migrate()
+    git("commit", "-qm", "Restore launcher execute bit")
     git("clone", "-q", "--no-local", ".", base / "reader")
     os.chdir(base / "reader")
     require(not Path(".trellis").exists(), "legacy files distributed")
@@ -215,6 +235,8 @@ def share():
     env.update(PATH=str(tools), CODEX_THREAD_ID="p10-reader")
     env.pop("NODE_OPTIONS")
     entry = "./.heap/bin/heap"
+    run(entry, "--version")
+    require(task in run(entry, "task", "list"), "offline task list unavailable")
     run(entry, "developer", "reader")
     active = ".heap/tasks/" + task
     run(entry, "task", "start", active)

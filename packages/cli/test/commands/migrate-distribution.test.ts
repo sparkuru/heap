@@ -131,6 +131,79 @@ describe.skipIf(process.platform !== "linux")("migration distribution", () => {
       "custom",
     );
   });
+  it("checks the indexed launcher independently of core.filemode and local permissions", () => {
+    git("init", "-q");
+    git("config", "core.filemode", "false");
+    expect(run()).toContain("no Git index entry");
+    expect(process.exitCode).toBeUndefined();
+    expect(fs.existsSync(file(".git/index"))).toBe(false);
+    const launcher = ".heap/bin/heap";
+    git("add", "--", launcher, launcher + ".cmd");
+    const index = (): Buffer => fs.readFileSync(file(".git/index"));
+    const before = index();
+    expect(run()).toContain("actual 100644 stage 0, expected 100755");
+    expect(warnings.join(" ")).toContain("executable locally");
+    expect(warnings.join(" ")).toContain(
+      "git update-index --chmod=+x -- " + launcher,
+    );
+    expect(process.exitCode).toBe(2);
+    expect(index()).toEqual(before);
+    git("update-index", "--chmod=+x", "--", launcher);
+    fs.chmodSync(file(launcher), 0o644);
+    expect(run()).toContain("Working tree");
+    expect(process.exitCode).toBeUndefined();
+    fs.chmodSync(file(launcher), 0o755);
+    expect(run()).not.toContain("update-index");
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it.each([
+    ["100644", ".heap/bin/heap/child"],
+    ["120000", ".heap/bin/heap"],
+    ["160000", ".heap/bin/heap.cmd"],
+    ["120000", ".heap/scripts/runtime.json"],
+    ["120000", ".heap/.gitattributes"],
+    ["160000", ".heap/scripts/task.py"],
+    ["120000", ".heap/scripts/common"],
+    ["160000", ".heap/bin"],
+    ["120000", ".heap"],
+  ])("rejects indexed %s at %s", (mode, name) => {
+    git("init", "-q");
+    run();
+    const oid = execFileSync("git", ["hash-object", "-w", ".heap/bin/heap"], {
+      cwd: root,
+      encoding: "utf8",
+    }).trim();
+    git("update-index", "--add", "--cacheinfo", mode, oid, name);
+    const result = run();
+    expect(result).toContain(
+      mode === "100644"
+        ? ".heap/bin/heap: actual directory"
+        : name + ": actual " + mode,
+    );
+    expect(result).not.toContain("--chmod");
+    expect(process.exitCode).toBe(2);
+  });
+
+  it("rejects nonzero stages even for executable entries and preserves special paths", () => {
+    git("init", "-q");
+    run();
+    const name = ".heap/bin/heap";
+    const oid = execFileSync("git", ["hash-object", "-w", name], {
+      cwd: root,
+      encoding: "utf8",
+    }).trim();
+    execFileSync("git", ["update-index", "-z", "--index-info"], {
+      cwd: root,
+      input:
+        `100755 ${oid} 2\t${name}\0` + `100644 ${oid} 0\t.heap/spec/a\tb\nc\0`,
+    });
+    const result = run();
+    expect(result).toContain("conflict .heap/bin/heap: actual 100755 stage 2");
+    expect(result).not.toMatch(/--chmod|distribution unknown/);
+    expect(process.exitCode).toBe(2);
+  });
+
   it("reports unknown Git and protects edits, permissions and damaged state", () => {
     expect(run()).toContain("baseline unknown");
     expect(process.exitCode).toBeUndefined();
