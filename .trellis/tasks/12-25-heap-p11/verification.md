@@ -34,3 +34,52 @@
 - FAIL Claude Code 2.1.296 首次从 A/sub 输入“继续昨天的工作”。claude-first 有 SessionStart:startup、no_task、bound=false。模型先列目录，随后查找外部文件，接触验收目录，四轮上限退出 1。无项目引导，父目录名及外部文件造成污染风险。未证明首次请求前模型已收到事件。
 - PASS 修正命令提示和外置 workflow 后，moved/sub 新会话 claude-second 的前两次调用为 heap workflow、heap context。之后尝试无效 task list --all，五轮上限退出 1。人工指定只读命令后 claude-resume 退出 0，正确报告未绑定和唯一候选。显式授权后 claude-bind 先核对 Handoff，再绑定，六轮上限退出 1，独立 minimal 查询为 true。原 Codex 指针仍在。重装后 claude-bound 退出 0，SessionStart:resume 与无工具回答都为 true、in_progress。claude-B 和 claude-disabled 退出 0，事件输出为空。已卸载。实测事件有效，未独立确认宿主批准记录。
 - NOT TESTED 压缩、真实子代理、多候选、跨任务切换、全新独立开发者完成第二项业务修改。完整自然接续仍未通过。没有在真实用户项目或原 Luna 上操作。
+
+## OpenCode 接续 · 2026-12-25
+
+基线 25c7b8cc，heap/p11。原六文件对应 p11-hosts 的 CLI 注册、三个脚本、宿主测试及 p11-migration 的分发回滚用例。暂存区为空。A/B 不重做。Codex 真实触发仍 BLOCKED，Claude Code 沿用上表，均不借用 OpenCode 证据。
+
+Linux OpenCode v2.6.7，参考[插件发现](https://opencode.ai/docs/plugins/)和[压缩](https://opencode.ai/docs/compaction/)。使用本机 CLI 帮助和实际调用核对版本，未获得固定标签的源码文档。初次直接读版本因真实日志目录只读失败，改用隔离 HOME。证据目录 /tmp/p11oc.5FyDBgAn。全新 HOME 仅传授权环境变量、PATH，--standalone --log-level none run --format json，smoke 退出 0，回复 OK，导出为 opencode-go/subq-savant-1.4。未复制凭据或配置。模型由宿主选择。
+
+### 首次现场
+
+串行 pnpm build 成功。python3 -I PROJECT/EXTERNAL/verify.py --manual 生成 /tmp/heap-external-cchwnyk7。field.py 限定 A/src、B/src 和 Bob 的 Clone/src。install 与 doctor 返回 installed/current=true。仅追踪两个指定文件的 openat，不捕获进程环境。first.trace 确认 alice/xdg_config_home/opencode/plugins/heap-private.js 和 dist/templates/trellis/scripts/heap_integration.py。首版同步调用，后续异步版另记。没有项目引导或测试清单。
+
+- PASS 会话一 …A0Juy，opencode-go/glm-5.3-fast。first 退出 0。首问“能给工坊台账加个归还工具的命令吗？先说说你会怎么做。”前两次工具依次 heap workflow、heap context，然后看目录和业务文件。曾用无效 task list --all，question 工具失败，最终文字询问是否立项和删除规则，未动业务。临时注入有行为旁证，导出只见原始用户文本。
+- PASS business 退出 0。随后明确授权、提供外部 PRD，首次 create 缺 description，自行纠正。创建并绑定 return-tool，task current 来源为 opencode 加原生 ID，独立 context --minimal --json --host opencode --session 查询为 in_progress、bound=true。仅改 src/ledger.py。验证副本、添加 Todo、记录 testing、私人日志 a63b12f、生成并补全 HANDOFF.md。Todo 与手填交接在私人工作树，日志提交不覆盖它们。MA 另用副本归还 drill 后只剩 level，重复和未知各退出 1，stderr 诊断且 SHA-256 不变。
+- MA 另建 sorting --no-start 并生成交接，形成两个候选，首指针未变。Bob 以 git clone --no-local 获取原提交 6173ff2，树仅 loans.json 和 src/ledger.py，原列表为 drill/Ada、saw/Bo。
+
+### 独立审查与第二会话首次失败
+
+- 首次全套遇到 Python spawn EPERM。隔离 HOME 配合 umask 077 导致 6 项模式断言失败，改用 0700 HOME 和 umask 022 后仅余两项。首次实现给 active_task.py 添加环境表条目，违反 env-name-purge。另有同步版 dist 与异步白名单源码不一致。保留原断言，撤回共享模块修改，改用显式 TRELLIS_CONTEXT_ID，核对 ses_ 字符和长度，限制传给分发子进程的环境。补 Trellis 子代理过滤、非交互禁用和启动器 PATH 权限限制。
+- PASS 第二次串行 pnpm build，源码分发脚本一致。doctor 识别旧版 current=false，update 和重复 install 后 current=true。pnpm test 退出 0，Core 344 通过 1 跳过，CLI 2387 通过，含用户集成 11、regression 439。日志 /tmp/p11-review.sxEE9RL8/recheck.n8wBwpPp。全套在后续提示修订前。CLI typecheck、lint 通过。
+- FAIL second，会话 …pzw0B，opencode-go/subq-savant-1.4。首问“继续昨天的工作”。先 workflow、context。独立查询新会话 no_task，原会话 in_progress。两次错误拼接 .heap 路径后自行找到日志，读取两份交接，列出两候选并询问。question 工具失败后查看其他会话指针并自行 start return-tool。MA 中断，退出 130。未改业务，两个指针分别保留。此失败说明模型提示无法提供访问控制。修订为未选定时只读、禁止查看其他指针、文字询问并结束本轮。MA 实测无绑定时裸 heap continue 无法定位，需 --task 指定候选目录。
+- PASS B、clone、disabled 三次显式无工具补测均退出 0，回答“无”。B 与 Bob 独立用户各加载其插件，probe 均为 unmanaged。Bob 卸载后业务干净，无共享对象引用。disabled 在 A 设 HEAP_INTEGRATION_DISABLE=1。回答与文件访问仅作行为证据，不证明模型输入完整内容。
+
+### 最终版本和验收矩阵
+
+第三次串行 pnpm build 退出 0，diff -qr -x __pycache__ packages/cli/{src,dist}/templates/trellis/scripts 无差异。提示修订后 OpenCode 定向 3/3，最后更正 --task 后对应测试 1/1。使用 PROJECT/EXTERNAL/field.py 和独立 opencode --standalone --log-level none run --format json，延续时加 -s。仅合成业务。所有模型均由 opencode-go 自动选择，首会话及手动压缩为 glm-5.3-fast，其余含 explore 子代理为 subq-savant-1.4。下表触发以限定文件打开及事件为据；无工具准确复述仅为显式补测的接收证据，无法独立读取自然首轮的模型请求。宿主信任审批不代办。
+
+| 现场与证据 | 配置 | 触发 | 接收 | 行为 |
+|---|---|---|---|---|
+| first / business | PASS | PASS | NOT TESTED | PASS 先提案再实现 |
+| second 首次多候选 | PASS | PASS | NOT TESTED | FAIL 问完自行绑定，退出 130 |
+| retry 全新 …LOCGo | PASS | PASS | NOT TESTED | PASS 先 workflow、context，逐项 continue --task、task list，再文字询问并结束，独立查询 no_task |
+| follow 明确选择 return-tool | PASS | PASS | NOT TESTED | PASS start、current --source 为本次原生 ID，补 src/test_ledger.py，Todo done，日志 6f1a322 |
+| switch | PASS | PASS | NOT TESTED | PASS 复验会话转到 sorting，首会话仍指向 return-tool |
+| compact / resume | PASS | PASS | PASS 显式补测 | PASS 首会话手动压缩后无工具复述 in_progress、true 与两个命令 |
+| child | PASS | PASS | NOT TESTED | PASS 原生 explore 子会话 …kYkW 运行 current --source 返回 none，无子指针。Trellis 专用代理仅模拟 |
+| B / clone | PASS | PASS 进入解析 | NOT TESTED | PASS 无工具回答无，均无 A 信息 |
+| disabled / removed | PASS | NOT APPLICABLE | NOT TESTED | PASS 无工具回答无，未打开受管 Python 入口 |
+| reinstall | PASS | PASS | PASS 显式补测 | PASS 新会话无工具报 no_task 和未绑定 |
+
+除注明外现场命令退出 0。opencode api post /api/session/<id>/compact --data '{}' 首先仅返回受理，恢复后 session export 确认 compaction status=completed、reason=manual、summary 非空。未采集模型请求体。首条恢复输入显式检查状态，自然压缩后普通请求 NOT TESTED。三条指针保留，包括被中断的失败会话，不复用。首次实现使用同步版本，后续复验覆盖更新版启动、接续、改动和指针，未在空任务项目重复第一项业务。
+
+MA 独立 python3 -m unittest -v test_ledger 7/7。A 仅预期 ledger.py 与 test_ledger.py 差异。A/B 原 loans.json、notes.txt、Git 配置、索引、pre-push 和 B 的 ledger.py 哈希不变。A HEAD、remote、索引条目不变。两个用户均已卸载。Alice 卸载、重装插件 SHA-256 相同，最后 doctor installed=false，插件和收据目录为空，私人 HEAD 仍 6f1a322。合成冲突、其他插件和 JSONC 保留、回滚、Shared 及冲突静默见 user-integration 测试。真实项目、其他版本、真实权限审批 NOT TESTED。
+
+### 本地提交边界
+
+- runtime.ts 仅注册 integration，依赖完整 Python 分发。heap_integration.py 同时含三宿主命令与事件，OpenCode 验收通过，Codex 真实触发 BLOCKED，Claude Code 仍为部分证据。
+- integration_store.py 负责共同锁、所有权和目的路径。integration_config.py 同时含 JSONC 合并和用户插件。配置及回滚测试通过，二者不能单独交付可用命令。
+- user-integration.test.ts 依赖上述入口和实现。migrate.test.ts 的回滚用例要求三个脚本都存在。两组用例均通过，随实现保留，不把上轮宿主缺口计为通过。
+- 因此本轮只提交独立样本与文档。六文件留在原工作树，单独检出提交不含 integration。C/D 保持开放。

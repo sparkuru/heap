@@ -76,3 +76,5 @@ heap history restore <revision>
 ```
 
 探测、历史、注册和诊断的具体参数在实现前核对现有 CLI，避免与已有 Fork、Session、Continue 命令混淆。
+
+OpenCode 使用独立用户插件和可信分发入口，按实际工作目录与原生会话解析。仅 Private 提供最小临时上下文，命令沿用同一指针。禁用或冲突时静默。
