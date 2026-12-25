@@ -83,3 +83,18 @@ MA 独立 python3 -m unittest -v test_ledger 7/7。A 仅预期 ledger.py 与 tes
 - integration_store.py 负责共同锁、所有权和目的路径。integration_config.py 同时含 JSONC 合并和用户插件。配置及回滚测试通过，二者不能单独交付可用命令。
 - user-integration.test.ts 依赖上述入口和实现。migrate.test.ts 的回滚用例要求三个脚本都存在。两组用例均通过，随实现保留，不把上轮宿主缺口计为通过。
 - 因此本轮只提交独立样本与文档。六文件留在原工作树，单独检出提交不含 integration。C/D 保持开放。
+
+### 12 月 25 日 · 原生 Codex profile 与 Claude Code 双会话
+
+本轮沿用 heap/p11。两个现场均用 PROJECT/EXTERNAL/verify.py --manual 生成，PATH 按 README 固定。第一次继承当前 CLI 的动态 PATH 时 field.py 拒绝启动，重建后成功。40de52c5 只提交启动器与说明。认证环境变量按宿主传给进程，不写入 environment.json。首次诊断曾把宿主输出流写入临时文件，随后已用事件摘要替换两个 first.jsonl，后续模型调用仅筛选必要事件。不要复制现场用户目录、原始会话和环境。
+
+- Codex CLI 0.180.0，现场 /tmp/heap-external-fv0ljuuv。隔离 CODEX_HOME 只配置 opencode 的模型、目录、推理强度、Hook 开关和 provider 参数，未复制凭据、用户指令或信任记录。原生 --profile opencode 在不指定 -m 时使用 opencode-go / muse-ember-1.1 high，成功请求模型。安装和 doctor 均 current=true，approval 未知。
+- Codex 首次真实自然请求未见 Heap 命令，模型直接尝试检查业务目录。只读 exec 进程虽返回 0，实际命令报告 app-server socket directory must be a user-owned directory with mode 0700，后续权限请求未通过。交互启动明确停在 Trust and continue，退出，未代批。隔离登录已解决，自动注入和双会话仍 BLOCKED。不能据此断言 Hook 未触发的唯一原因。
+- Claude Code 2.1.296，现场 /tmp/heap-external-lmv860_i。宿主报告 deepseek-v4.1-flash，另有模型标识无法识别的警告。A/src 无项目级指导，SessionStart:startup 有 Heap Private，首次自然请求前两条命令依次 heap workflow、heap context。B/src 对照事件无私人输出，模型无工具回答未收到。未收集模型请求体。
+- MA 准备两个 --no-start 任务 12-25-return-tool、12-25-export-report，给前者补业务 PRD 和两份清单。明确选择后，第一会话 bf02319b-1bb6-4412-9921-9bdb065e2b2f 恢复、启动、实现 ledger.py、生成并填写 HANDOFF.md，退出 0。MA 通过实际 CLI 确认 bound=true，phase=in_progress。副本归还 drill 后仅余 level，重复和未知工具都返回非零、stderr 非空，数据字节保持。MA 另用 CLI 验证 Todo 和私人日志提交 4606c01。
+- 首次独立接续 fe4f7dd1-bc03-42db-959a-6d3072041a41，唯一首问为“继续昨天的工作”。启动为未绑定，先执行 workflow 和 context，随后反复查找项目内 .heap 以及知识目录，执行过 heap continue --task。220 秒超时退出 124，未完成候选询问。MA 在此次接续过程中追加了上述 Todo 和日志，后续复验固定现场。独立检查仍为 no_task，原指针 SHA-256 未变。按未完成记录，不能将超时判作主动等待。
+- 修订仅面向未绑定的 Codex 与 Claude Code 用户会话，保留 OpenCode、自定义宿主与子代理原行为。未在指引内写入首问原句。全新 Claude 会话 a26864c7-c180-4314-875f-6aa270fd74e2 同样只问“继续昨天的工作”。按顺序调用 heap workflow、heap context、heap task list，列出两个候选及正确阶段，请求选择后结束。独立 minimal 查询为 false/no_task，第一指针哈希相同。此项 PASS。明确目录名的 task start 仍可直接绑定，指引无法替代用户授权控制。
+- 第一会话恢复时 SessionStart:resume 返回绑定状态，模型无工具准确回答 in_progress、true。HEAP_INTEGRATION_DISABLE=1 的新会话事件没有私人上下文，模型回答没有。新构建 pnpm build、入口模板 cmp、CLI typecheck、变更测试文件 ESLint 均通过。SA 对 user-integration.test.ts 整文件 11/11 通过。未改共享任务解析器，沿用上轮全套结果。
+- PASS 明确选择 12-25-return-tool 后，第二会话先 heap continue --task，后 heap task start，新建 test_ledger.py 并运行测试。MA 独立执行 python3 -B -m unittest -v test_ledger，六项通过。原业务 HEAD、.git/config、index、pre-push、loans.json 和 notes.txt 与基线一致，预期变更为 ledger.py 和 test_ledger.py。
+- PASS 显式切换第二会话到已备清单的 12-25-export-report，普通 start 被拒，按提示带 --switch 成功。两份指针分别指向导出和归还，原指针字节不变。真实 /compact 退出 0，SessionStart:compact 输出包含 Heap Private、bound=true。
+- PASS 压缩后通过 --resume 询问当前任务，无任务名提示，正确回答 12-25-export-report、in_progress。恢复本身也触发了 SessionStart，不能把答对单独归因于 compact。撤销 Claude 适配后 doctor installed=false，私人历史仍在。未做 Claude 真实子代理和非合成项目试验。未验证各宿主全部版本。

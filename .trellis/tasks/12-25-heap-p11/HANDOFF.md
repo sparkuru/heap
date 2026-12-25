@@ -15,3 +15,15 @@
 OpenCode 双会话自然接续首次失败，修订后全新会话先问再做，实际切换、压缩恢复、探索子代理隔离与卸载通过。提示不能保证强制授权。真实用户目录未安装。证据 /tmp/p11oc.5FyDBgAn、/tmp/heap-external-cchwnyk7 和 /tmp/p11-review.sxEE9RL8。不要复制其中的用户目录。后续仍须独立解决 Codex 登录与审批，Claude Code 完整接续也未通过。不得用 OpenCode 替代。真实业务副本需另获授权。保留全部任务和历史，不归档、不并入 main。
 
 隔离启动器和说明已提交为 5ca54f04。真实验收所需的 CLI 改动仍在工作树。
+
+## 最新接续 · Codex profile 和 Claude Code
+
+Claude Code 合成双会话接续、询问候选、显式切换、手动压缩恢复通过，已撤销临时 Claude 适配。首次超时与复验见 verification.md。未测试 Claude 原生子代理。OpenCode 保留上轮结论。启动器已提交 40de52c5。六个宿主文件仍在 heap/p11 工作树，本轮修订了 heap_integration.py 的未绑定提示及 user-integration.test.ts。仅源码临时备份 /tmp/heap-p11-host-src.mTDRWm6h/host.tar 已对照六文件，不能替代提交。不要重置工作树。
+
+Codex 无需另行登录。临时现场已安装，等待本人检查项目与 Hook 信任。仓库根目录执行
+
+```sh
+PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin" python3 -I PROJECT/EXTERNAL/field.py /tmp/heap-external-fv0ljuuv A/src -- codex --profile opencode
+```
+
+本人核对 /hooks 后退出，不提前输入业务消息。后续先确认真实触发和命令执行权限，首轮 read-only exec 另报 socket 目录错误，不能仅凭批准推断修复。不要更改真实配置、放宽沙箱或继承宿主会话。现场失效时按 README 重建并重新核查权限。保留 C/D，待真实 Codex 验收后再处理六文件及任务归档。
