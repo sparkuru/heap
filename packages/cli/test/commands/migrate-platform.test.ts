@@ -73,6 +73,18 @@ describe("migration of optional platform templates", () => {
     );
   });
 
+  it("protects existing or previously receipted P11 scripts", () => {
+    const { files, hashes, plan } = fixture();
+    const name = ".trellis/scripts/common/identity_files.py";
+    files.set(name, "local edit");
+    expect(plan).toThrow("Customized runtime file " + name);
+    files.delete(name);
+    expect(plan).toThrow("Missing managed file " + name);
+    Reflect.deleteProperty(hashes, name);
+    files.set(name, "local script");
+    expect(plan).toThrow("Untracked script " + name);
+  });
+
   it.each([".trellis/scripts/task.py", ".trellis/workflow.md", "AGENTS.md"])(
     "still refuses missing core file %s",
     (name) => {

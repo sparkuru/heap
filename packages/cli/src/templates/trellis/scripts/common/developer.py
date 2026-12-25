@@ -10,6 +10,8 @@ Provides:
 
 from __future__ import annotations
 
+from . import private_runtime as private
+
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -53,8 +55,8 @@ def init_developer(name: str, repo_root: Path | None = None) -> bool:
     if repo_root is None:
         repo_root = get_repo_root()
 
-    dev_file = repo_root / DIR_WORKFLOW / FILE_DEVELOPER
-    workspace_dir = repo_root / DIR_WORKFLOW / DIR_WORKSPACE / name
+    dev_file = private.developer_file(repo_root)
+    workspace_dir = private.knowledge(repo_root) / DIR_WORKSPACE / name
 
     # Create .developer file
     initialized_at = datetime.now().isoformat()

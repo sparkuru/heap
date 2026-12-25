@@ -11,6 +11,8 @@ Provides:
 
 from __future__ import annotations
 
+from . import private_runtime as private
+
 from pathlib import Path
 
 from .config import _is_true_config_value, get_default_package, get_packages, get_spec_scope
@@ -46,7 +48,7 @@ def _get_active_task_package(repo_root: Path) -> str | None:
     current = get_current_task(repo_root)
     if not current:
         return None
-    ct = load_task(repo_root / current)
+    ct = load_task(private.reference(repo_root, current))
     return ct.package if ct and ct.package else None
 
 
@@ -100,7 +102,7 @@ def get_packages_info(repo_root: Path) -> list[dict]:
         return []
 
     default_pkg = get_default_package(repo_root)
-    spec_dir = repo_root / DIR_WORKFLOW / DIR_SPEC
+    spec_dir = private.knowledge(repo_root) / DIR_SPEC
     result = []
 
     for pkg_name, pkg_config in packages.items():
@@ -124,7 +126,7 @@ def get_packages_info(repo_root: Path) -> list[dict]:
 
 def get_packages_section(repo_root: Path) -> str:
     """Build the PACKAGES section for text output."""
-    spec_dir = repo_root / DIR_WORKFLOW / DIR_SPEC
+    spec_dir = private.knowledge(repo_root) / DIR_SPEC
     pkg_info = get_packages_info(repo_root)
 
     lines: list[str] = []
@@ -163,7 +165,7 @@ def get_context_packages_text(repo_root: Path | None = None) -> str:
     lines: list[str] = []
 
     if not pkg_info:
-        spec_dir = repo_root / DIR_WORKFLOW / DIR_SPEC
+        spec_dir = private.knowledge(repo_root) / DIR_SPEC
         lines.append("Single-repo project (no packages configured)")
         lines.append("")
         layers = _scan_spec_layers(spec_dir)
@@ -201,7 +203,7 @@ def get_context_packages_text(repo_root: Path | None = None) -> str:
         lines.append("")
 
     # Also show shared guides
-    guides_dir = repo_root / DIR_WORKFLOW / DIR_SPEC / "guides"
+    guides_dir = private.knowledge(repo_root) / DIR_SPEC / "guides"
     if guides_dir.is_dir():
         lines.append("### Shared Guides (always included)")
         lines.append(f"Path: {DIR_WORKFLOW}/spec/guides/index.md")
@@ -218,7 +220,7 @@ def get_context_packages_json(repo_root: Path | None = None) -> dict:
     pkg_info = get_packages_info(repo_root)
 
     if not pkg_info:
-        spec_dir = repo_root / DIR_WORKFLOW / DIR_SPEC
+        spec_dir = private.knowledge(repo_root) / DIR_SPEC
         layers = _scan_spec_layers(spec_dir)
         return {
             "mode": "single-repo",

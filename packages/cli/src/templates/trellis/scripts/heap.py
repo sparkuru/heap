@@ -172,7 +172,7 @@ def dispatch(group: str, args: list[str]) -> int:
                 or any(c in args[0] for c in "/\\:\r\n\0")):
             print("Usage: heap developer NAME (one directory name)", file=sys.stderr)
             return 2
-    module = LEGACY.get(group, "heap_" + group)
+    module = LEGACY.get(group, "heap_" + group.replace("-", "_"))
     if not (SCRIPTS / f"{module}.py").is_file():
         raise ValueError(f"Missing {module}.py. Restore the matching Heap runtime.")
     sys.argv = [f"heap {group}", *args]
@@ -197,20 +197,63 @@ def main(argv: list[str]) -> int:
         print(VERSION)
         return 0
     group, *args = argv
+    if distribution and group in ("probe", "project", "integration", "shell",
+                                   "history", "private-convert", "init-private", "init-check"):
+        sys.dont_write_bytecode = True
+        sys.path.insert(0, str(SCRIPTS))
+        isolate_distribution(Path.cwd())
+        if group == "init-private":
+            from private_runtime_entry import initialize
+            return initialize(args)
+        if group == "init-check":
+            from common.project_identity import probe
+            status = probe().status
+            if status not in ("shared", "legacy-private", "unmanaged"):
+                raise ValueError(f"Cannot initialize Shared here ({status}). Check heap probe.")
+            return 0
+        return dispatch(group, args)
     if group not in (*LEGACY, *MODULES, "workflow"):
         print(f"Unknown Heap command: {group}. See heap --help.", file=sys.stderr)
         return 2
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(SCRIPTS))
-    if distribution and len(args) == 1 and args[0] in HELP_FLAGS:
-        root = Path.cwd()
+    if distribution:
+        from common.project_identity import checked_write, probe
+        from common import private_runtime as private
+
+        project = probe()
+        root = project.business_root or Path.cwd()
+        isolate_distribution(root)
+        if group == "context" and "--minimal" in args:
+            from private_runtime_entry import minimal
+            return minimal(args)
+        if args in (["--help"], ["-h"]):
+            return dispatch(group, args)
+        if project.status == "private":
+            if group == "workflow" and not args:
+                from common.identity_files import inspect_path, require
+
+                workflow = project.knowledge_root / "workflow.md"
+                require(inspect_path(workflow, directory=False))
+                content = workflow.read_bytes()
+                require(probe() == project)
+                sys.stdout.buffer.write(content)
+                return 0
+            if group not in (*LEGACY, "todo", "handoff", "continue"):
+                raise ValueError(f"{group} requires a project-local Heap workspace")
+            with checked_write(project):
+                private.bind(project)
+                private.check_tree(project.knowledge_root)
+                private.check_tree(project.state_root)
+                if not project.knowledge_root.is_dir() or not project.state_root.is_dir():
+                    raise ValueError("Run heap init --private to initialize this copy")
+                os.chdir(root)
+                return dispatch(group, args)
+        if project.status not in ("shared", "legacy-private"):
+            raise ValueError(f"No .heap project found ({project.status}). Check heap probe.")
+        check_distribution_version(root)
     else:
         root = project_root()
-    if distribution:
-        if args not in (["--help"], ["-h"]):
-            check_distribution_version(root)
-        isolate_distribution(root)
-    else:
         try:
             verify_project(root)
         except (ValueError, OSError, RecursionError, RuntimeError) as exc:

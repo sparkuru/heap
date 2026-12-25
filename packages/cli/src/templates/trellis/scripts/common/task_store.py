@@ -17,6 +17,8 @@ Provides:
 
 from __future__ import annotations
 
+from . import private_runtime as private
+
 import argparse
 import re
 import sys
@@ -154,7 +156,7 @@ def _find_archived_task_by_dir_name(tasks_dir: Path, dir_name: str) -> Path | No
 def _repo_relative_path(path: Path, repo_root: Path) -> str:
     """Format a path relative to the repo root when possible."""
     try:
-        return path.relative_to(repo_root).as_posix()
+        return private.logical(path, repo_root).as_posix()
     except ValueError:
         return str(path)
 
@@ -855,7 +857,7 @@ def cmd_create(args: argparse.Namespace) -> int:
                 # case (see comment above) — stay silent, not a failure.
                 if context_key:
                     try:
-                        rel_dir = task_dir.relative_to(repo_root).as_posix()
+                        rel_dir = private.logical(task_dir, repo_root).as_posix()
                     except ValueError:
                         rel_dir = str(task_dir)
                     try:
@@ -914,7 +916,7 @@ def cmd_create(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
     print(
-        f"  - Review planning steps: ./{DIR_WORKFLOW}/bin/heap context --mode phase --task {dir_name}",
+        f"  - Review planning steps: {'heap' if private.identity else './.heap/bin/heap'} context --mode phase --task {dir_name}",
         file=sys.stderr,
     )
     print("", file=sys.stderr)
@@ -1124,7 +1126,7 @@ def _plan_reported_refs(
         r"(?<![0-9A-Za-z_-])" + re.escape(old_name) + r"(?![0-9A-Za-z_-])"
     )
     hits: list[tuple[Path, int]] = []
-    trellis_dir = repo_root / DIR_WORKFLOW
+    trellis_dir = private.knowledge(repo_root)
     sessions_dir = _runtime_sessions_dir(repo_root)
     if not trellis_dir.is_dir():
         return hits
@@ -1668,7 +1670,7 @@ def cmd_archive(args: argparse.Namespace) -> int:
         print(colored(f"Archived: {dir_name} -> archive/{year_month}/", Colors.GREEN), file=sys.stderr)
 
         # Non-development deliverables do not require a Git checkout.
-        if mode == "development" and not getattr(args, "no_commit", False):
+        if (private.identity or mode == "development") and not getattr(args, "no_commit", False):
             if not _auto_commit_archive(
                 dir_name,
                 repo_root,
@@ -1727,6 +1729,14 @@ def _auto_commit_archive(
             "[OK] session_auto_commit: false — skipping git stage/commit.",
             file=sys.stderr,
         )
+        return True
+
+    if private.identity:
+        if archived_task_dir is None:
+            raise ValueError("Missing private archive destination")
+        paths = [f"tasks/{task_name}", archived_task_dir.relative_to(private.knowledge(repo_root)).as_posix()]
+        paths.extend(f"tasks/{child}/task.json" for child in modified_children or [])
+        private.commit(paths, f"Archive {task_name}")
         return True
 
     problem = worktree_problem(repo_root)

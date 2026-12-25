@@ -1,0 +1,165 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { init } from "../../src/commands/init.js";
+
+const entry = path.resolve("src/templates/trellis/scripts/heap.py");
+let tmp: string, cwd: string;
+
+beforeEach(() => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), "heap-private-"));
+  cwd = path.join(tmp, "business");
+  fs.mkdirSync(cwd);
+  vi.stubEnv("HOME", tmp);
+  vi.stubEnv("USERPROFILE", tmp);
+  vi.stubEnv("TRELLIS_CONTEXT_ID", undefined);
+  vi.stubEnv("DSH_SESSION_ID", undefined);
+  vi.stubEnv("CLAUDE_CODE_SESSION_ID", undefined);
+  vi.stubEnv("CODEX_THREAD_ID", "native");
+  vi.spyOn(process, "cwd").mockReturnValue(cwd);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+function run(...args: string[]) {
+  return spawnSync("python3", ["-IS", entry, "--distribution", ...args], {
+    cwd,
+    encoding: "utf8",
+  });
+}
+
+function heap(...args: string[]) {
+  const result = run(...args);
+  expect(result.status, result.stderr + result.stdout).toBe(0);
+  return result.stdout.trim();
+}
+
+function minimal(id: string) {
+  return JSON.parse(
+    heap("context", "--minimal", "--json", "--host", "codex", "--session", id),
+  );
+}
+
+it("keeps business Git unchanged and scopes private history and native sessions", async () => {
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd, encoding: "utf8" });
+  git("init", "-q");
+  git("remote", "add", "origin", "https://example.invalid/test");
+  const file = path.join(cwd, "prd.md");
+  fs.writeFileSync(file, "base");
+  git("add", ".");
+  git(
+    "-c",
+    "user.name=T",
+    "-c",
+    "user.email=t@example.invalid",
+    "commit",
+    "-qm",
+    "base",
+  );
+  fs.writeFileSync(file, "staged");
+  git("add", ".");
+  fs.writeFileSync(file, "dirty");
+  fs.writeFileSync(path.join(cwd, "AGENTS.md"), "mine");
+  const snapshot = () => [
+    git("rev-parse", "HEAD"),
+    git("remote", "-v"),
+    git("status", "--porcelain=v2"),
+    ...[".git/index", ".git/info/exclude", "prd.md", "AGENTS.md"].map((f) =>
+      fs.readFileSync(path.join(cwd, f)),
+    ),
+    fs.readdirSync(cwd),
+  ];
+  const before = snapshot();
+  await init({ private: true, user: "tester", codex: true });
+  await expect(init({ yes: true })).rejects.toThrow("Shared");
+  const { knowledge_root: knowledge, state_root: state } = JSON.parse(
+    heap("probe"),
+  );
+  expect(fs.existsSync(path.join(state, ".developer"))).toBe(true);
+  expect(fs.existsSync(path.join(knowledge, "spec/backend/index.md"))).toBe(
+    true,
+  );
+  expect(heap("context", "--mode", "phase")).toContain("Phase");
+  expect(fs.readFileSync(path.join(knowledge, "workflow.md"), "utf8")).toContain(
+    "heap context --mode packages",
+  );
+  const task = heap(
+    "task",
+    "create",
+    "secret",
+    "--description",
+    "private work",
+  );
+  heap("task", "start", task, "--allow-empty-context");
+  expect(minimal("native")).toEqual({
+    status: "private",
+    phase: "in_progress",
+    bound: true,
+  });
+  expect(minimal("fresh")).toEqual({
+    status: "private",
+    phase: "no_task",
+    bound: false,
+  });
+  heap("todo", "add", "other");
+  heap("handoff");
+  expect(heap("continue")).toContain("secret");
+  const older = path.join(knowledge, "workspace/tester/journal-0.md");
+  fs.writeFileSync(older, "unrelated draft");
+  heap("session", "--title", "record");
+  heap("task", "archive", task, "--skip-branch-validation");
+  expect(minimal("native").bound).toBe(false);
+  const history = heap("history", "log");
+  expect(history.match(/Business-HEAD:/g)).toHaveLength(3);
+  expect(history).toContain(git("rev-parse", "HEAD").trim());
+  expect(heap("history", "status")).toMatch(/^\?\? todo\//);
+  expect(heap("history", "status")).toContain("?? workspace/tester/journal-0.md");
+  expect(snapshot()).toEqual(before);
+}, 20000);
+
+it("keeps unknown directories read-only and rejects links and pending history failures", async () => {
+  fs.writeFileSync(path.join(cwd, "sitecustomize.py"), "raise SystemExit(77)");
+  expect(minimal("new").status).toBe("unmanaged");
+  expect(fs.existsSync(path.join(tmp, ".heap"))).toBe(false);
+  await init({ private: true });
+  const { knowledge_root: knowledge } = JSON.parse(heap("probe"));
+  const lock = path.join(knowledge, ".git/index.lock");
+  fs.writeFileSync(lock, "");
+  expect(run("session", "--title", "pending").status).toBe(1);
+  fs.unlinkSync(lock);
+  heap("history", "retry");
+  expect(heap("history", "log")).toContain("record journal");
+  fs.symlinkSync(cwd, path.join(knowledge, "tasks", "linked"), "junction");
+  expect(run("task", "create", "unsafe", "--description", "test").status).toBe(
+    1,
+  );
+  expect(fs.readdirSync(cwd)).toEqual(["sitecustomize.py"]);
+}, 15000);
+
+it("prints only the external workflow from a nested directory and refuses links", async () => {
+  await init({ private: true });
+  const knowledge = JSON.parse(heap("probe")).knowledge_root;
+  const workflow = path.join(knowledge, "workflow.md");
+  const nested = path.join(cwd, "nested");
+  fs.mkdirSync(nested);
+  cwd = nested;
+  const content = "# Custom workflow\n\n私有流程\n";
+  fs.writeFileSync(workflow, content);
+  const before = heap("history", "status");
+  const result = run("workflow");
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout).toBe(content);
+  expect(heap("history", "status")).toBe(before);
+  expect(fs.readdirSync(cwd)).toEqual([]);
+  fs.unlinkSync(workflow);
+  fs.symlinkSync(path.join(knowledge, "spec/backend/index.md"), workflow);
+  const linked = run("workflow");
+  expect(linked.status).toBe(1);
+  expect(linked.stdout).toBe("");
+}, 15000);

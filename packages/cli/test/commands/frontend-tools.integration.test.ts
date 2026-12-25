@@ -1,15 +1,19 @@
 import fs from "node:fs";
+import { protectPrivateOutputs } from "../../src/configurators/private.js";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { init } from "../../src/commands/init.js";
 
-let root: string;
+let root: string, home: string;
 const file = (name: string) => path.join(root, name);
 const read = (name: string) => fs.readFileSync(file(name), "utf8");
 const guide = ".heap/frontend-tools.md";
 const setup = { coreOnly: true, yes: true };
 beforeEach(() => {
+  home = fs.mkdtempSync(path.join(os.tmpdir(), "frontend-home-"));
+  vi.stubEnv("HOME", home);
+  vi.stubEnv("USERPROFILE", home);
   root = fs.mkdtempSync(path.join(os.tmpdir(), "heap-frontend-"));
   vi.spyOn(process, "cwd").mockReturnValue(root);
   vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -27,6 +31,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+  fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -37,6 +42,15 @@ it.each(["", " ", "gstack,", "playwright,unknown", "constructor", "../gstack"])(
       init({ ...setup, private: true, frontendTools }),
     ).rejects.toThrow("--frontend-tools");
     expect(fs.readdirSync(root)).toEqual([]);
+    expect(fs.existsSync(path.join(home, ".heap"))).toBe(false);
+
+    protectPrivateOutputs(root, []);
+    const marker = read(".heap/.private");
+    await expect(
+      init({ ...setup, private: true, frontendTools }),
+    ).rejects.toThrow("Invalid --frontend-tools");
+    expect(fs.readdirSync(file(".heap"))).toEqual([".private"]);
+    expect(read(".heap/.private")).toBe(marker);
   },
 );
 
@@ -90,7 +104,16 @@ it("uses local declarations and skill paths without executing scripts or exposin
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it("preserves private protection on fresh and repeated init", async () => {
+it("rejects local guidance before registering a new external Private project", async () => {
+  await expect(
+    init({ ...setup, private: true, frontendTools: "playwright" }),
+  ).rejects.toThrow("--frontend-tools");
+  expect(fs.readdirSync(root)).toEqual([]);
+  expect(fs.existsSync(path.join(home, ".heap"))).toBe(false);
+});
+
+it("preserves legacy private protection on first setup and repeated init", async () => {
+  protectPrivateOutputs(root, []);
   await init({ ...setup, private: true, frontendTools: "playwright" });
   const marker = read(".heap/.private");
   expect(read(guide)).toContain("playwright");
@@ -98,12 +121,22 @@ it("preserves private protection on fresh and repeated init", async () => {
   expect(read(".heap/.private")).toBe(marker);
 });
 
-it("does not publish before a private conflict is rejected", async () => {
+it("rejects existing user files before publishing the first legacy private plan", () => {
+  fs.writeFileSync(file("AGENTS.md"), "mine");
+  expect(() => protectPrivateOutputs(root, ["AGENTS.md"])).toThrow(/Existing user files/);
+  expect(fs.existsSync(file(".heap"))).toBe(false);
+  expect(read("AGENTS.md")).toBe("mine");
+});
+
+it("does not publish before a legacy private conflict is rejected", async () => {
+  protectPrivateOutputs(root, []);
+  const marker = read(".heap/.private");
   fs.writeFileSync(file("AGENTS.md"), "mine");
   await expect(
     init({ ...setup, private: true, frontendTools: "gstack" }),
   ).rejects.toThrow(/Existing user files/);
-  expect(fs.existsSync(file(".heap"))).toBe(false);
+  expect(fs.readdirSync(file(".heap"))).toEqual([".private"]);
+  expect(read(".heap/.private")).toBe(marker);
 });
 
 it.each(["root", "dangling", "hard"])(

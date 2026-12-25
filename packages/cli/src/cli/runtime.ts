@@ -6,6 +6,15 @@ import { fileURLToPath } from "node:url";
 import type { Command } from "commander";
 
 const groups = new Map([
+  ["probe", "Inspect project identity as JSON without writing"],
+  ["project", "Register, list, attach or detach private projects"],
+  ["history", "Inspect or restore private knowledge history"],
+  ["private-convert", "Convert a legacy private project"],
+  ["shell", "Manage shell integration"],
+  ["context", "Read project and session context"],
+  ["developer", "Initialize a developer identity"],
+  ["session", "Record a session"],
+  ["journal", "Record a session"],
   ["task", "Manage project tasks"],
   ["todo", "Review project ideas"],
   ["handoff", "Prepare a task handoff"],
@@ -39,7 +48,32 @@ function findPython(): string | undefined {
   return undefined;
 }
 
-function runRuntime(group: string, args: string[]): number {
+export function initializeRuntime(
+  cwd: string,
+  external: boolean,
+  user?: string,
+): void {
+  const python = findPython();
+  if (!python) throw new Error("Heap requires Python 3.9+ (python3 on PATH).");
+  const result = spawnSync(
+    python,
+    [
+      "-IS",
+      entry,
+      "--distribution",
+      external ? "init-private" : "init-check",
+      ...(user === undefined ? [] : [user]),
+    ],
+    { cwd, encoding: "utf8" },
+  );
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error(result.stderr.trim() || "Cannot initialize Heap");
+  }
+  if (external) console.log(result.stdout.trim());
+}
+
+export function runRuntime(group: string, args: string[]): number {
   if (!fs.statSync(entry, { throwIfNoEntry: false })?.isFile()) {
     console.error(`Missing installed runtime ${entry}. Reinstall Heap.`);
     return 1;

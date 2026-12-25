@@ -1,4 +1,4 @@
-import { isRuntimeCommand, registerRuntimeCommands } from "./runtime.js";
+import { isRuntimeCommand, registerRuntimeCommands, runRuntime } from "./runtime.js";
 import fs from "node:fs";
 import path from "node:path";
 import chalk from "chalk";
@@ -99,7 +99,7 @@ program
     (value: string, previous?: string) =>
       previous === undefined ? value : `${previous},${value}`,
   )
-  .option("--private", "Keep Heap files local and disable automatic commits")
+  .option("--private", "Store knowledge and Git history under ~/.heap without installing host files")
   .option("--core-only", "Initialize shared framework files without a built-in platform")
   .option(
     "--with-statusline",
@@ -337,6 +337,11 @@ program
   )
   .action(async (options: Record<string, unknown>) => {
     try {
+      // Keep the Shared template picker and all explicit operations intact.
+      if (argv.length === 1 && !fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW))) {
+        process.exitCode = runRuntime("workflow", []);
+        return;
+      }
       await runWorkflowCommand({
         template: options.template as string | undefined,
         marketplace: options.marketplace as string | undefined,

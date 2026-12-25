@@ -37,10 +37,16 @@ def _exists(path: Path) -> bool:
 
 
 def _inbox(create: bool = False) -> Path | None:
+    # Todo also runs standalone without the installed package.
+    external = None
+    if os.environ.get("HEAP_DISTRIBUTION") == "1":
+        from common.private_runtime import identity
+        if identity:
+            external = identity.knowledge_root
     cwd = Path.cwd()
     for root in (cwd, *cwd.parents):
-        heap = root / ".heap"
-        if _exists(root / ".trellis"):
+        heap = external or root / ".heap"
+        if not external and _exists(root / ".trellis"):
             raise ValueError(
                 "Legacy or ambiguous project root. Resolve .trellis before using todo."
             )

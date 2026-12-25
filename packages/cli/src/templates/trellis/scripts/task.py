@@ -25,6 +25,8 @@ Usage:
 
 from __future__ import annotations
 
+from common import private_runtime as private
+
 import argparse
 import json
 import shlex
@@ -205,6 +207,9 @@ def _has_project_hooks(repo_root: Path) -> bool:
 
 
 def _print_context_hint(repo_root: Path, task_dir: str) -> None:
+    if private.identity:
+        print(f"Manual context: heap task list-context {shlex.quote(task_dir)}")
+        return
     message = (
         "Project hook configuration detected."
         if _has_project_hooks(repo_root)
@@ -276,7 +281,7 @@ def cmd_start(args: argparse.Namespace) -> int:
     # resolved root), so an unresolved repo_root would mismatch under a
     # symlink (e.g. /tmp on macOS) and reject a perfectly normal task.
     try:
-        task_dir = full_path.relative_to(repo_root.resolve()).as_posix()
+        task_dir = private.logical(full_path, repo_root.resolve()).as_posix()
     except ValueError:
         # resolve_task_dir already refused everything outside the repo, so
         # this is unreachable in practice. Refuse rather than fall back to
@@ -351,7 +356,7 @@ def cmd_finish(args: argparse.Namespace) -> int:
         return 0
 
     # Resolve task.json path before clearing
-    task_json_path = repo_root / current / FILE_TASK_JSON
+    task_json_path = private.reference(repo_root, current) / FILE_TASK_JSON
 
     print(colored(f"✓ Cleared current task (was: {current})", Colors.GREEN))
     print(f"Source: {active.source}")
@@ -497,7 +502,7 @@ def cmd_current(args: argparse.Namespace) -> int:
         task_obj = None
         read_error = None
         if active.task_path:
-            task_json_path = repo_root / active.task_path / FILE_TASK_JSON
+            task_json_path = private.reference(repo_root, active.task_path) / FILE_TASK_JSON
             data, reason = read_json_checked(task_json_path)
             if data is None:
                 # Without this, a corrupt task.json emits null for every field

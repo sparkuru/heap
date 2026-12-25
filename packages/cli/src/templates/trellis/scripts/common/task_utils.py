@@ -13,6 +13,8 @@ Provides:
 
 from __future__ import annotations
 
+from . import private_runtime as private
+
 import shutil
 import sys
 from datetime import datetime
@@ -232,7 +234,7 @@ def resolve_task_dir(target_dir: str, repo_root: Path) -> Path | None:
         candidate = Path(target_dir)
     elif "/" in normalized or normalized.startswith(DIR_WORKFLOW):
         # Relative path (contains path separator or starts with .heap)
-        candidate = repo_root / Path(normalized)
+        candidate = private.reference(repo_root, normalized)
     else:
         # Task name - must resolve inside the tasks directory. The historical
         # fallback to repo_root/<name> only ever produced a path the check

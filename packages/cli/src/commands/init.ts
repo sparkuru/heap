@@ -1,3 +1,4 @@
+import { initializeRuntime } from "../cli/runtime.js";
 import { isPrivateProject } from "../utils/private-init.js";
 import { privatePlatformFiles, protectPrivateOutputs } from "../configurators/private.js";
 import { execFileSync, execSync } from "node:child_process";
@@ -946,6 +947,21 @@ export async function init(options: InitOptions): Promise<void> {
 
   const cwd = process.cwd();
   assertHeapProjectRoot(cwd);
+  const legacy = isPrivateProject(cwd);
+  if (options.private && !legacy) {
+    validatePrivateDeveloper(options.user);
+    if (options.frontendTools !== undefined) {
+      throw new Error("--frontend-tools requires a project-local Heap installation.");
+    }
+    if (options.template || options.registry || options.workflowSource ||
+      (options.workflow && options.workflow !== NATIVE_WORKFLOW_ID) ||
+      options.monorepo || options.emptySpec) {
+      throw new Error("External Private uses bundled specs and the native workflow.");
+    }
+    initializeRuntime(cwd, true, options.user);
+    return;
+  }
+  initializeRuntime(cwd, false);
   const saveFrontendGuide = prepareFrontendGuide(cwd, options.frontendTools);
   const workflow = options.workflow?.trim();
   if (
@@ -957,7 +973,7 @@ export async function init(options: InitOptions): Promise<void> {
   }
   options = {
     ...options,
-    private: options.private === true || isPrivateProject(cwd),
+    private: legacy,
   };
   const isFirstInit = !fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW));
   // Captured here (before createWorkflowStructure + init_developer run) so

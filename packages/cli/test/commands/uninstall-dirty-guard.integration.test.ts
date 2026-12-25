@@ -13,6 +13,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import { protectPrivateOutputs } from "../../src/configurators/private.js";
 import os from "node:os";
 import path from "node:path";
 import inquirer from "inquirer";
@@ -48,9 +49,12 @@ function git(cwd: string, ...args: string[]): void {
 }
 
 describe.skipIf(!canRun)("uninstall uncommitted-data guard", () => {
-  let tmpDir: string;
+  let tmpDir: string, home: string;
 
   beforeEach(() => {
+    home = fs.mkdtempSync(path.join(os.tmpdir(), "uninstall-home-"));
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("USERPROFILE", home);
     tmpDir = fs.realpathSync(
       fs.mkdtempSync(path.join(os.tmpdir(), "trellis-dirty-")),
     );
@@ -71,13 +75,16 @@ describe.skipIf(!canRun)("uninstall uncommitted-data guard", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    fs.rmSync(home, { recursive: true, force: true });
     fs.rmSync(tmpDir, { recursive: true, force: true });
     delete process.env.TRELLIS_ALLOW_DIRTY_UNINSTALL;
   });
 
-  describe("private projects", () => {
+  describe("legacy private projects", () => {
     beforeEach(async () => {
       fs.writeFileSync(path.join(tmpDir, "prd.md"), "# Fixture");
+      protectPrivateOutputs(tmpDir, []);
       await init({ yes: true, private: true, coreOnly: true, user: "fixture" });
     });
 

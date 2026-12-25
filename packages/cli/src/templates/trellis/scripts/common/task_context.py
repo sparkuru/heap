@@ -21,6 +21,8 @@ Note:
 
 from __future__ import annotations
 
+from . import private_runtime as private
+
 import argparse
 import json
 from pathlib import Path
@@ -89,7 +91,7 @@ def cmd_add_context(args: argparse.Namespace) -> int:
         jsonl_name = f"{jsonl_name}.jsonl"
 
     jsonl_file = target_dir / jsonl_name
-    full_path = repo_root / path
+    full_path = private.reference(repo_root, path)
 
     entry_type = "file"
     if full_path.is_dir():
@@ -222,12 +224,12 @@ def _resolve_context_entry_path(
     Exact historical self-references are remapped only for archived tasks.
     ``None`` means the remapped path traversed or resolved outside that archive.
     """
-    repo_path = repo_root / file_path
+    repo_path = private.reference(repo_root, file_path)
     if task_dir is None:
         return repo_path
 
     try:
-        task_parts = task_dir.resolve().relative_to(repo_root.resolve()).parts
+        task_parts = private.logical(task_dir.resolve(), repo_root.resolve()).parts
     except ValueError:
         return repo_path
 
@@ -291,7 +293,7 @@ def _validate_jsonl(jsonl_file: Path, repo_root: Path, task_dir: Path | None = N
     task_rel = ""
     if task_dir is not None:
         try:
-            task_rel = task_dir.resolve().relative_to(repo_root.resolve()).as_posix()
+            task_rel = private.logical(task_dir.resolve(), repo_root.resolve()).as_posix()
         except ValueError:
             task_rel = ""
 

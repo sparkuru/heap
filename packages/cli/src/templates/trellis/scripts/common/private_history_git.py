@@ -1,0 +1,163 @@
+"""Git boundary for the external knowledge tree. No project configuration imports."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+from tempfile import TemporaryDirectory
+
+from .identity_files import inspect_path, require
+
+ROOTS = ("workflow.md", "spec", "tasks", "workspace", "todo")
+CONFIG = b"[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tfilemode = false\n"
+
+
+def managed(name: str) -> bool:
+    if not isinstance(name, str):
+        return False
+    parts = name.split("/")
+    return (parts[0] in ROOTS and (parts[0] != "workflow.md" or len(parts) == 1)
+            and not re.search(r'[\\:\x00-\x1f]', name)
+            and all(part and not part.startswith(".") and not part.endswith((" ", "."))
+                    and not Path(part).is_reserved() for part in parts))
+
+
+def files(root: Path, paths: list[str]) -> dict[str, bytes]:
+    result = {}
+
+    def visit(path: Path) -> None:
+        name = path.relative_to(root).as_posix()
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            return
+        if not managed(name):
+            require(path.name.lower() != ".git")
+            inspect_path(path, directory=stat.S_ISDIR(info.st_mode))
+            return
+        if stat.S_ISDIR(info.st_mode):
+            require(name != "workflow.md" and inspect_path(path))
+            for child in path.iterdir():
+                visit(child)
+        else:
+            require(name not in ROOTS[1:] and inspect_path(path, directory=False))
+            result[name] = path.read_bytes()
+
+    for name in paths:
+        require(managed(name))
+        path = root / name
+        parent = root
+        for part in name.split("/")[:-1]:
+            parent /= part
+            inspect_path(parent)
+        visit(path)
+    return result
+
+
+def execute(root: Path, args: list[str], data: bytes = b"", index: Path | None = None,
+            business: bool = False) -> bytes:
+    env = {key: os.environ[key] for key in ("SYSTEMROOT", "WINDIR") if key in os.environ}
+    search = os.defpath if os.name == "posix" else os.environ["PATH"]
+    env.update(PATH=search,
+               GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_ATTR_NOSYSTEM="1", GIT_OPTIONAL_LOCKS="0", GIT_ALLOW_PROTOCOL="",
+               GIT_NO_REPLACE_OBJECTS="1", GIT_LITERAL_PATHSPECS="1", LC_ALL="C")
+    if index:
+        env["GIT_INDEX_FILE"] = str(index)
+    if not business:
+        env.update(GIT_DIR=str(root / ".git"), GIT_WORK_TREE=str(root))
+    command = ["git", "--no-pager", "-c", "core.hooksPath=" + os.devnull,
+               "-c", "core.fsmonitor=false", "-c", "gc.auto=0",
+               "-c", "user.name=Heap", "-c", "user.email=heap@localhost", *args]
+    try:
+        result = subprocess.run(command, cwd=root, env=env, input=data,
+                                capture_output=True, timeout=60)
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("Git timed out") from exc
+    if result.returncode:
+        raise ValueError(result.stderr.decode(errors="replace").strip() or "Git failed")
+    return result.stdout
+
+
+def business_changes(root: Path) -> str:
+    """Use only index and filesystem metadata. Avoid invoking clean filters."""
+    if execute(root, ["diff-index", "--cached", "--no-ext-diff", "--raw",
+                      "HEAD", "--"], business=True):
+        return "dirty, staged"
+    if execute(root, ["ls-files", "--others", "--exclude-standard", "-z"], business=True):
+        return "dirty, untracked"
+    entries = execute(root, ["ls-files", "--debug", "-z"], business=True)
+    offset = 0
+    while offset < len(entries):
+        end = entries.index(b"\0", offset)
+        name = Path(os.fsdecode(entries[offset:end]))
+        require(not name.is_absolute() and ".." not in name.parts)
+        info = re.compile(rb"  ctime: [^\n]*\n  mtime: (\d+):(\d+)\n"
+                          rb"[^\n]*\n[^\n]*\n  size: (\d+)[^\n]*\n").match(entries, end + 1)
+        if not info:
+            return "working tree unchecked"
+        seconds, nanos, size = map(int, info.groups())
+        parent = root
+        for part in name.parts[:-1]:
+            parent /= part
+            if not inspect_path(parent):
+                return "dirty, missing"
+        try:
+            current = (root / name).lstat()
+        except FileNotFoundError:
+            return "dirty, missing"
+        if current.st_size != size or current.st_mtime_ns != seconds * 10**9 + nanos:
+            return "possibly dirty, metadata changed"
+        offset = info.end()
+    return "no changes detected by metadata"
+
+
+def business_head(root: Path) -> str:
+    if not (root / ".git").exists():
+        return "no Git"
+    try:
+        head = execute(root, ["rev-parse", "--verify", "HEAD"], business=True).decode().strip()
+        require(re.fullmatch("[0-9a-f]{40,64}", head))
+        try:
+            changes = business_changes(root)
+        except (OSError, ValueError):
+            changes = "working tree unchecked"
+        return f"{head} ({changes})"
+    except (OSError, ValueError):
+        return "unborn or unavailable"
+
+
+def check_metadata(directory: Path) -> None:
+    for child in directory.iterdir():
+        if stat.S_ISDIR(child.lstat().st_mode):
+            require(inspect_path(child))
+            check_metadata(child)
+        else:
+            require(inspect_path(child, directory=False))
+
+
+def repository(root: Path, create: bool = False) -> None:
+    git = root / ".git"
+    if not inspect_path(git):
+        if not create:
+            raise ValueError("Private history is not initialized")
+        # Publish a complete repository, even if Git initialization is interrupted.
+        with TemporaryDirectory(dir=root) as temp:
+            stage = Path(temp)
+            execute(stage, ["init", "--template=", "--initial-branch=main"])
+            (stage / ".git/config").write_bytes(CONFIG)
+            (stage / ".git").rename(git)
+    check_metadata(git)
+    for redirect in ("commondir", "objects/info/alternates", "objects/info/http-alternates",
+                     "config.worktree", "info/grafts", "info/attributes"):
+        require(not (git / redirect).exists())
+    require((git / "config").read_bytes() == CONFIG)
+    require((git / "HEAD").read_bytes() == b"ref: refs/heads/main\n")
+    main = git / "refs/heads/main"
+    if inspect_path(main, directory=False):
+        require(re.fullmatch(rb"[0-9a-f]{40}\n?", main.read_bytes()))
+    inspect_path(root / ".gitattributes", directory=False)
+    require(inspect_path(git / "objects") and inspect_path(git / "refs"))

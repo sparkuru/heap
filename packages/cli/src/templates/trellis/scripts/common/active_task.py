@@ -8,6 +8,8 @@ session key there is no active task.
 
 from __future__ import annotations
 
+from . import private_runtime as private
+
 import hashlib
 import os
 import re
@@ -103,6 +105,8 @@ def resolve_task_ref(task_ref: str, repo_root: Path) -> Path | None:
     except OSError:
         return None
 
+    if private.identity:
+        return private.task_path(root, normalized)
     path_obj = Path(normalized)
     if path_obj.is_absolute():
         candidate = path_obj
@@ -116,7 +120,7 @@ def resolve_task_ref(task_ref: str, repo_root: Path) -> Path | None:
     # instead of leaving it for a lexical relative_to() to wave through.
     try:
         resolved = candidate.resolve()
-        workflow_real = (root / DIR_WORKFLOW).resolve()
+        workflow_real = private.knowledge(root).resolve()
     except OSError:
         return None
 
@@ -139,7 +143,7 @@ def resolve_task_ref(task_ref: str, repo_root: Path) -> Path | None:
 
 
 def _runtime_sessions_dir(repo_root: Path) -> Path:
-    return repo_root / DIR_WORKFLOW / DIR_RUNTIME / DIR_SESSIONS
+    return private.runtime(repo_root) / DIR_SESSIONS
 
 
 def _sanitize_key(raw: str) -> str:
@@ -194,6 +198,8 @@ def _detect_platform(platform_input: dict[str, Any] | None, platform: str | None
 def _context_key(platform_name: str, kind: str, value: str) -> str:
     if kind == "transcript":
         return f"{platform_name}_transcript_{_hash_value(value)}"
+    if private.identity and (value != _sanitize_key(value) or "_" in platform_name):
+        return _hash_value(f"{platform_name}:{kind}:{value}")
     safe_value = _sanitize_key(value)
     if safe_value:
         return f"{platform_name}_{safe_value}"
@@ -264,7 +270,7 @@ def _find_repo_root_from_cwd() -> Path | None:
 
 
 def _shell_ticket_dirs(repo_root: Path) -> tuple[Path, ...]:
-    runtime_dir = repo_root / DIR_WORKFLOW / DIR_RUNTIME
+    runtime_dir = private.runtime(repo_root)
     return (runtime_dir / DIR_SHELL_TICKETS,)
 
 
@@ -466,7 +472,7 @@ def _canonical_task_ref(task_path: str, repo_root: Path) -> str | None:
     if full_path is None or not full_path.is_dir():
         return None
     try:
-        return full_path.relative_to(repo_root.resolve()).as_posix()
+        return private.logical(full_path, repo_root.resolve()).as_posix()
     except ValueError:
         # resolve_task_ref already refused everything outside the repo, so this
         # is unreachable. Refuse rather than fall back to an absolute path —
@@ -491,7 +497,7 @@ def _relative_task_ref(task_path: str, repo_root: Path) -> str:
     try:
         resolved = candidate.resolve()
         root = repo_root.resolve()
-        workflow_real = (root / DIR_WORKFLOW).resolve()
+        workflow_real = private.knowledge(root).resolve()
     except OSError:
         return ""
     try:
@@ -517,6 +523,10 @@ def _active_from_ref(
     if not task_ref:
         return None
     resolved = resolve_task_ref(task_ref, repo_root)
+    if private.identity:
+        if resolved is None:
+            return None
+        task_ref = private.logical(resolved, repo_root).as_posix()
     stale = resolved is None or not resolved.is_dir()
     return ActiveTask(task_ref, source_type, context_key, stale)
 

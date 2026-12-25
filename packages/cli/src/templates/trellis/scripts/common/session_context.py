@@ -14,6 +14,8 @@ Provides:
 
 from __future__ import annotations
 
+from . import private_runtime as private
+
 import json
 import os
 import re
@@ -302,7 +304,7 @@ def _append_package_git_context(lines: list[str], package_git_info: list[dict]) 
 
 def _read_project_version(repo_root: Path) -> str | None:
     try:
-        version = (repo_root / DIR_WORKFLOW / ".version").read_text(
+        version = (private.knowledge(repo_root) / ".version").read_text(
             encoding="utf-8"
         ).strip()
     except OSError:
@@ -411,9 +413,7 @@ def _update_marker_path(repo_root: Path, context_key: str | None = None) -> Path
     if not safe_key:
         safe_key = "session"
     return (
-        repo_root
-        / DIR_WORKFLOW
-        / ".runtime"
+        private.runtime(repo_root)
         / f"update-check-{safe_key[:160]}.marker"
     )
 
@@ -592,7 +592,7 @@ def get_context_text(repo_root: Path | None = None) -> str:
     lines.append("## CURRENT TASK")
     current_task = get_current_task(repo_root)
     if current_task:
-        current_task_dir = repo_root / current_task
+        current_task_dir = private.reference(repo_root, current_task)
         source_type, context_key, _ = get_current_task_source(repo_root)
         lines.append(f"Path: {current_task}")
         lines.append(
@@ -735,7 +735,7 @@ def get_context_record_json(repo_root: Path | None = None) -> dict:
     current_task = get_current_task(repo_root)
     if current_task:
         source_type, context_key, _ = get_current_task_source(repo_root)
-        ct = load_task(repo_root / current_task)
+        ct = load_task(private.reference(repo_root, current_task))
         if ct:
             current_task_info = {
                 "path": current_task,
@@ -828,7 +828,7 @@ def get_context_text_record(repo_root: Path | None = None) -> str:
         lines.append(
             f"Source: {source_type}" + (f":{context_key}" if context_key else "")
         )
-        ct = load_task(repo_root / current_task)
+        ct = load_task(private.reference(repo_root, current_task))
         if ct:
             lines.append(f"Name: {ct.name}")
             lines.append(f"Status: {ct.status}")

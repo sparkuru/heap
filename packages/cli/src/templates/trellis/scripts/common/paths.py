@@ -12,6 +12,8 @@ Provides:
 
 from __future__ import annotations
 
+from . import private_runtime as private
+
 import os
 import re
 from datetime import datetime
@@ -65,6 +67,8 @@ def get_repo_root(start_path: Path | None = None) -> Path:
     Returns:
         Path to repository root, or current directory if no .heap/ found.
     """
+    if private.identity:
+        return private.identity.business_root
     current = (start_path or Path.cwd()).resolve()
 
     while current != current.parent:
@@ -124,13 +128,16 @@ def get_developer(repo_root: Path | None = None) -> str | None:
         Developer name or None if not initialized.
     """
     env_name = os.environ.get(ENV_DEVELOPER, "").strip()
+    if private.identity:
+        name = env_name or _read_developer_file(private.developer_file(repo_root))
+        return private.developer_name(name) if name else None
     if env_name:
         return env_name
 
     if repo_root is None:
         repo_root = get_repo_root()
 
-    local = _read_developer_file(repo_root / DIR_WORKFLOW / FILE_DEVELOPER)
+    local = _read_developer_file(private.developer_file(repo_root))
     if local:
         return local
 
@@ -168,7 +175,7 @@ def get_tasks_dir(repo_root: Path | None = None) -> Path:
     """
     if repo_root is None:
         repo_root = get_repo_root()
-    return repo_root / DIR_WORKFLOW / DIR_TASKS
+    return private.knowledge(repo_root) / DIR_TASKS
 
 
 # =============================================================================
@@ -189,7 +196,7 @@ def get_workspace_dir(repo_root: Path | None = None) -> Path | None:
 
     developer = get_developer(repo_root)
     if developer:
-        return repo_root / DIR_WORKFLOW / DIR_WORKSPACE / developer
+        return private.knowledge(repo_root) / DIR_WORKSPACE / developer
     return None
 
 
@@ -311,6 +318,8 @@ def resolve_task_ref(task_ref: str, repo_root: Path | None = None) -> Path | Non
     except OSError:
         return None
 
+    if private.identity:
+        return private.task_path(root, normalized)
     path_obj = Path(normalized)
     if path_obj.is_absolute():
         candidate = path_obj
@@ -324,7 +333,7 @@ def resolve_task_ref(task_ref: str, repo_root: Path | None = None) -> Path | Non
     # repo_root itself may sit behind a symlink (/tmp on macOS does).
     try:
         resolved = candidate.resolve()
-        workflow_real = (root / DIR_WORKFLOW).resolve()
+        workflow_real = private.knowledge(root).resolve()
     except OSError:
         return None
 
@@ -504,7 +513,7 @@ def get_spec_dir(package: str | None = None, repo_root: Path | None = None) -> P
     from .config import get_spec_base
 
     base = get_spec_base(package, repo_root)
-    return repo_root / DIR_WORKFLOW / base
+    return private.knowledge(repo_root) / base
 
 
 def get_package_path(package: str, repo_root: Path | None = None) -> Path | None:

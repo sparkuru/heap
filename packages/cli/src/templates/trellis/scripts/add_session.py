@@ -45,6 +45,8 @@ Branch resolution order:
 
 from __future__ import annotations
 
+from common import private_runtime as private
+
 import argparse
 import hashlib
 import json
@@ -706,6 +708,14 @@ def content_at_head(repo_root: Path, path: Path) -> str | None:
     below the git root. Without it, every lookup in that layout fails and a
     committed record looks pending.
     """
+    if private.identity:
+        from common.private_history_git import execute, repository
+        knowledge = private.knowledge(repo_root)
+        repository(knowledge)
+        try:
+            return execute(knowledge, ["cat-file", "blob", "HEAD:" + path.relative_to(knowledge).as_posix()]).decode()
+        except ValueError:
+            return None
     rel = _repo_relative(repo_root, path)
     if not rel:
         return None
@@ -1058,7 +1068,7 @@ def update_index(
 # Main Function
 # =============================================================================
 
-def _auto_commit_workspace(repo_root: Path) -> str:
+def _auto_commit_workspace(repo_root: Path, journal: Path | None = None) -> str:
     """Stage heap-owned workspace + current-task paths and commit.
 
     Path scope is restricted to specific products: the current developer's
@@ -1083,6 +1093,19 @@ def _auto_commit_workspace(repo_root: Path) -> str:
             file=sys.stderr,
         )
         return COMMIT_SKIPPED
+
+    if private.identity:
+        if journal is None:
+            raise ValueError("Missing private journal path")
+        paths = [path.relative_to(private.knowledge(repo_root)).as_posix()
+                 for path in (journal, journal.with_name("index.md"))]
+        current = get_current_task(repo_root)
+        if current:
+            task = private.task_path(repo_root, current)
+            if task and task.is_dir():
+                paths.append(task.relative_to(private.knowledge(repo_root)).as_posix())
+        private.commit(paths, get_session_commit_message(repo_root))
+        return COMMIT_DONE
 
     problem = worktree_problem(repo_root)
     if problem:
@@ -1416,7 +1439,7 @@ def add_session(
         return 0
 
     print("", file=sys.stderr)
-    outcome = _auto_commit_workspace(repo_root)
+    outcome = _auto_commit_workspace(repo_root, target_file)
 
     if outcome == COMMIT_FAILED:
         _print_commit_checkpoint(
@@ -1499,7 +1522,7 @@ def main() -> int:
     # Load active task once — shared by package and branch resolution
     repo_root = get_repo_root()
     current = get_current_task(repo_root)
-    task_data = load_task(repo_root / current) if current else None
+    task_data = load_task(private.reference(repo_root, current)) if current else None
 
     package = args.package
     if package:

@@ -20,8 +20,25 @@ import { TRELLIS_BLOCK_START, TRELLIS_BLOCK_END } from "./managed-paths.js";
 import { computeHash, isValidPackageSpecRoot } from "./template-hash.js";
 
 export const receipt = ".trellis/.template-hashes.json";
+
+// Recovery also uses this list to validate creations without a backup.
+const p11Scripts = new Set([
+  ".trellis/scripts/common/identity_files.py",
+  ".trellis/scripts/common/identity_registry.py",
+  ".trellis/scripts/common/integration_config.py",
+  ".trellis/scripts/common/integration_store.py",
+  ".trellis/scripts/common/private_convert.py",
+  ".trellis/scripts/common/private_history.py",
+  ".trellis/scripts/common/private_history_git.py",
+  ".trellis/scripts/common/private_runtime.py",
+  ".trellis/scripts/common/project_identity.py",
+  ".trellis/scripts/common/shell_integration.py",
+  ".trellis/scripts/private_runtime_entry.py",
+]);
+
 export function runtimeAddition(name: string): boolean {
   return (
+    p11Scripts.has(name) ||
     name === ".trellis/.gitattributes" ||
     /^\.trellis\/(?:scripts\/(?:common\/task_workflow\.py|heap\w*\.py|runtime\.json)|bin\/heap(?:\.cmd)?)$/.test(
       name,

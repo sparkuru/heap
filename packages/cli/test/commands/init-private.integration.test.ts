@@ -37,6 +37,12 @@ function dirtyRepo(): void {
 
 const exclude = ".git/info/exclude";
 const marker = ".heap/.private";
+function legacyPrivate(): void {
+  fs.mkdirSync(file(".heap"));
+  write(marker, "[]");
+  if (fs.existsSync(file(exclude))) write(exclude, read(exclude) + "\n/.heap/\n");
+}
+
 const setup = { yes: true, private: true, user: "fixture" };
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "heap-private-integration-"));
@@ -62,6 +68,7 @@ afterEach(() => {
 
 it("keeps all six integrations, update copies, archives and journals out of a dirty index", async () => {
   dirtyRepo();
+  legacyPrivate();
   write(".gitignore", "build/\n");
   write(".gitattributes", "*.txt text\n");
   fs.mkdirSync(file(".github"));
@@ -136,7 +143,8 @@ it("keeps all six integrations, update copies, archives and journals out of a di
 
 it("stops at a failed exclude rename and reports only missing rules", async () => {
   dirtyRepo();
-  write(exclude, "# local rules\n/AGENTS.md");
+  legacyPrivate();
+  write(exclude, "# local rules\n/.heap/\n/AGENTS.md");
   const state = () => [
     git("rev-parse", "HEAD"),
     fs.readFileSync(file(".git/index")),
@@ -156,11 +164,11 @@ it("stops at a failed exclude rename and reports only missing rules", async () =
   await expect(result).rejects.toThrow(
     /ENOSPC: exclude rename failed[\s\S]*unprotected[\s\S]*Do not run git add[\s\S]*manually add[\s\S]*git check-ignore -v/,
   );
-  await expect(result).rejects.toThrow("/.heap/");
+  await expect(result).rejects.not.toThrow(/\n\/\.heap\/\n/);
   await expect(result).rejects.toThrow("/.claude/hooks/statusline.py");
   await expect(result).rejects.not.toThrow(/\n\/AGENTS\.md$/m);
   expect(state()).toEqual(before);
-  for (const name of [".heap", ".claude", "AGENTS.md"])
+  for (const name of [".claude", "AGENTS.md"])
     expect(fs.existsSync(file(name))).toBe(false);
 });
 
@@ -172,16 +180,18 @@ it.each([
   "GIT_GLOB_PATHSPECS",
 ])("rejects %s even when empty before changing excludes", async (key) => {
   git("init", "-q");
+  legacyPrivate();
   const before = read(exclude);
   vi.stubEnv(key, "");
   await expect(init({ ...setup, coreOnly: true })).rejects.toThrow(
     `Unsafe Git environment overrides: ${key}`,
   );
   expect(read(exclude)).toBe(before);
-  expect(fs.existsSync(file(".heap"))).toBe(false);
+  expect(fs.readdirSync(file(".heap"))).toEqual([".private"]);
 });
 
 it("protects a core-only non-Git installation after git init and when adding platforms", async () => {
+  legacyPrivate();
   write("prd.md", "# Local plan");
   const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
   await init({ ...setup, coreOnly: true });
@@ -198,6 +208,7 @@ it.each(["AGENTS.md", ".claude/hooks/statusline.py"])(
   "rejects tracked %s before any private write",
   async (name) => {
     dirtyRepo();
+    legacyPrivate();
     fs.mkdirSync(path.dirname(file(name)), { recursive: true });
     write(name, "mine");
     git("add", name);
@@ -207,12 +218,13 @@ it.each(["AGENTS.md", ".claude/hooks/statusline.py"])(
     ).rejects.toThrow(name);
     expect(read(exclude)).toBe(rules);
     expect(read(name)).toBe("mine");
-    expect(fs.existsSync(file(".heap"))).toBe(false);
+    expect(fs.readdirSync(file(".heap"))).toEqual([".private"]);
   },
 );
 
 it("refuses user copies and tracked outputs before backups or new excludes", async () => {
   dirtyRepo();
+  legacyPrivate();
   await init({ ...setup, coreOnly: true });
   write("AGENTS.md", "edited");
   write("AGENTS.md.new", "mine");
@@ -238,13 +250,14 @@ it.each([
   "leaves no private plan after rejected options or layout %j",
   async (options) => {
     dirtyRepo();
+    legacyPrivate();
     fs.mkdirSync(file(".codex"));
     write(".codex/skills", "mine");
     const before = read(exclude);
     const result = init({ ...setup, ...options });
     if ("registry" in options) await expect(result).rejects.toThrow();
     else await expect(result).rejects.toThrow(/monorepo|\.codex\/skills/);
-    expect(fs.existsSync(file(".heap"))).toBe(false);
+    expect(fs.readdirSync(file(".heap"))).toEqual([".private"]);
     expect(read(exclude)).toBe(before);
     expect(read(".codex/skills")).toBe("mine");
   },
@@ -267,6 +280,7 @@ it("does not claim a user's file after interrupted private setup", async () => {
 
 it("saves stage evidence outside the receipt before publishing it", async () => {
   dirtyRepo();
+  legacyPrivate();
   write("PRD.md", "# Another plan");
   const original = atomic.writeFileAtomic;
   const receipt = file(".heap/.template-hashes.json");

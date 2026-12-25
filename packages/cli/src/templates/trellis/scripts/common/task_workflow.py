@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from . import private_runtime as private
+
 import hashlib
 import os
 import re
@@ -43,7 +45,7 @@ def read_workflow_definition(repo_root: Path, name: str) -> WorkflowDefinition:
     if not _NAME_RE.fullmatch(name):
         raise TaskWorkflowError("Workflow name must use letters, digits, underscores, or hyphens (1-64 characters).")
 
-    directory = repo_root / DIR_WORKFLOW / "workflows"
+    directory = private.knowledge(repo_root) / "workflows"
     source = directory / f"{name}.md"
     try:
         directory_stat = directory.lstat()
@@ -99,7 +101,7 @@ def resolve_workflow_path(
     elif not task_ref.strip():
         raise TaskWorkflowError("The explicit task reference is empty.")
     if not task_ref:
-        return repo_root / DIR_WORKFLOW / "workflow.md"
+        return private.knowledge(repo_root) / "workflow.md"
 
     task_dir = resolve_task_ref(task_ref, repo_root)
     if task_dir is None or not task_dir.is_dir():
@@ -109,7 +111,7 @@ def resolve_workflow_path(
         raise TaskWorkflowError(f"Cannot read task record for {task_ref}: {reason}")
     meta = record.get("meta")
     if not isinstance(meta, dict) or WORKFLOW_META_KEY not in meta:
-        return repo_root / DIR_WORKFLOW / "workflow.md"
+        return private.knowledge(repo_root) / "workflow.md"
 
     binding = meta[WORKFLOW_META_KEY]
     if (

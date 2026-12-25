@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from common import private_runtime as private
+
 import hashlib
 import json
 import os
@@ -68,6 +70,8 @@ def directory(path: Path) -> os.stat_result:
 
 
 def project() -> Path:
+    if private.identity:
+        return private.identity.knowledge_root
     root = Path.cwd()
     for parent in (root, *root.parents):
         if entry(parent / ".trellis"):
@@ -112,7 +116,7 @@ def task_name(name: str) -> str:
 
 
 def current(heap: Path) -> str | None:
-    runtime = heap / ".runtime"
+    runtime = private.runtime(heap.parent)
     sessions = runtime / "sessions"
     for path in (runtime, sessions):
         if entry(path):
@@ -125,7 +129,7 @@ def current(heap: Path) -> str | None:
                 raise ValueError
             if entry(pointer):
                 regular(pointer)
-        active = resolve_active_task(heap.parent, allow_single_session_fallback=False)
+        active = resolve_active_task(private.identity.business_root if private.identity else heap.parent, allow_single_session_fallback=False)
         if active.context_key:
             pointer = sessions / (active.context_key + ".json")
             if entry(pointer):
@@ -379,7 +383,7 @@ def run(write: bool, explicit: str | None) -> None:
     file = folder / "HANDOFF.md"
     if write and entry(file):
         raise ValueError(EXISTS)
-    git = git_state(heap.parent, name)
+    git = git_state(private.identity.business_root if private.identity else heap.parent, name)
     meta = task.get("meta")
     mode = (
         meta.get("heap_mode", "development")

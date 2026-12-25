@@ -7,6 +7,8 @@ Reads settings from .heap/config.yaml with sensible defaults.
 
 from __future__ import annotations
 
+from . import private_runtime as private
+
 import sys
 from pathlib import Path
 
@@ -72,7 +74,7 @@ def _is_true_config_value(value: object, label: str = "config flag") -> bool:
 def _get_config_path(repo_root: Path | None = None) -> Path:
     """Get path to config.yaml."""
     root = repo_root or get_repo_root()
-    return root / DIR_WORKFLOW / CONFIG_FILE
+    return private.knowledge(root) / CONFIG_FILE
 
 
 def _load_config(repo_root: Path | None = None) -> dict:
