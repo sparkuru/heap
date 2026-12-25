@@ -277,7 +277,42 @@ template carries a standalone verbatim copy of the parser/resolver; changes
 must be mirrored there. Do not relax to lexical checks — realpath containment
 is the defense from the 2026-07-10 audit (#409 family).
 
-## Heap private initialization
+## External Private
+
+### Scope
+
+Fresh Private installations use the installed runtime. Shared and existing project-local Private installations retain their own entry points.
+
+### Signatures
+
+Use `heap init --private [-u NAME]`, `heap probe`, `heap context --minimal --json --host HOST --session ID` and `heap history status|retry`. Registering alone establishes identity. Initialization also prepares knowledge and developer state.
+
+### Contracts
+
+`probe()` discovers the nearest boundary without running project code. For private results, resolve source paths against business_root, logical .heap paths against knowledge_root, and copy-specific developer and session data against state_root. Hold checked_write through mutations. Private Git isolates configuration, objects and index. Journal and archive commits select only operation paths. Record business HEAD separately. User hook management locks the registry independently of project membership.
+
+### Validation and errors
+
+| Condition | Result |
+| --- | --- |
+| Ambiguous identity or unavailable metadata | Return conflict or unavailable without private paths. Suppress events. |
+| Unknown native session | Return bound=false and phase=no_task. Never borrow another session. |
+| Private commit fails after writing files | Preserve files and pending snapshot. Resolve the failure and retry before editing pending paths. |
+| Restore overlaps local changes | Reject before applying the restore. |
+
+### Cases
+
+An ordinary checkout needs no marker. A confirmed rename retains knowledge and copy identity. A second checkout with a copied marker requires explicit association.
+
+### Tests
+
+Run the identity, runtime-private, private-history, private-convert, user-shell and user-integration suites. Build once before PROJECT/EXTERNAL/verify.py and PROJECT/MIGRATE/accept. Compare business index, HEAD, status, remote and file snapshots. Verify hook delivery separately on real hosts.
+
+### Common mistake
+
+Joining a logical task path directly to cwd writes into the business tree. Use private_runtime.reference for persisted paths and private_runtime.logical for their inverse.
+
+## Legacy Heap private initialization
 
 The product uses `.heap/.private` to remember the exact external output paths for private setup. This repository's own development tooling remains under `.trellis/`. Treat the marker as a plan. Require installation receipts before reusing existing agent files, and check tracked paths in both HEAD and the index. Validate options, directories, metadata and Git exclusions before publishing. Keep unrelated files visible, including other files in shared platform directories. Never broaden an exclusion to a whole platform directory.
 

@@ -7,8 +7,8 @@ forked from [mindfold-ai/Trellis](https://github.com/mindfold-ai/Trellis.git) v0
 
 See the [milestone and acceptance record](.trellis/tasks/archive/2026-12/12-25-heap-close/HANDOFF.md)
 and [reusable project scenarios](PROJECT/README.md). Real host injection still
-needs verification. [P11](.trellis/tasks/12-25-heap-p11/prd.md) is planning only.
-Private currently keeps files inside the project.
+needs verification. [P11](.trellis/tasks/12-25-heap-p11/prd.md) changes fresh
+Private installations. Use a disposable project while field acceptance is open.
 
 To use this checkout, run `pnpm install` and `pnpm build` at the repository root.
 Add `packages/cli/bin` to your PATH using its absolute path and use
@@ -29,7 +29,7 @@ Heap
 │   ├── Platforms        Codex, Claude Code, GitHub Copilot, OpenCode,
 │   │                    DeepSeek Harness and Oh My Pi
 │   ├── Setup            Record PRD sources and available checks
-│   ├── Private          Keep work history local and disable auto-commits
+│   ├── Private          Keep knowledge in a separate local Git repository
 │   └── Frontend         Choose design tools and browser checks
 ├── Manage work
 │   ├── Tasks            Create subtasks, attach context and archive work
@@ -118,7 +118,15 @@ still depends on reviewing the source and its provenance.
 
 Run `heap init` in the project root. A root `prd.md` stays in place. When Heap finds project evidence it records paths and recognized package scripts in `.heap/mainline.md`. It does not run those scripts. If multiple PRDs or package managers disagree, an optional `00-bootstrap-guidelines` task lists what to clarify. You can start other work immediately.
 
-Use `heap init --private` for a fresh local installation. Heap keeps work records under `.heap/`, disables archive and journal auto-commits and adds local Git exclusions for that directory and individual agent files. Re-running init and update retains the mode. Review existing tracked or conflicting files before proceeding. Shared Git worktrees need a separate clone for this mode. Use local specs or `--empty-spec` with private setup. Remote spec installation is unavailable in this mode.
+### External Private (P11 preview)
+
+Run `heap init --private -u alice` in the business checkout. Keep the installed CLI available as `heap`. This uses the native workflow and bundled specs. It leaves project instructions and Git settings alone. Shared continues to use the local `.heap/` tree and project Git. See [legacy Private conversion](MIGRATION.md#legacy-private).
+
+Run `heap probe` from a subdirectory to check the business root, knowledge root and copy-specific state. Read `heap workflow` and `heap context`. Resolve logical `.heap/` task paths under the reported knowledge root. Developer identity and session pointers live outside knowledge. After a confirmed same-device rename use `heap project relocate` to save the new path. For a copy or uncertain move, verify the original with `heap project list` before deliberately sharing its history via `heap project attach UUID` and running `heap init --private` to initialize copy state. A Git marker is optional (`heap project register --git-marker`). Detaching with `heap project detach` retains history.
+
+Knowledge lives in `~/.heap/projects/<uuid>/knowledge` with no default remote. Back up this directory independently. Journal and archive operations normally create private commits. Review `heap history status`, `heap history log` and `heap history diff`. Record manual changes with `heap history commit -m "Review" spec`. After a failed commit, preserve pending files, resolve the reported cause and run `heap history retry`. Review `heap history restore HEAD~1 workflow.md` before repeating with `--apply`. Resolve overlapping edits first. Business HEAD metadata does not capture uncommitted source.
+
+The pending P11 host adapter is available only in the integration working tree. Check for `integration` in `heap --help` first. On POSIX, use `heap integration install codex` or `heap integration install claude` for user hooks. Substitute `doctor`, `update` or `uninstall` for `install`. Keep CODEX_HOME and CLAUDE_CONFIG_DIR inside a user-owned HOME without group or other write access. Review approvals yourself. Installation does not demonstrate event delivery or model behavior. Set `HEAP_INTEGRATION_DISABLE=1` to suspend output. Start a new session when changing projects. Optional Bash or Zsh hints use `heap shell install --shell bash` and `heap shell uninstall --shell bash`. Custom ZDOTDIR is unsupported. See the [isolated acceptance exercise](PROJECT/EXTERNAL/README.md).
 
 Outside Git, review the listed files and run init again immediately after `git init`, before staging anything. Verify the exclusions with `git status -uall`. Ignore rules do not erase Git history or prevent forced staging. Review `.git/info/exclude` after uninstall before reusing these paths.
 
@@ -218,7 +226,7 @@ and fork review and blueprint export require human decisions.
     - [x] impl `heap todo` to quick append/show some ideas while a task is in progress.
     - [ ] impl `trellis plus` [procedure](https://github.com/sparkuru/genshin/tree/main/tsuki/21-agent-skills/share/trellis-plus) into `heap init`
     - [x] better `heap init` UX
-      - [x] keep project history local with `heap init --private` and disable automatic commits
+      - [x] keep legacy project-local Private installations free of automatic commits
       - [ ] the anonying `00-bootstrap-guidelines/`
       - [ ] `fronend` init: `awesome-design-md` + `impeccable` + `uiux-pro-max` + `gstack` + `browseros-neo` / `playwright`
     - [x] use `heap handoff` and `heap continue` to resume work across agents through a task-local `HANDOFF.md`

@@ -22,6 +22,8 @@ project=$(./PROJECT/prepare FULL) && cd "$project" && ./start
 
 ## 两类测试
 
+P11 外置 Private 单独运行 `python3 -I PROJECT/EXTERNAL/verify.py`。先构建，再按[外置样本说明](EXTERNAL/README.md)区分 CLI、独立 Clone 和真实宿主结果。旧 PRIVATE 仅用于已有项目内标记的兼容验收。
+
 [完整体验 FULL](FULL/PROMPT.md) 使用原来的[《上次是什么时候？》](FULL/prd.md)。先让第一次使用 Heap 的开发者自主完成项目，记录自然发现的入口，再读取 [COVERAGE.md](FULL/COVERAGE.md) 补测。不要提前把清单发给模型。覆盖所有功能组不代表所有操作都能通过，依赖真实宿主、旧版工具或额外授权的项目要单列。
 
 专项只运行所选场景。每个目录有独立的 prd.md 和 PROMPT.md。除 FULL、HANDOFF、CLONE 外，prepare 会在临时 Prompt 前拼入 [COMMON.md](COMMON.md) 的共同边界和验收要求。

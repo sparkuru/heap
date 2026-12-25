@@ -51,3 +51,18 @@ heap migrate --rollback
 If migration stops midway, leave the backup and project directories in place. Resolve the reported error and run rollback before retrying. Rollback leaves the Git index and manual ignore-rule edits to you. Verify the original files and Git status. The recovery command removes its transaction after verification.
 
 If a file that migration needs to restore has changed, save your newer work separately. Resolve the conflict before retrying rollback. Never delete an unresolved transaction or edit its state by hand. For a custom runtime script, save your changes separately, restore its original managed version and reapply the customization after migration.
+
+## Legacy Private
+
+Existing `.heap/.private` projects retain local exclusions and disabled journal
+and archive commits. Reinitialization does not convert them. Back up ignored
+files and review local agent configuration before any conversion.
+
+From the project root, `heap private-convert` imports legacy knowledge into
+a separate local Git repository. This preview requires POSIX, a regular
+`.git` directory and HOME on the same filesystem. Keep other sessions closed
+during conversion. Preserve the transaction under `.git/heap-convert` and
+the external `legacy-backup`. Check `heap probe` and `heap history log`.
+After interruption use `heap private-convert resume` or
+`heap private-convert rollback`. Review any conflicts before retrying.
+Keep existing project instructions and exclusions under separate review.
