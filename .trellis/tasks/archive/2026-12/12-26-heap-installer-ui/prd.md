@@ -1,0 +1,2 @@
+# Installer terminal UX
+In the offline installer, editing a path with Backspace, cursor movement or deletion must keep a recognizable prompt and correct input. Reduce visual density, use restrained accessible color and separate choices, detection, paths and confirmation. Preserve CLI flags, defaults, consent, JSON, piped input and plain text for NO_COLOR/dumb terminals. No changes to install actions or user configuration.
