@@ -1,0 +1,2 @@
+# Scope
+Runtime job owns Python shell_integration, integration_store and corresponding scripts tests. Installer job owns installer TS and installer tests. Keep private registry, receipt and program install ownership checks unchanged. Real Claude settings.json is a symlink. Support existing user host config file symlinks too, preserving the link and refusing broken links. No edits to project identity or user settings. Validate isolated package and read-only status.

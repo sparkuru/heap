@@ -1,0 +1,3 @@
+# User integration paths
+Support existing bash/zsh rc symlinks to regular files (including relative links to dotfiles repositories), and ordinary group-writable host config directories and files. Rely on effective permissions instead of blanket uid/mode bans on user configs. Keep links intact, preserve unrelated contents and metadata on install, update, uninstall and rollback. Refuse broken/looping links, nonregular targets and conflicting edits. Cover direct CLI, status/doctor, development and managed setup. Leave real user files untouched.
+Also cover existing host config file symlinks like the observed Claude settings.json.
