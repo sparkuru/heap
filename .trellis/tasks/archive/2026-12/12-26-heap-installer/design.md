@@ -1,0 +1,3 @@
+# 接口与边界
+保留 debug/dist/current 及 heap-p11 旧包，新增 debug/dist/heap-<version>-linux-<arch>.tar.gz，根 heap/ 含 install.sh、uninstall.sh、README.md、AGENTS.md、LICENSE、checksums.sha256、payload/。打包作业提供启动脚本与完整性检查，校验通过后 exec node "$root/payload/dist/installer/index.js" "$@"，卸载追加 --uninstall。CLI 作业从 import.meta.url 定位 payload，独立入口，不能依赖 cwd。主控提供 debug/installer/README.md、AGENTS.md。
+默认 ~/.local/opt/heap/versions/<unique>，current 原子链接，~/.local/bin/heap。区分拥有和外部路径，拒绝危险冲突，禁止清理用户数据。复用 integration/shell 命令，避免版本切换留下失效引用。JSON 单一对象，成功 success=true，失败非零；--inspect --json 为只读检测。维护 --upgrade --repair --rollback --uninstall，集成设置可重入。
