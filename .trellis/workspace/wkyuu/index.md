@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 14
-- **Last Active**: 2026-12-25
+- **Total Sessions**: 15
+- **Last Active**: 2026-12-26
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~470 | Active |
+| `journal-1.md` | ~493 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 15 | 2026-12-26 | P11.1 外置 Private 初始化能力统一 | `d7ce4ad0`, `4871a803` | `heap/p11.1` |
 | 14 | 2026-12-25 | P11 收尾、私人会话隔离与本地体验包 | `4fd5cbb8`, `4689f3cd` | `heap/p11` |
 | 13 | 2026-12-24 | P9 offline runtime and clone acceptance | `c91381d5`, `b3ca5173`, `0e89ef4d`, `bfa34356` | `heap/roadmap-p0` |
 | 12 | 2026-12-04 | Complete upstream issue and PR backlog | `122cf1ef`, `241e6e3e`, `657bf348` | `main` |

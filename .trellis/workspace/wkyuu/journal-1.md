@@ -468,3 +468,26 @@ P9 in progress. Six tasks archived, host verification blocked.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 15: P11.1 外置 Private 初始化能力统一
+<!-- trellis-session: v=2 fp=a941d936a1a6c4f1 -->
+
+**Date**: 2026-12-26
+**Task**: P11.1 外置 Private 初始化能力统一
+**Branch**: `heap/p11.1`
+
+### Summary
+
+本机构建成功后切换 current。恢复首次交互、模板及工作流选择、个人宿主配置与项目识别。验证离线、重入、隔离、恢复、团队共存与全套 2800 通过。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `d7ce4ad0` | build: promote verified local Heap packages through current |
+| `4871a803` | feat(init): restore interactive setup and isolated template selection for external Private |
+
+### Status
+
+[OK] **Completed**
