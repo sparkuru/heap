@@ -3,9 +3,9 @@
   "packageManager": "pnpm@10.32.1",
   "scripts": {
     "prepare": "husky",
-    "build": "pnpm --filter @sparkuru/heap-core build && pnpm --filter @sparkuru/heap build",
+    "build": "pnpm --filter @sparkuru/heap-core build && pnpm --filter @sparkuru/heap build && node debug/pack.mjs --if-current",
     "build:core": "pnpm --filter @sparkuru/heap-core build",
-    "build:cli": "pnpm --filter @sparkuru/heap build",
+    "build:cli": "pnpm --filter @sparkuru/heap build && node debug/pack.mjs --if-current",
     "test": "pnpm --filter @sparkuru/heap-core test && pnpm --filter @sparkuru/heap test",
     "test:core": "pnpm --filter @sparkuru/heap-core test",
     "test:cli": "pnpm --filter @sparkuru/heap test",

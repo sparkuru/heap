@@ -17,6 +17,30 @@ The package pair is version-locked. Every published version must exist for both 
 
 ---
 
+## Heap local post-build
+
+The opt-in signal is a symlink at `debug/dist/current` in this checkout.
+The stable user entry is `~/.local/bin/heap → <repo>/debug/dist/current/bin/heap`.
+Only the initial setup creates the user link. Build scripts must never write it.
+
+1. Run root `pnpm build` for a full local delivery. Root `pnpm build:cli`
+   uses the existing core build. Both invoke `node debug/pack.mjs --if-current`
+   on success. Skip this step in unconfigured checkouts. Core-only builds,
+   package-scoped compilation and type checks do not promote a CLI.
+2. Stage a self-contained package. Require successful packaging and isolated
+   `--version` and `probe` checks before promoting. Use a unique directory
+   even for repeated builds at the same Git HEAD. Serialize builds in one checkout.
+3. Rename a temporary relative symlink over `current` on the same filesystem.
+   Keep prior targets intact for running processes and rollback. On failure
+   report the error and leave the previous CLI usable. Never link to mutable
+   compiler output, which the next build cleans.
+4. Check `readlink -f ~/.local/bin/heap` against the promoted executable and
+   run `heap --version` outside the repository. The version and BUILD_ID can
+   repeat across builds. Record the resolved directory when diagnosing a mismatch.
+
+This local check does not replace required regressions or authorize publication.
+See [the operator guide](../../../../debug/README.md).
+
 ## CI-only publishing
 
 Official npm publishing must happen through `.github/workflows/publish.yml`.

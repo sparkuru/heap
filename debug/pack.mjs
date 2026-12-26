@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,6 +14,18 @@ const store = join(repo, "node_modules/.pnpm");
 const out = join(debug, "dist");
 const name = "heap-p11";
 const archive = name + ".tar.gz";
+const current = join(out, "current");
+
+function enabled() {
+  return (
+    fs.lstatSync(out, { throwIfNoEntry: false })?.isDirectory() &&
+    fs.lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()
+  );
+}
+
+const publish = enabled();
+if (!publish && process.argv.includes("--if-current")) process.exit(0);
+
 const revision = execFileSync("git", ["rev-parse", "--short=12", "HEAD"], {
   cwd: repo,
   encoding: "utf8",
@@ -114,6 +127,26 @@ function collect(source, target) {
   }
 }
 
+function smokeTest(root) {
+  const home = fs.mkdtempSync(join(tmpdir(), "heap-smoke-"));
+  try {
+    const cwd = join(home, "work");
+    fs.mkdirSync(cwd);
+    const run = (arg) =>
+      execFileSync(join(root, "bin/heap"), [arg], {
+        cwd,
+        env: { HOME: home, PATH: process.env.PATH },
+        encoding: "utf8",
+      });
+    const pkg = JSON.parse(fs.readFileSync(join(root, "package.json"), "utf8"));
+    if (run("--version").trim() !== pkg.version)
+      throw new Error("Unexpected heap version");
+    JSON.parse(run("probe"));
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+}
+
 for (const path of [cli, core, store]) checkDirectory(path);
 fs.mkdirSync(out, { recursive: true });
 checkDirectory(out);
@@ -138,6 +171,7 @@ try {
   fs.writeFileSync(join(root, "BUILD_ID"), revision + "\n");
   fs.chmodSync(join(root, "bin/heap.js"), 0o755);
   fs.symlinkSync("heap.js", join(root, "bin/heap"));
+  if (publish) smokeTest(root);
   execFileSync(
     "tar",
     [
@@ -162,6 +196,16 @@ try {
   );
   for (const file of [archive, archive + ".sha256"]) {
     fs.renameSync(join(temp, file), join(out, file));
+  }
+  if (publish && enabled()) {
+    const version = revision + "-" + basename(temp).slice(".pack-".length);
+    const target = join(out, version);
+    if (fs.lstatSync(target, { throwIfNoEntry: false }))
+      throw new Error("Release already exists: " + target);
+    fs.renameSync(root, target);
+    const link = join(temp, "current");
+    fs.symlinkSync(version, link);
+    if (enabled()) fs.renameSync(link, current);
   }
   console.log(`debug/dist/${archive}  ${revision}  ${digest}`);
 } finally {

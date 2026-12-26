@@ -4,17 +4,31 @@
 
 ## 直接使用
 
-在本仓库根目录打开一个新终端。已解包的本地版本可直接运行，退出终端即撤销 PATH 改动。
+本机已配置 `~/.local/bin/heap → 本仓库/debug/dist/current/bin/heap`，在任意目录都可运行 `heap`。在仓库根目录执行以下命令，设置反馈目录并检查当前版本。若之前手动将旧包放在 PATH 最前面，请新开终端。
 
 ```sh
 export HEAP_REPO="$PWD"
-export PATH="$HEAP_REPO/debug/dist/heap-p11/bin:$PATH"
 command -v heap
+readlink -f "$HEAP_REPO/debug/dist/current"
 heap --version
 heap debug
 ```
 
 确认命令来自刚选的目录。版本沿用 0.6.17，分发包的 `buildId` 对应 Git 提交。首次克隆没有 dist，按末节生成并解包。实测 Linux、Node 20.19.2、Python 3.13.5 和 Git 2.47.3。需要 Node ≥18.17、Python 3.9+、Git 和支持符号链接的文件系统。
+
+## 本机构建后自动切换
+
+在这个仓库根目录执行 `pnpm build`。仅 CLI 变化且 core 已构建时也可用 `pnpm build:cli`。成功打包并通过版本和项目探测检查后，脚本原子替换 `debug/dist/current`，下一次调用 heap 即使用新包。构建失败时继续使用原包。已启动的进程不会热更新。请串行构建，避免同时清理同一份编译输出。
+
+新克隆默认不开启。首次按末节解包后，如需跟随此仓库，在根目录执行一次以下命令。已有同名文件时先核对，命令不会覆盖。确保 `~/.local/bin` 已在 PATH 中。
+
+```sh
+mkdir -p "$HOME/.local/bin"
+ln -sT heap-p11 debug/dist/current
+ln -sT "$PWD/debug/dist/current/bin/heap" "$HOME/.local/bin/heap"
+```
+
+每次切换保留旧目录。若需回退，在 debug/dist 下选定已验证的旧目录，用临时软链接配合 `mv -Tf` 替换 current。清理历史包前，确认不再有进程或宿主配置引用它们。不要删除整个 debug/dist。
 
 ## 五分钟体验
 
@@ -109,6 +123,6 @@ cat "$base/heap-p11/BUILD_ID"
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm build && node debug/pack.mjs
+pnpm build && { test -L debug/dist/current || node debug/pack.mjs; }
 (cd debug/dist && test ! -e heap-p11 && sha256sum -c heap-p11.tar.gz.sha256 && tar -xzf heap-p11.tar.gz)
 ```

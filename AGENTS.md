@@ -37,6 +37,16 @@ I have already:
 4. use opencode/codex/claude code on demand.
 5. verify the fix, then regression tests.
 
+## Heap local build handoff
+
+When delivering a local CLI build, run `pnpm build` at the repository root.
+On an opted-in checkout this also verifies the packaged CLI and atomically
+updates `debug/dist/current`. Keep `~/.local/bin/heap` pointing through
+`current/bin/heap`. Verify the resolved target and `heap --version` before
+handoff. Preserve the working target on failure. See the
+[post-build contract](.trellis/spec/cli/backend/release-process.md#heap-local-post-build)
+and [local setup](debug/README.md).
+
 ## Current upstream issue and PR workstream
 
 Status: the tracked backlog was completed and archived on 2026-12-04. Its final handoff is `.trellis/tasks/archive/2026-12/12-02-upstream-issue-pr-triage/handoff-upstream-work.md`; separately scoped open risks are recorded there.
