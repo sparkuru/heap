@@ -557,3 +557,25 @@ P9 in progress. Six tasks archived, host verification blocked.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 19: Heap 离线安装与 Agent 辅助安装
+<!-- trellis-session: v=2 fp=a54685de2eaa90df -->
+
+**Date**: 2026-12-26
+**Task**: Heap 离线安装与 Agent 辅助安装
+**Branch**: `feat/heap-installer`
+
+### Summary
+
+分发包带安装向导、AGENTS.md 和无人值守 JSON 接口，支持检测平台、维护多版本和保留用户配置。隔离验收通过。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `e4141045` | feat(cli): ship offline installer and agent installation guide |
+
+### Status
+
+[OK] **Completed**
