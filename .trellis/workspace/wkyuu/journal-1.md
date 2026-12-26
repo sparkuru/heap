@@ -623,3 +623,25 @@ P9 in progress. Six tasks archived, host verification blocked.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 22: 放宽用户集成路径限制
+<!-- trellis-session: v=2 fp=f59b9c94ed478298 -->
+
+**Date**: 2026-12-27
+**Task**: 放宽用户集成路径限制
+**Branch**: `fix/integration-paths`
+
+### Summary
+
+支持软链接和组可写用户配置，保留私有凭据保护。开发版与离线包验收通过，2926 项通过，1 项跳过。本机只读诊断通过。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6c2b2167` | fix(cli): support linked and group-writable user configurations |
+
+### Status
+
+[OK] **Completed**
