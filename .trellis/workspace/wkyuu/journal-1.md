@@ -535,3 +535,25 @@ P9 in progress. Six tasks archived, host verification blocked.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 18: heap convert 双向转换
+<!-- trellis-session: v=2 fp=646a23dc440eb441 -->
+
+**Date**: 2026-12-26
+**Task**: heap convert 双向转换
+**Branch**: `feat/heap-convert`
+
+### Summary
+
+用户级 CLI 支持 Shared 与 External Private 互转、恢复与回滚。隔离 Git 和 sparse 验收、全套测试、更新幂等及旧版迁移验证通过。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `8de147cf` | feat(cli): convert between shared and external private projects |
+
+### Status
+
+[OK] **Completed**
