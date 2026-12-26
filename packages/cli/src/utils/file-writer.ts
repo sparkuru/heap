@@ -66,8 +66,8 @@ export function stopRecordingWrites(): void {
   writeRecorderRoot = null;
 }
 
-/** Record a successful write. Called internally by `writeFile`. */
-function recordWrite(absPath: string): void {
+/** Record a successful write. Only for exclusive creation or a completed managed write. */
+export function recordWrite(absPath: string): void {
   if (!writeRecorder || !writeRecorderRoot) return;
   const rel = path.relative(writeRecorderRoot, absPath);
   // Defensive: skip writes outside cwd (no meaningful manifest key).

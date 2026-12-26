@@ -312,6 +312,24 @@ Run the identity, runtime-private, private-history, private-convert, user-shell 
 
 Joining a logical task path directly to cwd writes into the business tree. Use private_runtime.reference for persisted paths and private_runtime.logical for their inverse.
 
+## Installed mode conversion
+
+Use the installed `heap convert --to private` or `heap convert --to shared --yes`
+at the Git root. Never run checkout code to generate Shared files. Require
+confirmation on all paths that publish private knowledge, including recovery.
+Keep the private Git directory, host state and session pointers outside Shared.
+Use `heap private-convert` only for legacy private installations.
+
+Hold the registry lock across publication. Keep before and after fingerprints
+outside the checkout and verify the current copy, Git boundary and affected
+paths on resume and rollback. Preserve sibling history when reattaching.
+Never stage business files. Reject tracked, staged and sparse collisions.
+The journal rule exception requires an unchanged stage-zero HEAD blob and
+the exact init suffix including separator. Untracked rules need a receipt.
+
+Exercise docs-only sparse checkout, fresh Private export, mixed user guidance,
+interrupted publication, rollback and changed files in convert.integration.test.ts.
+
 ## Legacy Heap private initialization
 
 The product uses `.heap/.private` to remember the exact external output paths for private setup. This repository's own development tooling remains under `.trellis/`. Treat the marker as a plan. Require installation receipts before reusing existing agent files, and check tracked paths in both HEAD and the index. Validate options, directories, metadata and Git exclusions before publishing. Keep unrelated files visible, including other files in shared platform directories. Never broaden an exclusion to a whole platform directory.

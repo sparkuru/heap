@@ -39,7 +39,7 @@ import {
   guidesCodeReuseThinkingGuideContent,
 } from "../templates/markdown/index.js";
 
-import { writeFile, ensureDir } from "../utils/file-writer.js";
+import { writeFile, ensureDir, recordWrite } from "../utils/file-writer.js";
 import {
   assertSafeTemplateDirectory,
   assertSafeTemplateFile,
@@ -143,21 +143,30 @@ const JOURNAL_MERGE_UNION_PATTERN = /journal-\*\.md\s+merge=union/;
  * flow — this file is additive-only and never a candidate for whole-file
  * overwrite.
  */
-export function ensureGitattributes(cwd: string): void {
+export function ensureGitattributes(
+  cwd: string,
+  beforeCreate?: () => void,
+): void {
   const targetPath = path.join(cwd, ".gitattributes");
 
-  if (!fs.existsSync(targetPath)) {
-    fs.writeFileSync(targetPath, gitattributesTemplate);
+  const stat = fs.lstatSync(targetPath, { throwIfNoEntry: false });
+  if (!stat) {
+    beforeCreate?.();
+    fs.writeFileSync(targetPath, gitattributesTemplate, { flag: "wx" });
+    recordWrite(targetPath);
     return;
   }
 
+  if (!stat.isFile() || stat.nlink !== 1) {
+    throw new Error("Cannot safely append to .gitattributes");
+  }
   const existing = fs.readFileSync(targetPath, "utf-8");
   if (JOURNAL_MERGE_UNION_PATTERN.test(existing)) {
     return;
   }
 
   const separator = existing.endsWith("\n") ? "\n" : "\n\n";
-  fs.writeFileSync(targetPath, existing + separator + gitattributesTemplate);
+  fs.appendFileSync(targetPath, separator + gitattributesTemplate);
 }
 
 /**

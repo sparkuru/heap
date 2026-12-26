@@ -62,6 +62,7 @@ import {
   // Configuration
   configYamlTemplate,
   gitignoreTemplate,
+  gitattributesTemplate,
   workflowMdTemplate,
 } from "../templates/trellis/index.js";
 import { agentsMdContent } from "../templates/markdown/index.js";
@@ -2174,7 +2175,11 @@ export async function update(options: UpdateOptions): Promise<void> {
     );
     // Keep historical baselines until their replacements have been verified.
     prune.pruned = prune.pruned.filter((key) => {
-      if (!aliases.has(key)) return true;
+      // This receipt proves exclusive creation for convert. Keep it out of
+      // whole-file template updates and destructive platform planners.
+      const journalReceipt = key === ".gitattributes" &&
+        hashes[key] === computeHash(gitattributesTemplate);
+      if (!journalReceipt && !aliases.has(key)) return true;
       prune.hashes[key] = hashes[key];
       return false;
     });
@@ -2444,6 +2449,17 @@ export async function update(options: UpdateOptions): Promise<void> {
     hashes,
   );
 
+  function ensureJournalAttributes(): void {
+    if (privateMode || skipRootAttributes(sparsePaths)) return;
+    ensureGitattributes(cwd, () => {
+      // Only exclusive creation can establish a new baseline. A failed
+      // create aborts before either apply path publishes the receipt.
+      if (hashes[".gitattributes"] === computeHash(gitattributesTemplate)) return;
+      preflightHashes(cwd);
+      unchangedFileHashRepairs.set(".gitattributes", gitattributesTemplate);
+    });
+  }
+
   // Print summary
   printChangeSummary(changes);
   if (hookIgnorePlan.kind === "write") {
@@ -2489,7 +2505,7 @@ export async function update(options: UpdateOptions): Promise<void> {
     if (!options.dryRun) {
       if (unchangedFileHashRepairs.size > 0 || prunedHashesPending) preflightHashes(cwd);
       if (privateMode) protectPrivateOutputs(cwd, []);
-      if (!privateMode && !skipRootAttributes(sparsePaths)) ensureGitattributes(cwd);
+      ensureJournalAttributes();
       if (prunedHashesPending) saveHashes(cwd, hashes);
     }
     // The "already up to date" exit still has to repair the receipt: this is
@@ -2684,7 +2700,7 @@ export async function update(options: UpdateOptions): Promise<void> {
     else checkSparseOutputs(sparsePaths, outputs);
   }
 
-  if (!privateMode && !skipRootAttributes(sparsePaths)) ensureGitattributes(cwd);
+  ensureJournalAttributes();
 
   // Create complete backup of all managed platform/workflow directories
   const backupDir = createFullBackup(cwd, privateFiles);

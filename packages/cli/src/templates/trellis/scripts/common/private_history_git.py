@@ -13,7 +13,8 @@ from .identity_files import inspect_path, require
 
 DIRECTORIES = ("spec", "tasks", "workspace", "todo")
 LEGACY_ROOTS = ("workflow.md", *DIRECTORIES)
-ROOTS = (*LEGACY_ROOTS, "mainline.md")
+ROOTS = (*LEGACY_ROOTS, "mainline.md", "config.yaml", "workflows")
+KNOWLEDGE_DIRS = (*DIRECTORIES, "workflows")
 CONFIG = b"[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tfilemode = false\n"
 
 
@@ -21,7 +22,7 @@ def managed(name: str) -> bool:
     if not isinstance(name, str):
         return False
     parts = name.split("/")
-    return (parts[0] in ROOTS and (parts[0] in DIRECTORIES or len(parts) == 1)
+    return (parts[0] in ROOTS and (parts[0] in KNOWLEDGE_DIRS or len(parts) == 1)
             and not re.search(r'[\\:\x00-\x1f]', name)
             and all(part and not part.startswith(".") and not part.endswith((" ", "."))
                     and not Path(part).is_reserved() for part in parts))
@@ -41,11 +42,11 @@ def files(root: Path, paths: list[str]) -> dict[str, bytes]:
             inspect_path(path, directory=stat.S_ISDIR(info.st_mode))
             return
         if stat.S_ISDIR(info.st_mode):
-            require((name not in ROOTS or name in DIRECTORIES) and inspect_path(path))
+            require((name not in ROOTS or name in KNOWLEDGE_DIRS) and inspect_path(path))
             for child in path.iterdir():
                 visit(child)
         else:
-            require(name not in DIRECTORIES and inspect_path(path, directory=False))
+            require(name not in KNOWLEDGE_DIRS and inspect_path(path, directory=False))
             result[name] = path.read_bytes()
 
     for name in paths:

@@ -127,6 +127,32 @@ Back up `~/.heap/projects/<uuid>/knowledge` separately. It has no remote by defa
 
 Run `heap.js project detach` to disconnect the checkout and keep your history.
 
+## Switch between Shared and External Private
+
+Run the installed `heap` at the Git checkout root. Check the current mode with
+`heap probe`. Back up your work and pause other Heap sessions before switching.
+
+- `heap convert --to private` moves local Shared knowledge into user storage.
+- `heap convert --to shared --yes` writes knowledge into the checkout. Review
+  specs, tasks, journals, configuration and developer identity for sensitive
+  information before confirming. Check `git status` before sharing anything.
+
+Conversion does not stage or commit business files. It cannot remove material
+from existing Git history. Use `heap private-convert` for legacy private projects.
+
+After an interruption, use `heap convert --resume`. To undo the latest switch,
+use `heap convert --rollback`. Add `--yes` when recovery writes Shared data.
+If files have changed, preserve your edits before resolving the conflict.
+Keep the transaction directory reported by the command for recovery.
+
+This requires a POSIX Git checkout on the same filesystem as Heap storage.
+Use it for local core or Codex installations. Tracked Heap files, unsupported
+integrations and ambiguous edits can block conversion. A tracked
+`.gitattributes` can be restored when the only change is the exact journal
+rule appended by init. Older untracked rules without receipts stay in place.
+Each switch into Private starts a new private history. Earlier histories
+remain in user storage. Use rollback to undo an unchanged export.
+
 ## Uninstall
 
 **Back up shared work before running `heap.js uninstall`.** 

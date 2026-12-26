@@ -4,11 +4,16 @@ import { constants } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Command } from "commander";
+import { conversionTemplates } from "../commands/convert.js";
 
 const groups = new Map([
   ["probe", "Inspect project identity as JSON without writing"],
   ["project", "Register, list, attach or detach private projects"],
   ["history", "Inspect or restore private knowledge history"],
+  [
+    "convert",
+    "Convert Shared and External Private projects or recover a conversion",
+  ],
   ["private-convert", "Convert a legacy private project"],
   ["integration", "Manage user-level host integrations"],
   ["shell", "Manage shell integration"],
@@ -155,7 +160,8 @@ export function runRuntime(group: string, args: string[]): number {
     python,
     ["-IS", entry, "--distribution", group, ...args],
     {
-      stdio: "inherit",
+      input: group === "convert" ? conversionTemplates() : undefined,
+      stdio: group === "convert" ? ["pipe", "inherit", "inherit"] : "inherit",
       shell: false,
     },
   );

@@ -28,6 +28,8 @@ export const receipt = ".trellis/.template-hashes.json";
 
 // Recovery also uses this list to validate creations without a backup.
 const p11Scripts = new Set([
+  ".trellis/scripts/common/conversion.py",
+  ".trellis/scripts/common/conversion_files.py",
   ".trellis/scripts/common/identity_files.py",
   ".trellis/scripts/common/identity_registry.py",
   ".trellis/scripts/common/integration_config.py",

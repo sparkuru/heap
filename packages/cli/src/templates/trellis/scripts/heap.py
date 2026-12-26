@@ -198,10 +198,13 @@ def main(argv: list[str]) -> int:
         return 0
     group, *args = argv
     if distribution and group in ("probe", "project", "integration", "shell",
-                                   "history", "private-convert", "init-private", "init-check"):
+                                   "history", "convert", "private-convert", "init-private", "init-check"):
         sys.dont_write_bytecode = True
         sys.path.insert(0, str(SCRIPTS))
         isolate_distribution(Path.cwd())
+        if group == "convert":
+            from common.conversion import main as convert
+            return convert(args)
         if group == "init-private":
             from private_runtime_entry import initialize
             return initialize(args)

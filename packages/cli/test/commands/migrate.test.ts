@@ -116,6 +116,8 @@ describe.skipIf(process.platform !== "linux")("explicit migration", () => {
 
   it("installs the P11 runtime on a legacy project and restores it exactly", () => {
     const scripts = [
+      "common/conversion.py",
+      "common/conversion_files.py",
       "common/identity_files.py",
       "common/identity_registry.py",
       "common/integration_config.py",
