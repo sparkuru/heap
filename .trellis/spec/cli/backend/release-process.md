@@ -41,6 +41,25 @@ Only the initial setup creates the user link. Build scripts must never write it.
 This local check does not replace required regressions or authorize publication.
 See [the operator guide](../../../../debug/README.md).
 
+## Offline user installer
+
+Keep the release archive separate from the developer's local current link.
+Package the standalone runtime under `heap/payload/` with the launchers,
+checksums and dedicated documents from `debug/installer/`. Never include
+the development repository's AGENTS.md as the installer guide. Test the
+extracted package outside a repository with an isolated HOME and PATH.
+
+The inspection contract is `./install.sh --inspect --json`. It must leave
+the filesystem unchanged and must not execute discovered host binaries.
+Keep machine output parseable on failure. Only explicit user selections
+can modify host or shell configuration. Reuse the installed integration
+commands and check their runtime paths when switching builds. User approval
+and actual event delivery require separate evidence.
+
+Check custom paths, unmanaged link conflicts, preservation of private data,
+rollback, damaged payloads and uninstall. Preserve the previous working
+entry if verification fails. Never initialize the distribution as a project.
+
 ## CI-only publishing
 
 Official npm publishing must happen through `.github/workflows/publish.yml`.

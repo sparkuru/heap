@@ -9,3 +9,9 @@
 !inbox/
 inbox/*
 !inbox/.gitkeep
+!installer/
+!installer/README.md
+!installer/AGENTS.md
+!installer/launch.sh
+!installer/checksums.mjs
+!installer/pack.test.mjs

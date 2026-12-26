@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { checksums } from "./installer/checksums.mjs";
+
 const debug = dirname(fileURLToPath(import.meta.url));
 const repo = dirname(debug);
 const cli = join(repo, "packages/cli");
@@ -13,7 +15,6 @@ const core = join(repo, "packages/core");
 const store = join(repo, "node_modules/.pnpm");
 const out = join(debug, "dist");
 const name = "heap-p11";
-const archive = name + ".tar.gz";
 const current = join(out, "current");
 
 function enabled() {
@@ -147,6 +148,64 @@ function smokeTest(root) {
   }
 }
 
+function compress(name, archive = name + ".tar.gz") {
+  execFileSync(
+    "tar",
+    [
+      "--sort=name",
+      "--mtime=@0",
+      "--owner=0",
+      "--group=0",
+      "--numeric-owner",
+      "--mode=u+rwX,go+rX,go-w",
+      "-czf",
+      archive,
+      name,
+    ],
+    { cwd: temp, env: { PATH: process.env.PATH, LC_ALL: "C" } },
+  );
+  const digest = createHash("sha256")
+    .update(fs.readFileSync(join(temp, archive)))
+    .digest("hex");
+  fs.writeFileSync(
+    join(temp, archive + ".sha256"),
+    digest + "  " + archive + "\n",
+  );
+  return { archive, digest };
+}
+
+function stageInstaller() {
+  const source = join(debug, "installer");
+  const dir = join(temp, "heap");
+  const { version } = JSON.parse(
+    fs.readFileSync(join(root, "package.json"), "utf8"),
+  );
+  if (typeof version !== "string" || !/^[0-9][a-zA-Z0-9.+-]*$/.test(version))
+    throw new Error("Invalid Heap version");
+  if (!fs.lstatSync(join(root, "dist/installer/index.js")).isFile())
+    throw new Error("Missing installer entry");
+  checkDirectory(source);
+  fs.mkdirSync(dir);
+  for (const file of ["README.md", "AGENTS.md"]) {
+    copyDocument(join(source, file), join(dir, file));
+  }
+  copyDocument(join(root, "LICENSE"), join(dir, "LICENSE"));
+  const checker = fs.readFileSync(join(source, "checksums.mjs"), "utf8");
+  const launcher = fs
+    .readFileSync(join(source, "launch.sh"), "utf8")
+    .replace("# EMBED_CHECKSUMS", () => checker);
+  for (const script of ["install.sh", "uninstall.sh"]) {
+    fs.writeFileSync(join(dir, script), launcher, { mode: 0o755 });
+  }
+  // Move only the staged tree. Relative dependency links stay intact.
+  fs.renameSync(root, join(dir, "payload"));
+  fs.writeFileSync(join(dir, "checksums.sha256"), checksums(dir));
+  return {
+    name: "heap",
+    archive: `heap-${version}-linux-${process.arch}.tar.gz`,
+  };
+}
+
 for (const path of [cli, core, store]) checkDirectory(path);
 fs.mkdirSync(out, { recursive: true });
 checkDirectory(out);
@@ -172,42 +231,27 @@ try {
   fs.chmodSync(join(root, "bin/heap.js"), 0o755);
   fs.symlinkSync("heap.js", join(root, "bin/heap"));
   if (publish) smokeTest(root);
-  execFileSync(
-    "tar",
-    [
-      "--sort=name",
-      "--mtime=@0",
-      "--owner=0",
-      "--group=0",
-      "--numeric-owner",
-      "--mode=u+rwX,go+rX,go-w",
-      "-czf",
-      archive,
-      name,
-    ],
-    { cwd: temp, env: { PATH: process.env.PATH, LC_ALL: "C" } },
-  );
-  const digest = createHash("sha256")
-    .update(fs.readFileSync(join(temp, archive)))
-    .digest("hex");
-  fs.writeFileSync(
-    join(temp, archive + ".sha256"),
-    digest + "  " + archive + "\n",
-  );
-  for (const file of [archive, archive + ".sha256"]) {
-    fs.renameSync(join(temp, file), join(out, file));
+  const legacy = compress(name);
+  const installer = stageInstaller();
+  const distribution = compress(installer.name, installer.archive);
+  for (const { archive } of [legacy, distribution]) {
+    for (const file of [archive, archive + ".sha256"]) {
+      fs.renameSync(join(temp, file), join(out, file));
+    }
   }
   if (publish && enabled()) {
     const version = revision + "-" + basename(temp).slice(".pack-".length);
     const target = join(out, version);
     if (fs.lstatSync(target, { throwIfNoEntry: false }))
       throw new Error("Release already exists: " + target);
-    fs.renameSync(root, target);
+    fs.renameSync(join(temp, installer.name, "payload"), target);
     const link = join(temp, "current");
     fs.symlinkSync(version, link);
     if (enabled()) fs.renameSync(link, current);
   }
-  console.log(`debug/dist/${archive}  ${revision}  ${digest}`);
+  for (const { archive, digest } of [legacy, distribution]) {
+    console.log(`debug/dist/${archive}  ${revision}  ${digest}`);
+  }
 } finally {
   fs.rmSync(temp, { recursive: true, force: true });
 }

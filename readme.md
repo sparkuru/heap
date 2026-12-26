@@ -4,6 +4,11 @@ Heap is a CLI for coding agents to share project rules, track tasks and pick up 
 
 It supports Codex, Claude Code, GitHub Copilot, OpenCode, DeepSeek Harness and Oh My Pi.
 
+For a Linux offline distribution, verify the archive and extract it into an
+empty directory. Run `./install.sh` inside the extracted `heap/` directory or
+ask an agent there to follow `AGENTS.md`. The archive's top-level `README.md`
+covers custom paths, user integrations and unattended installation.
+
 Heap is a fork of [Trellis v0.6.17](trellis-v0.6.17-readme.md) from [mindfold-ai/Trellis](https://github.com/mindfold-ai/Trellis).
 
 ## features

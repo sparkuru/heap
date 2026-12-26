@@ -1,4 +1,22 @@
-# Heap P11.2 体验与反馈
+# Heap 安装、体验与反馈
+
+## 给新用户的离线安装包
+
+首次安装请分发 `debug/dist/heap-<version>-linux-<arch>.tar.gz` 和对应的
+`.sha256` 文件。用户无需克隆源码或初始化任何项目。以 Linux x64 为例，在下载目录运行以下命令。
+
+```sh
+sha256sum -c heap-0.6.17-linux-x64.tar.gz.sha256 &&
+  tar -xzf heap-0.6.17-linux-x64.tar.gz &&
+  cd heap &&
+  ./install.sh
+```
+
+请在空目录解压。也可以在解压出的 `heap/` 目录启动 Agent，告诉它
+“按 AGENTS.md 检查环境并协助安装 Heap，只配置 Codex，保留现有 Shell 设置”。
+先核对来源，用户本人决定宿主授权。详情见[安装说明](installer/README.md)和
+[Agent 指南](installer/AGENTS.md)。开发者已使用本文的 current 链接时，请保留它，
+在隔离环境或不同的命令目录体验安装器。
 
 从这里开始试用。遇到问题时看[反馈模板](FEEDBACK.md)。这里只存手册和打包脚本，`dist/` 与 `inbox/` 的本地内容由 Git 忽略。Heap 不自动上传报告。
 
@@ -137,9 +155,9 @@ printf '%s\n' "$report"
 
 按[反馈模板](FEEDBACK.md)贴出核对后的报告，或在本仓库新会话引用本地文件。时间、命令顺序和工具版本也可能敏感。按需删去无关事件，用完自行移除导出件。
 
-## 离线分发与重建
+## 旧版目录布局与开发者重建
 
-交付时一起复制 `debug/dist/heap-p11.tar.gz` 和同名 `.sha256`。包内附运行依赖与两份手册，无需 npm 联网。仅从可信渠道接收。在两文件所在目录校验后解到新目录，保留整个目录结构。
+为兼容已有脚本，仍会生成 `debug/dist/heap-p11.tar.gz` 和同名 `.sha256`。这个包使用直接运行的目录布局，不包含安装向导。仅从可信渠道接收。在两文件所在目录校验后解到新目录，保留整个目录结构。
 
 ```sh
 mkdir -p "$HOME/.local/opt"
