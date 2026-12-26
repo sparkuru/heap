@@ -7,6 +7,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** Translate bundled asset names only at the installation boundary. */
+export function installedTemplateName(sourceName: string): string {
+  return sourceName.replace(/^trellis-/, "heap-");
+}
+
 export interface AgentTemplate {
   name: string;
   content: string;
@@ -53,7 +58,7 @@ export function createTemplateReader(importMetaUrl: string): TemplateReader {
     return listFiles(dir)
       .filter((f) => f.endsWith(".md"))
       .map((f) => ({
-        name: f.replace(".md", ""),
+        name: installedTemplateName(f.replace(".md", "")),
         content: readTemplate(`${dir}/${f}`),
       }));
   }

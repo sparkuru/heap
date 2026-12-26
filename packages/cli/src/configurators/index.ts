@@ -16,6 +16,7 @@ import {
   type AITool,
   type CliFlag,
 } from "../types/ai-tools.js";
+import { hasPlatformReceipt } from "../utils/platform-paths.js";
 import { loadHashes } from "../utils/template-hash.js";
 
 // Platform file sets — each `collect*Templates` is the single description of
@@ -109,10 +110,7 @@ export function getConfiguredPlatforms(cwd: string): Set<AITool> {
     const configDir = AI_TOOLS[id].configDir;
     const templates = collectPlatformTemplates(id);
     const hasTrackedTemplate = [...(templates?.keys() ?? [])].some(
-      (relativePath) =>
-        (relativePath === configDir ||
-          relativePath.startsWith(`${configDir}/`)) &&
-        hashes[relativePath] !== undefined,
+      (relativePath) => hasPlatformReceipt(hashes, configDir, relativePath),
     );
     if (hasTrackedTemplate) {
       platforms.add(id);

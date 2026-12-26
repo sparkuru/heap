@@ -101,6 +101,19 @@ describe.skipIf(process.platform !== "linux")("explicit migration", () => {
     expect(fingerprintPath(root)).toEqual(before);
   }, 20000);
 
+  it("converts a Trellis 0.6.17 block and rolls back the original bytes", () => {
+    const legacy = "<!-- TRELLIS:START -->\n# Trellis Instructions\n\nThese instructions are for AI assistants working in this project.\n\nThis project is managed by Trellis. The working knowledge you need lives under `.trellis/`:\n\n- `.trellis/workflow.md` — project default for development phases, task creation, and skill routing; a task may bind its own `workflow.md`\n- `.trellis/spec/` — package- and layer-scoped coding guidelines (read before writing code in a given layer)\n- `.trellis/workspace/` — per-developer journals and session traces\n- `.trellis/tasks/` — active and archived tasks (PRDs, research, jsonl context)\n\nIf a Trellis command is available on your platform (e.g. `/trellis:finish-work`, `/trellis:continue`), prefer it over manual steps. Not every platform exposes every command.\n\nIf you're using Codex or another agent-capable tool, additional project-scoped helpers may live in:\n- `.agents/skills/` — reusable Trellis skills\n- `.codex/agents/` — optional custom subagents\n\nManaged by Trellis. Edits outside this block are preserved; edits inside may be overwritten by a future `trellis update`.\n\n<!-- TRELLIS:END -->\n";
+    const metadata = JSON.parse(read(receipt));
+    metadata.hashes["AGENTS.md"] = computeHash(legacy);
+    put(receipt, JSON.stringify(metadata));
+    put("AGENTS.md", "prefix\r\n" + legacy + "suffix");
+    const before = fingerprintPath(root);
+    migrate();
+    expect(read("AGENTS.md")).toMatch(/^prefix\r\n<!-- HEAP:START -->[\s\S]*\/heap:continue[\s\S]*<!-- HEAP:END -->\nsuffix$/);
+    migrate({ rollback: true });
+    expect(fingerprintPath(root)).toEqual(before);
+  });
+
   it("installs the P11 runtime on a legacy project and restores it exactly", () => {
     const scripts = [
       "common/identity_files.py",
@@ -110,6 +123,8 @@ describe.skipIf(process.platform !== "linux")("explicit migration", () => {
       "common/private_convert.py",
       "common/private_history.py",
       "common/private_history_git.py",
+      "common/private_init_plan.py",
+      "common/private_init_transaction.py",
       "common/private_runtime.py",
       "common/project_identity.py",
       "common/shell_integration.py",

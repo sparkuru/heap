@@ -24,7 +24,7 @@ import {
 
 export const ABLATION_SCHEMA_VERSION = 1;
 export const FULL_ABLATION_CAPABILITY = "trellis.full" as const;
-export const ABLATION_STATE_ROOT_ENV = "TRELLIS_ABLATION_STATE_ROOT";
+export const ABLATION_STATE_ROOT_ENV = "HEAP_ABLATION_STATE_ROOT";
 const MIXED_ABLATION_GUARD = "mixed-file-recovery.guard";
 
 export type AblationStatus = "preparing" | "applied" | "restoring" | "conflict";
@@ -299,7 +299,8 @@ export function projectKey(projectRoot: string): string {
 }
 
 export function getAblationStateRoot(): string {
-  const override = process.env[ABLATION_STATE_ROOT_ENV];
+  const primary = process.env[ABLATION_STATE_ROOT_ENV];
+  const override = primary?.trim() ? primary : process.env.TRELLIS_ABLATION_STATE_ROOT;
   if (override && override.trim().length > 0) {
     return path.resolve(override);
   }

@@ -1,4 +1,4 @@
-# Heap P11.1 体验与反馈
+# Heap P11.2 体验与反馈
 
 从这里开始试用。遇到问题时看[反馈模板](FEEDBACK.md)。这里只存手册和打包脚本，`dist/` 与 `inbox/` 的本地内容由 Git 忽略。Heap 不自动上传报告。
 
@@ -29,6 +29,15 @@ ln -sT "$PWD/debug/dist/current/bin/heap" "$HOME/.local/bin/heap"
 ```
 
 每次切换保留旧目录。若需回退，在 debug/dist 下选定已验证的旧目录，用临时软链接配合 `mv -Tf` 替换 current。清理历史包前，确认不再有进程或宿主配置引用它们。不要删除整个 debug/dist。
+
+## 已有项目如何升级
+
+先在业务项目根目录运行 `heap probe`，确认是 Shared、Private 还是未登记的项目。升级本机可执行文件不会自动改写项目。
+
+- 已有 Shared 项目先备份未提交和忽略的内容，运行 `heap update`，再检查 `git status --short` 和 `git diff`。不要用全局替换修改旧名字。对提示保留的文件逐个核对，尤其是手工调整过的 Agent、技能和宿主配置。
+- 新生成的 AGENTS.md 使用 `HEAP:START` 和 `HEAP:END`。Claude Code 里可用 `/heap:continue`，Codex 中查找 `heap-continue` 技能。宿主可能缓存旧命令，更新后新开会话检查。
+- 现有外置 Private 项目继续使用已安装的 Heap。此前保存的私人知识及团队 Trellis 指引会保留。只为个人使用时，不要对团队目录执行迁移。
+- 渠道数据默认在 `~/.heap/channels`。仅有旧渠道目录时沿用原位置，不会自动搬迁。可用 `HEAP_CHANNEL_ROOT` 指定位置。
 
 ## 第一次选择私人配置
 
@@ -81,12 +90,12 @@ git status --short
 
 ```sh
 task=$(heap task create "Demo" --slug demo --base-branch main --description "验证私人任务隔离")
-TRELLIS_CONTEXT_ID=dev:1 heap task start "$task" --allow-empty-context
-TRELLIS_CONTEXT_ID=dev:1 heap task current --source
-TRELLIS_CONTEXT_ID=dev_1 heap task current --source
+HEAP_CONTEXT_ID=dev:1 heap task start "$task" --allow-empty-context
+HEAP_CONTEXT_ID=dev:1 heap task current --source
+HEAP_CONTEXT_ID=dev_1 heap task current --source
 ```
 
-前者有任务，后者为空（预期退出码 1）。旧版本清洗或截断过的 ID 可能共用旧指针。升级后分别检查 current，确认归属后显式 start 正确任务，避免凭旧指针续做。使用宿主原生会话时取消手动的 TRELLIS_CONTEXT_ID。
+前者有任务，后者为空（预期退出码 1）。旧版本清洗或截断过的 ID 可能共用旧指针。升级后分别检查 current，确认归属后显式 start 正确任务，避免凭旧指针续做。HEAP_CONTEXT_ID 优先，缺失或空白时回退到旧变量 TRELLIS_CONTEXT_ID。使用宿主原生会话时取消这两个手动设置。
 
 ## 可选的真实宿主体验
 

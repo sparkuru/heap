@@ -38,7 +38,7 @@ import { FILE_NAMES } from "../constants/paths.js";
 import { getAllMigrations } from "../migrations/index.js";
 import { saveHashes } from "./template-hash.js";
 import { toPosix } from "./posix.js";
-import { TRELLIS_BLOCK_END, TRELLIS_BLOCK_START } from "./managed-paths.js";
+import { findHeapBlock } from "./managed-paths.js";
 import {
   isRetiredPlatformPath,
   isSharedSkillsPath,
@@ -90,15 +90,11 @@ function buildKnownKeys(configuredPlatforms: readonly AITool[]): Set<string> {
  */
 function shouldKeepAgentsMd(cwd: string): boolean {
   const fullPath = path.join(cwd, FILE_NAMES.AGENTS);
-  if (!fs.existsSync(fullPath)) {
-    return true;
-  }
   try {
-    const content = fs.readFileSync(fullPath, "utf-8");
-    return (
-      content.includes(TRELLIS_BLOCK_START) &&
-      content.includes(TRELLIS_BLOCK_END)
-    );
+    const stat = fs.lstatSync(fullPath, { throwIfNoEntry: false });
+    if (!stat) return true;
+    if (!stat.isFile()) return false;
+    return typeof findHeapBlock(fs.readFileSync(fullPath, "utf-8")) === "object";
   } catch {
     return true;
   }

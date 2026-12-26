@@ -45,7 +45,7 @@ describe("empty spec startup guidance", () => {
     expectOptionalSpecIndexes(templateContent(collect(), name));
   });
 
-  it.each(["trellis-start", "trellis-before-dev"])(
+  it.each(["heap-start", "heap-before-dev"])(
     "Codex %s retains optional spec guidance in its skill format",
     (name) => {
       const skills = resolveAllAsSkills(AI_TOOLS.codex.templateContext);
@@ -54,7 +54,7 @@ describe("empty spec startup guidance", () => {
       expectOptionalSpecIndexes(content);
       expect(content).toMatch(/^---\n/);
       expect(content).toContain(`name: ${name}`);
-      expect(content).not.toContain("/trellis:");
+      expect(content).not.toContain("/heap:");
     },
   );
 
@@ -73,7 +73,7 @@ describe("empty spec startup guidance", () => {
   });
 
   it("Codex check retains optional layer guidance", () => {
-    expectOptionalLayerIndexes(templateContent(resolveAllAsSkills(AI_TOOLS.codex.templateContext), "trellis-check"));
+    expectOptionalLayerIndexes(templateContent(resolveAllAsSkills(AI_TOOLS.codex.templateContext), "heap-check"));
   });
 
   it("Copilot check retains optional layer guidance", () => {

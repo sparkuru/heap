@@ -1,6 +1,6 @@
 # Change Local Agents
 
-When the user wants to change `trellis-research`, `trellis-implement`, or `trellis-check` behavior, edit platform agent files in the user project.
+When the user wants to change `heap-research`, `heap-implement`, or `heap-check` behavior, edit platform agent files in the user project.
 
 ## Read These Files First
 
@@ -14,11 +14,11 @@ When the user wants to change `trellis-research`, `trellis-implement`, or `trell
 
 | Platform | Path |
 | --- | --- |
-| Claude Code | `.claude/agents/trellis-*.md` |
-| OpenCode | `.opencode/agents/trellis-*.md` |
-| Codex | `.codex/agents/trellis-*.toml` |
-| GitHub Copilot | `.github/agents/trellis-*.agent.md` |
-| Oh My Pi | `.omp/agents/trellis-*.md` |
+| Claude Code | `.claude/agents/heap-*.md` |
+| OpenCode | `.opencode/agents/heap-*.md` |
+| Codex | `.codex/agents/heap-*.toml` |
+| GitHub Copilot | `.github/agents/heap-*.agent.md` |
+| Oh My Pi | `.omp/agents/heap-*.md` |
 
 Use the actual paths in the user project as authoritative.
 
@@ -26,9 +26,9 @@ Use the actual paths in the user project as authoritative.
 
 | Need | Which agent to edit |
 | --- | --- |
-| Research must write files, not only reply in chat | `trellis-research` |
-| Certain local specs must be read before implementation | `trellis-implement` + `implement.jsonl` configuration rules |
-| Specific commands must run during checking | `trellis-check` |
+| Research must write files, not only reply in chat | `heap-research` |
+| Certain local specs must be read before implementation | `heap-implement` + `implement.jsonl` configuration rules |
+| Specific commands must run during checking | `heap-check` |
 | Agent must not modify certain directories | The corresponding agent's write boundary instructions |
 | Agent output format must be fixed | The corresponding agent's final/reporting instructions |
 

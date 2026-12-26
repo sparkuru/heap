@@ -71,7 +71,7 @@ function getTaskStatus(ctx, platformInput = null) {
   const taskStatus = taskData.status || "unknown"
 
   if (taskStatus === "completed") {
-    return `Status: COMPLETED\nTask: ${taskTitle}\nNext-Action: Run /trellis:finish-work. If the working tree is dirty, return to Phase 3.4 first.`
+    return `Status: COMPLETED\nTask: ${taskTitle}\nNext-Action: Run /heap:finish-work. If the working tree is dirty, return to Phase 3.4 first.`
   }
 
   const hasPrd = existsSync(join(taskDir, "prd.md"))
@@ -88,7 +88,7 @@ function getTaskStatus(ctx, platformInput = null) {
     (!existsSync(checkJsonl) || hasCuratedJsonlEntry(checkJsonl))
 
   if (taskStatus === "planning" && !hasPrd) {
-    return `Status: PLANNING\nTask: ${taskTitle}\nPresent: ${presentLine}\nNext-Action: Load trellis-brainstorm and write prd.md. Stay in planning.`
+    return `Status: PLANNING\nTask: ${taskTitle}\nPresent: ${presentLine}\nNext-Action: Load heap-brainstorm and write prd.md. Stay in planning.`
   }
 
   if (taskStatus === "planning") {
@@ -130,7 +130,7 @@ function loadTrellisConfig(directory, contextKey = null) {
       stdio: ["pipe", "pipe", "pipe"],
       env: {
         ...process.env,
-        ...(contextKey ? { TRELLIS_CONTEXT_ID: contextKey } : {}),
+        ...(contextKey ? { HEAP_CONTEXT_ID: contextKey } : {}),
       },
     })
     const data = JSON.parse(output)
@@ -429,11 +429,11 @@ heap compact SessionStart context. Use it to orient the session; load details on
       overviewLines.push(strippedStateBlocks.trimEnd())
     }
 
-    parts.push("<trellis-workflow>")
+    parts.push("<heap-workflow>")
     parts.push(overviewLines.join("\n").trimEnd())
-    parts.push("</trellis-workflow>")
+    parts.push("</heap-workflow>")
   } else if (workflowError) {
-    parts.push(`<trellis-workflow>\nCannot load task workflow: ${workflowError}\n</trellis-workflow>`)
+    parts.push(`<heap-workflow>\nCannot load task workflow: ${workflowError}\n</heap-workflow>`)
   }
 
   parts.push("<guidelines>")
@@ -472,7 +472,7 @@ function getTrellisMetadata(metadata) {
     return {}
   }
 
-  const trellis = metadata.trellis
+  const trellis = metadata.heap ?? metadata.trellis
   if (!trellis || typeof trellis !== "object") {
     return {}
   }
@@ -486,7 +486,7 @@ function markPartAsSessionStart(part) {
     : {}
   part.metadata = {
     ...metadata,
-    trellis: {
+    heap: {
       ...getTrellisMetadata(metadata),
       sessionStart: true,
     },

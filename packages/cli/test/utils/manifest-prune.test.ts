@@ -3,7 +3,7 @@
  * (.heap/tasks/05-13-uninstall-overdelete-manifest-leak).
  */
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -112,7 +112,7 @@ describe("pruneOrphanManifestKeys", () => {
     const hashes = { "AGENTS.md": "h" };
     fs.writeFileSync(
       path.join(tmpDir, "AGENTS.md"),
-      "<!-- TRELLIS:START -->\nmanaged\n<!-- TRELLIS:END -->\n",
+      "<!-- HEAP:START -->\nmanaged\n<!-- HEAP:END -->\n",
     );
     saveHashes(tmpDir, hashes);
 
@@ -124,6 +124,16 @@ describe("pruneOrphanManifestKeys", () => {
 
     expect(pruned).toEqual([]);
     expect(kept).toHaveProperty("AGENTS.md");
+  });
+
+  it("prunes an unverified Trellis block even with a receipt", () => {
+    fs.writeFileSync(
+      path.join(tmpDir, "AGENTS.md"),
+      "<!-- TRELLIS:START -->\nmanaged\n<!-- TRELLIS:END -->\n",
+    );
+    expect(
+      pruneOrphanManifestKeys(tmpDir, [], { "AGENTS.md": "h" }).pruned,
+    ).toEqual(["AGENTS.md"]);
   });
 
   it("prunes poisoned root-level AGENTS.md when the file lacks heap markers", () => {
@@ -228,6 +238,7 @@ describe("isCwdHomedir / homedir guard helpers", () => {
   });
 
   it("homedirBypassEnabled reflects TRELLIS_ALLOW_HOMEDIR env var", () => {
+    vi.stubEnv("HEAP_ALLOW_HOMEDIR", undefined);
     const orig = process.env.TRELLIS_ALLOW_HOMEDIR;
     try {
       delete process.env.TRELLIS_ALLOW_HOMEDIR;
@@ -239,18 +250,34 @@ describe("isCwdHomedir / homedir guard helpers", () => {
         expect(homedirBypassEnabled()).toBe(false);
       }
     } finally {
+      vi.unstubAllEnvs();
       if (orig === undefined) delete process.env.TRELLIS_ALLOW_HOMEDIR;
       else process.env.TRELLIS_ALLOW_HOMEDIR = orig;
+    }
+  });
+
+  it("requires an exact Heap opt-in when both bypass variables exist", () => {
+    try {
+      vi.stubEnv("TRELLIS_ALLOW_HOMEDIR", "1");
+      for (const value of ["0", "false", "true", ""]) {
+        vi.stubEnv("HEAP_ALLOW_HOMEDIR", value);
+        expect(homedirBypassEnabled()).toBe(false);
+      }
+      vi.stubEnv("TRELLIS_ALLOW_HOMEDIR", "0");
+      vi.stubEnv("HEAP_ALLOW_HOMEDIR", "1");
+      expect(homedirBypassEnabled()).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 
   it("homedirGuardMessage mentions the command and the bypass env var", () => {
     const msgInit = homedirGuardMessage("init");
     expect(msgInit).toContain("init");
-    expect(msgInit).toContain("TRELLIS_ALLOW_HOMEDIR=1");
+    expect(msgInit).toContain("HEAP_ALLOW_HOMEDIR=1");
 
     const msgUninstall = homedirGuardMessage("uninstall");
     expect(msgUninstall).toContain("uninstall");
-    expect(msgUninstall).toContain("TRELLIS_ALLOW_HOMEDIR=1");
+    expect(msgUninstall).toContain("HEAP_ALLOW_HOMEDIR=1");
   });
 });

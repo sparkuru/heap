@@ -1,9 +1,9 @@
 ---
-name: trellis-channel
+name: heap-channel
 description: Use Heap channel for live multi-agent collaboration, spawned workers, cross-agent review, progress inspection, forum channels, and channel log debugging.
 ---
 
-# trellis-channel
+# heap-channel
 
 `heap channel` is the local multi-agent collaboration runtime. Reach for it when agents need to talk through a durable event log, when a worker should be spawned as a peer process, when an in-flight worker needs interrupt / debugging, or when feedback should be recorded on a durable `--type forum` channel.
 
@@ -64,4 +64,4 @@ heap channel context list <board> --scope global --thread <thread>
 
 - One static review where a markdown file and prompt are enough.
 - Replacing normal tool calls with self-logging.
-- Long-term memory retrieval. Use durable forum channels for actionable issues, and `heap mem` (the `trellis-session-insight` skill) for session/history search.
+- Long-term memory retrieval. Use durable forum channels for actionable issues, and `heap mem` (the `heap-session-insight` skill) for session/history search.

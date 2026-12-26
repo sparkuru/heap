@@ -1,4 +1,4 @@
-/** Remove the framework directory and its managed AGENTS.md block. */
+/** Remove the framework directory and its managed guidance blocks. */
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -21,60 +21,78 @@ import {
   homedirBypassEnabled,
 } from "../utils/cwd-guard.js";
 import {
-  TRELLIS_BLOCK_END,
-  TRELLIS_BLOCK_START,
-} from "../utils/managed-paths.js";
+  COPILOT_INSTRUCTIONS_PATH,
+  getCopilotInstructions,
+} from "../templates/copilot/index.js";
+import { findHeapBlock } from "../utils/managed-paths.js";
 
 export interface UninstallOptions {
   yes?: boolean;
   dryRun?: boolean;
 }
 
-interface AgentsChange {
+interface GuidanceChange {
+  name: string;
   path: string;
   original: Buffer;
   content: Buffer;
 }
 
 /** Plan removal of complete managed blocks without changing surrounding bytes. */
-function planAgentsChange(cwd: string): AgentsChange | null {
-  const agentsPath = path.join(cwd, FILE_NAMES.AGENTS);
+function planGuidanceChange(
+  cwd: string,
+  kind: "agents" | "copilot",
+): GuidanceChange | null {
+  const name =
+    kind === "agents" ? FILE_NAMES.AGENTS : COPILOT_INSTRUCTIONS_PATH;
+  if (
+    kind === "copilot" &&
+    !fs
+      .lstatSync(path.join(cwd, ".github"), { throwIfNoEntry: false })
+      ?.isDirectory()
+  )
+    return null;
+  const file = path.join(cwd, name);
   let stat: fs.Stats;
   try {
-    stat = fs.lstatSync(agentsPath);
+    stat = fs.lstatSync(file);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
   }
   if (!stat.isFile() || stat.isSymbolicLink()) {
-    throw new Error(
-      `Cannot safely edit ${FILE_NAMES.AGENTS}: it is not a regular file.`,
-    );
+    throw new Error(`Cannot safely edit ${name}: it is not a regular file.`);
   }
 
-  const original = fs.readFileSync(agentsPath);
-  const startMarker = Buffer.from(TRELLIS_BLOCK_START);
-  const endMarker = Buffer.from(TRELLIS_BLOCK_END);
-  const kept: Buffer[] = [];
-  let position = 0;
-  let changed = false;
-  while (true) {
-    const start = original.indexOf(startMarker, position);
-    const end = original.indexOf(endMarker, position);
-    if (start < 0 && end < 0) break;
-    const nested = original.indexOf(startMarker, start + startMarker.length);
-    if (start < 0 || end < start || (nested >= 0 && nested < end)) {
-      throw new Error(
-        `Cannot remove an incomplete or nested heap block in ${FILE_NAMES.AGENTS}.`,
-      );
-    }
-    kept.push(original.subarray(position, start));
-    position = end + endMarker.length;
-    changed = true;
+  const original = fs.readFileSync(file);
+  const span = findHeapBlock(original, kind);
+  if (span === "invalid") {
+    throw new Error(
+      `Cannot remove an incomplete or nested heap block or ambiguous markers in ${name}.`,
+    );
   }
-  if (!changed) return null;
-  kept.push(original.subarray(position));
-  return { path: agentsPath, original, content: Buffer.concat(kept) };
+  if (span === "foreign") {
+    console.warn(`Preserved ${name} with unverified TRELLIS markers.`);
+    return null;
+  }
+  if (!span) return null;
+  if (
+    kind === "copilot" &&
+    !span.legacy &&
+    original
+      .subarray(span.start, span.end)
+      .toString()
+      .replaceAll("\r\n", "\n") !==
+      getCopilotInstructions().trimEnd().replaceAll("\r\n", "\n")
+  ) {
+    console.warn(`Preserved customized HEAP block in ${name}.`);
+    return null;
+  }
+  const content = Buffer.concat([
+    original.subarray(0, span.start),
+    original.subarray(span.end),
+  ]);
+  return { name, path: file, original, content };
 }
 
 /** List uncommitted user-authored framework data before removing the directory. */
@@ -87,8 +105,8 @@ export function collectUncommittedTrellisData(cwd: string): string[] {
     return [`${w}/ (cannot verify private marker)`];
   }
 
-  const recordDirs = [`${w}/todo`, `${w}/fork`, `${w}/blueprints`].filter((dir) =>
-    fs.lstatSync(path.join(cwd, dir), { throwIfNoEntry: false }),
+  const recordDirs = [`${w}/todo`, `${w}/fork`, `${w}/blueprints`].filter(
+    (dir) => fs.lstatSync(path.join(cwd, dir), { throwIfNoEntry: false }),
   );
   const risks: string[] = [];
   // Only batch checkpoints are durable user data under .runtime.
@@ -109,7 +127,16 @@ export function collectUncommittedTrellisData(cwd: string): string[] {
     try {
       const status = execFileSync(
         "git",
-        ["-C", cwd, "status", "--porcelain", "--ignored", "--untracked-files=all", "--", ...recordDirs],
+        [
+          "-C",
+          cwd,
+          "status",
+          "--porcelain",
+          "--ignored",
+          "--untracked-files=all",
+          "--",
+          ...recordDirs,
+        ],
         { encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] },
       );
       if (status) risks.push(scope);
@@ -170,7 +197,9 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
       `Cannot uninstall: ${DIR_NAMES.WORKFLOW} is not a directory.`,
     );
   }
-  const agents = planAgentsChange(cwd);
+  const edits = (["agents", "copilot"] as const)
+    .map((kind) => planGuidanceChange(cwd, kind))
+    .filter((edit): edit is GuidanceChange => edit !== null);
   console.log(chalk.bold("\nheap uninstall plan\n"));
   console.log(
     chalk.red(
@@ -178,7 +207,9 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
     ),
   );
   console.log(
-    chalk.red(`  - ${DIR_NAMES.WORKFLOW}/todo/ inbox and completion history will be permanently deleted without backup.`),
+    chalk.red(
+      `  - ${DIR_NAMES.WORKFLOW}/todo/ inbox and completion history will be permanently deleted without backup.`,
+    ),
   );
   console.log(
     chalk.red(
@@ -190,10 +221,8 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
       `  - ${DIR_NAMES.WORKFLOW}/blueprints/ plans (milestones and architecture) and ${DIR_NAMES.WORKFLOW}/.runtime/unattended batch checkpoints will be permanently deleted without backup.`,
     ),
   );
-  if (agents)
-    console.log(
-      chalk.yellow(`  ~ ${FILE_NAMES.AGENTS} (remove heap-managed block)`),
-    );
+  for (const edit of edits)
+    console.log(chalk.yellow(`  ~ ${edit.name} (remove heap-managed block)`));
   console.log();
 
   const uncommitted = collectUncommittedTrellisData(cwd);
@@ -218,11 +247,12 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
   if (
     uncommitted.length > 0 &&
     options.yes &&
-    process.env.TRELLIS_ALLOW_DIRTY_UNINSTALL !== "1"
+    (process.env.HEAP_ALLOW_DIRTY_UNINSTALL ??
+      process.env.TRELLIS_ALLOW_DIRTY_UNINSTALL) !== "1"
   ) {
     console.error(
       chalk.red(
-        `Refusing to uninstall with --yes while ${DIR_NAMES.WORKFLOW}/ has uncommitted, ignored or unverified user data (spec, tasks, workspace, todo, fork, blueprints and unattended checkpoints). Back it up, re-run without --yes to confirm interactively, or set TRELLIS_ALLOW_DIRTY_UNINSTALL=1 to override.`,
+        `Refusing to uninstall with --yes while ${DIR_NAMES.WORKFLOW}/ has uncommitted, ignored or unverified user data (spec, tasks, workspace, todo, fork, blueprints and unattended checkpoints). Back it up, re-run without --yes to confirm interactively, or set HEAP_ALLOW_DIRTY_UNINSTALL=1 to override (legacy fallback: TRELLIS_ALLOW_DIRTY_UNINSTALL=1).`,
       ),
     );
     process.exit(1);
@@ -253,15 +283,24 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
       `${DIR_NAMES.WORKFLOW} changed while uninstall was being prepared; no files were removed.`,
     );
   }
-  if (agents) {
-    const snapshot = captureFileAccessSnapshot(agents.path);
-    if (!fs.readFileSync(agents.path).equals(agents.original)) {
+  // Check every mixed file before publishing the first edit.
+  const prepared = edits.map((edit) => {
+    if (
+      edit.name === COPILOT_INSTRUCTIONS_PATH &&
+      !fs.lstatSync(path.dirname(edit.path)).isDirectory()
+    )
+      throw new Error("Unsafe Copilot instructions directory");
+    const snapshot = captureFileAccessSnapshot(edit.path);
+    if (!fs.readFileSync(edit.path).equals(edit.original)) {
       throw new Error(
-        `${FILE_NAMES.AGENTS} changed while uninstall was being prepared; no files were removed.`,
+        `${edit.name} changed while uninstall was being prepared; no files were removed.`,
       );
     }
-    preflightFileAtomic(agents.path);
-    writeFileAtomic(agents.path, agents.content, {
+    preflightFileAtomic(edit.path);
+    return { edit, snapshot };
+  });
+  for (const { edit, snapshot } of prepared) {
+    writeFileAtomic(edit.path, edit.content, {
       requireExisting: true,
       expectedIdentity: snapshot.identity,
       expectedAccessFingerprint: snapshot.fingerprint,
@@ -270,7 +309,7 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
   fs.rmSync(frameworkDir, { recursive: true, force: true });
   console.log(
     chalk.green(
-      `Uninstalled heap: removed ${DIR_NAMES.WORKFLOW}/${agents ? ` and updated ${FILE_NAMES.AGENTS}` : ""}.`,
+      `Uninstalled heap: removed ${DIR_NAMES.WORKFLOW}/${edits.length ? ` and updated ${edits.map((edit) => edit.name).join(", ")}` : ""}.`,
     ),
   );
 }

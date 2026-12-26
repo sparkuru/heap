@@ -51,6 +51,7 @@ function runHook(
   tmp: string,
   script: string,
   platformEnvVar: string,
+  overrides: NodeJS.ProcessEnv = {},
 ): { stdout: string; status: number | null } {
   const r = spawnSync("python3", [path.join(SHARED_HOOKS, script)], {
     cwd: tmp,
@@ -61,7 +62,7 @@ function runHook(
       session_id: "test-session",
       prompt: "hi",
     }),
-    env: { ...process.env, [platformEnvVar]: tmp },
+    env: { ...process.env, [platformEnvVar]: tmp, ...overrides },
   });
   return { stdout: r.stdout, status: r.status };
 }
@@ -125,6 +126,22 @@ describeFn("Claude Code hook output", () => {
     expect(stdout).toContain("MODE.md");
     expect(stdout).toContain("task.py testing");
     expect(stdout).not.toContain("Phase 3.4");
+  });
+
+  it("exports the preferred identity once and preserves legacy shell settings", () => {
+    const file = path.join(tmp, "claude.env");
+    fs.writeFileSync(file, "export TRELLIS_CONTEXT_ID=old\n");
+    for (const id of ["preferred", "preferred", " "]) {
+      const result = runHook(tmp, "session-start.py", "CLAUDE_PROJECT_DIR", {
+        CLAUDE_ENV_FILE: file,
+        HEAP_CONTEXT_ID: id,
+        TRELLIS_CONTEXT_ID: "legacy",
+      });
+      expect(result.status).toBe(0);
+    }
+    expect(fs.readFileSync(file, "utf8")).toBe(
+      "export TRELLIS_CONTEXT_ID=old\nexport HEAP_CONTEXT_ID=preferred\nexport HEAP_CONTEXT_ID=legacy\n",
+    );
   });
 
   it("session-start.py emits JSON context", () => {

@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 
+import { Command } from "commander";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createChannel } from "../../src/commands/channel/create.js";
@@ -12,10 +13,12 @@ import {
   channelContextAdd,
   channelContextList,
 } from "../../src/commands/channel/context.js";
+import { registerChannelCommand } from "../../src/commands/channel/index.js";
+import { channelList } from "../../src/commands/channel/list.js";
 import { channelInterrupt } from "../../src/commands/channel/interrupt.js";
 import { channelMessages } from "../../src/commands/channel/messages.js";
 import { channelSend } from "../../src/commands/channel/send.js";
-import { finalizeSupervisorExit } from "../../src/commands/channel/supervisor.js";
+import { finalizeSupervisorExit, workerEnvironment } from "../../src/commands/channel/supervisor.js";
 import { runInboxWatcher } from "../../src/commands/channel/supervisor/inbox.js";
 import {
   applyParseResult,
@@ -60,6 +63,8 @@ describe("channel storage and forum channels", () => {
     oldProject = process.env.TRELLIS_CHANNEL_PROJECT;
     originalStdin = process.stdin;
     process.env.TRELLIS_CHANNEL_ROOT = path.join(tmpDir, "channels");
+    vi.stubEnv("HEAP_CHANNEL_ROOT", undefined);
+    vi.stubEnv("HEAP_CHANNEL_PROJECT", undefined);
     delete process.env.TRELLIS_CHANNEL_PROJECT;
     vi.spyOn(process, "cwd").mockReturnValue(projectDir);
     vi.spyOn(console, "log").mockImplementation(noop);
@@ -68,6 +73,7 @@ describe("channel storage and forum channels", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     if (oldRoot === undefined) delete process.env.TRELLIS_CHANNEL_ROOT;
     else process.env.TRELLIS_CHANNEL_ROOT = oldRoot;
     if (oldProject === undefined) delete process.env.TRELLIS_CHANNEL_PROJECT;
@@ -77,6 +83,43 @@ describe("channel storage and forum channels", () => {
       configurable: true,
     });
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it("explains storage precedence without creating a channel directory", async () => {
+    vi.spyOn(os, "homedir").mockReturnValue(tmpDir);
+    delete process.env.TRELLIS_CHANNEL_ROOT;
+    const program = new Command();
+    let help = "";
+    program.configureOutput({ writeOut: (text) => { help += text; } });
+    registerChannelCommand(program);
+    program.commands[0].outputHelp();
+    expect(help).toContain("~/.heap/channels");
+    expect(help).toContain("~/.trellis/channels");
+    expect(help).toContain("HEAP_CHANNEL_ROOT");
+    expect(help).toContain("TRELLIS_CHANNEL_ROOT");
+    await channelList({ allProjects: true });
+    expect(channelRoot()).toBe(path.join(tmpDir, ".heap", "channels"));
+    expect(fs.readdirSync(tmpDir)).toEqual(["project"]);
+  });
+
+  it("lists flat legacy history in place and prefers an existing Heap store", async () => {
+    vi.spyOn(os, "homedir").mockReturnValue(tmpDir);
+    delete process.env.TRELLIS_CHANNEL_ROOT;
+    const legacy = path.join(tmpDir, ".trellis", "channels");
+    const flat = path.join(legacy, "older");
+    const heap = path.join(tmpDir, ".heap");
+    fs.mkdirSync(heap, { mode: 0o700 });
+    fs.mkdirSync(flat, { recursive: true });
+    fs.writeFileSync(path.join(flat, "events.jsonl"), "{}\n");
+    await channelList({ allProjects: true, json: true });
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining("older"));
+    expect(fs.readdirSync(legacy)).toEqual(["older"]);
+    expect(fs.readdirSync(heap)).toEqual([]);
+    fs.mkdirSync(path.join(heap, "channels"));
+    expect(channelRoot()).toBe(path.join(heap, "channels"));
+    await createChannel("fresh", { by: "main" });
+    expect(fs.readdirSync(legacy)).toEqual(["older"]);
+    expect(fs.readFileSync(path.join(flat, "events.jsonl"), "utf8")).toBe("{}\n");
   });
 
   it("uses existing global channels when invoked from home", async () => {
@@ -97,6 +140,28 @@ describe("channel storage and forum channels", () => {
     expect(
       fs.existsSync(eventsPath("root-check", projectKey(projectDir))),
     ).toBe(true);
+  });
+
+  it("shares Heap paths and identity with workers of either generation", async () => {
+    const root = path.join(tmpDir, "primary");
+    vi.stubEnv("HEAP_CHANNEL_ROOT", root);
+    vi.stubEnv("HEAP_CHANNEL_PROJECT", "selected");
+    process.env.TRELLIS_CHANNEL_PROJECT = "other";
+    await createChannel("board", { by: "main" });
+    expect(fs.existsSync(path.join(root, "selected", "board", "events.jsonl"))).toBe(true);
+    expect(workerEnvironment("board", "alice")).toMatchObject({
+      HEAP_CHANNEL_ROOT: root,
+      TRELLIS_CHANNEL_ROOT: root,
+      HEAP_CHANNEL_PROJECT: "selected",
+      TRELLIS_CHANNEL_PROJECT: "selected",
+      HEAP_CHANNEL: "board",
+      TRELLIS_CHANNEL: "board",
+      HEAP_CHANNEL_AS: "alice",
+      TRELLIS_CHANNEL_AS: "alice",
+      HEAP_HOOKS: "0",
+      TRELLIS_HOOKS: "0",
+    });
+    expect(process.env.TRELLIS_CHANNEL_PROJECT).toBe("other");
   });
 
   it("reduces structured thread events into board state", async () => {

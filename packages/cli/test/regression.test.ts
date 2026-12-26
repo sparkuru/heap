@@ -1963,6 +1963,7 @@ describe("regression: task auto-activation failure diagnostics (issue #430)", ()
   // running inside Claude Code itself) must not leak into the "no session"
   // scenario — scrub every platform session/transcript key before overlay.
   const AMBIENT_SESSION_ENV_KEYS = [
+    "HEAP_CONTEXT_ID",
     "TRELLIS_CONTEXT_ID",
     "CLAUDE_SESSION_ID",
     "CLAUDE_CODE_SESSION_ID",
@@ -2203,9 +2204,17 @@ describe("regression: update only configured platforms (beta.16)", () => {
     expect(result.has(".opencode/plugins/session-start.js")).toBe(true);
     expect(result.has(".opencode/plugins/inject-workflow-state.js")).toBe(true);
     // Plus agents, lib, package.json, at least one command, at least one skill
-    expect(result.has(".opencode/agents/trellis-implement.md")).toBe(true);
+    expect(result.has(".opencode/agents/heap-implement.md")).toBe(true);
     expect(result.has(".opencode/lib/context-visibility.js")).toBe(true);
-    expect(result.has(".opencode/lib/trellis-context.js")).toBe(true);
+    expect(result.has(".opencode/lib/heap-context.js")).toBe(true);
+    expect(result.has(".opencode/lib/trellis-context.js")).toBe(false);
+    for (const [file, body] of result) {
+      if (!file.endsWith(".js")) continue;
+      for (const [, specifier] of body.matchAll(/from ["'](\.[^"']+\.js)["']/g)) {
+        const target = path.posix.join(path.posix.dirname(file), specifier);
+        expect(result.has(target), `${file} imports ${target}`).toBe(true);
+      }
+    }
     expect(result.has(".opencode/package.json")).toBe(true);
   });
 
@@ -2811,6 +2820,7 @@ describe("regression: current-task path normalization", () => {
   }
 
   const SESSION_ENV_KEYS = [
+    "HEAP_CONTEXT_ID",
     "TRELLIS_CONTEXT_ID",
     "CLAUDE_SESSION_ID",
     "CLAUDE_CODE_SESSION_ID",
@@ -2952,7 +2962,7 @@ describe("regression: current-task path normalization", () => {
     expect(output).toContain("Session identity not available");
     expect(output).toContain("degraded");
     expect(output).toContain("conversation context");
-    expect(output).toContain("TRELLIS_CONTEXT_ID");
+    expect(output).toContain("HEAP_CONTEXT_ID");
 
     // No active-task pointer written
     expect(fs.existsSync(path.join(tmpDir, ".heap", ".current-task"))).toBe(
@@ -3749,7 +3759,7 @@ describe("regression: current-task path normalization", () => {
     // OPENCODE_RUN_ID) are absent from OpenCode 1.18.13's source and from the
     // 59 OPENCODE_* literals in the shipped 1.17.18 binary; the OpenCode plugin
     // is what actually carries identity, by prefixing the bash command with
-    // `export TRELLIS_CONTEXT_ID=…` (plugins/inject-subagent-context.js). So
+    // `export HEAP_CONTEXT_ID=…` (plugins/inject-subagent-context.js). So
     // the env-table entry only ever pretended to work, and OpenCode now
     // degrades honestly — same shape as the Grok case above.
     setupTaskRepo();
@@ -3848,6 +3858,7 @@ describe("regression: current-task path normalization", () => {
         "    for _entry_name, _entry_keys in _table:",
         "        for _key in _entry_keys:",
         "            os.environ.pop(_key, None)",
+        'os.environ.pop("HEAP_CONTEXT_ID", None)',
         'os.environ.pop("TRELLIS_CONTEXT_ID", None)',
         ...bodyLines,
       ].join("\n"),
@@ -4258,7 +4269,7 @@ describe("regression: current-task path normalization", () => {
     );
   });
 
-  it("[session-current-task] Claude SessionStart persists TRELLIS_CONTEXT_ID for Bash commands", () => {
+  it("[session-current-task] Claude SessionStart persists HEAP_CONTEXT_ID for Bash commands", () => {
     setupTaskRepo();
     const sessionStartScript = getSharedHookScripts().find(
       (hook) => hook.name === "session-start.py",
@@ -4281,7 +4292,7 @@ describe("regression: current-task path normalization", () => {
     );
 
     expect(fs.readFileSync(envFile, "utf-8")).toContain(
-      "export TRELLIS_CONTEXT_ID=claude_bash-start-a",
+      "export HEAP_CONTEXT_ID=claude_bash-start-a",
     );
   });
 
@@ -4321,7 +4332,7 @@ describe("regression: current-task path normalization", () => {
     return fs
       .readFileSync(envFile, "utf-8")
       .split("\n")
-      .filter((line) => line.startsWith("export TRELLIS_CONTEXT_ID="));
+      .filter((line) => line.startsWith("export HEAP_CONTEXT_ID="));
   }
 
   it("[env-file-dedup] repeated SessionStarts with the same key append exactly once", () => {
@@ -4336,7 +4347,7 @@ describe("regression: current-task path normalization", () => {
     runSessionStart("dedup-a", envFile);
 
     expect(contextIdExports(envFile)).toEqual([
-      "export TRELLIS_CONTEXT_ID=claude_dedup-a",
+      "export HEAP_CONTEXT_ID=claude_dedup-a",
     ]);
     expect(fs.readFileSync(envFile, "utf-8")).toContain(
       'export http_proxy="http://127.0.0.1:7890"',
@@ -4354,8 +4365,8 @@ describe("regression: current-task path normalization", () => {
     runSessionStart("dedup-b", envFile);
 
     expect(contextIdExports(envFile)).toEqual([
-      "export TRELLIS_CONTEXT_ID=claude_dedup-a",
-      "export TRELLIS_CONTEXT_ID=claude_dedup-b",
+      "export HEAP_CONTEXT_ID=claude_dedup-a",
+      "export HEAP_CONTEXT_ID=claude_dedup-b",
     ]);
   });
 
@@ -4373,9 +4384,9 @@ describe("regression: current-task path normalization", () => {
     runSessionStart("dedup-a", envFile);
 
     expect(contextIdExports(envFile)).toEqual([
-      "export TRELLIS_CONTEXT_ID=claude_dedup-a",
-      "export TRELLIS_CONTEXT_ID=claude_dedup-b",
-      "export TRELLIS_CONTEXT_ID=claude_dedup-a",
+      "export HEAP_CONTEXT_ID=claude_dedup-a",
+      "export HEAP_CONTEXT_ID=claude_dedup-b",
+      "export HEAP_CONTEXT_ID=claude_dedup-a",
     ]);
   });
 
@@ -4407,7 +4418,7 @@ describe("regression: current-task path normalization", () => {
 
     expect(() => runSessionStart("dedup-latin", envFile)).not.toThrow();
     expect(contextIdExports(envFile)).toEqual([
-      "export TRELLIS_CONTEXT_ID=claude_dedup-latin",
+      "export HEAP_CONTEXT_ID=claude_dedup-latin",
     ]);
   });
 
@@ -4946,7 +4957,7 @@ describe("regression: current-task path normalization", () => {
       hookPath,
       JSON.stringify({
         hook_event_name: "SubagentStart",
-        agent_type: "trellis-implement",
+        agent_type: "heap-implement",
         session_id: "parent-a",
         cwd: tmpDir,
       }),
@@ -4960,9 +4971,9 @@ describe("regression: current-task path normalization", () => {
     const context = parsed.hookSpecificOutput?.additionalContext ?? "";
 
     expect(parsed.hookSpecificOutput?.hookEventName).toBe("SubagentStart");
-    expect(context).toContain("<!-- trellis-hook-injected -->");
+    expect(context).toContain("<!-- heap-hook-injected -->");
     expect(context).toContain("heap Native Implement Subagent");
-    expect(context).toContain("`trellis-implement` role");
+    expect(context).toContain("`heap-implement` role");
     expect(context).toContain("Active task: .heap/tasks/issue-106");
     expect(context).toContain("TOKEN_CODEX_IMPLEMENT");
     expect(context).toContain("TOKEN_CODEX_DESIGN");
@@ -5008,8 +5019,8 @@ describe("regression: current-task path normalization", () => {
     );
 
     for (const [agentType, curatedToken] of [
-      ["trellis-implement", "TOKEN_IMPLEMENT_ORDER"],
-      ["trellis-check", "TOKEN_CHECK_ORDER"],
+      ["heap-implement", "TOKEN_IMPLEMENT_ORDER"],
+      ["heap-check", "TOKEN_CHECK_ORDER"],
     ] as const) {
       const output = runPython(
         hookPath,
@@ -5068,7 +5079,7 @@ describe("regression: current-task path normalization", () => {
       hookPath,
       JSON.stringify({
         hook_event_name: "SubagentStart",
-        agent_type: "trellis-research",
+        agent_type: "heap-research",
         session_id: "research-parent",
         cwd: tmpDir,
       }),
@@ -5107,7 +5118,7 @@ describe("regression: current-task path normalization", () => {
         hookPath,
         JSON.stringify({
           hook_event_name: "SubagentStart",
-          agent_type: "trellis-implement",
+          agent_type: "heap-implement",
           session_id: sessionId,
           cwd: tmpDir,
         }),
@@ -5156,7 +5167,7 @@ describe("regression: current-task path normalization", () => {
         hookPath,
         JSON.stringify({
           hook_event_name: "SubagentStart",
-          agent_type: "trellis-implement",
+          agent_type: "heap-implement",
           session_id: sessionId,
           cwd: tmpDir,
         }),
@@ -5396,7 +5407,7 @@ describe("regression: current-task path normalization", () => {
         ctx.indexOf("<current-state>"),
       );
       expect(ctx).toContain("<current-state>");
-      expect(ctx).toContain("<trellis-workflow>");
+      expect(ctx).toContain("<heap-workflow>");
       expect(ctx).toContain("<guidelines>");
       expect(ctx).toContain("<task-status>");
       expect(ctx).not.toContain("say once in Chinese");
@@ -5870,7 +5881,7 @@ describe("regression: current-task path normalization", () => {
     );
     // Hardcoded fallback wording must NOT appear post-R5
     expect(parsed.hookSpecificOutput.additionalContext).not.toContain(
-      "trellis-implement → trellis-check",
+      "heap-implement → heap-check",
     );
   });
 
@@ -5883,7 +5894,7 @@ describe("regression: current-task path normalization", () => {
     // regressions that omit Phase 3.4 from the per-turn breadcrumb.
     writeWorkflowMd(
       "[workflow-state:in_progress]\n" +
-        "Flow: trellis-implement → trellis-check → trellis-update-spec → commit (Phase 3.4) → /trellis:finish-work\n" +
+        "Flow: heap-implement → heap-check → heap-update-spec → commit (Phase 3.4) → /heap:finish-work\n" +
         "[/workflow-state:in_progress]\n",
     );
 
@@ -5910,7 +5921,7 @@ describe("regression: current-task path normalization", () => {
       "CUSTOM BODY from workflow.md",
     );
     expect(parsed.hookSpecificOutput.additionalContext).not.toContain(
-      "trellis-implement → trellis-check",
+      "heap-implement → heap-check",
     );
   });
 
@@ -6004,11 +6015,11 @@ describe("regression: current-task path normalization", () => {
     writeProjectFile(path.join(".heap", ".developer"), "name=test\n");
     // Post-R5: breadcrumb body is read exclusively from workflow.md tag
     // blocks. Provide a minimal no_task tag so the test can assert the
-    // routing to trellis-brainstorm content surfaces.
+    // routing to heap-brainstorm content surfaces.
     writeProjectFile(
       path.join(".heap", "workflow.md"),
       "[workflow-state:no_task]\n" +
-        "No active task. Load `trellis-brainstorm` skill to start.\n" +
+        "No active task. Load `heap-brainstorm` skill to start.\n" +
         "[/workflow-state:no_task]\n",
     );
     writeLegacyCurrentTask(".heap/tasks/issue-106");
@@ -6023,7 +6034,7 @@ describe("regression: current-task path normalization", () => {
       "Status: no_task",
     );
     expect(parsed.hookSpecificOutput.additionalContext).toContain(
-      "trellis-brainstorm",
+      "heap-brainstorm",
     );
   });
 
@@ -6347,7 +6358,7 @@ describe("regression: current-task path normalization", () => {
     fs.mkdirSync(path.join(tmpDir, ".codex"), { recursive: true });
     writeProjectFile(
       path.join(".heap", "config.yaml"),
-      "codex:\n  dispatch_mode: sub-agent  # opt into trellis-* sub-agents\n",
+      "codex:\n  dispatch_mode: sub-agent  # opt into heap-* sub-agents\n",
     );
     const taskScriptPath = path.join(tmpDir, ".heap", "scripts", "task.py");
     execSync(
@@ -6794,18 +6805,18 @@ print(len(entries))
         expect(
           content,
           `${relativePath} should forbid nested implement`,
-        ).toContain("spawn another `trellis-implement`");
+        ).toContain("spawn another `heap-implement`");
         expect(content, `${relativePath} should forbid nested check`).toContain(
-          "`trellis-check`",
+          "`heap-check`",
         );
       } else {
         expect(content, `${relativePath} should forbid nested check`).toContain(
-          "spawn another `trellis-check`",
+          "spawn another `heap-check`",
         );
         expect(
           content,
           `${relativePath} should forbid nested implement`,
-        ).toContain("`trellis-implement`");
+        ).toContain("`heap-implement`");
       }
     }
   });
@@ -7032,7 +7043,7 @@ print(len(entries))
       templateWorkflowMd(),
     );
     // Codex defaults to inline since 0.5.9; opt into sub-agent dispatch
-    // explicitly so the legacy spawn-trellis-implement block surfaces.
+    // explicitly so the legacy spawn-heap-implement block surfaces.
     writeConfigYaml("codex:\n  dispatch_mode: sub-agent\n");
 
     const contextScript = path.join(
@@ -7046,9 +7057,9 @@ print(len(entries))
       { cwd: tmpDir, encoding: "utf-8" },
     );
 
-    expect(output).toContain("trellis-implement");
+    expect(output).toContain("heap-implement");
     expect(output).not.toContain(
-      "| About to write code / start implementing | trellis-before-dev |",
+      "| About to write code / start implementing | heap-before-dev |",
     );
     expect(output).not.toContain("before-dev takes under a minute");
   });
@@ -7078,12 +7089,12 @@ print(len(entries))
     expect(output).not.toContain(
       "The pull-based sub-agent definition auto-handles",
     );
-    expect(output).not.toContain("Load the `trellis-before-dev` skill");
+    expect(output).not.toContain("Load the `heap-before-dev` skill");
   });
 
-  it("[workflow-v2] --mode phase --platform kilo keeps trellis-before-dev routing (agent-less path)", () => {
+  it("[workflow-v2] --mode phase --platform kilo keeps heap-before-dev routing (agent-less path)", () => {
     // Symmetric to the codex filter test: agent-less platforms MUST still
-    // see `trellis-before-dev` because they write code in the main session.
+    // see `heap-before-dev` because they write code in the main session.
     writeTrellisScripts();
     writeProjectFile(path.join(".heap", ".developer"), "name=test\n");
     writeProjectFile(
@@ -7102,15 +7113,15 @@ print(len(entries))
       { cwd: tmpDir, encoding: "utf-8" },
     );
 
-    expect(output).toContain("`trellis-before-dev`");
-    expect(output).not.toContain("Dispatch the `trellis-implement` sub-agent");
+    expect(output).toContain("`heap-before-dev`");
+    expect(output).not.toContain("Dispatch the `heap-implement` sub-agent");
   });
 
   // ------------------------------------------------------------
-  // session-start.py <trellis-workflow> + <guidelines> compact context
+  // session-start.py <heap-workflow> + <guidelines> compact context
   // ------------------------------------------------------------
 
-  it("[workflow-v2] session-start.py <trellis-workflow> block contains compact Phase Index", () => {
+  it("[workflow-v2] session-start.py <heap-workflow> block contains compact Phase Index", () => {
     writeTrellisScripts();
     writeProjectFile(path.join(".heap", ".developer"), "name=test\n");
     writeProjectFile(
@@ -7131,7 +7142,7 @@ print(len(entries))
     const ctx = payload.hookSpecificOutput.additionalContext;
 
     const workflowMatch =
-      /<trellis-workflow>([\s\S]*?)<\/trellis-workflow>/.exec(ctx);
+      /<heap-workflow>([\s\S]*?)<\/heap-workflow>/.exec(ctx);
     if (!workflowMatch) throw new Error("workflow block not found in payload");
     const workflowBlock = workflowMatch[1];
 
@@ -7249,7 +7260,7 @@ print(len(entries))
     const input = JSON.stringify({
       tool_name: "Task",
       tool_input: {
-        subagent_type: "trellis-implement",
+        subagent_type: "heap-implement",
         prompt: "do work",
       },
       cwd: tmpDir,
@@ -7308,10 +7319,10 @@ print(len(entries))
     writeProjectFile(
       path.join(".heap", "workflow.md"),
       "[workflow-state:in_progress]\n" +
-        "DISPATCH the trellis-implement / trellis-check sub-agents.\n" +
+        "DISPATCH the heap-implement / heap-check sub-agents.\n" +
         "[/workflow-state:in_progress]\n" +
         "[workflow-state:in_progress-inline]\n" +
-        "MAIN SESSION edits code via trellis-before-dev directly.\n" +
+        "MAIN SESSION edits code via heap-before-dev directly.\n" +
         "[/workflow-state:in_progress-inline]\n",
     );
 
@@ -7322,7 +7333,7 @@ print(len(entries))
       ),
     ) as { hookSpecificOutput: { additionalContext: string } };
     const ctx = parsed.hookSpecificOutput.additionalContext;
-    expect(ctx).toContain("DISPATCH the trellis-implement");
+    expect(ctx).toContain("DISPATCH the heap-implement");
     expect(ctx).not.toContain("MAIN SESSION edits code");
   });
 
@@ -7333,10 +7344,10 @@ print(len(entries))
     writeProjectFile(
       path.join(".heap", "workflow.md"),
       "[workflow-state:in_progress]\n" +
-        "DISPATCH the trellis-implement / trellis-check sub-agents.\n" +
+        "DISPATCH the heap-implement / heap-check sub-agents.\n" +
         "[/workflow-state:in_progress]\n" +
         "[workflow-state:in_progress-inline]\n" +
-        "MAIN SESSION edits code via trellis-before-dev directly.\n" +
+        "MAIN SESSION edits code via heap-before-dev directly.\n" +
         "[/workflow-state:in_progress-inline]\n",
     );
     writeConfigYaml("codex:\n  dispatch_mode: sub-agent\n");
@@ -7348,7 +7359,7 @@ print(len(entries))
       ),
     ) as { hookSpecificOutput: { additionalContext: string } };
     const ctx = parsed.hookSpecificOutput.additionalContext;
-    expect(ctx).toContain("DISPATCH the trellis-implement");
+    expect(ctx).toContain("DISPATCH the heap-implement");
     expect(ctx).not.toContain("MAIN SESSION edits code");
   });
 
@@ -7359,10 +7370,10 @@ print(len(entries))
     writeProjectFile(
       path.join(".heap", "workflow.md"),
       "[workflow-state:in_progress]\n" +
-        "DISPATCH the trellis-implement / trellis-check sub-agents.\n" +
+        "DISPATCH the heap-implement / heap-check sub-agents.\n" +
         "[/workflow-state:in_progress]\n" +
         "[workflow-state:in_progress-inline]\n" +
-        "MAIN SESSION edits code via trellis-before-dev directly.\n" +
+        "MAIN SESSION edits code via heap-before-dev directly.\n" +
         "[/workflow-state:in_progress-inline]\n",
     );
     writeConfigYaml("codex:\n  dispatch_mode: inline\n");
@@ -7375,8 +7386,8 @@ print(len(entries))
     ) as { hookSpecificOutput: { additionalContext: string } };
     const ctx = parsed.hookSpecificOutput.additionalContext;
     expect(ctx).toContain("MAIN SESSION edits code");
-    expect(ctx).toContain("trellis-before-dev");
-    expect(ctx).not.toContain("DISPATCH the trellis-implement");
+    expect(ctx).toContain("heap-before-dev");
+    expect(ctx).not.toContain("DISPATCH the heap-implement");
   });
 
   it("[issue-codex-dispatch-mode] non-codex platform ignores codex.dispatch_mode=inline", () => {
@@ -7395,10 +7406,10 @@ print(len(entries))
     writeProjectFile(
       path.join(".heap", "workflow.md"),
       "[workflow-state:in_progress]\n" +
-        "DISPATCH the trellis-implement / trellis-check sub-agents.\n" +
+        "DISPATCH the heap-implement / heap-check sub-agents.\n" +
         "[/workflow-state:in_progress]\n" +
         "[workflow-state:in_progress-inline]\n" +
-        "MAIN SESSION edits code via trellis-before-dev directly.\n" +
+        "MAIN SESSION edits code via heap-before-dev directly.\n" +
         "[/workflow-state:in_progress-inline]\n",
     );
     writeConfigYaml("codex:\n  dispatch_mode: inline\n");
@@ -7410,7 +7421,7 @@ print(len(entries))
       ),
     ) as { hookSpecificOutput: { additionalContext: string } };
     const ctx = parsed.hookSpecificOutput.additionalContext;
-    expect(ctx).toContain("DISPATCH the trellis-implement");
+    expect(ctx).toContain("DISPATCH the heap-implement");
     expect(ctx).not.toContain("MAIN SESSION edits code");
   });
 
@@ -7435,8 +7446,8 @@ print(len(entries))
     );
 
     // The [Kilo, Antigravity, Devin] inline block content surfaces:
-    // it tells the main session to load trellis-before-dev directly.
-    expect(output).toContain("trellis-before-dev");
+    // it tells the main session to load heap-before-dev directly.
+    expect(output).toContain("heap-before-dev");
     expect(output).toContain("Read `{TASK_DIR}/prd.md`");
     // The Codex sub-agent dispatch text must NOT surface in inline mode.
     expect(output).not.toMatch(/Active task: <task path>/);
@@ -7602,7 +7613,7 @@ print(len(entries))
     );
     writeProjectFile(
       path.join(".heap", "workflow.md"),
-      "[workflow-state:in_progress]\nDISPATCH the trellis-implement.\n[/workflow-state:in_progress]\n[workflow-state:in_progress-inline]\nMAIN SESSION inline edit.\n[/workflow-state:in_progress-inline]\n",
+      "[workflow-state:in_progress]\nDISPATCH the heap-implement.\n[/workflow-state:in_progress]\n[workflow-state:in_progress-inline]\nMAIN SESSION inline edit.\n[/workflow-state:in_progress-inline]\n",
     );
 
     // Default (no config.yaml) → native auto-dispatch banner.
@@ -7650,7 +7661,7 @@ print(len(entries))
     );
     writeProjectFile(
       path.join(".heap", "workflow.md"),
-      "[workflow-state:in_progress]\nDISPATCH the trellis-implement.\n[/workflow-state:in_progress]\n",
+      "[workflow-state:in_progress]\nDISPATCH the heap-implement.\n[/workflow-state:in_progress]\n",
     );
     writeConfigYaml("codex:\n  dispatch_mode: inline\n");
 
@@ -8265,9 +8276,9 @@ describe("regression: cli_adapter platform support (beta.9, beta.13, beta.16)", 
   // prefix, any caller that built skill paths via get_trellis_command_path
   // (add-context, check agent prelude, etc.) would produce paths that don't
   // resolve to any real skill file.
-  it("[migrate-flow-bugs] get_trellis_command_path codex branch uses trellis- prefix", () => {
+  it("[migrate-flow-bugs] get_trellis_command_path codex branch uses heap- prefix", () => {
     expect(commonCliAdapter).toMatch(
-      /def get_trellis_command_path[\s\S]*?elif self\.platform == "codex":[\s\S]*?return f"\.agents\/skills\/trellis-\{name\}\/SKILL\.md"/,
+      /def get_trellis_command_path[\s\S]*?elif self\.platform == "codex":[\s\S]*?return f"\.agents\/skills\/heap-\{name\}\/SKILL\.md"/,
     );
     expect(commonCliAdapter).not.toMatch(
       /def get_trellis_command_path[\s\S]*?elif self\.platform == "codex":[\s\S]*?return f"\.agents\/skills\/\{name\}\/SKILL\.md"/,
@@ -8296,7 +8307,7 @@ describe("regression: cli_adapter platform support (beta.9, beta.13, beta.16)", 
   });
 
   it("[migrate-flow-bugs] detect_platform has codex shared-skills fallback guarded by no-other-platform-dir check", () => {
-    // Fallback fires when .agents/skills/trellis-* exists AND no other
+    // Fallback fires when .agents/skills/heap-* exists AND no other
     // platform dir is present. Guard is essential — .agents/skills/ can
     // legitimately coexist with .claude (claude user + shared layer for
     // other agents) and must not trigger codex in that case.
@@ -8306,7 +8317,7 @@ describe("regression: cli_adapter platform support (beta.9, beta.13, beta.16)", 
     expect(commonCliAdapter).toMatch(
       /if agents_skills\.is_dir\(\) and not _has_other_platform_dir\(\s*project_root,\s*set\(\)/,
     );
-    expect(commonCliAdapter).toMatch(/entry\.name\.startswith\("trellis-"\)/);
+    expect(commonCliAdapter).toContain('entry.name.startswith(("heap-", "trellis-"))');
   });
 
   // v0.5.0-beta.12 removed `task.py init-context`; jsonl manifests are now
@@ -8466,7 +8477,7 @@ describe("regression: cli_adapter platform support (beta.9, beta.13, beta.16)", 
     expect(commonCliAdapter).toContain('elif self.platform == "copilot":');
     expect(commonCliAdapter).toContain('return "copilot"');
     expect(commonCliAdapter).toContain(
-      'return f".github/prompts/{name}.prompt.md"',
+      'return f".github/prompts/heap-{name}.prompt.md"',
     );
   });
 
@@ -8749,7 +8760,7 @@ describe("regression: migration manifest consistency", () => {
 // =============================================================================
 
 describe("regression: collectTemplates paths match init directory structure (0.3.1)", () => {
-  it("[0.3.1] all platforms with commands use consistent trellis/ subdirectory", () => {
+  it("[0.3.1] all platforms with commands use consistent heap/ subdirectory", () => {
     const platformsWithCommands = ["claude-code", "opencode"] as const;
     for (const id of platformsWithCommands) {
       const templates = collectPlatformTemplates(id);
@@ -8760,8 +8771,8 @@ describe("regression: collectTemplates paths match init directory structure (0.3
       for (const key of commandKeys) {
         expect(
           key,
-          `${id} command path should include trellis/ subdirectory: ${key}`,
-        ).toContain("/commands/trellis/");
+          `${id} command path should include heap/ subdirectory: ${key}`,
+        ).toContain("/commands/heap/");
       }
     }
   });
@@ -8786,16 +8797,16 @@ describe("regression: collectTemplates paths match init directory structure (0.3
 
     const keys = [...templates.keys()];
     expect(keys.some((key) => key.startsWith(".github/prompts/"))).toBe(true);
-    // Copilot is agent-capable → start.prompt.md is not generated;
+    // Copilot is agent-capable → heap-start.prompt.md is not generated;
     // session-start hook injects workflow overview instead.
-    expect(keys).not.toContain(".github/prompts/start.prompt.md");
-    expect(keys).toContain(".github/prompts/finish-work.prompt.md");
-    expect(keys).toContain(".github/prompts/continue.prompt.md");
+    expect(keys).not.toContain(".github/prompts/heap-start.prompt.md");
+    expect(keys).toContain(".github/prompts/heap-finish-work.prompt.md");
+    expect(keys).toContain(".github/prompts/heap-continue.prompt.md");
     expect(keys.some((key) => key.startsWith(".github/copilot/hooks/"))).toBe(
       true,
     );
     expect(keys).toContain(".github/copilot/hooks.json");
-    expect(keys).toContain(".github/hooks/trellis.json");
+    expect(keys).toContain(".github/hooks/heap.json");
   });
 });
 
@@ -9025,10 +9036,10 @@ describe("regression: class-2 platforms use pull-based sub-agent context", () =>
       id: "copilot" as const,
       hooksDir: ".github/copilot/hooks",
       preludeAgents: [
-        ".github/agents/trellis-implement.agent.md",
-        ".github/agents/trellis-check.agent.md",
+        ".github/agents/heap-implement.agent.md",
+        ".github/agents/heap-check.agent.md",
       ],
-      nonPreludeAgents: [".github/agents/trellis-research.agent.md"],
+      nonPreludeAgents: [".github/agents/heap-research.agent.md"],
     },
   ];
 
@@ -9095,7 +9106,7 @@ describe("regression: class-2 platforms use pull-based sub-agent context", () =>
       it("hook config does not reference inject-subagent-context.py", () => {
         const configPaths = [
           ".github/copilot/hooks.json",
-          ".github/hooks/trellis.json",
+          ".github/hooks/heap.json",
         ];
         for (const p of configPaths) {
           const full = path.join(tmpDir, p);
@@ -9146,7 +9157,7 @@ describe("regression: Codex uses native SubagentStart context delivery", () => {
 
     expect(config.hooks.UserPromptSubmit).toBeDefined();
     expect(subagentStart?.matcher).toBe(
-      "^(?:trellis-implement|trellis-check|trellis-research)$",
+      "^(?:heap-implement|heap-check|heap-research)$",
     );
     expect(subagentStart?.hooks?.[0]?.command).toContain(
       ".codex/hooks/inject-subagent-context.py",
@@ -9156,10 +9167,10 @@ describe("regression: Codex uses native SubagentStart context delivery", () => {
   it("uses marker-gated role profiles rather than the old unconditional pull prelude", () => {
     for (const role of ["implement", "check", "research"] as const) {
       const content = fs.readFileSync(
-        path.join(tmpDir, ".codex", "agents", `trellis-${role}.toml`),
+        path.join(tmpDir, ".codex", "agents", `heap-${role}.toml`),
         "utf-8",
       );
-      expect(content).toContain("<!-- trellis-hook-injected -->");
+      expect(content).toContain("<!-- heap-hook-injected -->");
       expect(content).toContain("Active task:");
       expect(content).not.toContain("Required: Load heap Context First");
     }
@@ -9186,7 +9197,7 @@ describe("regression: copilot agents use YAML tools frontmatter", () => {
     // (#302). Copilot's transformer therefore emits only the local-tool
     // equivalents.
     const content = fs.readFileSync(
-      path.join(tmpDir, ".github/agents/trellis-implement.agent.md"),
+      path.join(tmpDir, ".github/agents/heap-implement.agent.md"),
       "utf-8",
     );
     const frontmatter = content.split("---\n")[1] ?? "";
@@ -9208,7 +9219,7 @@ describe("regression: copilot agents use YAML tools frontmatter", () => {
     // Copilot transformer maps that wildcard to the full set of supported
     // Copilot MCP tool equivalents.
     const content = fs.readFileSync(
-      path.join(tmpDir, ".github/agents/trellis-research.agent.md"),
+      path.join(tmpDir, ".github/agents/heap-research.agent.md"),
       "utf-8",
     );
     const frontmatter = content.split("---\n")[1] ?? "";
@@ -9231,10 +9242,10 @@ describe("regression: copilot agents use YAML tools frontmatter", () => {
     expect(templates).toBeInstanceOf(Map);
 
     const generated = fs.readFileSync(
-      path.join(tmpDir, ".github/agents/trellis-check.agent.md"),
+      path.join(tmpDir, ".github/agents/heap-check.agent.md"),
       "utf-8",
     );
-    expect(templates?.get(".github/agents/trellis-check.agent.md")).toBe(
+    expect(templates?.get(".github/agents/heap-check.agent.md")).toBe(
       generated,
     );
   });
@@ -9386,7 +9397,7 @@ describe("regression: Gemini CLI 0.40.x template compatibility (#224)", () => {
   const __dirname2 = path.dirname(fileURLToPath(import.meta.url));
   const repoRoot = path.resolve(__dirname2, "../../..");
 
-  it("[trellis-hooks-env] all hook templates honor TRELLIS_HOOKS=0 / TRELLIS_DISABLE_HOOKS=1", () => {
+  it("[heap-hooks-env] hook templates check Heap overrides before legacy variables", () => {
     // All shipped hook scripts must early-return when the operator sets
     // TRELLIS_HOOKS=0 (or TRELLIS_DISABLE_HOOKS=1), so subprocess wrappers
     // and casual-chat scenarios can disable Trellis injection without
@@ -9402,9 +9413,9 @@ describe("regression: Gemini CLI 0.40.x template compatibility (#224)", () => {
         (h) => h.name === name,
       )?.content;
       expect(script, `shared-hooks/${name} should exist`).toBeTruthy();
-      expect(script).toContain('os.environ.get("TRELLIS_HOOKS") == "0"');
+      expect(script).toContain('os.getenv("HEAP_HOOKS", os.getenv("TRELLIS_HOOKS")) == "0"');
       expect(script).toContain(
-        'os.environ.get("TRELLIS_DISABLE_HOOKS") == "1"',
+        'os.getenv("HEAP_DISABLE_HOOKS", os.getenv("TRELLIS_DISABLE_HOOKS")) == "1"',
       );
     }
 
@@ -9417,9 +9428,9 @@ describe("regression: Gemini CLI 0.40.x template compatibility (#224)", () => {
         (h) => h.name === "session-start.py",
       )?.content;
       expect(sessionStart, `${label} session-start should exist`).toBeTruthy();
-      expect(sessionStart).toContain('os.environ.get("TRELLIS_HOOKS") == "0"');
+      expect(sessionStart).toContain('os.getenv("HEAP_HOOKS", os.getenv("TRELLIS_HOOKS")) == "0"');
       expect(sessionStart).toContain(
-        'os.environ.get("TRELLIS_DISABLE_HOOKS") == "1"',
+        'os.getenv("HEAP_DISABLE_HOOKS", os.getenv("TRELLIS_DISABLE_HOOKS")) == "1"',
       );
     }
 
@@ -9438,8 +9449,8 @@ describe("regression: Gemini CLI 0.40.x template compatibility (#224)", () => {
         path.join(openCodePluginDir, name),
         "utf-8",
       );
-      expect(content).toContain('process.env.TRELLIS_HOOKS === "0"');
-      expect(content).toContain('process.env.TRELLIS_DISABLE_HOOKS === "1"');
+      expect(content).toContain('(process.env.HEAP_HOOKS ?? process.env.TRELLIS_HOOKS) === "0"');
+      expect(content).toContain('(process.env.HEAP_DISABLE_HOOKS ?? process.env.TRELLIS_DISABLE_HOOKS) === "1"');
     }
   });
 
@@ -9542,11 +9553,11 @@ describe("regression: sub-agent context injection fallback (0.5.3)", () => {
   // distributions, hooks disabled) sub-agents received the dispatch prompt
   // without prd / spec / jsonl context, with no recovery path.
   //
-  // The fix: hook output now begins with a `<!-- trellis-hook-injected -->`
-  // marker, and every class-1 trellis-implement / trellis-check definition
+  // The fix: hook output now begins with a `<!-- heap-hook-injected -->`
+  // marker, and every class-1 heap-implement / heap-check definition
   // file carries a heap Context Loading Protocol section telling the
   // sub-agent to load context itself when the marker is absent.
-  const HOOK_INJECTED_MARKER = "<!-- trellis-hook-injected -->";
+  const HOOK_INJECTED_MARKER = "<!-- heap-hook-injected -->";
 
   it("inject-subagent-context.py emits the marker for implement / check / finish", () => {
     const hook = getSharedHookScripts().find(
@@ -9559,7 +9570,7 @@ describe("regression: sub-agent context injection fallback (0.5.3)", () => {
     // task binding).
     expect(src).toContain(HOOK_INJECTED_MARKER);
     // Must appear at least three times (one per implement / check / finish).
-    const matches = src.match(/<!--\s*trellis-hook-injected\s*-->/g) ?? [];
+    const matches = src.match(/<!--\s*heap-hook-injected\s*-->/g) ?? [];
     expect(matches.length).toBeGreaterThanOrEqual(3);
   });
 
@@ -9627,12 +9638,12 @@ describe("regression: sub-agent context injection fallback (0.5.3)", () => {
     );
     const wf = fs.readFileSync(workflowPath, "utf-8");
     // The protocol enforces `Active task: <path>` for ALL sub-agents (no
-    // trellis-research carve-out as of 0.5.8 — research sub-agents need the
+    // heap-research carve-out as of 0.5.8 — research sub-agents need the
     // task path to know which `{task_dir}/research/` to write into).
     expect(wf).toContain("Sub-agent dispatch protocol");
     expect(wf).toContain("all built-in sub-agent platforms");
     expect(wf).toContain("every dispatch prompt");
-    expect(wf).not.toContain("EXCEPT trellis-research");
+    expect(wf).not.toContain("EXCEPT heap-research");
     expect(wf).toContain("Active task:");
     // Must NOT scope the rule to class-2 only — that was the pre-0.5.3 limit.
     expect(wf).not.toMatch(
@@ -10991,6 +11002,9 @@ describe("regression: a linked worktree inherits developer identity", () => {
     const env = { ...process.env, ...envOverrides };
     // Inherited identity must come from the repo, never from the environment
     // of the machine running the suite.
+    if (envOverrides.HEAP_DEVELOPER === undefined) {
+      delete env.HEAP_DEVELOPER;
+    }
     if (envOverrides.TRELLIS_DEVELOPER === undefined) {
       delete env.TRELLIS_DEVELOPER;
     }
@@ -11155,7 +11169,7 @@ describe("regression: a linked worktree inherits developer identity", () => {
       expect(created.status).not.toBe(0);
       expect(created.stderr).toContain("No developer set");
       expect(created.stderr).toContain("init_developer.py");
-      expect(created.stderr).toContain("TRELLIS_DEVELOPER");
+      expect(created.stderr).toContain("HEAP_DEVELOPER");
       expect(created.stderr).toContain("linked git worktree");
 
       const listed = runTask(cwd, ["list", "--json", "--mine"]);
@@ -11165,7 +11179,7 @@ describe("regression: a linked worktree inherits developer identity", () => {
         hint: string;
       };
       expect(payload.error).toBe("No developer set");
-      expect(payload.hint).toContain("TRELLIS_DEVELOPER");
+      expect(payload.hint).toContain("HEAP_DEVELOPER");
       expect(payload.hint).toContain("linked git worktree");
     }
   });

@@ -15,7 +15,7 @@ import process from "process"
 
 const PYTHON_CMD = platform() === "win32" ? "python" : "python3"
 // Debug logging
-const DEBUG_LOG = "/tmp/trellis-plugin-debug.log"
+const DEBUG_LOG = "/tmp/heap-plugin-debug.log"
 
 function debugLog(prefix, ...args) {
   const timestamp = new Date().toISOString()
@@ -64,12 +64,12 @@ function buildContextKey(platformName, kind, value) {
   return safeValue ? `${platformName}_${safeValue}` : `${platformName}_${hashValue(value)}`
 }
 
-// Matches `trellis-implement`, `trellis-check`, `trellis-research` exactly,
-// optionally behind a namespace separator (`project/trellis-implement`,
-// `org:trellis-implement`) because OpenCode 2.x Agent IDs may be scoped.
+// Matches `heap-implement`, `heap-check`, `heap-research` exactly,
+// optionally behind a namespace separator (`project/heap-implement`,
+// `org:heap-implement`) because OpenCode 2.x Agent IDs may be scoped.
 // Used by the per-turn context plugins to skip injection inside heap
 // sub-agent turns.
-const TRELLIS_SUBAGENT_RE = /^(?:[A-Za-z0-9_.-]+[/:])?trellis-(implement|check|research)$/
+const HEAP_SUBAGENT_RE = /^(?:[A-Za-z0-9_.-]+[/:])?(?:heap|trellis)-(implement|check|research)$/
 
 /**
  * Return true when the OpenCode chat input represents a heap sub-agent
@@ -81,7 +81,7 @@ const TRELLIS_SUBAGENT_RE = /^(?:[A-Za-z0-9_.-]+[/:])?trellis-(implement|check|r
 export function isTrellisSubagent(input) {
   if (!input || typeof input !== "object") return false
   const agent = typeof input.agent === "string" ? input.agent.trim() : ""
-  return TRELLIS_SUBAGENT_RE.test(agent)
+  return HEAP_SUBAGENT_RE.test(agent)
 }
 
 // ============================================================
@@ -338,13 +338,13 @@ export class TrellisContext {
 
   // OpenCode exports no session identity into the environment: no OPENCODE_*
   // name in the 1.17.18 binary or the 1.18.13 source carries one. The plugin
-  // hook input is the only source, and the `export TRELLIS_CONTEXT_ID=` prefix
+  // hook input is the only source, and the `export HEAP_CONTEXT_ID=` prefix
   // this plugin adds to Bash commands is the only way that identity reaches a
-  // child process. TRELLIS_CONTEXT_ID is honored here so a nested heap run
+  // child process. HEAP_CONTEXT_ID is honored here so a nested heap run
   // inherits its parent's key; do not add platform-native env names next to it
   // without evidence a vendor sets them.
   getContextKey(platformInput = null) {
-    const override = stringValue(process.env.TRELLIS_CONTEXT_ID)
+    const override = stringValue(process.env.HEAP_CONTEXT_ID) || stringValue(process.env.TRELLIS_CONTEXT_ID)
     if (override) {
       return sanitizeKey(override) || hashValue(override)
     }
@@ -536,7 +536,7 @@ export class TrellisContext {
         stdio: ["pipe", "pipe", "pipe"],
         env: {
           ...process.env,
-          ...(contextKey ? { TRELLIS_CONTEXT_ID: contextKey } : {}),
+          ...(contextKey ? { HEAP_CONTEXT_ID: contextKey } : {}),
         },
       })
       return result || ""

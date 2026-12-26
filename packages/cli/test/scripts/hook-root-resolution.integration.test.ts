@@ -19,9 +19,11 @@ function testEnv(): NodeJS.ProcessEnv {
     Object.entries(process.env).filter(
       ([key]) =>
         !key.endsWith("_PROJECT_DIR") &&
-        !/(?:^TRELLIS_CONTEXT_ID$|_SESSION_?ID$|_SESSIONID$|_CONVERSATION_?ID$|_TRANSCRIPT_PATH$|^CODEX_THREAD_ID$)/.test(key),
+        !/(?:^(?:HEAP|TRELLIS)_CONTEXT_ID$|_SESSION_?ID$|_SESSIONID$|_CONVERSATION_?ID$|_TRANSCRIPT_PATH$|^CODEX_THREAD_ID$)/.test(key),
     ),
   );
+  delete env.HEAP_HOOKS;
+  delete env.HEAP_DISABLE_HOOKS;
   delete env.TRELLIS_HOOKS;
   delete env.TRELLIS_DISABLE_HOOKS;
   return env;
@@ -74,7 +76,7 @@ function eventPayload(event: HookEvent, cwd: string, session = "hook-session") {
     hook_event_name: event,
     cwd,
     session_id: session,
-    ...(event === "SubagentStart" ? { agent_type: "trellis-implement" } : { prompt: "test" }),
+    ...(event === "SubagentStart" ? { agent_type: "heap-implement" } : { prompt: "test" }),
   };
 }
 

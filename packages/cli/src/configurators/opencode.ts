@@ -1,3 +1,4 @@
+import { installedTemplateName } from "../templates/template-utils.js";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { AI_TOOLS } from "../types/ai-tools.js";
@@ -60,11 +61,16 @@ function walkOpenCodeTemplateDir(): Map<string, string> {
         if (relEntry === "commands") continue;
         walk(relEntry);
       } else {
-        const content = readFileSync(absEntry, "utf-8");
+        // Source plugins and library modules import the bundled filename.
+        // Keep their relative imports valid after installing heap-context.js.
+        const source = readFileSync(absEntry, "utf-8");
+        const content = entry.endsWith(".js")
+          ? source.replaceAll("/trellis-context.js", "/heap-context.js")
+          : source;
         // Map keys are logical paths used as cross-platform hash keys / lookup
         // keys downstream. Always POSIX, regardless of host OS.
         files.set(
-          toPosix(path.join(".opencode", relEntry)),
+          toPosix(path.join(".opencode", relDir, installedTemplateName(entry))),
           replacePythonCommandLiterals(content),
         );
       }
@@ -82,7 +88,7 @@ export function collectOpenCodeTemplates(): Map<string, string> {
   const files = walkOpenCodeTemplateDir();
   const ctx = AI_TOOLS.opencode.templateContext;
   for (const cmd of resolveCommands(ctx)) {
-    files.set(`.opencode/commands/trellis/${cmd.name}.md`, cmd.content);
+    files.set(`.opencode/commands/heap/${cmd.name}.md`, cmd.content);
   }
   for (const [filePath, content] of collectSkillTemplates(
     ".opencode/skills",

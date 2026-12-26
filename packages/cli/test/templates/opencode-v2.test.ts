@@ -26,6 +26,8 @@ describe("generated OpenCode v2 adapters", () => {
   beforeEach(() => {
     vi.resetModules();
     vi.stubEnv("TRELLIS_OPENCODE_MAJOR", "2");
+    vi.stubEnv("HEAP_CONTEXT_ID", "");
+    vi.stubEnv("HEAP_OPENCODE_MAJOR", "");
     vi.stubEnv("TRELLIS_CONTEXT_ID", "");
     vi.stubEnv("TRELLIS_HOOKS", "");
     vi.stubEnv("TRELLIS_DISABLE_HOOKS", "");
@@ -65,7 +67,7 @@ describe("generated OpenCode v2 adapters", () => {
 
   it("exports v2 definitions with unique IDs and registers only supported hooks", async () => {
     expect((await loadPlugins()).map(plugin => plugin.id).sort()).toEqual([
-      "trellis-inject-subagent-context", "trellis-session-start", "trellis-workflow-state",
+      "heap-inject-subagent-context", "heap-session-start", "heap-workflow-state",
     ]);
     await handlers();
   });
@@ -121,7 +123,7 @@ describe("generated OpenCode v2 adapters", () => {
     const skipped: ContextEvent = { sessionID: "parent", agent: "project/trellis-check", messages: [{ role: "user", content: [{ type: "text", text: "unchanged" }] }] };
     contextHooks.forEach(hook => hook(skipped));
     expect(skipped.messages[0].content).toEqual([{ type: "text", text: "unchanged" }]);
-    const keyword: ContextEvent = { sessionID: "parent", agent: "build", messages: [{ role: "user", content: [{ type: "text", text: "no-trellis question" }] }] };
+    const keyword: ContextEvent = { sessionID: "parent", agent: "build", messages: [{ role: "user", content: [{ type: "text", text: "no-heap question" }] }] };
     contextHooks.forEach(hook => hook(keyword));
     expect(keyword.messages[0].content.some(part => part.text?.includes("<workflow-state>"))).toBe(false);
     vi.stubEnv("TRELLIS_HOOKS", "0");
@@ -137,11 +139,11 @@ describe("generated OpenCode v2 adapters", () => {
     const { toolHook } = await handlers();
     const shell: ToolEvent = { tool: "shell", sessionID: "parent", agent: "build", input: { command: "pwd" } };
     await toolHook(shell);
-    expect(shell.input.command).toContain("TRELLIS_CONTEXT_ID=");
+    expect(shell.input.command).toContain("HEAP_CONTEXT_ID=");
     expect(shell.input.command).toContain("opencode_parent");
-    const task: ToolEvent = { tool: "subagent", sessionID: "parent", agent: "build", input: { agent: "project/trellis-implement", prompt: "do it" } };
+    const task: ToolEvent = { tool: "subagent", sessionID: "parent", agent: "build", input: { agent: "project/heap-implement", prompt: "do it" } };
     await toolHook(task);
-    expect(task.input.prompt).toContain("<!-- trellis-hook-injected -->");
+    expect(task.input.prompt).toContain("<!-- heap-hook-injected -->");
     expect(task.input.prompt).toContain("Unique task requirements");
   });
 });

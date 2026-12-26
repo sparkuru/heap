@@ -152,11 +152,11 @@ def _has_curated_jsonl_entry(jsonl_path: Path) -> bool:
 
 def should_skip_injection() -> bool:
     """Check if any platform's non-interactive flag is set, or if heap
-    hooks are explicitly disabled via TRELLIS_HOOKS=0 / TRELLIS_DISABLE_HOOKS=1.
+    hooks are explicitly disabled via HEAP_HOOKS=0 / HEAP_DISABLE_HOOKS=1.
     """
-    if os.environ.get("TRELLIS_HOOKS") == "0":
+    if os.getenv("HEAP_HOOKS", os.getenv("TRELLIS_HOOKS")) == "0":
         return True
-    if os.environ.get("TRELLIS_DISABLE_HOOKS") == "1":
+    if os.getenv("HEAP_DISABLE_HOOKS", os.getenv("TRELLIS_DISABLE_HOOKS")) == "1":
         return True
     non_interactive_vars = [
         "CLAUDE_NON_INTERACTIVE",
@@ -208,11 +208,11 @@ def _format_git_state(repo_root: Path) -> str:
 
 
 def _detect_platform(input_data: dict) -> str | None:
-    for key in ("_trellis_platform", "trellis_platform"):
+    for key in ("_heap_platform", "heap_platform", "_trellis_platform", "trellis_platform"):
         value = input_data.get(key)
         if isinstance(value, str) and value.strip():
             return value.strip().lower()
-    explicit = os.environ.get("TRELLIS_PLATFORM", "").strip().lower()
+    explicit = (os.getenv("HEAP_PLATFORM", "").strip() or os.getenv("TRELLIS_PLATFORM", "").strip()).lower()
     if explicit:
         return explicit
 
@@ -252,7 +252,7 @@ def _persist_context_key_for_bash(context_key: str | None) -> None:
     CLAUDE_ENV_FILE is user-owned (conda init, proxy settings, ...) and the host
     shell sources it for every command, so an unconditional append grows it
     without bound — one line per SessionStart forever. Skip the write when the
-    *last* existing TRELLIS_CONTEXT_ID export already assigns this value. Last
+    *last* existing HEAP_CONTEXT_ID export already assigns this value. Last
     wins in shell, so only the final assignment describes the effective state:
     "the value appears somewhere in the file" would wrongly skip after a switch
     A -> B -> A, leaving the shell on B.
@@ -262,7 +262,7 @@ def _persist_context_key_for_bash(context_key: str | None) -> None:
     env_file = os.environ.get("CLAUDE_ENV_FILE")
     if not env_file:
         return
-    export_line = f"export TRELLIS_CONTEXT_ID={shlex.quote(context_key)}"
+    export_line = f"export HEAP_CONTEXT_ID={shlex.quote(context_key)}"
     try:
         if _last_context_key_export(env_file) == export_line:
             return
@@ -273,7 +273,7 @@ def _persist_context_key_for_bash(context_key: str | None) -> None:
 
 
 def _last_context_key_export(env_file: str) -> str | None:
-    """Return the last `export TRELLIS_CONTEXT_ID=` line in env_file, if any.
+    """Return the last `export HEAP_CONTEXT_ID=` line in env_file, if any.
 
     A missing file means "no previous export" (the caller then creates it).
     `errors="replace"` matters: a user env file with non-UTF-8 bytes would
@@ -285,7 +285,7 @@ def _last_context_key_export(env_file: str) -> str | None:
         with open(env_file, "r", encoding="utf-8", errors="replace") as handle:
             for raw_line in handle:
                 stripped = raw_line.strip()
-                if stripped.startswith("export TRELLIS_CONTEXT_ID="):
+                if stripped.startswith("export HEAP_CONTEXT_ID="):
                     last_export = stripped
     except FileNotFoundError:
         return None
@@ -335,12 +335,12 @@ def run_script(script_path: Path, context_key: str | None = None) -> str:
             env = os.environ.copy()
             env["PYTHONIOENCODING"] = "utf-8"
             if context_key:
-                env["TRELLIS_CONTEXT_ID"] = context_key
+                env["HEAP_CONTEXT_ID"] = context_key
             cmd = [sys.executable, "-W", "ignore", str(script_path)]
         else:
             env = os.environ.copy()
             if context_key:
-                env["TRELLIS_CONTEXT_ID"] = context_key
+                env["HEAP_CONTEXT_ID"] = context_key
             cmd = [str(script_path)]
 
         result = subprocess.run(
@@ -428,7 +428,7 @@ def _get_task_status(trellis_dir: Path, input_data: dict) -> str:
         return (
             f"Status: COMPLETED\nTask: {task_title}\n"
             f"Present: {present_line}\n"
-            "Next-Action: Run `/trellis:finish-work`. If the working tree is dirty, return to Phase 3.4 first."
+            "Next-Action: Run `/heap:finish-work`. If the working tree is dirty, return to Phase 3.4 first."
         )
 
     has_prd = (task_dir / "prd.md").is_file()
@@ -445,7 +445,7 @@ def _get_task_status(trellis_dir: Path, input_data: dict) -> str:
         return (
             f"Status: PLANNING\nTask: {task_title}\n"
             f"Present: {present_line}\n"
-            "Next-Action: Load `trellis-brainstorm` and write `prd.md`. Stay in planning."
+            "Next-Action: Load `heap-brainstorm` and write `prd.md`. Stay in planning."
         )
 
     if task_status == "planning":
@@ -844,7 +844,7 @@ heap compact SessionStart context. Use it to orient the session; load details on
     output.write(_build_compact_current_state(trellis_dir, hook_input, spec_index_paths))
     output.write("\n</current-state>\n\n")
 
-    output.write("<trellis-workflow>\n")
+    output.write("<heap-workflow>\n")
     try:
         from common.task_workflow import resolve_workflow_path  # type: ignore[import-not-found]
 
@@ -853,7 +853,7 @@ heap compact SessionStart context. Use it to orient the session; load details on
         output.write(_build_workflow_overview(workflow_path, display_path))
     except (ImportError, OSError, ValueError) as exc:
         output.write(f"Cannot load task workflow: {exc}")
-    output.write("\n</trellis-workflow>\n\n")
+    output.write("\n</heap-workflow>\n\n")
 
     output.write("<guidelines>\n")
     output.write(

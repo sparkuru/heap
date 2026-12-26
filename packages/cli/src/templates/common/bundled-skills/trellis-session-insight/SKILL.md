@@ -1,5 +1,5 @@
 ---
-name: trellis-session-insight
+name: heap-session-insight
 description: "Reach into past AI conversation history through the `heap mem` CLI. Use whenever the user asks 'how did we solve X last time', 'have we discussed this before', 'what was the decision on X', 'remind me what we did in this task', '上次怎么解的', '之前讨论过吗', '想起一段对话', or when starting a brainstorm that overlaps prior work, debugging a familiar bug, continuing a task across sessions, or doing a finish-work review. Returns raw past dialogue; decide for the moment whether to update spec, append to task notes, quote inline in the answer, or just internalize."
 ---
 
@@ -32,7 +32,7 @@ If none of these apply, don't call `mem`. It is a tool, not a ceremony.
 
 - The relevant context is already in the current turn, `prd.md`, `design.md`, recent `git log`, or the open files. `mem` is for stuff that has fallen out of immediate reach.
 - The user is asking about a fact in the code, not a fact from a past conversation. `git log -p` / `grep` / reading the file directly is faster and more authoritative.
-- You are in a sub-agent (`trellis-implement` / `trellis-check`) whose dispatch prompt already includes the curated `implement.jsonl` / `check.jsonl` context. Adding `mem` on top usually just clutters.
+- You are in a sub-agent (`heap-implement` / `heap-check`) whose dispatch prompt already includes the curated `implement.jsonl` / `check.jsonl` context. Adding `mem` on top usually just clutters.
 - The user has explicitly said "don't dig through history, just answer what I asked".
 
 ## What to do with what `mem` returns
@@ -42,7 +42,7 @@ Treat the output as **raw material**, not a deliverable. Once you have it, decid
 - **Quote inline in your reply** if a specific past exchange answers the user's current question — and cite the session-id / phase so the user can verify.
 - **Update `<task>/prd.md` or `<task>/design.md`** if `mem` surfaced a load-bearing decision that should have been written down but wasn't. Surface the proposed edit to the user first.
 - **Append to a task-local notes file** (e.g. `<task>/notes.md` or extending an existing one) if the finding belongs to the current task's record but doesn't fit the PRD.
-- **Update `.heap/spec/`** if the finding is a project-wide convention or gotcha that would help future tasks. Run the `trellis-update-spec` skill for that — `session-insight` ends at the discovery.
+- **Update `.heap/spec/`** if the finding is a project-wide convention or gotcha that would help future tasks. Run the `heap-update-spec` skill for that — `session-insight` ends at the discovery.
 - **Just absorb it** for the next few turns and answer better, without writing anything. This is often the right move for one-off recall.
 
 Heap does not prescribe a single destination. Forcing every recall into a fixed file makes the file grow into noise. Let the situation decide.
@@ -78,4 +78,4 @@ Phase slicing (`--phase brainstorm|implement|all`) cuts the session at `task.py 
 
 - `mem` does not edit code or update files. Any write-back is your decision in the moment.
 - `mem` is read-only on the platform JSONL stores. It does not push or sync to remote.
-- This skill does not replace `trellis-update-spec` (which is the right tool for promoting a finding into project-wide guidance) or the platform-native task / spec workflow.
+- This skill does not replace `heap-update-spec` (which is the right tool for promoting a finding into project-wide guidance) or the platform-native task / spec workflow.

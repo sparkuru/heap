@@ -10,22 +10,14 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { FILE_NAMES } from "../constants/paths.js";
-import {
-  COPILOT_INSTRUCTIONS_BLOCK_END,
-  COPILOT_INSTRUCTIONS_BLOCK_START,
-  COPILOT_INSTRUCTIONS_PATH,
-} from "../templates/copilot/index.js";
+import { COPILOT_INSTRUCTIONS_PATH } from "../templates/copilot/index.js";
 import {
   scrubCodexConfigToml,
   scrubHooksJson,
-  scrubManagedMarkdownBlock,
   scrubOpencodePackageJson,
   type ScrubResult,
 } from "./uninstall-scrubbers.js";
-import {
-  TRELLIS_BLOCK_END,
-  TRELLIS_BLOCK_START,
-} from "./managed-paths.js";
+import { findHeapBlock } from "./managed-paths.js";
 
 export interface StructuredFileSpec {
   /** Manifest path (POSIX). */
@@ -153,6 +145,16 @@ export function assertSafeManagedPath(
   return current;
 }
 
+function scrubGuidance(
+  content: string,
+  kind: "agents" | "copilot",
+): ScrubResult {
+  const span = findHeapBlock(content, kind);
+  if (typeof span !== "object") return { content, fullyEmpty: false };
+  const kept = content.slice(0, span.start) + content.slice(span.end);
+  return { content: kept, fullyEmpty: kept.trim().length === 0 };
+}
+
 /**
  * Build the structured-file registry for reversible ablation. Keep path
  * ownership here; scrubber behavior remains in
@@ -160,12 +162,7 @@ export function assertSafeManagedPath(
  */
 export function buildStructuredFileSpecs(): Map<string, StructuredFileSpec> {
   const specs: StructuredFileSpec[] = [
-    ...(
-      [
-        ".claude/settings.json",
-        ".codex/hooks.json",
-      ] as const
-    ).map(
+    ...([".claude/settings.json", ".codex/hooks.json"] as const).map(
       (posixPath): StructuredFileSpec => ({
         posixPath,
         reason: "Strip heap hooks; preserve user fields",
@@ -194,22 +191,12 @@ export function buildStructuredFileSpecs(): Map<string, StructuredFileSpec> {
     {
       posixPath: COPILOT_INSTRUCTIONS_PATH,
       reason: "Remove heap Copilot guidance; preserve repo instructions",
-      scrub: (content) =>
-        scrubManagedMarkdownBlock(
-          content,
-          COPILOT_INSTRUCTIONS_BLOCK_START,
-          COPILOT_INSTRUCTIONS_BLOCK_END,
-        ),
+      scrub: (content) => scrubGuidance(content, "copilot"),
     },
     {
       posixPath: FILE_NAMES.AGENTS,
       reason: "Strip heap managed block; preserve user instructions",
-      scrub: (content) =>
-        scrubManagedMarkdownBlock(
-          content,
-          TRELLIS_BLOCK_START,
-          TRELLIS_BLOCK_END,
-        ),
+      scrub: (content) => scrubGuidance(content, "agents"),
     },
   ];
 

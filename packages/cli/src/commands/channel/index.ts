@@ -47,7 +47,7 @@ export function registerChannelCommand(program: Command): void {
     )
     .addHelpText(
       "after",
-      "\nSet TRELLIS_CHANNEL_ROOT to override the channel directory (default: ~/.trellis/channels).",
+      "\nChannels default to ~/.heap/channels. If absent, an existing ~/.trellis/channels is used in place.\nOverride with HEAP_CHANNEL_ROOT (legacy fallback: TRELLIS_CHANNEL_ROOT).",
     );
 
   channel
@@ -55,7 +55,7 @@ export function registerChannelCommand(program: Command): void {
     .description("Create a new channel (collaboration session)")
     .option("--scope <scope>", "channel scope: project | global")
     .option("--type <type>", "channel type: chat | forum", "chat")
-    .option("--task <path>", "associated heap task directory")
+    .option("--task <path>", "associated Heap task directory")
     .option("--project <slug>", "project slug")
     .option("--labels <csv>", "comma-separated labels")
     .option("--description <text>", "stable channel description")
@@ -317,13 +317,13 @@ export function registerChannelCommand(program: Command): void {
     )
     .option(
       "--jsonl <path>",
-      "parse a heap jsonl manifest ({file, reason} per line) and include each referenced file (repeatable)",
+      "parse a Heap JSONL manifest ({file, reason} per line) and include each referenced file (repeatable)",
       (val: string, prev: string[] | undefined) => [...(prev ?? []), val],
       [] as string[],
     )
     .option(
       "--by <agent>",
-      "identity recorded as the spawn author (defaults to TRELLIS_CHANNEL_AS env or 'main')",
+      "identity recorded as the spawn author (defaults to HEAP_CHANNEL_AS env or 'main')",
     )
     .option(
       "--inbox-policy <policy>",
@@ -331,11 +331,11 @@ export function registerChannelCommand(program: Command): void {
     )
     .option(
       "--idle-timeout <duration>",
-      "OOM-guard idle-cleanup TTL for this worker (default 5m; 0 disables)",
+      "OOM-guard idle-cleanup TTL for this worker (HEAP_CHANNEL_WORKER_IDLE_TIMEOUT, default 5m, 0 disables)",
     )
     .option(
       "--max-live-workers <n>",
-      "spawn-time live-worker budget for this project/scope (default 6; 0 disables)",
+      "spawn-time live-worker budget for this project/scope (HEAP_CHANNEL_MAX_LIVE_WORKERS, default 6, 0 disables)",
       parseNonNegativeInteger,
     )
     .action(async (name: string, raw: Record<string, unknown>) => {
@@ -417,7 +417,7 @@ export function registerChannelCommand(program: Command): void {
     )
     .option(
       "--jsonl <path>",
-      "parse a heap jsonl manifest and include each referenced file (repeatable)",
+      "parse a Heap JSONL manifest and include each referenced file (repeatable)",
       (val: string, prev: string[] | undefined) => [...(prev ?? []), val],
       [] as string[],
     )
@@ -545,7 +545,7 @@ export function registerChannelCommand(program: Command): void {
   channel
     .command("list")
     .description(
-      "List channels in ~/.trellis/channels/ with worker / activity summary",
+      "List channels with worker / activity summary",
     )
     .option("--scope <scope>", "channel scope: project | global")
     .option("--json", "emit JSON instead of a formatted table")

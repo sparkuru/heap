@@ -40,12 +40,12 @@ import {
 } from "../../src/configurators/shared.js";
 
 const BUNDLED_SKILL_NAMES = [
-  "trellis-channel",
-  "trellis-meta",
-  "trellis-session-insight",
-  "trellis-spec-bootstrap",
+  "heap-channel",
+  "heap-meta",
+  "heap-session-insight",
+  "heap-spec-bootstrap",
 ];
-const BUNDLED_SKILL_NAME = "trellis-meta";
+const BUNDLED_SKILL_NAME = "heap-meta";
 const BUNDLED_REFERENCE = path.join(
   BUNDLED_SKILL_NAME,
   "references",
@@ -378,8 +378,8 @@ describe("configurePlatform", () => {
     // Codex writes shared skills under `.agents/skills/` using the neutral
     // placeholder resolver so the rendered files are byte-identical to
     // Gemini's writes for the same skill names — see issue #224 fix.
-    // `trellis-start` is included via `resolveAllAsSkillsNeutral` directly —
-    // it's the user-invocable fallback referenced by the <trellis-bootstrap>
+    // `heap-start` is included via `resolveAllAsSkillsNeutral` directly —
+    // it's the user-invocable fallback referenced by the <heap-bootstrap>
     // notice in inject-workflow-state.py (the SessionStart hook was removed
     // for de-recursion).
     const expected = resolveAllAsSkillsNeutral(AI_TOOLS.codex.templateContext);
@@ -401,7 +401,7 @@ describe("configurePlatform", () => {
     }
     expect(fs.existsSync(path.join(skillsRoot, BUNDLED_REFERENCE))).toBe(true);
     expect(
-      fs.existsSync(path.join(skillsRoot, "trellis-start", "SKILL.md")),
+      fs.existsSync(path.join(skillsRoot, "heap-start", "SKILL.md")),
     ).toBe(true);
   });
 
@@ -426,7 +426,7 @@ describe("configurePlatform", () => {
       // Native SubagentStart injects context, while every profile retains a
       // marker-gated active-task pull fallback when the hook is unavailable.
       expect(written).toBe(replacePythonCommandLiterals(agent.content));
-      expect(written).toContain("<!-- trellis-hook-injected -->");
+      expect(written).toContain("<!-- heap-hook-injected -->");
       expect(written).toContain("Active task: <path>");
       expect(written).not.toContain("Required: Load heap Context First");
     }
@@ -459,25 +459,25 @@ describe("configurePlatform", () => {
   it("configurePlatform('dsh') writes shared + dsh-private skills and the operator guide", async () => {
     await configurePlatform("dsh", tmpDir);
 
-    // hasHooks=false → trellis-start stays as a user-invocable dsh skill
+    // hasHooks=false → heap-start stays as a user-invocable dsh skill
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".dsh", "skills", "trellis-start", "SKILL.md"),
+        path.join(tmpDir, ".dsh", "skills", "heap-start", "SKILL.md"),
       ),
     ).toBe(true);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".dsh", "skills", "trellis-continue", "SKILL.md"),
+        path.join(tmpDir, ".dsh", "skills", "heap-continue", "SKILL.md"),
       ),
     ).toBe(true);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".dsh", "skills", "trellis-finish-work", "SKILL.md"),
+        path.join(tmpDir, ".dsh", "skills", "heap-finish-work", "SKILL.md"),
       ),
     ).toBe(true);
     expect(
       fs.readFileSync(
-        path.join(tmpDir, ".dsh", "skills", "trellis-start", "SKILL.md"),
+        path.join(tmpDir, ".dsh", "skills", "heap-start", "SKILL.md"),
         "utf-8",
       ),
     ).toContain("--platform dsh");
@@ -485,12 +485,12 @@ describe("configurePlatform", () => {
     // Shared workflow skills land in .agents/skills/, entry skills stay private
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".agents", "skills", "trellis-check", "SKILL.md"),
+        path.join(tmpDir, ".agents", "skills", "heap-check", "SKILL.md"),
       ),
     ).toBe(true);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".agents", "skills", "trellis-start", "SKILL.md"),
+        path.join(tmpDir, ".agents", "skills", "heap-start", "SKILL.md"),
       ),
     ).toBe(false);
 
@@ -566,7 +566,7 @@ describe("configurePlatform", () => {
 
     const expected = resolvePlaceholders(getCopilotHooksConfig());
     const tracked = path.join(tmpDir, ".github", "copilot", "hooks.json");
-    const discovery = path.join(tmpDir, ".github", "hooks", "trellis.json");
+    const discovery = path.join(tmpDir, ".github", "hooks", "heap.json");
 
     expect(fs.existsSync(tracked)).toBe(true);
     expect(fs.existsSync(discovery)).toBe(true);
@@ -701,16 +701,16 @@ describe("configurePlatform", () => {
   it("collectPlatformTemplates('copilot') includes tracked + discovery hooks config", () => {
     const templates = collectPlatformTemplates("copilot");
     expect(templates).toBeInstanceOf(Map);
-    // Copilot is agent-capable → start.prompt.md not emitted.
-    expect(templates?.get(".github/prompts/start.prompt.md")).toBeUndefined();
+    // Copilot is agent-capable → heap-start.prompt.md not emitted.
+    expect(templates?.get(".github/prompts/heap-start.prompt.md")).toBeUndefined();
     expect(
-      templates?.get(".github/prompts/finish-work.prompt.md"),
+      templates?.get(".github/prompts/heap-finish-work.prompt.md"),
     ).toBeDefined();
-    expect(templates?.get(".github/prompts/continue.prompt.md")).toBeDefined();
+    expect(templates?.get(".github/prompts/heap-continue.prompt.md")).toBeDefined();
     expect(templates?.get(".github/copilot/hooks.json")).toBe(
       resolvePlaceholders(getCopilotHooksConfig()),
     );
-    expect(templates?.get(".github/hooks/trellis.json")).toBe(
+    expect(templates?.get(".github/hooks/heap.json")).toBe(
       resolvePlaceholders(getCopilotHooksConfig()),
     );
   });

@@ -1,5 +1,5 @@
 ---
-name: trellis-spec-bootstrap
+name: heap-spec-bootstrap
 description: "Bootstrap project-specific Heap coding specs with a platform-neutral single-agent workflow. Use when creating or refreshing .heap/spec guidelines, analyzing a codebase with GitNexus, ABCoder, or source inspection, decomposing package/layer spec work, and writing real codebase-backed spec docs without placeholder text."
 ---
 

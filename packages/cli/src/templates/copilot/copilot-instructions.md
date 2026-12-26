@@ -1,4 +1,4 @@
-<!-- TRELLIS:COPILOT-GUIDANCE:START -->
+<!-- HEAP:COPILOT-GUIDANCE:START -->
 # heap Review Guidance
 
 When reviewing a heap-enabled repository:
@@ -8,4 +8,4 @@ When reviewing a heap-enabled repository:
 - If a heap-generated file needs a behavior change, leave one handoff comment asking for an upstream heap fix. Include the affected path, expected behavior, observed evidence or reproduction steps, and why the fix belongs upstream.
 - Continue reviewing repo-owned `.heap/spec/**`, `.heap/tasks/**`, application code, migrations, tests, docs, and non-heap scripts normally.
 - Group duplicate root-cause findings into one comment and point to a deterministic local check when one already covers the issue class.
-<!-- TRELLIS:COPILOT-GUIDANCE:END -->
+<!-- HEAP:COPILOT-GUIDANCE:END -->

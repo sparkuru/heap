@@ -212,12 +212,9 @@ That's it. `commands/update.ts` uses `getAllScripts()` directly — no manual sy
 grep -l "newFileName" src/templates/trellis/index.ts  # Should match
 ```
 
-### Template Sync Convention
+### Verify Installed Scripts
 
-`.trellis/scripts/` (dogfooded) and `packages/cli/src/templates/trellis/scripts/` (template) must stay identical. After editing `.trellis/scripts/`, always sync:
-
-```bash
-rsync -av --delete --exclude='__pycache__' .trellis/scripts/ packages/cli/src/templates/trellis/scripts/
-```
-
-**Gotcha**: Running rsync with wrong source/destination paths can create nested garbage directories (e.g., `.trellis/scripts/packages/cli/...`). Always double-check paths before running.
+For Heap CLI development, edit the source templates in
+`packages/cli/src/templates/trellis/scripts/`. Initialize a temporary project
+and compare its `.heap/scripts/` with the templates. Keep project-specific
+scripts separate from the upstream templates.

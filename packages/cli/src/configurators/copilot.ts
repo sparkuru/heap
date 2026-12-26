@@ -20,7 +20,7 @@ import {
 /**
  * The GitHub Copilot file set — written at init and diffed by `heap update`.
  * - prompts/ — start + finish-work as prompt files
- * - skills/trellis-{name}/SKILL.md — auto-triggered skills from `common/skills/`
+ * - skills/heap-{name}/SKILL.md — auto-triggered skills from `common/skills/`
  * - agents/{name}.agent.md — sub-agent definitions (note .agent.md suffix)
  * - copilot/hooks/ — platform-specific + shared hook scripts
  * - hooks config — hooks.json
@@ -33,7 +33,7 @@ export function collectCopilotTemplates(): Map<string, string> {
   const ctx = AI_TOOLS.copilot.templateContext;
   const files = new Map<string, string>();
   for (const cmd of resolveCommands(ctx)) {
-    files.set(`.github/prompts/${cmd.name}.prompt.md`, cmd.content);
+    files.set(`.github/prompts/heap-${cmd.name}.prompt.md`, cmd.content);
   }
   for (const [filePath, content] of collectSkillTemplates(
     ".github/skills",
@@ -60,6 +60,6 @@ export function collectCopilotTemplates(): Map<string, string> {
   files.set(COPILOT_INSTRUCTIONS_PATH, getCopilotInstructions());
   const hooksConfig = resolvePlaceholders(getHooksConfig());
   files.set(".github/copilot/hooks.json", hooksConfig);
-  files.set(".github/hooks/trellis.json", hooksConfig);
+  files.set(".github/hooks/heap.json", hooksConfig);
   return files;
 }

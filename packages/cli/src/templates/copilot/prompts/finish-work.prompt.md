@@ -53,7 +53,7 @@ For each remaining dirty path, decide whether it belongs to **the current task**
 Then route:
 
 - **Any remaining path looks like current-task work** — bail out with:
-  > "Working tree has uncommitted code changes from this task: `<list>`. Return to workflow Phase 3.4 to commit them before running `/finish-work`."
+  > "Working tree has uncommitted code changes from this task: `<list>`. Return to workflow Phase 3.4 to commit them before running `/heap-finish-work`."
 
   Do NOT run `git commit` here. Do NOT prompt the user to commit. The user goes back to Phase 3.4 and the AI drives the batched commit there.
 - **All remaining paths look unrelated** (other parallel-window work) — report them once and continue to Step 3:
@@ -96,14 +96,14 @@ Development Flow (workflow.md Phase 3):
   3.2 Debug retrospective (on demand)
   3.3 Spec update
   3.4 Commit changes  -> verify batch approval or ask for confirmation
-  3.5 Wrap-up         -> /finish-work (this prompt: survey + archive + journal)
+  3.5 Wrap-up         -> /heap-finish-work (this prompt: survey + archive + journal)
   (3.1 was folded into 2.2 + 3.4 — see workflow.md "Phase 3: Finish" note)
 
 Debug Flow:
   Hit bug -> Fix -> /break-loop -> Knowledge capture
 ```
 
-- `/finish-work` — survey + archive + record session (this prompt)
+- `/heap-finish-work` — survey + archive + record session (this prompt)
 - `/break-loop` — deep analysis after debugging
 
 ---

@@ -46,10 +46,10 @@ Use the current task, status, artifacts, and loaded Phase Index to select the ne
 
 | User intent | Skill |
 |---|---|
-| New feature / unclear requirements | `trellis-brainstorm` |
-| About to write code | `trellis-before-dev` |
-| Done coding / quality check | `trellis-check` |
-| Stuck / fixed same bug multiple times | `trellis-break-loop` |
-| Learned something worth capturing | `trellis-update-spec` |
+| New feature / unclear requirements | `heap-brainstorm` |
+| About to write code | `heap-before-dev` |
+| Done coding / quality check | `heap-check` |
+| Stuck / fixed same bug multiple times | `heap-break-loop` |
+| Learned something worth capturing | `heap-update-spec` |
 
 Read the active workflow for its full routing rules.

@@ -1,5 +1,5 @@
 ---
-name: trellis-research
+name: heap-research
 description: heap research agent. Use this exact agent for heap task research and research/ persistence. Do not use generic/default/generalPurpose agents for heap research.
 tools: Read, Write, Glob, Grep, Bash, Skill, mcp__*
 ---

@@ -11,15 +11,15 @@
  *   resolver so the files stay byte-identical to Codex
  *   writes into the same shared root.
  * - `.dsh/skills/` — dsh-private user-invocable entry skills
- *   (`trellis-start` / `trellis-continue` / `trellis-finish-work`),
- *   platform-resolved (`--platform dsh`, `trellis-<name>` skill refs), in
+ *   (`heap-start` / `heap-continue` / `heap-finish-work`),
+ *   platform-resolved (`--platform dsh`, `heap-<name>` skill refs), in
  *   dsh's own highest-rank project skill root.
  * - `.dsh/DSH.md` — operator guide; also gives the platform a
  *   configDir-owned tracked file so `heap platforms` and update
  *   can detect dsh.
  *
  * dsh ships no project-level sub-agent definition surface, so no
- * trellis-implement / trellis-check / trellis-research agent prompts are
+ * heap-implement / heap-check / heap-research agent prompts are
  * written; implement/check/research run inline through the workflow skills.
  */
 
@@ -34,14 +34,14 @@ import {
 
 /**
  * Command templates that become user-invocable dsh skills
- * (`trellis-start` / `trellis-continue` / `trellis-finish-work`). dsh has
+ * (`heap-start` / `heap-continue` / `heap-finish-work`). dsh has
  * no slash-command palette, so the session-boundary commands are delivered
  * as SKILL.md files in `.dsh/skills/`.
  */
 const DSH_COMMAND_SKILL_NAMES = new Set([
-  "trellis-start",
-  "trellis-continue",
-  "trellis-finish-work",
+  "heap-start",
+  "heap-continue",
+  "heap-finish-work",
 ]);
 
 /** Session-boundary commands resolved as dsh skills (dsh-private root, so

@@ -67,11 +67,6 @@ export async function* watchEvents(
   } = {},
 ): AsyncGenerator<ChannelEvent, void, unknown> {
   const file = eventsPath(channelName, opts.project);
-  if (!fs.existsSync(channelDir(channelName, opts.project))) {
-    await fs.promises.mkdir(channelDir(channelName, opts.project), {
-      recursive: true,
-    });
-  }
 
   let initialOffset = 0;
   if (!opts.fromStart && opts.sinceSeq === undefined) {

@@ -59,11 +59,11 @@ describe("heap platforms (#396)", () => {
     // A retired platform's files and receipt may still exist in old projects.
     fs.mkdirSync(path.join(tmpDir, ".cursor"), { recursive: true });
     writeTrackedPlatforms(tmpDir, [
-      ".claude/commands/trellis/continue.md",
-      ".codex/agents/trellis-check.toml",
+      ".claude/commands/heap/continue.md",
+      ".codex/agents/heap-check.toml",
       ".github/copilot/hooks.json",
       ".dsh/DSH.md",
-      ".omp/extensions/trellis/index.ts",
+      ".omp/extensions/heap/index.ts",
       ".opencode/plugins/session-start.js",
       ".cursor/commands/trellis-continue.md",
     ]);
@@ -110,10 +110,10 @@ describe("heap platforms (#396)", () => {
     expect(parsed.platforms).toEqual([]);
   });
 
-  it("human output lists configured platforms without --json", () => {
+  it.each(["heap", "trellis"])("lists Claude Code for %s command receipts without --json", (namespace) => {
     fs.mkdirSync(path.join(tmpDir, ".claude"), { recursive: true });
     writeTrackedPlatforms(tmpDir, [
-      ".claude/commands/trellis/continue.md",
+      `.claude/commands/${namespace}/continue.md`,
     ]);
 
     const result = runCli(tmpDir, ["platforms"]);

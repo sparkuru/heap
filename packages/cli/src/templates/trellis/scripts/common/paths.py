@@ -41,7 +41,7 @@ FILE_TASK_JSON = "task.json"
 FILE_JOURNAL_PREFIX = "journal-"
 
 # Environment override for the developer identity, ahead of the .developer file.
-ENV_DEVELOPER = "TRELLIS_DEVELOPER"
+ENV_DEVELOPER = "HEAP_DEVELOPER"
 
 # Appended to every "no developer set" error so the two non-obvious sources are
 # discoverable from the failure itself.
@@ -109,7 +109,7 @@ def get_developer(repo_root: Path | None = None) -> str | None:
     Resolution order, first hit wins (a CLI `--assignee` flag overrides all of
     it, before this function is ever called):
 
-        1. The ``TRELLIS_DEVELOPER`` environment variable.
+        1. The ``HEAP_DEVELOPER`` environment variable.
         2. ``.heap/.developer`` in this checkout.
         3. ``.heap/.developer`` in the main checkout, when this checkout is a
            linked git worktree.
@@ -127,7 +127,7 @@ def get_developer(repo_root: Path | None = None) -> str | None:
     Returns:
         Developer name or None if not initialized.
     """
-    env_name = os.environ.get(ENV_DEVELOPER, "").strip()
+    env_name = os.environ.get(ENV_DEVELOPER, "").strip() or os.environ.get("TRELLIS_DEVELOPER", "").strip()
     if private.identity:
         name = env_name or _read_developer_file(private.developer_file(repo_root))
         return private.developer_name(name) if name else None

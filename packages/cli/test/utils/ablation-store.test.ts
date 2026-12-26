@@ -48,18 +48,28 @@ describe("ablation-store", () => {
       path.join(projectDir, ".heap", "config.yaml"),
       "version: 1\n",
     );
+    vi.stubEnv("TRELLIS_ABLATION_STATE_ROOT", undefined);
     originalStateRoot = process.env[ABLATION_STATE_ROOT_ENV];
     process.env[ABLATION_STATE_ROOT_ENV] = stateRoot;
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     if (originalStateRoot === undefined) {
       Reflect.deleteProperty(process.env, ABLATION_STATE_ROOT_ENV);
     } else {
       process.env[ABLATION_STATE_ROOT_ENV] = originalStateRoot;
     }
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it("prefers Heap state and still finds legacy overrides", () => {
+    const legacy = path.join(tmpDir, "legacy");
+    vi.stubEnv("TRELLIS_ABLATION_STATE_ROOT", legacy);
+    expect(getTransactionPaths(projectDir).stateRoot).toBe(stateRoot);
+    delete process.env.HEAP_ABLATION_STATE_ROOT;
+    expect(getTransactionPaths(projectDir).stateRoot).toBe(legacy);
   });
 
   it("locates existing backups after removing the state root override", () => {
@@ -557,6 +567,7 @@ describe("ablation-store", () => {
     ).toEqual([]);
 
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     fs.rmSync(managedPath);
     restoreAblationTransaction(transaction);
     verifyRestoredState(transaction);
@@ -593,6 +604,7 @@ describe("ablation-store", () => {
     ).toEqual([]);
 
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     restoreAblationTransaction(transaction);
     verifyRestoredState(transaction);
   });
@@ -627,6 +639,7 @@ describe("ablation-store", () => {
     ).toEqual([]);
 
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     restoreAblationTransaction(transaction);
     verifyRestoredState(transaction);
   });

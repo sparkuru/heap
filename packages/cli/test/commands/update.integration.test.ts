@@ -454,7 +454,7 @@ describe("update() integration", () => {
   });
 
   it("#1b current OpenCode templates are not classified as deprecated", async () => {
-    const startPath = ".opencode/commands/trellis/start.md";
+    const startPath = ".opencode/commands/heap/start.md";
     await init({ yes: true, force: true, opencode: true });
     expect(fs.existsSync(projectFile(startPath))).toBe(true);
 
@@ -462,6 +462,109 @@ describe("update() integration", () => {
 
     const output = vi.mocked(console.log).mock.calls.flat().join("\n");
     expect(output).not.toContain(`${startPath} (modified, skipped)`);
+  });
+
+  it("upgrades same-version platform receipts including OMP without unchanged markers", async () => {
+    await init({ yes: true, coreOnly: true, emptySpec: true, user: "demo" });
+    const pairs = [
+      [".omp/extensions/trellis/index.ts", ".omp/extensions/heap/index.ts"],
+      [".omp/commands/trellis-continue.md", ".omp/commands/heap-continue.md"],
+      [".omp/agents/trellis-check.md", ".omp/agents/heap-check.md"],
+      [".claude/commands/trellis/continue.md", ".claude/commands/heap/continue.md"],
+      [".dsh/skills/trellis-start/SKILL.md", ".dsh/skills/heap-start/SKILL.md"],
+      [".agents/skills/trellis-before-dev/SKILL.md", ".agents/skills/heap-before-dev/SKILL.md"],
+      [".github/hooks/trellis.json", ".github/hooks/heap.json"],
+      [".github/prompts/continue.prompt.md", ".github/prompts/heap-continue.prompt.md"],
+      [".opencode/lib/trellis-context.js", ".opencode/lib/heap-context.js"],
+    ];
+    const hashes = readHashesV2(hashFilePath());
+    for (const file of [...pairs.map(([from]) => from), ".github/copilot/hooks.json"]) {
+      writeProjectFile(file, "previous template");
+      hashes[file] = computeHash("previous template");
+    }
+    writeHashesV2(hashFilePath(), hashes);
+    await update({ skipAll: true });
+    const receipt = readHashesV2(hashFilePath());
+    const backups = (): string[] => fs.readdirSync(projectFile(".heap")).filter((name) => name.startsWith(".backup-"));
+    expect(backups()).toHaveLength(1);
+    for (const [from, to] of pairs) {
+      expect(fs.existsSync(projectFile(from)), from).toBe(false);
+      expect(readProjectFile(`.heap/${backups()[0]}/${from}`)).toBe("previous template");
+      expect(receipt[from]).toBeUndefined();
+      expect(receipt[to]).toBe(computeHash(readProjectFile(to)));
+    }
+    expect(fs.existsSync(projectFile(".codex"))).toBe(false);
+    for (const file of ["lib/session-utils", "plugins/session-start", "plugins/inject-workflow-state", "plugins/inject-subagent-context"]) {
+      expect(readProjectFile(`.opencode/${file}.js`)).toContain("heap-context.js");
+    }
+    await update({ skipAll: true });
+    expect(readHashesV2(hashFilePath())).toEqual(receipt);
+    expect(backups()).toHaveLength(1);
+    expect(vi.mocked(console.log).mock.calls.flat().join("\n")).toContain("Already up to date");
+  });
+
+  it("keeps edited, unowned, skipped and colliding platform files even with force", async () => {
+    await init({ yes: true, coreOnly: true, emptySpec: true, user: "demo" });
+    const command = ".claude/commands/trellis/continue.md";
+    const target = ".claude/commands/heap/continue.md";
+    const unowned = ".claude/agents/trellis-check.md";
+    const edited = ".claude/agents/trellis-implement.md";
+    const skipped = ".claude/commands/trellis/finish-work.md";
+    const config = ".heap/config.yaml";
+    const plugin = ".opencode/plugins/session-start.js";
+    const library = ".opencode/lib/trellis-context.js";
+    const hashes = readHashesV2(hashFilePath());
+    for (const file of [command, edited, skipped, plugin, library]) {
+      writeProjectFile(file, "original");
+      hashes[file] = computeHash("original");
+    }
+    writeHashesV2(hashFilePath(), hashes);
+    const settings = "update:\n  skip:\n    - " + skipped + "\n";
+    writeProjectFile(config, settings);
+    writeProjectFile(target, "mine");
+    writeProjectFile(unowned, "untracked");
+    writeProjectFile(edited, "edited");
+    writeProjectFile(plugin, 'import "../lib/trellis-context.js"; // local');
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    for (let run = 0; run < 2; run++) {
+      await update({ force: true, migrate: true });
+      expect(readProjectFile(config)).toBe(settings);
+      expect(readProjectFile(command)).toBe("original");
+      expect(readProjectFile(target)).toBe("mine");
+      expect(readProjectFile(edited)).toBe("edited");
+      expect(readProjectFile(unowned)).toBe("untracked");
+      expect(readProjectFile(skipped)).toBe("original");
+      expect(readProjectFile(library)).toBe("original");
+      expect(readProjectFile(plugin)).toContain("// local");
+      const receipt = readHashesV2(hashFilePath());
+      expect(receipt[target]).toBeUndefined();
+      expect(receipt[unowned]).toBeUndefined();
+      expect(receipt[edited]).toBe(hashes[edited]);
+      for (const file of [target, edited, unowned, plugin]) {
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining(file));
+      }
+    }
+  });
+
+  it("does not follow a linked namespace destination or revive a deleted command", async () => {
+    await init({ yes: true, coreOnly: true, emptySpec: true, user: "demo" });
+    const source = ".claude/commands/trellis/continue.md";
+    const deleted = ".claude/commands/trellis/finish-work.md";
+    const dest = ".claude/commands/heap";
+    writeProjectFile(source, "original");
+    const hashes = readHashesV2(hashFilePath());
+    hashes[source] = hashes[deleted] = computeHash("original");
+    writeHashesV2(hashFilePath(), hashes);
+    fs.mkdirSync(projectFile("user"));
+    fs.symlinkSync(projectFile("user"), projectFile(dest), "junction");
+    await update({ force: true });
+    expect(fs.readdirSync(projectFile("user"))).toEqual([]);
+    expect(readProjectFile(source)).toBe("original");
+    fs.unlinkSync(projectFile(dest));
+    await update({ force: true });
+    expect(fs.existsSync(projectFile(source))).toBe(false);
+    expect(fs.existsSync(projectFile(dest + "/finish-work.md"))).toBe(false);
+    expect(readHashesV2(hashFilePath())[deleted]).toBe(hashes[deleted]);
   });
 
   it("#2 dry run makes no file changes even when changes exist", async () => {
@@ -533,7 +636,7 @@ describe("update() integration", () => {
   });
 
   describe("Codex model overrides during template updates", () => {
-    const profiles = ["trellis-implement", "trellis-check", "trellis-research"].map(
+    const profiles = ["heap-implement", "heap-check", "heap-research"].map(
       (name) => `.codex/agents/${name}.toml`,
     );
     const modelLines = 'model = "test-model"\nmodel_reasoning_effort = "low"\n';
@@ -966,11 +1069,11 @@ describe("update() integration", () => {
     const result = fs.readFileSync(targetFull, "utf-8");
     expect(result).toContain("# Project notes");
     expect(result).toContain("Things the team agreed on.");
-    expect(result).toContain("<!-- TRELLIS:START -->");
-    expect(result).toContain("<!-- TRELLIS:END -->");
+    expect(result).toContain("<!-- HEAP:START -->");
+    expect(result).toContain("<!-- HEAP:END -->");
     // Managed block should sit AFTER the user content, not replace it.
     expect(result.indexOf("# Project notes")).toBeLessThan(
-      result.indexOf("<!-- TRELLIS:START -->"),
+      result.indexOf("<!-- HEAP:START -->"),
     );
     // Tail equals the canonical template (force-applied managed block).
     expect(result.endsWith(templateContent.trimEnd() + "\n")).toBe(true);
@@ -1897,6 +2000,14 @@ describe("update() integration", () => {
     // Version must advance to current CLI after the migrate run
     const versionPath = path.join(tmpDir, DIR_NAMES.WORKFLOW, ".version");
     expect(fs.readFileSync(versionPath, "utf-8")).toBe(VERSION);
+
+    const tasks = projectFile(PATHS.TASKS);
+    const migration = fs.readdirSync(tasks).find((name) =>
+      name.endsWith(`-migrate-to-${VERSION}`),
+    );
+    if (!migration) throw new Error("Expected a new migration task");
+    expect(JSON.parse(fs.readFileSync(path.join(tasks, migration, "task.json"), "utf8")))
+      .toMatchObject({ creator: "heap-update" });
   });
 
   // The [b] Backup-rename path in the confirm prompt promises "keeps a .backup

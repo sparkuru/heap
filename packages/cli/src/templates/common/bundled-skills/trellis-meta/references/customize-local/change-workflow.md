@@ -41,22 +41,22 @@ If the formal Phase 1 flow also needs to change, synchronize the Phase 1 section
 
 ## Example: One Platform Does Not Use Sub-Agents
 
-If the user wants only one platform to avoid sub-agents, first confirm whether that platform has a separate group in the workflow. Then change Phase 2 routing for that platform group instead of deleting all `trellis-implement` / `trellis-check` instructions across platforms.
+If the user wants only one platform to avoid sub-agents, first confirm whether that platform has a separate group in the workflow. Then change Phase 2 routing for that platform group instead of deleting all `heap-implement` / `heap-check` instructions across platforms.
 
-## `/trellis:continue` Route Table
+## `/heap:continue` Route Table
 
-`/trellis:continue` reads the selected Phase Index and chooses a step using the task status and artifacts. The following table summarizes the native default, not a fixed route for every task workflow.
+`/heap:continue` reads the selected Phase Index and chooses a step using the task status and artifacts. The following table summarizes the native default, not a fixed route for every task workflow.
 
 | `status` | Artifact state | Resume at |
 | --- | --- | --- |
-| `planning` | `prd.md` missing | Phase 1.1 (load `trellis-brainstorm`) |
+| `planning` | `prd.md` missing | Phase 1.1 (load `heap-brainstorm`) |
 | `planning` | lightweight task with `prd.md` complete | ask for start review, then run `task.py start` |
 | `planning` | complex task missing `design.md` or `implement.md` | complete missing planning artifacts |
 | `planning` | complex task has `prd.md`, `design.md`, and `implement.md` | ask for start review, then run `task.py start` |
-| `in_progress` | no implementation in conversation history | Phase 2.1 (`trellis-implement`) |
-| `in_progress` | implementation done, no `trellis-check` run | Phase 2.2 (`trellis-check`) |
+| `in_progress` | no implementation in conversation history | Phase 2.1 (`heap-implement`) |
+| `in_progress` | implementation done, no `heap-check` run | Phase 2.2 (`heap-check`) |
 | `in_progress` | check passed | Phase 3.3 (spec update) → 3.4 (commit) |
-| `completed` | task is still in active tree | Phase 3.5 (run `/trellis:finish-work` to archive) |
+| `completed` | task is still in active tree | Phase 3.5 (run `/heap:finish-work` to archive) |
 
 When adding a custom status (e.g. `in-review`), add a matching `[workflow-state:in-review]` block and explain its continuation route in the selected Phase Index.
 

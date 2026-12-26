@@ -20,6 +20,8 @@ describe("watchEvents", () => {
     oldRoot = process.env.TRELLIS_CHANNEL_ROOT;
     oldProject = process.env.TRELLIS_CHANNEL_PROJECT;
     process.env.TRELLIS_CHANNEL_ROOT = path.join(tmpDir, "channels");
+    vi.stubEnv("HEAP_CHANNEL_ROOT", undefined);
+    vi.stubEnv("HEAP_CHANNEL_PROJECT", undefined);
     delete process.env.TRELLIS_CHANNEL_PROJECT;
     vi.spyOn(process, "cwd").mockReturnValue(projectDir);
     vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -27,6 +29,7 @@ describe("watchEvents", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     if (oldRoot === undefined) delete process.env.TRELLIS_CHANNEL_ROOT;
     else process.env.TRELLIS_CHANNEL_ROOT = oldRoot;
     if (oldProject === undefined) delete process.env.TRELLIS_CHANNEL_PROJECT;

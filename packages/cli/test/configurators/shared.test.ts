@@ -16,7 +16,7 @@ import type { TemplateContext } from "../../src/types/ai-tools.js";
 // ---------------------------------------------------------------------------
 
 const claudeCtx: TemplateContext = {
-  cmdRefPrefix: "/trellis:",
+  cmdRefPrefix: "/heap:",
   executorAI: "Bash scripts or Task calls",
   userActionLabel: "Slash commands",
   agentCapable: true,
@@ -25,7 +25,7 @@ const claudeCtx: TemplateContext = {
 };
 
 const codexCtx: TemplateContext = {
-  cmdRefPrefix: "$",
+  cmdRefPrefix: "$heap-",
   executorAI: "Bash scripts or tool calls",
   userActionLabel: "Skills",
   agentCapable: true,
@@ -34,7 +34,7 @@ const codexCtx: TemplateContext = {
 };
 
 const noAgentCtx: TemplateContext = {
-  cmdRefPrefix: "/trellis-",
+  cmdRefPrefix: "/heap-",
   executorAI: "Bash scripts or file reads",
   userActionLabel: "Slash commands",
   agentCapable: false,
@@ -175,12 +175,12 @@ describe("resolvePlaceholders", () => {
   // -----------------------------------------------------------------------
 
   describe("{{CMD_REF:name}}", () => {
-    it("resolves with /trellis: prefix (Claude)", () => {
+    it("resolves with /heap: prefix (Claude)", () => {
       const result = resolvePlaceholders(
         "See {{CMD_REF:brainstorm}} for details",
         claudeCtx,
       );
-      expect(result).toBe("See /trellis:brainstorm for details");
+      expect(result).toBe("See /heap:brainstorm for details");
     });
 
     it("resolves with $ prefix (Codex)", () => {
@@ -188,32 +188,32 @@ describe("resolvePlaceholders", () => {
         "Run {{CMD_REF:check}} after coding",
         codexCtx,
       );
-      expect(result).toBe("Run $check after coding");
+      expect(result).toBe("Run $heap-check after coding");
     });
 
-    it("resolves with /trellis- prefix (Cursor)", () => {
+    it("resolves with /heap- prefix (Cursor)", () => {
       const result = resolvePlaceholders(
         "Use {{CMD_REF:finish-work}} when done",
         noAgentCtx,
       );
-      expect(result).toBe("Use /trellis-finish-work when done");
+      expect(result).toBe("Use /heap-finish-work when done");
     });
 
     it("handles multiple CMD_REF in one template", () => {
       const input =
         "{{CMD_REF:start}} then {{CMD_REF:brainstorm}} then {{CMD_REF:check}}";
       expect(resolvePlaceholders(input, claudeCtx)).toBe(
-        "/trellis:start then /trellis:brainstorm then /trellis:check",
+        "/heap:start then /heap:brainstorm then /heap:check",
       );
     });
 
     it("handles hyphenated command names", () => {
       expect(resolvePlaceholders("{{CMD_REF:finish-work}}", claudeCtx)).toBe(
-        "/trellis:finish-work",
+        "/heap:finish-work",
       );
       expect(
         resolvePlaceholders("{{CMD_REF:check-cross-layer}}", codexCtx),
-      ).toBe("$check-cross-layer");
+      ).toBe("$heap-check-cross-layer");
     });
   });
 
@@ -247,7 +247,7 @@ describe("resolvePlaceholders", () => {
       );
       const py = process.platform === "win32" ? "python" : "python3";
       expect(result).toBe(
-        `${py} ./.heap/scripts/task.py and /trellis:start`,
+        `${py} ./.heap/scripts/task.py and /heap:start`,
       );
     });
   });
@@ -437,13 +437,13 @@ describe("resolvePlaceholders", () => {
 // ---------------------------------------------------------------------------
 
 describe("resolvePlaceholdersNeutral", () => {
-  it("renders {{CMD_REF:name}} as `name` (heap command) — platform-neutral", () => {
+  it("renders {{CMD_REF:name}} as `heap-name` (heap command) — platform-neutral", () => {
     expect(
       resolvePlaceholdersNeutral("See {{CMD_REF:brainstorm}}", claudeCtx),
-    ).toBe("See `brainstorm` (heap command)");
+    ).toBe("See `heap-brainstorm` (heap command)");
     expect(
       resolvePlaceholdersNeutral("See {{CMD_REF:brainstorm}}", codexCtx),
-    ).toBe("See `brainstorm` (heap command)");
+    ).toBe("See `heap-brainstorm` (heap command)");
   });
 
   it("produces byte-identical CMD_REF output across platforms", () => {
@@ -531,7 +531,7 @@ describe("resolveSkillsNeutral / resolveAllAsSkillsNeutral", () => {
   it("resolveSkillsNeutral renders CMD_REF without platform-specific prefix", () => {
     // The neutral output must not contain platform-prefixed tokens for any
     // command that CMD_REF references in the shared skills (Codex `$name`,
-    // Claude `/trellis:name`, dsh `trellis-name`).
+    // Claude `/heap:name`, dsh `heap-name`).
     const neutral = resolveSkillsNeutral(AI_TOOLS.codex.templateContext);
     const cmdRefNames = [
       "start",
@@ -550,11 +550,11 @@ describe("resolveSkillsNeutral / resolveAllAsSkillsNeutral", () => {
         expect(
           skill.content,
           `${skill.name} leaks Claude prefix for ${name}`,
-        ).not.toContain(`/trellis:${name}`);
+        ).not.toContain(`/heap:${name}`);
         expect(
           skill.content,
           `${skill.name} leaks Cursor prefix for ${name}`,
-        ).not.toContain(`/trellis-${name}`);
+        ).not.toContain(`/heap-${name}`);
       }
     }
   });
@@ -597,9 +597,9 @@ describe("wrapWithOmpFrontmatter", () => {
     expect(result).toContain("Wrap up the current session.");
   });
 
-  it("strips trellis- prefix before looking up description", () => {
+  it.each(["heap-continue", "trellis-continue"])("looks up the description for %s", (name) => {
     const content = "# Continue Current Task\n\nBody text.";
-    const result = wrapWithOmpFrontmatter("trellis-continue", content);
+    const result = wrapWithOmpFrontmatter(name, content);
     expect(result).toMatch(/^---\ndescription: /);
     expect(result).toContain("Body text.");
   });

@@ -225,7 +225,7 @@ heap channel spawn <name>
   [--file <path>] ...                     # glob, repeatable; inject content
   [--jsonl <path>] ...                    # Heap manifest, repeatable
   [--by <agent>]                          # spawn-event author
-                                          # default: TRELLIS_CHANNEL_AS env or 'main'
+                                          # default: HEAP_CHANNEL_AS env or 'main'
   [--inbox-policy explicitOnly|broadcastAndExplicit]
                                           # default explicitOnly
   [--idle-timeout <Ns|Nm|Nh>]             # OOM-guard idle TTL
@@ -242,8 +242,8 @@ Behavior:
 - Records a `spawned` event with `pid`, `provider`, `agent`, `files`,
   `manifests`.
 - OOM-guard precedence: CLI flag → env var
-  (`TRELLIS_CHANNEL_WORKER_IDLE_TIMEOUT`,
-  `TRELLIS_CHANNEL_MAX_LIVE_WORKERS`) →
+  (`HEAP_CHANNEL_WORKER_IDLE_TIMEOUT`,
+  `HEAP_CHANNEL_MAX_LIVE_WORKERS`) →
   `.heap/config.yaml#channel.worker_guard` → built-in defaults.
 
 ### `run [name]`

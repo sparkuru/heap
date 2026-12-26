@@ -73,6 +73,27 @@ describe("migration of optional platform templates", () => {
     );
   });
 
+  it("translates legacy Copilot guidance without consuming user notes", () => {
+    const { files, hashes, plan } = fixture();
+    const name = ".github/copilot-instructions.md";
+    const old =
+      "<!-- TRELLIS:COPILOT-GUIDANCE:START -->legacy<!-- TRELLIS:COPILOT-GUIDANCE:END -->";
+    files.set(name, "prefix" + old + "suffix");
+    hashes[name] = computeHash(old);
+    expect(plan().get(name)).toMatch(
+      /^prefix<!-- HEAP:COPILOT-GUIDANCE:START -->[\s\S]*<!-- HEAP:COPILOT-GUIDANCE:END -->suffix$/,
+    );
+  });
+
+  it("refuses mixed migration markers even with a matching receipt", () => {
+    const { files, hashes, plan } = fixture();
+    const text =
+      "<!-- TRELLIS:START --><!-- HEAP:START --><!-- HEAP:END --><!-- TRELLIS:END -->";
+    files.set("AGENTS.md", text);
+    hashes["AGENTS.md"] = computeHash(text);
+    expect(plan).toThrow("Ambiguous managed block");
+  });
+
   it("protects existing or previously receipted P11 scripts", () => {
     const { files, hashes, plan } = fixture();
     const name = ".trellis/scripts/common/identity_files.py";

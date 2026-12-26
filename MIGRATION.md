@@ -2,6 +2,21 @@
 
 The migration command accepts Trellis 0.6.17 and the pre-rename Heap fork with a version 2 template receipt. It runs locally and keeps your Git index intact. It does not install software or publish anything.
 
+## Which project do you have?
+
+- **Existing Heap with a .heap directory**. Use `heap update` to upgrade
+  recognized old markers and platform files, even if the CLI still prints
+  0.6.17. Review any files reported as modified, missing or unverified.
+- **Original Trellis with a .trellis directory**. Use the explicit migration
+  below only if you intend to convert the shared project. Finish verification
+  and decide about rollback before running `heap update` to refresh platform
+  names. Updates change files covered by the migration backup and can block
+  automatic rollback.
+- **External Private alongside Trellis**. Keep the team's markers and platform
+  files unchanged. Use the installed CLI. If a user integration points to a
+  previous build, check `heap integration doctor <host>` and use
+  `heap integration update <host>` for that installation.
+
 ## Before starting
 
 For a personal workspace alongside a team's existing Trellis checkout, see [External Private](readme.md#keep-a-private-workspace). Run `heap init --private -y -u alice` at the root to start with separate knowledge and history. No migration is needed. If you later decide to migrate the shared checkout, preserve your private history and detach the checkout with `heap project detach` first to avoid conflicting identities.

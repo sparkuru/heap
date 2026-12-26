@@ -20,7 +20,7 @@ it("keeps Codex triage light and preserves custom workflow guidance", async () =
       execFileSync("./.heap/bin/heap", ["task", "list"], { cwd });
     }
     const skill = fs.readFileSync(
-      path.join(cwd, ".agents/skills/trellis-start/SKILL.md"),
+      path.join(cwd, ".agents/skills/heap-start/SKILL.md"),
       "utf8",
     );
     expect(skill).toContain("./.heap/bin/heap --help");

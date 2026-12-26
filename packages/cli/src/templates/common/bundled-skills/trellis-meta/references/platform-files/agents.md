@@ -2,9 +2,9 @@
 
 Heap agent files define specialized roles. Common Heap agents in a user project are:
 
-- `trellis-research`
-- `trellis-implement`
-- `trellis-check`
+- `heap-research`
+- `heap-implement`
+- `heap-check`
 
 File locations and formats differ by platform, but responsibility boundaries should stay consistent.
 
@@ -12,9 +12,9 @@ File locations and formats differ by platform, but responsibility boundaries sho
 
 | Agent | Responsibility |
 | --- | --- |
-| `trellis-research` | Investigate the question and write findings into the current task's `research/`. |
-| `trellis-implement` | Implement against `prd.md`, optional `design.md` / `implement.md`, `implement.jsonl`, and related spec/research. |
-| `trellis-check` | Review changes, fix discovered issues, and run necessary checks. |
+| `heap-research` | Investigate the question and write findings into the current task's `research/`. |
+| `heap-implement` | Implement against `prd.md`, optional `design.md` / `implement.md`, `implement.jsonl`, and related spec/research. |
+| `heap-check` | Review changes, fix discovered issues, and run necessary checks. |
 
 Agent files should not become generic chat prompts. They should define input sources, write boundaries, whether code may be changed, and how results are reported.
 
@@ -22,11 +22,11 @@ Agent files should not become generic chat prompts. They should define input sou
 
 | Platform | Agent path |
 | --- | --- |
-| Claude Code | `.claude/agents/trellis-*.md` |
-| OpenCode | `.opencode/agents/trellis-*.md` |
-| Codex | `.codex/agents/trellis-*.toml` |
-| GitHub Copilot | `.github/agents/trellis-*.agent.md` |
-| Oh My Pi | `.omp/agents/trellis-*.md` |
+| Claude Code | `.claude/agents/heap-*.md` |
+| OpenCode | `.opencode/agents/heap-*.md` |
+| Codex | `.codex/agents/heap-*.toml` |
+| GitHub Copilot | `.github/agents/heap-*.agent.md` |
+| Oh My Pi | `.omp/agents/heap-*.md` |
 
 GitHub Copilot agent/prompt support is provided by a combination of directories such as `.github/agents/`, `.github/prompts/`, and `.github/skills/`; inspect the files actually generated in the user project.
 
@@ -57,9 +57,9 @@ This mode fits platforms whose hooks cannot reliably rewrite sub-agent prompts.
 
 | User need | Edit location |
 | --- | --- |
-| Implement agent must follow extra restrictions | The platform's `trellis-implement` agent file. |
-| Check agent must run project-specific commands | `trellis-check` agent file, and `.heap/spec/` if needed. |
-| Research agent must output a fixed format | `trellis-research` agent file. |
+| Implement agent must follow extra restrictions | The platform's `heap-implement` agent file. |
+| Check agent must run project-specific commands | `heap-check` agent file, and `.heap/spec/` if needed. |
+| Research agent must output a fixed format | `heap-research` agent file. |
 | Agent cannot read task context | Agent prelude or `inject-subagent-context` hook. |
 | Add a project-specific agent | Platform agent directory + related workflow/command/skill entry point. |
 

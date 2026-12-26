@@ -8,6 +8,7 @@ import {
   distributionBaseline,
   reportDistribution,
 } from "../utils/migrate-distribution.js";
+import { platformNamespace } from "../utils/platform-namespace.js";
 import { reportLegacyPaths } from "../utils/migrate-guidance.js";
 import { stageCreation } from "../utils/migrate-publish.js";
 import { z } from "zod";
@@ -155,6 +156,8 @@ function snapshot(root: string): {
 
 function validate(tx: Transaction, root: string): void {
   const allowed = localTemplates();
+  // Pre-rename transactions contain the original installed host paths.
+  const previous = platformNamespace({}, new Set());
   const names = new Set(tx.backup.map((f) => f.name));
   if (
     tx.root !== root ||
@@ -165,7 +168,12 @@ function validate(tx: Transaction, root: string): void {
     throw new Error("Invalid migration backup");
   for (const c of tx.changes) {
     if (
-      !(allowed.has(c.name) || operational(c.name) || c.name === receipt) ||
+      !(
+        allowed.has(c.name) ||
+        previous.has(c.name) ||
+        operational(c.name) ||
+        c.name === receipt
+      ) ||
       (c.access === undefined && !runtimeAddition(c.name)) ||
       (c.createdAccess !== undefined) !== (c.access === undefined) ||
       (c.access !== undefined) !== names.has(c.name)

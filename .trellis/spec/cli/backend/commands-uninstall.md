@@ -1,17 +1,17 @@
-# `trellis uninstall` Command
+# `heap uninstall` Command
 
 ## Scope and signatures
 
-`trellis uninstall [-y|--yes] [--dry-run]` removes the project's framework directory identified by `DIR_NAMES.WORKFLOW` and removes Trellis-managed blocks from root `AGENTS.md`. The current framework directory is `.trellis/`. A future directory rename or migration is a separate decision.
+`heap uninstall [-y|--yes] [--dry-run]` removes the project .heap/ directory and recognized Heap guidance blocks in AGENTS.md and .github/copilot-instructions.md. Keep the surrounding files and platform assets.
 
 ## Contract
 
-- Leave every platform and user-added directory, file, and empty directory untouched, regardless of receipt entries or whether Trellis originally wrote it. The receipt is not needed to uninstall.
-- In `AGENTS.md`, remove complete `<!-- TRELLIS:START -->` through `<!-- TRELLIS:END -->` blocks. Preserve every byte outside those blocks and retain the file even when it becomes empty. An absent or unmarked file requires no change.
+- Leave platform files in place. Only the recognized guidance spans are eligible for removal. Verify ownership without relying on a receipt alone.
+- Use findHeapBlock for HEAP:START/END, HEAP:COPILOT-GUIDANCE:START/END and known legacy Heap block hashes. Preserve foreign Trellis blocks and all bytes outside the selected span. A missing or unmarked file requires no change.
 - Print the removal plan before execution. `--dry-run` must not modify files; `--yes` skips the interactive confirmation. Missing framework directory is a successful no-op.
-- Continue to warn about uncommitted spec/task/workspace data. Scripted `--yes` fails closed when such data exists unless `TRELLIS_ALLOW_DIRTY_UNINSTALL=1` is set; an interactive confirmation can proceed.
+- Continue to warn about uncommitted spec/task/workspace data. Scripted `--yes` fails closed when such data exists unless `HEAP_ALLOW_DIRTY_UNINSTALL=1` is set (legacy fallback TRELLIS_ALLOW_DIRTY_UNINSTALL); an interactive confirmation can proceed.
 - Preserve the home-directory guard. Remove only the selected framework directory, not the user's home directory or platform roots.
-- Reversible `trellis ablate` uses its own ownership-aware removal plan and is not an alias for uninstall.
+- Reversible `heap ablate` uses its own ownership-aware removal plan and is not an alias for uninstall.
 
 ## Validation and failure cases
 
@@ -30,9 +30,9 @@ The existing metadata-preserving atomic writer captures the file identity and ac
 
 ## Tests required
 
-Run real init/uninstall integration tests covering built-in and user-added platform files, a retired platform directory, an empty platform directory, an unmarked or block-only `AGENTS.md`, a missing receipt, dry-run, declined confirmation, malformed markers, and concurrent `AGENTS.md` edits. Keep the Git-backed dirty-data guard tests. Verify platform files remain byte-identical, not just present.
+Run real init/uninstall integration tests covering built-in and user-added platform files, a retired platform directory, an empty platform directory, an unmarked or block-only `AGENTS.md`, a missing receipt, dry-run, declined confirmation, malformed markers, and concurrent `AGENTS.md` edits. Keep the Git-backed dirty-data guard tests. Verify platform bytes outside managed guidance remain identical.
 
-Wrong: derive platform files to delete from `.template-hashes.json`. Correct: the uninstall plan contains only the framework directory and the managed `AGENTS.md` block.
+Never use the template receipt to authorize deletion of a platform directory. Check mixed, incomplete and duplicate markers before removing the framework.
 
 ## Heap inbox
 

@@ -184,7 +184,7 @@ def _record_start_state(
 def _has_project_hooks(repo_root: Path) -> bool:
     """Look for local host registrations without running hooks or probing the host."""
     for name in (".claude/settings.json", ".codex/hooks.json",
-                 ".github/copilot/hooks.json", ".github/hooks/trellis.json"):
+                 ".github/copilot/hooks.json", ".github/hooks/heap.json", ".github/hooks/trellis.json"):
         path = repo_root / name
         try:
             if not path.is_file() or path.is_symlink():
@@ -197,7 +197,7 @@ def _has_project_hooks(repo_root: Path) -> bool:
             continue
 
     for name in (".opencode/plugins/inject-subagent-context.js",
-                 ".omp/extensions/trellis/index.ts"):
+                 ".omp/extensions/heap/index.ts", ".omp/extensions/trellis/index.ts"):
         try:
             if (repo_root / name).is_file():
                 return True
@@ -296,7 +296,7 @@ def cmd_start(args: argparse.Namespace) -> int:
 
     if not resolve_context_key():
         # Degraded mode: no session identity available.
-        # Hook didn't inject TRELLIS_CONTEXT_ID (common on Windows + Claude Code,
+        # Hook didn't inject HEAP_CONTEXT_ID (common on Windows + Claude Code,
         # --continue resume path, fork distribution, hooks disabled, etc.). Skip
         # per-session pointer write; AI continues based on conversation context.
         print(colored(
@@ -306,7 +306,7 @@ def cmd_start(args: argparse.Namespace) -> int:
         ))
         print(colored(
             "Hint: run inside an AI IDE/session that exposes session identity, "
-            "or set TRELLIS_CONTEXT_ID before running task.py start.",
+            "or set HEAP_CONTEXT_ID before running task.py start.",
             Colors.YELLOW,
         ))
 

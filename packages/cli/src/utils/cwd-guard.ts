@@ -5,13 +5,13 @@
  * platforms like Claude Code, Codex, OpenCode all store global runtime data
  * (`.claude/projects/<sanitized-cwd>/*.jsonl` chat history, `.codex/sessions/`,
  * `.opencode/` caches, etc.) directly in the user's home directory. If
- * heap manages the same `.{platform}/` config dirs and the hash manifest
+ * Heap manages the same `.{platform}/` config dirs and the hash manifest
  * picks up runtime data, uninstall would later unlink it.
  *
  * Subdirectories of home (`~/Documents/projects/foo/`) are NOT blocked — only
  * exact-home match.
  *
- * Bypass: `TRELLIS_ALLOW_HOMEDIR=1`.
+ * Bypass: `HEAP_ALLOW_HOMEDIR=1`.
  */
 
 import { lstatSync, realpathSync } from "node:fs";
@@ -53,11 +53,11 @@ export function homedirGuardMessage(
 ): string {
   return (
     `✗ Refusing to run \`heap ${commandName}\` in your home directory.\n\n` +
-    `heap manages platform config dirs like .claude/, .codex/, .opencode/, which\n` +
+    `Heap manages platform config dirs like .claude/, .codex/, .opencode/, which\n` +
     `in your home directory also contain runtime data from those CLIs (chat history,\n` +
     `session JSONLs, caches). Running here can wipe that data.\n\n` +
     `Run heap from your project directory instead. If you really want to run in\n` +
-    `$HOME, set TRELLIS_ALLOW_HOMEDIR=1.`
+    `$HOME, set HEAP_ALLOW_HOMEDIR=1.`
   );
 }
 
@@ -65,7 +65,9 @@ export function homedirGuardMessage(
  * Returns true when the bypass env var is set.
  */
 export function homedirBypassEnabled(): boolean {
-  return process.env.TRELLIS_ALLOW_HOMEDIR === "1";
+  return (
+    (process.env.HEAP_ALLOW_HOMEDIR ?? process.env.TRELLIS_ALLOW_HOMEDIR) === "1"
+  );
 }
 
 /** A dangling legacy link still occupies the name. Propagate lookup errors. */

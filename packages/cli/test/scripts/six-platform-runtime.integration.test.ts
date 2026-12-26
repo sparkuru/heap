@@ -33,6 +33,8 @@ describe.skipIf(!hasPython())(
     function runPython(source: string): unknown {
       const env: NodeJS.ProcessEnv = { ...process.env, PYTHONPATH: scripts };
       for (const name of [
+        "HEAP_PLATFORM",
+        "HEAP_CONTEXT_ID",
         "TRELLIS_PLATFORM",
         "TRELLIS_CONTEXT_ID",
         "DSH_SESSION_ID",
@@ -95,14 +97,14 @@ print(json.dumps({
     "dsh_start": get_cli_adapter("dsh").get_trellis_command_path("start"),
     "dsh_check": get_cli_adapter("dsh").get_trellis_command_path("check"),
     "omp_start": str(get_cli_adapter("omp").get_commands_path(root, "trellis", "start.md")),
-    "copilot_agent": str(get_cli_adapter("copilot").get_agent_path("trellis-check", root)),
+    "copilot_agent": str(get_cli_adapter("copilot").get_agent_path("heap-check", root)),
 }))
 `);
       expect(result).toEqual({
-        dsh_start: ".dsh/skills/trellis-start/SKILL.md",
-        dsh_check: ".agents/skills/trellis-check/SKILL.md",
-        omp_start: "/example/.omp/commands/trellis-start.md",
-        copilot_agent: "/example/.github/agents/trellis-check.agent.md",
+        dsh_start: ".dsh/skills/heap-start/SKILL.md",
+        dsh_check: ".agents/skills/heap-check/SKILL.md",
+        omp_start: "/example/.omp/commands/heap-start.md",
+        copilot_agent: "/example/.github/agents/heap-check.agent.md",
       });
     });
 
@@ -114,12 +116,16 @@ from common.workflow_phase import resolve_effective_platform
 custom = resolve_context_key({"platform": "my-tool", "session_id": "s1"}, allow_environment_context=False)
 os.environ["TRELLIS_CONTEXT_ID"] = "my-tool-context"
 override = resolve_context_key()
+os.environ["HEAP_CONTEXT_ID"] = "new-context"
+preferred = resolve_context_key()
+os.environ["HEAP_CONTEXT_ID"] = "  "
+fallback = resolve_context_key()
 os.environ.pop("TRELLIS_CONTEXT_ID")
 os.environ["DSH_SESSION_ID"] = "dsh-id"
 os.environ["CODEX_THREAD_ID"] = "parent-id"
 print(json.dumps({
     "custom": custom,
-    "override": override,
+    "override": override, "preferred": preferred, "fallback": fallback,
     "dsh_precedence": resolve_context_key(),
     "dsh_label": resolve_effective_platform("dsh", {}),
     "omp_label": resolve_effective_platform("omp", {}),
@@ -130,6 +136,8 @@ print(json.dumps({
       expect(result).toEqual({
         custom: "my-tool_s1",
         override: "my-tool-context",
+        preferred: "new-context",
+        fallback: "my-tool-context",
         dsh_precedence: "dsh_dsh-id",
         dsh_label: "DeepSeek Harness",
         omp_label: "Oh My Pi",
@@ -161,7 +169,7 @@ for path in paths:
     for platform in ("claude", "codex", "copilot", "opencode", "dsh", "omp"):
         filtered = filter_platform(section, resolve_effective_platform(platform, {}))
         result[Path(path).parent.name][platform] = bool(
-            "trellis-implement" in filtered or "trellis-before-dev" in filtered or "heap channel" in filtered
+            "heap-implement" in filtered or "heap-before-dev" in filtered or "heap channel" in filtered
         )
 print(json.dumps(result))
 `);

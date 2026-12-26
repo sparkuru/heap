@@ -34,7 +34,7 @@ Key `spawn` flags:
 - `--warn-before <duration>` — supervisor_warning lead time (default `5m`; `0ms` disables).
 - `--file <path>` (repeatable, glob-supported) — inject file content into the system prompt.
 - `--jsonl <path>` (repeatable) — Heap jsonl manifest (`{file, reason}` per line).
-- `--by <agent>` — author of the `spawned` event (defaults to `$TRELLIS_CHANNEL_AS` or `main`).
+- `--by <agent>` — author of the `spawned` event (defaults to `$HEAP_CHANNEL_AS` or `main`).
 - `--inbox-policy <explicitOnly|broadcastAndExplicit>` — default `explicitOnly`.
 - `--idle-timeout <duration>` — OOM guard idle TTL (default `5m`; `0` disables).
 - `--max-live-workers <n>` — spawn-time live-worker budget (default `6`; `0` disables).
@@ -171,7 +171,7 @@ truthful.
 ```bash
 heap channel kill impl-task --as codex-impl
 heap channel spawn impl-task --as codex-impl --provider codex \
-  --resume "$(cat ~/.trellis/channels/<bucket>/impl-task/worker.session-id)"
+  --resume "$(cat ~/.heap/channels/<bucket>/impl-task/worker.session-id)"
 
 echo "STOP — new instructions: ..." \
   | heap channel send impl-task --as dispatcher --to codex-impl --stdin
@@ -203,8 +203,8 @@ project bucket:
 Precedence (highest first):
 
 1. CLI flags: `--idle-timeout`, `--max-live-workers` on `spawn`.
-2. Environment variables: `TRELLIS_CHANNEL_WORKER_IDLE_TIMEOUT`,
-   `TRELLIS_CHANNEL_MAX_LIVE_WORKERS`.
+2. Environment variables: `HEAP_CHANNEL_WORKER_IDLE_TIMEOUT`,
+   `HEAP_CHANNEL_MAX_LIVE_WORKERS`.
 3. `.heap/config.yaml` under `channel.worker_guard`.
 4. Built-in defaults (`5m`, `6`).
 
@@ -215,7 +215,7 @@ the same idle TTL and budget.
 
 To audit current state, list workers via `channel list` (the `WORKERS`
 column) and inspect per-channel `pid` / `worker-pid` sidecar files under
-`~/.trellis/channels/<bucket>/<channel>/`.
+`~/.heap/channels/<bucket>/<channel>/`.
 
 ## Worker Inbox APIs
 

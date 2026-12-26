@@ -26,7 +26,7 @@ import { shouldUseSystemPromptFile } from "./adapters/claude.js";
 import type { CodexSandboxMode } from "./adapters/codex.js";
 import { getAdapter, type Provider } from "./adapters/index.js";
 import { appendEvent } from "./store/events.js";
-import { workerFile } from "./store/paths.js";
+import { channelRoot, currentProjectKey, workerFile } from "./store/paths.js";
 import { scheduleSupervisorIdleTimer } from "./supervisor/idle.js";
 import { runInboxWatcher } from "./supervisor/inbox.js";
 import { createShutdown, type ShutdownReason } from "./supervisor/shutdown.js";
@@ -48,7 +48,7 @@ export interface SupervisorConfig {
    *  No "initial user prompt" — the worker stays idle until the first
    *  inbox `send --to <worker>` arrives. */
   systemPrompt: string;
-  /** Extra env vars (TRELLIS_HOOKS=0 etc. are added automatically). */
+  /** Extra env vars (HEAP_HOOKS=0 etc. are added automatically). */
   env?: Record<string, string>;
   /** Optional model override. */
   model?: string;
@@ -172,6 +172,30 @@ export function resolveProviderPath(
   return fallback;
 }
 
+/** Keep older workers in the same bucket even when their cwd differs. */
+export function workerEnvironment(
+  channel: string,
+  worker: string,
+  extra?: NodeJS.ProcessEnv,
+): NodeJS.ProcessEnv {
+  const root = channelRoot();
+  const project = currentProjectKey();
+  return {
+    ...process.env,
+    ...extra,
+    HEAP_HOOKS: "0",
+    TRELLIS_HOOKS: "0",
+    HEAP_CHANNEL: channel,
+    TRELLIS_CHANNEL: channel,
+    HEAP_CHANNEL_AS: worker,
+    TRELLIS_CHANNEL_AS: worker,
+    HEAP_CHANNEL_ROOT: root,
+    TRELLIS_CHANNEL_ROOT: root,
+    HEAP_CHANNEL_PROJECT: project,
+    TRELLIS_CHANNEL_PROJECT: project,
+  };
+}
+
 /**
  * Entry point invoked by `heap channel __supervisor <channel> <worker> <config>`.
  */
@@ -183,7 +207,7 @@ export async function runSupervisor(
   const config = readConfig(configPath);
 
   // Self-pid file lets `heap channel kill` find us.
-  const project = process.env.TRELLIS_CHANNEL_PROJECT;
+  const project = currentProjectKey();
   fs.writeFileSync(
     workerFile(channelName, workerName, "pid", project),
     String(process.pid),
@@ -220,13 +244,7 @@ export async function runSupervisor(
   };
   const args = adapter.buildArgs(view);
 
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    ...config.env,
-    TRELLIS_HOOKS: "0",
-    TRELLIS_CHANNEL: channelName,
-    TRELLIS_CHANNEL_AS: workerName,
-  };
+  const env = workerEnvironment(channelName, workerName, config.env);
 
   const logPath = workerFile(channelName, workerName, "log", project);
   const log = fs.createWriteStream(logPath);
@@ -565,14 +583,7 @@ async function cleanup(channelName: string, workerName: string): Promise<void> {
     "reservation",
   ]) {
     try {
-      fs.unlinkSync(
-        workerFile(
-          channelName,
-          workerName,
-          suffix,
-          process.env.TRELLIS_CHANNEL_PROJECT,
-        ),
-      );
+      fs.unlinkSync(workerFile(channelName, workerName, suffix));
     } catch {
       // already gone
     }
@@ -607,7 +618,7 @@ export function writeSupervisorConfig(
   project?: string,
 ): string {
   const p = workerFile(channelName, workerName, "config", project);
-  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.mkdirSync(path.dirname(p), { recursive: true, mode: 0o700 });
   fs.writeFileSync(p, JSON.stringify(config, null, 2), "utf-8");
   return p;
 }

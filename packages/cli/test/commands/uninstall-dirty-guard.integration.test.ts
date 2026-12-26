@@ -70,7 +70,8 @@ describe.skipIf(!canRun)("uninstall uncommitted-data guard", () => {
       configurable: true,
       value: true,
     });
-    delete process.env.TRELLIS_ALLOW_DIRTY_UNINSTALL;
+    vi.stubEnv("HEAP_ALLOW_DIRTY_UNINSTALL", undefined);
+    vi.stubEnv("TRELLIS_ALLOW_DIRTY_UNINSTALL", undefined);
   });
 
   afterEach(() => {
@@ -78,7 +79,6 @@ describe.skipIf(!canRun)("uninstall uncommitted-data guard", () => {
     vi.unstubAllEnvs();
     fs.rmSync(home, { recursive: true, force: true });
     fs.rmSync(tmpDir, { recursive: true, force: true });
-    delete process.env.TRELLIS_ALLOW_DIRTY_UNINSTALL;
   });
 
   describe("legacy private projects", () => {
@@ -246,6 +246,19 @@ describe.skipIf(!canRun)("uninstall uncommitted-data guard", () => {
       // Nothing was deleted — the spec and the tree survive.
       expect(fs.existsSync(specFile)).toBe(true);
       expect(fs.existsSync(path.join(tmpDir, ".heap"))).toBe(true);
+    });
+
+    it("prefers the Heap override and mentions both names on refusal", async () => {
+      fs.writeFileSync(path.join(tmpDir, ".heap", "spec", "dirty.md"), "work");
+      vi.stubEnv("TRELLIS_ALLOW_DIRTY_UNINSTALL", "1");
+      vi.stubEnv("HEAP_ALLOW_DIRTY_UNINSTALL", "0");
+      vi.spyOn(process, "exit").mockImplementation(() => { throw new Error("refused"); });
+      await expect(uninstall({ yes: true })).rejects.toThrow("refused");
+      expect(console.error).toHaveBeenCalledWith(expect.stringMatching(/HEAP_ALLOW_DIRTY_UNINSTALL=1.*TRELLIS_ALLOW_DIRTY_UNINSTALL=1/));
+      vi.stubEnv("HEAP_ALLOW_DIRTY_UNINSTALL", "1");
+      vi.stubEnv("TRELLIS_ALLOW_DIRTY_UNINSTALL", "0");
+      await uninstall({ yes: true });
+      expect(fs.existsSync(path.join(tmpDir, ".heap"))).toBe(false);
     });
 
     it("TRELLIS_ALLOW_DIRTY_UNINSTALL=1 overrides the guard", async () => {

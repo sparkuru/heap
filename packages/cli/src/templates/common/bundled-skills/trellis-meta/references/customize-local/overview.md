@@ -41,7 +41,7 @@ This directory is for local AI working in a user project where Heap is available
 - Do not edit `node_modules/@sparkuru/heap`.
 - Do not assume the user has the Heap GitHub repository.
 - Do not overwrite local files already modified by the user with default templates.
-- Do not put team project rules into public `trellis-meta`; project rules belong in `.heap/spec/` or a local skill.
+- Do not put team project rules into public `heap-meta`; project rules belong in `.heap/spec/` or a local skill.
 
 ## When To Inspect Upstream Source
 

@@ -60,9 +60,9 @@ from typing import Optional
 # Bootstrap notice for Codex while the session has no active task. Codex does not
 # get the full SessionStart overview; this short reminder points the main session
 # at the start skill once and leaves the per-turn state block compact.
-CODEX_NO_TASK_BOOTSTRAP_NOTICE = """<trellis-bootstrap>
-Read `trellis-start` once per session if context is missing.
-</trellis-bootstrap>"""
+CODEX_NO_TASK_BOOTSTRAP_NOTICE = """<heap-bootstrap>
+Read `heap-start` once per session if context is missing.
+</heap-bootstrap>"""
 
 
 # ---------------------------------------------------------------------------
@@ -90,11 +90,11 @@ def find_trellis_root(start: Path) -> Optional[Path]:
 # ---------------------------------------------------------------------------
 
 def _detect_platform(input_data: dict) -> str | None:
-    for key in ("_trellis_platform", "trellis_platform"):
+    for key in ("_heap_platform", "heap_platform", "_trellis_platform", "trellis_platform"):
         value = input_data.get(key)
         if isinstance(value, str) and value.strip():
             return value.strip().lower()
-    explicit = os.environ.get("TRELLIS_PLATFORM", "").strip().lower()
+    explicit = (os.getenv("HEAP_PLATFORM", "").strip() or os.getenv("TRELLIS_PLATFORM", "").strip()).lower()
     if explicit:
         return explicit
 
@@ -233,14 +233,14 @@ def _read_trellis_config(root: Path) -> dict:
         return {}
 
 
-DEFAULT_PROMPT_INJECTION_SKIP_KEYWORD = "no-trellis"
+DEFAULT_PROMPT_INJECTION_SKIP_KEYWORD = "no-heap"
 
 
 def _resolve_skip_keyword(config: dict) -> str:
     """Read `prompt_injection.skip_keyword` from parsed .heap/config.yaml.
 
     Mirrors `common.config.get_prompt_injection_config()`. Defaults to
-    "no-trellis"; "" disables the escape hatch entirely. A non-string value
+    "no-heap"; "" disables the escape hatch entirely. A non-string value
     falls back to the default.
     """
     if isinstance(config, dict):
@@ -255,12 +255,14 @@ def _resolve_skip_keyword(config: dict) -> str:
 def prompt_has_skip_keyword(prompt: str, keyword: str) -> bool:
     """Case-insensitive, word-boundary match of `keyword` in `prompt`.
 
-    Hyphen counts as a word char so "no-trellisx" / "xno-trellis" /
-    "foo-no-trellis" don't match, but punctuation/whitespace boundaries do.
+    Hyphen counts as a word char so "no-heapx" / "xno-heap" /
+    "foo-no-heap" don't match, but punctuation/whitespace boundaries do.
     Empty keyword never matches (disables the escape hatch).
     """
     if not keyword or not isinstance(prompt, str):
         return False
+    if keyword == DEFAULT_PROMPT_INJECTION_SKIP_KEYWORD and prompt_has_skip_keyword(prompt, "no-trellis"):
+        return True
     pattern = r"(?<![\w-])" + re.escape(keyword) + r"(?![\w-])"
     return re.search(pattern, prompt, re.IGNORECASE) is not None
 
@@ -409,7 +411,7 @@ def _load_hook_input() -> dict:
 
 
 def main() -> int:
-    if os.environ.get("TRELLIS_HOOKS") == "0" or os.environ.get("TRELLIS_DISABLE_HOOKS") == "1":
+    if os.getenv("HEAP_HOOKS", os.getenv("TRELLIS_HOOKS")) == "0" or os.getenv("HEAP_DISABLE_HOOKS", os.getenv("TRELLIS_DISABLE_HOOKS")) == "1":
         return 0
 
     data = _load_hook_input()
@@ -430,7 +432,7 @@ def main() -> int:
     task = get_active_task(root, data)
     if task is None:
         # No active task — still emit a breadcrumb nudging AI toward
-        # trellis-brainstorm + task.py create when user describes real work.
+        # heap-brainstorm + task.py create when user describes real work.
         no_task_key = resolve_breadcrumb_key("no_task", platform, config)
         breadcrumb = build_breadcrumb(
             None, "no_task", templates, breadcrumb_key=no_task_key

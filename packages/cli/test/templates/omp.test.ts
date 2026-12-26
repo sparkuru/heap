@@ -33,6 +33,7 @@ function loadOmpExtension(env: NodeJS.ProcessEnv = {}): OmpExtension {
   const moduleObject: { exports: { default?: OmpExtension } } = { exports: {} };
   const sandboxProcess = Object.create(process) as NodeJS.Process;
   const sandboxEnv = { ...process.env };
+  delete sandboxEnv.HEAP_CONTEXT_ID;
   delete sandboxEnv.TRELLIS_CONTEXT_ID;
   Object.assign(sandboxEnv, env);
   Object.defineProperty(sandboxProcess, "env", { value: sandboxEnv });
@@ -88,7 +89,7 @@ async function runSessionStart(root: string, sessionId: string, env?: NodeJS.Pro
     sessionManager: { getSessionId: () => sessionId },
     ui: { notify: () => undefined },
   });
-  return messages.find((message) => message.customType === "trellis-task-context")?.content ?? "";
+  return messages.find((message) => message.customType === "heap-task-context")?.content ?? "";
 }
 
 describe("omp templates", () => {
@@ -128,6 +129,35 @@ describe("omp templates", () => {
     }
   });
 
+  it.skipIf(process.platform === "win32")("prefers Heap symlink trust over legacy settings in either order", async () => {
+    const project = makeOmpProject();
+    const store = fs.mkdtempSync(path.join(os.tmpdir(), "heap-omp-trust-"));
+    const heap = path.join(project.root, ".heap");
+    try {
+      fs.symlinkSync(store, path.join(heap, "workspace"), "dir");
+      fs.writeFileSync(path.join(store, "note.md"), "external workspace evidence");
+      fs.writeFileSync(
+        path.join(project.taskDir, "implement.jsonl"),
+        JSON.stringify({ file: ".heap/workspace/note.md" }) + "\n",
+      );
+      const current = "auto_trust_heap_symlinks";
+      const legacy = "auto_trust_trellis_symlinks";
+      for (const [settings, allowed] of [
+        [[`${legacy}: false`], false],
+        [[`${current}: false`, `${legacy}: true`], false],
+        [[`${legacy}: false`, `${current}: true`], true],
+        [[`${current}: invalid`, `${legacy}: false`], false],
+      ] as const) {
+        fs.writeFileSync(path.join(heap, "config.yaml"), `channel:\n  ${settings.join("\n  ")}\n`);
+        const context = await runSessionStart(project.root, project.sessionId);
+        expect(context.includes("external workspace evidence"), settings.join(", ")).toBe(allowed);
+      }
+    } finally {
+      fs.rmSync(project.root, { recursive: true, force: true });
+      fs.rmSync(store, { recursive: true, force: true });
+    }
+  });
+
   it.skipIf(process.platform === "win32")("resolves a bound workflow when .heap itself is a symlink", async () => {
     const project = makeOmpProject();
     const store = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-omp-store-"));
@@ -153,9 +183,9 @@ describe("omp templates", () => {
   it("provides the three heap sub-agent definitions", () => {
     const agents = getAllAgents();
     expect(agents.map((agent) => agent.name).sort()).toEqual([
-      "trellis-check",
-      "trellis-implement",
-      "trellis-research",
+      "heap-check",
+      "heap-implement",
+      "heap-research",
     ]);
   });
 
@@ -198,6 +228,9 @@ describe("omp templates", () => {
     const env = { PI_BLOCKED_AGENT: "trellis-implement" };
     try {
       fs.writeFileSync(path.join(project.taskDir, "prd.md"), "private requirements");
+      expect(await runSessionStart(project.root, "other", {
+        PI_BLOCKED_AGENT: "heap-implement", HEAP_CONTEXT_ID: "omp_context_limits", TRELLIS_CONTEXT_ID: "other",
+      })).toContain("private requirements");
       expect(await runSessionStart(project.root, "", env)).toBe("");
       expect(await runSessionStart(project.root, "other", env)).toBe("");
       expect(await runSessionStart(project.root, "other", {
@@ -221,7 +254,7 @@ describe("omp templates", () => {
       { sessionManager: { getSessionId: () => "session/a" } },
     );
 
-    expect(params.env?.TRELLIS_CONTEXT_ID).toBe("omp_session_a");
+    expect(params.env?.HEAP_CONTEXT_ID).toBe("omp_session_a");
     expect(params.env?.EXISTING).toBe("kept");
   });
 
@@ -261,7 +294,7 @@ describe("omp templates", () => {
     const extension = getExtensionTemplate();
     // R1: Session start rich injection via get_context.py
     expect(extension).toContain("buildSessionContext");
-    expect(extension).toContain("trellis-session-context");
+    expect(extension).toContain("heap-session-context");
     expect(extension).toContain("get_context.py");
     expect(extension).toContain("session-context");
   });
@@ -271,9 +304,9 @@ describe("omp templates", () => {
     // R2: Sub-agent detection via PI_BLOCKED_AGENT
     expect(extension).toContain("PI_BLOCKED_AGENT");
     expect(extension).toContain("detectAgentType");
-    expect(extension).toContain("trellis-implement");
-    expect(extension).toContain("trellis-check");
-    expect(extension).toContain("trellis-research");
+    expect(extension).toContain("heap-implement");
+    expect(extension).toContain("heap-check");
+    expect(extension).toContain("heap-research");
     // Agent-type-specific jsonl selection
     expect(extension).toContain("implement.jsonl");
     expect(extension).toContain("check.jsonl");
@@ -342,7 +375,7 @@ describe("omp templates", () => {
       );
 
       const taskContext = messages.find(
-        (message) => message.customType === "trellis-task-context",
+        (message) => message.customType === "heap-task-context",
       );
       expect(taskContext?.content).toContain("## implement.jsonl");
       expect(taskContext?.content).toContain("## check.jsonl");
@@ -392,7 +425,7 @@ describe("omp templates", () => {
       };
 
       await sessionStart({}, ctx);
-      const initial = messages.find((message) => message.customType === "trellis-task-context");
+      const initial = messages.find((message) => message.customType === "heap-task-context");
       expect(initial?.content).toContain("old context body");
       expect(initial?.content).not.toContain("created later body");
 
@@ -409,7 +442,7 @@ describe("omp templates", () => {
       ) as { messages?: { customType?: string; content?: string }[] } | undefined;
 
       const refreshed = result?.messages?.filter(
-        (message) => message.customType === "trellis-task-context",
+        (message) => message.customType === "heap-task-context",
       ) ?? [];
       expect(refreshed).toHaveLength(1);
       expect(refreshed[0]?.content).toContain("new context body with changed size");
@@ -461,7 +494,7 @@ describe("omp templates", () => {
 
       await sessionStart({}, ctx);
       const initial = messages.find(
-        (message) => message.customType === "trellis-task-context",
+        (message) => message.customType === "heap-task-context",
       );
       expect(initial?.content).toContain("earlier.md [inline]");
       expect(initial?.content).toContain("later.md [omitted]");
@@ -488,7 +521,7 @@ describe("omp templates", () => {
         | undefined;
 
       const refreshed = result?.messages?.filter(
-        (message) => message.customType === "trellis-task-context",
+        (message) => message.customType === "heap-task-context",
       );
       expect(refreshed).toHaveLength(1);
       expect(refreshed?.[0]?.content).toContain("short earlier content");
@@ -700,8 +733,8 @@ describe("omp templates", () => {
 describe("omp command frontmatter", () => {
   it("collectOmpTemplates produces commands with YAML frontmatter", () => {
     const templates = collectOmpTemplates();
-    const continueCmd = templates.get(".omp/commands/trellis-continue.md");
-    const finishCmd = templates.get(".omp/commands/trellis-finish-work.md");
+    const continueCmd = templates.get(".omp/commands/heap-continue.md");
+    const finishCmd = templates.get(".omp/commands/heap-finish-work.md");
 
     expect(continueCmd).toBeDefined();
     expect(finishCmd).toBeDefined();
@@ -719,6 +752,6 @@ describe("omp command frontmatter", () => {
 
   it("collectOmpTemplates does not emit a start command", () => {
     const templates = collectOmpTemplates();
-    expect(templates.has(".omp/commands/trellis-start.md")).toBe(false);
+    expect(templates.has(".omp/commands/heap-start.md")).toBe(false);
   });
 });

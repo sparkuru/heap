@@ -27,11 +27,14 @@ function setup(): TmpEnv {
   const oldRoot = process.env.TRELLIS_CHANNEL_ROOT;
   const oldProject = process.env.TRELLIS_CHANNEL_PROJECT;
   process.env.TRELLIS_CHANNEL_ROOT = path.join(tmpDir, "channels");
+  vi.stubEnv("HEAP_CHANNEL_ROOT", undefined);
+  vi.stubEnv("HEAP_CHANNEL_PROJECT", undefined);
   delete process.env.TRELLIS_CHANNEL_PROJECT;
   return { tmpDir, projectDir, oldRoot, oldProject };
 }
 
 function teardown(env: TmpEnv): void {
+  vi.unstubAllEnvs();
   if (env.oldRoot === undefined) delete process.env.TRELLIS_CHANNEL_ROOT;
   else process.env.TRELLIS_CHANNEL_ROOT = env.oldRoot;
   if (env.oldProject === undefined) delete process.env.TRELLIS_CHANNEL_PROJECT;

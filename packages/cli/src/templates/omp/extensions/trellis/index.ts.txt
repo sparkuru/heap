@@ -42,7 +42,7 @@ function buildContextKey(platformName: string, kind: string, value: string): str
 }
 
 function deriveContextKey(ctx?: { sessionManager?: { getSessionId?: () => string | undefined; getSessionFile?: () => string | undefined } }): string | null {
-   const override = process.env.TRELLIS_CONTEXT_ID?.trim();
+   const override = process.env.HEAP_CONTEXT_ID?.trim() || process.env.TRELLIS_CONTEXT_ID?.trim();
    if (override) return sanitizeKey(override) || hashValue(override);
    const sessionId = ctx?.sessionManager?.getSessionId?.();
    if (sessionId) {
@@ -75,6 +75,7 @@ function parseChannelTrustSection(content: string): { trustedDirs: string[]; aut
    const lines = content.split("\n");
    const trustedDirs: string[] = [];
    let autoTrustSymlinks: boolean | undefined;
+   let legacyAutoTrust: boolean | undefined;
    let inChannel = false;
    let inList = false;
 
@@ -112,17 +113,21 @@ function parseChannelTrustSection(content: string): { trustedDirs: string[]; aut
          continue;
       }
 
-      const boolMatch = trimmed.match(/^ {2}auto_trust_trellis_symlinks:\s*(.+)$/);
+      const boolMatch = trimmed.match(/^ {2}(auto_trust_(?:heap|trellis)_symlinks):\s*(.+)$/);
       if (boolMatch) {
-         const val = stripTrustValue(boolMatch[1]!).toLowerCase();
-         if (val === "false") autoTrustSymlinks = false;
-         else if (val === "true") autoTrustSymlinks = true;
-         else process.stderr.write(`[channel] channel.auto_trust_trellis_symlinks: invalid value '${val}', ignoring\n`);
+         const key = boolMatch[1];
+         const val = stripTrustValue(boolMatch[2]!).toLowerCase();
+         if (val === "false" || val === "true") {
+            if (key === "auto_trust_heap_symlinks") autoTrustSymlinks = val === "true";
+            else legacyAutoTrust = val === "true";
+         } else {
+            process.stderr.write(`[channel] channel.${key}: invalid value '${val}', ignoring\n`);
+         }
          continue;
       }
    }
 
-   return { trustedDirs, autoTrustSymlinks };
+   return { trustedDirs, autoTrustSymlinks: autoTrustSymlinks ?? legacyAutoTrust };
 }
 
 function resolveTrustedRoots(projectRoot: string): string[] {
@@ -261,7 +266,7 @@ function buildSessionContext(projectRoot: string, contextKey: string | null): st
          cwd: projectRoot,
          encoding: "utf-8",
          env: contextKey
-            ? { ...process.env, TRELLIS_CONTEXT_ID: contextKey }
+            ? { ...process.env, HEAP_CONTEXT_ID: contextKey }
             : process.env,
          timeout: SESSION_CONTEXT_TIMEOUT_MS,
          windowsHide: true,
@@ -279,12 +284,12 @@ function buildSessionContext(projectRoot: string, contextKey: string | null): st
 // Task context — prd.md, info.md, and jsonl-referenced spec/research files
 // ---------------------------------------------------------------------------
 
-type AgentType = "trellis-implement" | "trellis-check" | "trellis-research" | null;
+type AgentType = "heap-implement" | "heap-check" | "heap-research" | null;
 
 function taskContextJsonlNames(agentType?: AgentType): string[] {
-   if (agentType === "trellis-implement") return ["implement.jsonl"];
-   if (agentType === "trellis-check") return ["check.jsonl"];
-   if (agentType === "trellis-research") return [];
+   if (agentType === "heap-implement") return ["implement.jsonl"];
+   if (agentType === "heap-check") return ["check.jsonl"];
+   if (agentType === "heap-research") return [];
    return ["implement.jsonl", "check.jsonl"];
 }
 
@@ -698,9 +703,9 @@ function buildTaskContext(projectRoot: string, taskDir: string, agentType?: Agen
 // ---------------------------------------------------------------------------
 
 // Mirrors DEFAULT_PROMPT_INJECTION_SKIP_KEYWORD in inject-workflow-state.py:
-// the skip keyword defaults to "no-trellis"; an explicit "" disables the
+// the skip keyword defaults to "no-heap"; an explicit "" disables the
 // escape hatch entirely.
-const DEFAULT_PROMPT_INJECTION_SKIP_KEYWORD = "no-trellis";
+const DEFAULT_PROMPT_INJECTION_SKIP_KEYWORD = "no-heap";
 
 // PyYAML-compatible resolution of scalars that parse as non-strings: null
 // (empty, ~, null variants), bool (YAML 1.1 set), and numbers. Quoted scalars
@@ -752,13 +757,14 @@ function readPromptInjectionSkipKeyword(projectRoot: string): string {
 }
 
 // Mirrors prompt_has_skip_keyword() in inject-workflow-state.py: hyphen counts
-// as a word char so "no-trellisx" / "xno-trellis" / "foo-no-trellis" don't
+// as a word char so "no-heapx" / "xno-heap" / "foo-no-heap" don't
 // match, but punctuation/whitespace boundaries do. Empty keyword never matches.
 function shouldSkipWorkflowState(
    userInput: string,
    skipKeyword: string,
 ): boolean {
    if (!skipKeyword) return false;
+   if (skipKeyword === DEFAULT_PROMPT_INJECTION_SKIP_KEYWORD && shouldSkipWorkflowState(userInput, "no-trellis")) return true;
    const escapedKeyword = skipKeyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
    const pattern = new RegExp(`(?<![\\w-])${escapedKeyword}(?![\\w-])`, "i");
    return pattern.test(userInput);
@@ -907,11 +913,19 @@ function parseWorkflowStateBlocks(markdown: string): WorkflowStateBlock[] {
 // Sub-agent detection
 // ---------------------------------------------------------------------------
 
-const TRELLIS_AGENTS = new Set(["trellis-implement", "trellis-check", "trellis-research"]);
+function isTaskContext(type?: string): boolean {
+   return type === "heap-task-context" || type === "trellis-task-context";
+}
+
+function isWorkflowState(type?: string): boolean {
+   return type === "heap-workflow-state" || type === "trellis-workflow-state";
+}
+
+const HEAP_AGENTS = new Set(["heap-implement", "heap-check", "heap-research"]);
 
 function detectAgentType(): AgentType {
-   const blocked = process.env.PI_BLOCKED_AGENT;
-   if (blocked && TRELLIS_AGENTS.has(blocked)) {
+   const blocked = process.env.PI_BLOCKED_AGENT?.replace(/^trellis-/, "heap-");
+   if (blocked && HEAP_AGENTS.has(blocked)) {
       return blocked as AgentType;
    }
    return null;
@@ -970,7 +984,7 @@ export default function(pi: ExtensionAPI): void {
             const taskContext = getTaskContext(taskDir, projectRoot);
             if (taskContext) {
                await pi.sendMessage({
-                  customType: "trellis-task-context",
+                  customType: "heap-task-context",
                   content: taskContext,
                   display: false,
                });
@@ -981,7 +995,7 @@ export default function(pi: ExtensionAPI): void {
          const sessionContext = buildSessionContext(projectRoot, contextKey);
          if (sessionContext) {
             await pi.sendMessage({
-               customType: "trellis-session-context",
+               customType: "heap-session-context",
                content: sessionContext,
                display: false,
             });
@@ -994,7 +1008,7 @@ export default function(pi: ExtensionAPI): void {
             const taskContext = getTaskContext(taskDir, projectRoot);
             if (taskContext) {
                await pi.sendMessage({
-                  customType: "trellis-task-context",
+                  customType: "heap-task-context",
                   content: taskContext,
                   display: false,
                });
@@ -1025,7 +1039,7 @@ export default function(pi: ExtensionAPI): void {
 
       return {
          message: {
-            customType: "trellis-workflow-state",
+            customType: "heap-workflow-state",
             content: cached.workflowMsg,
             display: false,
          },
@@ -1045,7 +1059,7 @@ export default function(pi: ExtensionAPI): void {
          : { taskDir: null };
       const currentTaskContext = taskDir ? getTaskContext(taskDir, projectRoot) : "";
       const taskContextIndexes = messages
-         .map((message, index) => message.customType === "trellis-task-context" ? index : -1)
+         .map((message, index) => isTaskContext(message.customType) ? index : -1)
          .filter((index) => index >= 0);
       const existingTaskContext = taskContextIndexes.length > 0
          ? messages[taskContextIndexes[0]]?.content ?? ""
@@ -1054,11 +1068,11 @@ export default function(pi: ExtensionAPI): void {
       let projectedMessages = messages;
       if (taskContextChanged) {
          const replacement = currentTaskContext
-            ? { role: "custom" as const, customType: "trellis-task-context", content: currentTaskContext, display: false, timestamp: Date.now() }
+            ? { role: "custom" as const, customType: "heap-task-context", content: currentTaskContext, display: false, timestamp: Date.now() }
             : null;
          let replaced = false;
          projectedMessages = messages.flatMap((message) => {
-            if (message.customType !== "trellis-task-context") return [message];
+            if (!isTaskContext(message.customType)) return [message];
             if (replaced || !replacement) return [];
             replaced = true;
             return [replacement];
@@ -1078,7 +1092,7 @@ export default function(pi: ExtensionAPI): void {
          // Skip turn (escape hatch): drop any persisted breadcrumb from an
          // earlier turn so the skip actually takes effect.
          const withoutBreadcrumb = projectedMessages.filter(
-            (message) => !(message.role === "custom" && message.customType === "trellis-workflow-state"),
+            (message) => !(message.role === "custom" && isWorkflowState(message.customType)),
          );
          if (withoutBreadcrumb.length === projectedMessages.length && !taskContextChanged) return;
          lastInjectionTs = Date.now();
@@ -1087,7 +1101,7 @@ export default function(pi: ExtensionAPI): void {
 
       // Post-compaction: reverse-scan to confirm absence before injecting
       for (let i = projectedMessages.length - 1; i >= 0; i--) {
-         if (projectedMessages[i].role === "custom" && projectedMessages[i].customType === "trellis-workflow-state") {
+         if (projectedMessages[i].role === "custom" && isWorkflowState(projectedMessages[i].customType)) {
             lastInjectionTs = Date.now();
             return taskContextChanged ? { messages: projectedMessages } : undefined;
          }
@@ -1099,7 +1113,7 @@ export default function(pi: ExtensionAPI): void {
             ...projectedMessages,
             {
                role: "custom" as const,
-               customType: "trellis-workflow-state",
+               customType: "heap-workflow-state",
                content: cached.workflowMsg,
                display: false,
                timestamp: Date.now(),
@@ -1116,10 +1130,8 @@ export default function(pi: ExtensionAPI): void {
       const contextKey = rememberContextKey(ctx);
       if (!contextKey) return;
       const input = event.input as { env?: Record<string, string> };
-      input.env = {
-         TRELLIS_CONTEXT_ID: contextKey,
-         ...input.env,
-      };
+      if (input.env?.HEAP_CONTEXT_ID?.trim() || input.env?.TRELLIS_CONTEXT_ID?.trim()) return;
+      input.env = { ...input.env, HEAP_CONTEXT_ID: contextKey };
    });
 
    pi.on("input", async (event, ctx) => {

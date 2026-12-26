@@ -1,8 +1,23 @@
 # Platform Integration Guide
 
+## P11.2 installed names
+
+For generated Heap projects the following mapping supersedes legacy spelling in the historical examples below. Keep this checkout's own Trellis tooling, attribution and historical input fixtures intact.
+
+| Surface | New output |
+| --- | --- |
+| Claude Code and OpenCode | commands/heap/ and /heap: references |
+| Skills and platform agents | heap- prefix in files, frontmatter, references and dispatch matchers |
+| OpenCode and OMP | lib/heap-context.js and extensions/heap/ with matching imports |
+| Copilot | hooks/heap.json and HEAP:COPILOT-GUIDANCE markers |
+| CLI sessions and journal | HEAP_CONTEXT_ID and heap-session v2, with legacy read compatibility |
+| Channels | HEAP_CHANNEL_ROOT, then legacy override, then ~/.heap/channels with fallback to an existing old store |
+
+Check fresh six-host generation together with actual old receipts, repeated updates, protected edits, user-owned destinations and separate Trellis projects. Check both CLI and SDK. A filename change without matching references, hooks and receipt detection is incomplete.
+
 heap bundles exactly six integrations: Claude Code (`claude-code` / `--claude`), Codex (`codex` / `--codex`), GitHub Copilot (`copilot` / `--copilot`), OpenCode (`opencode` / `--opencode`), DeepSeek Harness (`dsh` / `--dsh`), and Oh My Pi (`omp` / `--omp`). The registry in `packages/cli/src/types/ai-tools.ts` and configurators in `packages/cli/src/configurators/` define their installed files.
 
-`trellis init --core-only` creates the shared framework without an integration. A user can connect another tool using its own project-local instructions or hooks; heap does not manage those files. Existing retired-platform files and receipt entries remain untouched during updates; see `commands-update.md`. Uninstall removes only the framework directory and its managed `AGENTS.md` block; see `commands-uninstall.md`.
+`heap init --core-only` creates the shared framework without an integration. A user can connect another tool using its own project-local instructions or hooks; heap does not manage those files. Existing retired-platform files and receipt entries remain untouched during updates; see `commands-update.md`. Uninstall removes only the framework directory and recognized AGENTS.md and Copilot guidance blocks; see `commands-uninstall.md`.
 
 ## Architecture and contracts
 
@@ -15,9 +30,9 @@ heap bundles exactly six integrations: Claude Code (`claude-code` / `--claude`),
 
 ## Active task identity
 
-`common/active_task.py` resolves a task per session. An explicit `TRELLIS_CONTEXT_ID` wins; otherwise use verified payload or platform session identity, then a valid short-lived shell ticket. Unknown integrations can supply their own explicit identity. Do not use a global current-task file as a cross-session fallback.
+`common/active_task.py` resolves a task per session. An explicit `HEAP_CONTEXT_ID` wins, with `TRELLIS_CONTEXT_ID` as a fallback for a missing or blank value; otherwise use verified payload or platform session identity, then a valid short-lived shell ticket. Unknown integrations can supply their own explicit identity. Do not use a global current-task file as a cross-session fallback.
 
-OpenCode's plugin supplies session identity to shell commands with a shell-aware `TRELLIS_CONTEXT_ID` prefix. Codex uses native `SubagentStart` with a pull fallback; Copilot uses a pull-based prelude. OMP uses its extension, and dsh runs workflow skills inline. See `script-conventions.md` and `workflow-state-contract.md` for the shared resolver and breadcrumb contracts.
+OpenCode's plugin supplies session identity to shell commands with a shell-aware `HEAP_CONTEXT_ID` prefix. Codex uses native `SubagentStart` with a pull fallback; Copilot uses a pull-based prelude. OMP uses its extension, and dsh runs workflow skills inline. See `script-conventions.md` and `workflow-state-contract.md` for the shared resolver and breadcrumb contracts.
 
 ### Scenario: Codex Native `SubagentStart` Context Delivery
 

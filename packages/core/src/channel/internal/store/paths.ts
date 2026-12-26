@@ -10,9 +10,20 @@ import {
 
 /** Top-level heap channels directory. */
 export function channelRoot(): string {
-  const env = process.env.TRELLIS_CHANNEL_ROOT;
-  if (env && env.length > 0) return path.resolve(env);
-  return path.join(os.homedir(), ".trellis", "channels");
+  const env = [
+    process.env.HEAP_CHANNEL_ROOT,
+    process.env.TRELLIS_CHANNEL_ROOT,
+  ].find(Boolean);
+  if (env) return path.resolve(env);
+  const home = os.homedir();
+  const root = path.join(home, ".heap", "channels");
+  // An occupied Heap path (including a dangling link) must never redirect
+  // writes to the legacy store. Only a missing path allows fallback.
+  if (fs.lstatSync(root, { throwIfNoEntry: false })) return root;
+  const legacy = path.join(home, ".trellis", "channels");
+  return fs.statSync(legacy, { throwIfNoEntry: false })?.isDirectory()
+    ? legacy
+    : root;
 }
 
 /**
@@ -27,13 +38,15 @@ export function projectKey(cwd: string): string {
 
 /**
  * Project key for the current CLI invocation. Reads
- * `TRELLIS_CHANNEL_PROJECT` env first, then falls back to deriving from
+ * `HEAP_CHANNEL_PROJECT` or its legacy alias, then falls back to deriving from
  * `process.cwd()`.
  */
 export function currentProjectKey(): string {
-  const env = process.env.TRELLIS_CHANNEL_PROJECT;
-  if (env && env.length > 0) return env;
-  return projectKey(process.cwd());
+  const env = [
+    process.env.HEAP_CHANNEL_PROJECT,
+    process.env.TRELLIS_CHANNEL_PROJECT,
+  ].find(Boolean);
+  return env ?? projectKey(process.cwd());
 }
 
 export function projectDir(project: string = currentProjectKey()): string {
@@ -75,7 +88,12 @@ export function channelDir(
   project: string = currentProjectKey(),
 ): string {
   assertSafeName(name);
-  return path.join(projectDir(project), name);
+  const dir = path.join(projectDir(project), name);
+  if (project === "_legacy" && !fs.existsSync(dir)) {
+    const root = channelRoot();
+    if (isFlatChannel(root, name)) return path.join(root, name);
+  }
+  return dir;
 }
 
 export function eventsPath(
@@ -118,59 +136,22 @@ export function workerLockPath(
   return path.join(channelDir(name, project), `${worker}.spawnlock`);
 }
 
-/**
- * One-shot migration: move legacy flat channels at `<root>/<name>/` into
- * a `_legacy/` bucket so the new project-scoped layout can use the top
- * level. Idempotent.
- */
-export function migrateLegacyChannels(): void {
-  const root = channelRoot();
-  if (!fs.existsSync(root)) return;
-  const legacy = path.join(root, "_legacy");
-  let moved = 0;
-  let entries: string[];
-  try {
-    entries = fs.readdirSync(root);
-  } catch {
-    return;
+/** Read pre-bucket channels in place without moving user data. */
+function isFlatChannel(root: string, name: string): boolean {
+  if (!isSafeName(name) || ["_legacy", "_default", GLOBAL_PROJECT_KEY].includes(name)) {
+    return false;
   }
-  for (const entry of entries) {
-    if (entry === "_legacy" || entry === "_default") continue;
-    const dir = path.join(root, entry);
-    let stat: fs.Stats;
-    try {
-      stat = fs.statSync(dir);
-    } catch {
-      continue;
-    }
-    if (!stat.isDirectory()) continue;
-    if (fs.existsSync(path.join(dir, BUCKET_MARKER))) continue;
-    if (!fs.existsSync(path.join(dir, "events.jsonl"))) continue;
-    fs.mkdirSync(legacy, { recursive: true });
-    const target = path.join(legacy, entry);
-    try {
-      fs.renameSync(dir, target);
-      moved++;
-    } catch (err) {
-      process.stderr.write(
-        `[channel migrate] failed to move ${entry} to _legacy/: ${
-          err instanceof Error ? err.message : err
-        }\n`,
-      );
-    }
-  }
-  if (moved > 0) {
-    fs.mkdirSync(legacy, { recursive: true });
-    fs.writeFileSync(path.join(legacy, BUCKET_MARKER), "");
-    process.stderr.write(
-      `[channel migrate] moved ${moved} legacy channel(s) to ${legacy}\n`,
-    );
-  }
+  const dir = path.join(root, name);
+  return (
+    fs.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() === true &&
+    !fs.existsSync(path.join(dir, BUCKET_MARKER)) &&
+    fs.existsSync(path.join(dir, "events.jsonl"))
+  );
 }
 
 export function ensureBucketMarker(project: string): void {
   const dir = projectDir(project);
-  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const marker = path.join(dir, BUCKET_MARKER);
   if (!fs.existsSync(marker)) {
     fs.writeFileSync(marker, "");
@@ -251,11 +232,16 @@ export function resolveChannelProjectForCreate(
   };
 }
 
+function selectProject(project: string): void {
+  process.env.HEAP_CHANNEL_PROJECT = project;
+  process.env.TRELLIS_CHANNEL_PROJECT = project;
+}
+
 export function resolveExistingChannelRef(
   name: string,
   opts: ResolveChannelOptions = {},
 ): ChannelRef {
-  migrateLegacyChannels();
+  assertSafeName(name);
 
   if (opts.scope) {
     const project =
@@ -269,7 +255,7 @@ export function resolveExistingChannelRef(
         `Channel '${name}' not found in ${opts.scope} scope (${project})`,
       );
     }
-    process.env.TRELLIS_CHANNEL_PROJECT = project;
+    selectProject(project);
     return { name, scope: opts.scope, project, dir: channelDir(name, project) };
   }
 
@@ -277,6 +263,9 @@ export function resolveExistingChannelRef(
   const projectMatches = listProjects()
     .filter((project) => project !== GLOBAL_PROJECT_KEY)
     .filter((project) => fs.existsSync(eventsPath(name, project)));
+  if (!projectMatches.includes("_legacy") && isFlatChannel(channelRoot(), name)) {
+    projectMatches.push("_legacy");
+  }
   const globalExists = fs.existsSync(eventsPath(name, GLOBAL_PROJECT_KEY));
 
   if (globalExists && projectMatches.length > 0) {
@@ -286,7 +275,7 @@ export function resolveExistingChannelRef(
   }
 
   if (globalExists) {
-    process.env.TRELLIS_CHANNEL_PROJECT = GLOBAL_PROJECT_KEY;
+    selectProject(GLOBAL_PROJECT_KEY);
     return {
       name,
       scope: "global",
@@ -296,7 +285,7 @@ export function resolveExistingChannelRef(
   }
 
   if (fs.existsSync(eventsPath(name, current))) {
-    process.env.TRELLIS_CHANNEL_PROJECT = current;
+    selectProject(current);
     return {
       name,
       scope: "project",
@@ -306,7 +295,7 @@ export function resolveExistingChannelRef(
   }
 
   if (projectMatches.length === 1) {
-    process.env.TRELLIS_CHANNEL_PROJECT = projectMatches[0];
+    selectProject(projectMatches[0]);
     return {
       name,
       scope: "project",

@@ -11,7 +11,7 @@ const hooks = [
 const probe = `
 import importlib.util, json, os, sys
 hook, invoked_as, payload, values = sys.argv[1:]
-for key in ("TRELLIS_PLATFORM", "CLAUDE_PROJECT_DIR", "COPILOT_PROJECT_DIR"):
+for key in ("HEAP_PLATFORM", "TRELLIS_PLATFORM", "CLAUDE_PROJECT_DIR", "COPILOT_PROJECT_DIR"):
     os.environ.pop(key, None)
 os.environ.update(json.loads(values))
 spec = importlib.util.spec_from_file_location("trellis_hook_probe", hook)
@@ -50,6 +50,7 @@ describe.skipIf(!hasPython)("shared hook platform detection", () => {
 
   it.each(hooks)("%s accepts an explicit project-local integration identity", (hook) => {
     const invokedAs = path.join("project", ".claude", "hooks", hook);
+    expect(detect(hook, invokedAs, {}, { HEAP_PLATFORM: "local-agent", TRELLIS_PLATFORM: "old" })).toBe("local-agent");
     expect(detect(hook, invokedAs, {}, { TRELLIS_PLATFORM: "local-agent" })).toBe("local-agent");
     expect(detect(hook, invokedAs, { trellis_platform: "custom-agent" }, { CLAUDE_PROJECT_DIR: "project" })).toBe("custom-agent");
   });

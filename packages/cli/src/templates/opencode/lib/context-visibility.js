@@ -156,14 +156,14 @@ export function prependEphemeralText(messages, text) {
 // messages (`Message` from @opencode/ai). The helpers above keep
 // serving the v1 path; these serve the v2 path. Hook mutations affect
 // only the outgoing model request, never stored history, so the v2
-// injected parts are marked via `metadata.trellis` instead of the v1
+// injected parts are marked via `metadata.heap` instead of the v1
 // `synthetic` flag — the marker lets a sibling heap plugin tell an
 // injected part from the user's own text regardless of hook order.
 // ============================================================
 
 /** True when the part was injected by a heap plugin on this request. */
 function isTrellisInjectedPartV2(part) {
-  const trellis = part?.metadata?.trellis
+  const trellis = part?.metadata?.heap ?? part?.metadata?.trellis
   return Boolean(trellis && typeof trellis === "object")
 }
 
@@ -215,7 +215,7 @@ export function prependEphemeralTextV2(messages, text, kind) {
   content.unshift({
     type: "text",
     text,
-    metadata: { trellis: { [kind]: true } },
+    metadata: { heap: { [kind]: true } },
   })
   messages[index] = {
     ...original,

@@ -1,3 +1,4 @@
+import { installedTemplateName } from "../templates/template-utils.js";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { AI_TOOLS } from "../types/ai-tools.js";
@@ -86,7 +87,7 @@ function walkClaudeTemplateDir(): Map<string, string> {
         // Map keys are logical paths used as cross-platform hash keys
         // downstream. Always POSIX, regardless of host OS.
         files.set(
-          toPosix(path.join(".claude", relEntry)),
+          toPosix(path.join(".claude", relDir, installedTemplateName(entry))),
           entry === "settings.json" ? resolvePlaceholders(content) : content,
         );
       }
@@ -101,8 +102,8 @@ function walkClaudeTemplateDir(): Map<string, string> {
  * The Claude Code file set — written at init and diffed by `heap update`.
  * - agents/, settings.json from the platform template directory
  * - hooks/ from shared-hooks/ (unified with other platforms)
- * - commands/trellis/ — start + finish-work as slash commands
- * - skills/trellis-{name}/SKILL.md — auto-triggered skills from `common/skills/`
+ * - commands/heap/ — start + finish-work as slash commands
+ * - skills/heap-{name}/SKILL.md — auto-triggered skills from `common/skills/`
  *
  * The opt-in statusline is deliberately absent — see `configureClaude`.
  */
@@ -111,7 +112,7 @@ export function collectClaudeTemplates(): Map<string, string> {
   const files = walkClaudeTemplateDir();
 
   for (const cmd of resolveCommands(ctx)) {
-    files.set(`.claude/commands/trellis/${cmd.name}.md`, cmd.content);
+    files.set(`.claude/commands/heap/${cmd.name}.md`, cmd.content);
   }
   for (const [filePath, content] of collectSkillTemplates(
     ".claude/skills",

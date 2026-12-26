@@ -20,7 +20,7 @@ Common files:
 | Codex | `.codex/hooks.json`, `.codex/config.toml` |
 | OpenCode | `.opencode/package.json`, `.opencode/plugins/*` |
 | GitHub Copilot | `.github/copilot/hooks.json` |
-| Oh My Pi | `.omp/extensions/trellis/index.ts` |
+| Oh My Pi | `.omp/extensions/heap/index.ts` |
 
 DeepSeek Harness uses pull-based skills and does not install project hooks.
 

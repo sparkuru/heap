@@ -185,12 +185,12 @@ function sessionNumbers(repo: string, num = 1): number[] {
 }
 
 function countMarkers(repo: string, num = 1): number {
-  return readJournal(repo, num).split("<!-- trellis-session:").length - 1;
+  return readJournal(repo, num).split(/<!-- (?:heap|trellis)-session:/).length - 1;
 }
 
 /** Every distinct record marker present in a journal, in order of appearance. */
 function distinctMarkers(repo: string, num = 1): string[] {
-  const seen = readJournal(repo, num).match(/<!-- trellis-session:[^>]*-->/g) ?? [];
+  const seen = readJournal(repo, num).match(/<!-- (?:heap|trellis)-session:[^>]*-->/g) ?? [];
   return [...new Set(seen)];
 }
 
@@ -646,6 +646,7 @@ describe.skipIf(!hasPython())("add_session.py fingerprint date rollover", () => 
 
     // Stage what a pre-change run would have left behind on an earlier day.
     const { v2, v1 } = markersFor(tmp, TITLE, SUMMARY, BRANCH, "2020-01-01");
+    expect(v1).toMatch(/^<!-- trellis-session: fp=[0-9a-f]{16} -->$/);
     downgradeToLegacyMarker(tmp, v2, v1, "2020-01-01");
 
     repairCommits(tmp);
@@ -709,7 +710,7 @@ describe.skipIf(!hasPython())("add_session.py fingerprint date rollover", () => 
   it("writes the versioned marker form", () => {
     runAddSession(tmp, TITLE, ARGS);
     expect(readJournal(tmp)).toMatch(
-      /^<!-- trellis-session: v=2 fp=[0-9a-f]{16} -->$/m,
+      /^<!-- heap-session: v=2 fp=[0-9a-f]{16} -->$/m,
     );
   });
 });
@@ -805,6 +806,50 @@ describe.skipIf(!hasPython())("add_session.py retry convergence (R2-R5)", () => 
     // Each generation carries its own marker; duplicates would make every
     // later run ambiguous.
     expect(distinctMarkers(tmp).length).toBe(3);
+  });
+
+  it("resumes a later Trellis v2 generation and appends only Heap markers thereafter", () => {
+    const title = "same prose";
+    const args = ["--summary", "repeat"];
+    runAddSession(tmp, title, args);
+    const first = readJournal(tmp).replace("heap-session:", "trellis-session:");
+    fs.writeFileSync(journalPath(tmp), first);
+    git(tmp, "commit", "-qam", "historical v2 journal");
+
+    runAddSession(tmp, title, [...args, "--no-commit"]);
+    expect(distinctMarkers(tmp)[1]).toContain("heap-session: v=2");
+    const pending = readJournal(tmp).replace("heap-session:", "trellis-session:");
+    fs.writeFileSync(journalPath(tmp), pending);
+    const retry = tryAddSession(tmp, title, args);
+    expect(retry.status, retry.stderr).toBe(0);
+    expect(retry.stderr).toContain("[RESUME]");
+    expect(readJournal(tmp)).toBe(pending);
+    runAddSession(tmp, title, args);
+    expect(sessionNumbers(tmp)).toEqual([1, 2, 3]);
+    expect(readJournal(tmp).startsWith(pending)).toBe(true);
+    expect(distinctMarkers(tmp)[2]).toContain("heap-session: v=2");
+  });
+
+  it("recognizes a committed Trellis v2 idempotency key without rewriting history", () => {
+    const args = ["--idempotency-key", "legacy-001"];
+    runAddSession(tmp, "keyed", args);
+    const historical = readJournal(tmp).replace("heap-session:", "trellis-session:");
+    fs.writeFileSync(journalPath(tmp), historical);
+    git(tmp, "commit", "-qam", "historical keyed record");
+    const head = git(tmp, "rev-parse", "HEAD");
+    runAddSession(tmp, "keyed", args);
+    expect(git(tmp, "rev-parse", "HEAD")).toBe(head);
+    expect(readJournal(tmp)).toBe(historical);
+  });
+
+  it("rejects a pending fingerprint duplicated under both v2 prefixes", () => {
+    runAddSession(tmp, "mixed", ["--no-commit"]);
+    const journal = readJournal(tmp);
+    const entry = journal.slice(journal.indexOf("## Session 1:"));
+    const mixed = journal + "\n" + entry.replace("heap-session:", "trellis-session:");
+    fs.writeFileSync(journalPath(tmp), mixed);
+    expect(tryAddSession(tmp, "mixed", ["--no-commit"]).status).toBe(1);
+    expect(readJournal(tmp)).toBe(mixed);
   });
 
   it("makes a committed record a no-op when the caller supplies an idempotency key", () => {

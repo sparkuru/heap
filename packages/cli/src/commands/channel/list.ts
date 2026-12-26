@@ -1,5 +1,5 @@
 /**
- * `heap channel list` — table summary of all channels in `~/.trellis/channels/`.
+ * `heap channel list` — table summary of all channels in `~/.heap/channels/`.
  *
  * Columns: name, created (ts), workers (alive/total), last activity, task.
  * Sorted by most recent activity first.
@@ -20,7 +20,7 @@ import {
   channelDir,
   currentProjectKey,
   listProjects,
-  migrateLegacyChannels,
+  listFlatChannels,
   projectDir,
 } from "./store/paths.js";
 import { GLOBAL_PROJECT_KEY, parseChannelScope } from "./store/schema.js";
@@ -53,10 +53,6 @@ export interface ListOptions {
 }
 
 export async function channelList(opts: ListOptions = {}): Promise<void> {
-  // Move any pre-bucket flat channels into `_legacy/` before listing,
-  // so the new layout is the authoritative view.
-  migrateLegacyChannels();
-
   const scope = parseChannelScope(opts.scope);
   const projects =
     scope === "global"
@@ -85,6 +81,14 @@ export async function channelList(opts: ListOptions = {}): Promise<void> {
     for (const name of names) {
       const s = summarize(name, project);
       if (s) summaries.push(s);
+    }
+  }
+
+  if (scope !== "global" && (opts.allProjects || projects.includes("_legacy"))) {
+    for (const name of listFlatChannels()) {
+      if (fs.existsSync(path.join(projectDir("_legacy"), name))) continue;
+      const summary = summarize(name, "_legacy");
+      if (summary) summaries.push(summary);
     }
   }
 

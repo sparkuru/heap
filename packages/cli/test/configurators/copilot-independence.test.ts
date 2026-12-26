@@ -32,11 +32,11 @@ import {
 // for check and implement. Research keeps its original relocation baseline.
 // Retain only the existing identity and retired-platform wording normalization.
 const reviewedAgentHashes: Record<string, string> = {
-  ".github/agents/trellis-check.agent.md":
+  ".github/agents/heap-check.agent.md":
     "fea596f53d337651fab3689d5f7344cc3021415995a3763ce0a5b20a653b7359",
-  ".github/agents/trellis-implement.agent.md":
+  ".github/agents/heap-implement.agent.md":
     "f68fd948d622adae9bbaf2606c2c5d0449e4ed33ab4d15b4b12ae645371f9276",
-  ".github/agents/trellis-research.agent.md":
+  ".github/agents/heap-research.agent.md":
     "ee7c2bf9d285689e2d05b74aee123bdf5d6ae851d78b5c9d4c7760e639c2bd65",
 };
 
@@ -55,6 +55,7 @@ describe("Copilot agent templates", () => {
         expect(content, file).toBeDefined();
         const relocationComparable = (content ?? "")
           .replaceAll(".heap/", ".trellis/")
+          .replaceAll("heap-", "trellis-")
           .replace(/\bheap\b/g, "Trellis")
           .replace(
           "platform config (`.claude/`, `.codex/`, etc.)",

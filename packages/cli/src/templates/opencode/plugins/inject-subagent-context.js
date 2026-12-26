@@ -253,7 +253,7 @@ authorize an output location; do not write files until the destination is resolv
  */
 function buildPrompt(agentType, originalPrompt, context, isFinish = false) {
   const templates = {
-    implement: `<!-- trellis-hook-injected -->
+    implement: `<!-- heap-hook-injected -->
 # Implement Agent Task
 
 You are the Implement Agent in the Multi-Agent Pipeline.
@@ -283,7 +283,7 @@ ${originalPrompt}
 - Follow all dev specs injected above
 - Report list of modified/created files when done`,
 
-    check: isFinish ? `<!-- trellis-hook-injected -->
+    check: isFinish ? `<!-- heap-hook-injected -->
 # Finish Agent Task
 
 You are performing the final check before creating a PR.
@@ -319,7 +319,7 @@ ${originalPrompt}
 - If critical CODE issues found, report them clearly (fix specs, not code)
 - Verify all acceptance criteria in prd.md are met
 - Verify design.md and implement.md constraints when those files are present` :
-      `<!-- trellis-hook-injected -->
+      `<!-- heap-hook-injected -->
 # Check Agent Task
 
 You are the Check Agent in the Multi-Agent Pipeline.
@@ -348,7 +348,7 @@ ${originalPrompt}
 - Fix issues yourself, don't just report
 - Must execute complete checklist`,
 
-    research: `<!-- trellis-hook-injected -->
+    research: `<!-- heap-hook-injected -->
 # Research Agent Task
 
 You are the Research Agent in the Multi-Agent Pipeline.
@@ -419,10 +419,10 @@ function isWindowsPosixShell(env = process.env) {
 
 function buildTrellisContextPrefix(contextKey, hostPlatform = process.platform, env = process.env) {
   if (hostPlatform === "win32" && !isWindowsPosixShell(env)) {
-    return `$env:TRELLIS_CONTEXT_ID = ${powershellQuote(contextKey)}; `
+    return `$env:HEAP_CONTEXT_ID = ${powershellQuote(contextKey)}; `
   }
 
-  return `export TRELLIS_CONTEXT_ID=${shellQuote(contextKey)}; `
+  return `export HEAP_CONTEXT_ID=${shellQuote(contextKey)}; `
 }
 
 function getBashCommandKey(args) {
@@ -435,10 +435,10 @@ function getBashCommandKey(args) {
 function commandStartsWithTrellisContext(command) {
   const firstCommand = command.trimStart().split(/[;&|]/, 1)[0].trimStart()
   return (
-    /^TRELLIS_CONTEXT_ID\s*=/.test(firstCommand) ||
-    /^export\s+TRELLIS_CONTEXT_ID\s*=/.test(firstCommand) ||
-    /^env\s+(?:(?:-\S+|[A-Za-z_][A-Za-z0-9_]*=\S*)\s+)*TRELLIS_CONTEXT_ID\s*=/.test(firstCommand) ||
-    /^\$env:TRELLIS_CONTEXT_ID\s*=/i.test(firstCommand)
+    /^(?:HEAP|TRELLIS)_CONTEXT_ID\s*=/.test(firstCommand) ||
+    /^export\s+(?:HEAP|TRELLIS)_CONTEXT_ID\s*=/.test(firstCommand) ||
+    /^env\s+(?:(?:-\S+|[A-Za-z_][A-Za-z0-9_]*=\S*)\s+)*(?:HEAP|TRELLIS)_CONTEXT_ID\s*=/.test(firstCommand) ||
+    /^\$env:(?:HEAP|TRELLIS)_CONTEXT_ID\s*=/i.test(firstCommand)
   )
 }
 
@@ -472,7 +472,7 @@ function injectTrellisContextIntoBash(ctx, input, output, hostPlatform, env) {
 function createToolExecuteBeforeHook(ctx, hostPlatform, env) {
   return async (input, output) => {
     try {
-      if (process.env.TRELLIS_HOOKS === "0" || process.env.TRELLIS_DISABLE_HOOKS === "1") {
+      if ((process.env.HEAP_HOOKS ?? process.env.TRELLIS_HOOKS) === "0" || (process.env.HEAP_DISABLE_HOOKS ?? process.env.TRELLIS_DISABLE_HOOKS) === "1") {
         return
       }
       debugLog("inject", "tool.execute.before called, tool:", input?.tool)
@@ -485,7 +485,7 @@ function createToolExecuteBeforeHook(ctx, hostPlatform, env) {
       // same handler serves either major.
       if (toolName === "bash" || toolName === "shell") {
         if (injectTrellisContextIntoBash(ctx, input, output, hostPlatform, env)) {
-          debugLog("inject", "Injected TRELLIS_CONTEXT_ID into shell command")
+          debugLog("inject", "Injected HEAP_CONTEXT_ID into shell command")
         }
         return
       }
@@ -498,13 +498,13 @@ function createToolExecuteBeforeHook(ctx, hostPlatform, env) {
       if (!args) return
 
       // v1 passes the agent selector as `subagent_type`; v2 renamed it to
-      // `agent`. v2 Agent IDs may be namespaced ("project/trellis-implement")
+      // `agent`. v2 Agent IDs may be namespaced ("project/heap-implement")
       // while the v1 value is bare — normalize to the bare name before
-      // stripping the "trellis-" prefix added by the v0.5.0-beta.5 agent
+      // stripping the "heap-" prefix added by the v0.5.0-beta.5 agent
       // rename migration.
       const rawSubagentType = args.subagent_type ?? args.agent
       const bareType = String(rawSubagentType || "").split(/[/:]/).pop() || ""
-      const subagentType = bareType.replace(/^trellis-/, "")
+      const subagentType = bareType.replace(/^(?:heap|trellis)-/, "")
       const originalPrompt = args.prompt || ""
 
       debugLog("inject", "Task tool called, subagent_type:", rawSubagentType)
@@ -538,7 +538,7 @@ function createToolExecuteBeforeHook(ctx, hostPlatform, env) {
 
       // Agents requiring task directory
       if (AGENTS_REQUIRE_TASK.includes(subagentType)) {
-        // subagentType is already stripped of "trellis-" prefix above
+        // subagentType is already stripped of "heap-" prefix above
         if (!taskDir) {
           debugLog("inject", "Skipping - no current task")
           return
@@ -598,7 +598,7 @@ function createToolExecuteBeforeHook(ctx, hostPlatform, env) {
 //     "task" -> "subagent") and the agent selector arg ("subagent_type" ->
 //     "agent"); the shared handler matches both spellings.
 const plugin = {
-  id: "trellis-inject-subagent-context",
+  id: "heap-inject-subagent-context",
 
   async server({ directory, platform: hostPlatform = process.platform, env = process.env }) {
     const ctx = new TrellisContext(directory)

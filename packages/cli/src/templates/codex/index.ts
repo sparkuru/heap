@@ -6,7 +6,7 @@
  * (which may be customized).
  *
  * Workflow skills are NOT stored here. They come from templates/common/ and are
- * written to .agents/skills/ as trellis-*, which Codex reads alongside
+ * written to .agents/skills/ as heap-*, which Codex reads alongside
  * .codex/skills/ (see configurators/codex.ts).
  *
  * Directory structure:
@@ -20,6 +20,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { installedTemplateName } from "../template-utils.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -58,7 +59,7 @@ export function getAllAgents(): AgentTemplate[] {
 
     const name = file.replace(".toml", "");
     const content = readTemplate(`agents/${file}`);
-    agents.push({ name, content });
+    agents.push({ name: installedTemplateName(name), content });
   }
 
   return agents;

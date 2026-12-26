@@ -200,7 +200,7 @@ describe("trellis template constants", () => {
         templates !== undefined &&
         [...templates.entries()].some(
           ([filePath, content]) =>
-            /trellis-(implement|check)/.test(filePath) &&
+            /heap-(implement|check)/.test(filePath) &&
             content.includes("Required: Load heap Context First"),
         );
       if (!hasPullBasedPrelude) {
@@ -253,26 +253,26 @@ describe("trellis template constants", () => {
     const block = inProgressBreadcrumb();
     expect(block).toContain("Main-session default");
     expect(block).toContain("Sub-agent self-exemption");
-    expect(block).toContain("already running as `trellis-implement`");
-    expect(block).toContain("do NOT spawn another `trellis-implement`");
-    expect(block).toContain("already running as `trellis-check`");
-    expect(block).toContain("do NOT spawn another `trellis-check`");
+    expect(block).toContain("already running as `heap-implement`");
+    expect(block).toContain("do NOT spawn another `heap-implement`");
+    expect(block).toContain("already running as `heap-check`");
+    expect(block).toContain("do NOT spawn another `heap-check`");
     expect(block).toContain("main session only");
   });
 
   it("[issue-237] workflow.md Phase 2 dispatch steps require prompt recursion guards", () => {
     expect(workflowMdTemplate).toContain("**Dispatch prompt guard**");
     expect(workflowMdTemplate).toContain(
-      "already the `trellis-implement` sub-agent",
+      "already the `heap-implement` sub-agent",
     );
     expect(workflowMdTemplate).toContain(
-      "not spawn another `trellis-implement` / `trellis-check`",
+      "not spawn another `heap-implement` / `heap-check`",
     );
     expect(workflowMdTemplate).toContain(
-      "already the `trellis-check` sub-agent",
+      "already the `heap-check` sub-agent",
     );
     expect(workflowMdTemplate).toContain(
-      "not spawn another `trellis-check` / `trellis-implement`",
+      "not spawn another `heap-check` / `heap-implement`",
     );
   });
 

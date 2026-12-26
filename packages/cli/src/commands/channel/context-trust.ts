@@ -27,7 +27,7 @@ interface ChannelTrustConfig {
 
 /**
  * Parse the `channel.trusted_context_dirs` (list) and
- * `channel.auto_trust_trellis_symlinks` (bool) keys out of
+ * `channel.auto_trust_heap_symlinks` (bool) keys out of
  * `.heap/config.yaml`. Mirrors the lightweight line-scanner used by
  * `loadWorkerGuardConfig` in guard.ts — no YAML dependency.
  */
@@ -35,6 +35,7 @@ export function parseChannelTrustSection(content: string): ChannelTrustConfig {
   const lines = content.split("\n");
   const trustedDirs: string[] = [];
   let autoTrustSymlinks: boolean | undefined;
+  let legacyAutoTrust: boolean | undefined;
 
   let inChannel = false;
   let inList = false;
@@ -78,22 +79,24 @@ export function parseChannelTrustSection(content: string): ChannelTrustConfig {
     }
 
     const boolMatch = trimmed.match(
-      /^ {2}auto_trust_trellis_symlinks:\s*(.+)$/,
+      /^ {2}(auto_trust_(?:heap|trellis)_symlinks):\s*(.+)$/,
     );
     if (boolMatch) {
-      const val = stripTrustValue(boolMatch[1]).toLowerCase();
-      if (val === "false") autoTrustSymlinks = false;
-      else if (val === "true") autoTrustSymlinks = true;
-      else {
+      const key = boolMatch[1];
+      const val = stripTrustValue(boolMatch[2]).toLowerCase();
+      if (val === "false" || val === "true") {
+        if (key === "auto_trust_heap_symlinks") autoTrustSymlinks = val === "true";
+        else legacyAutoTrust = val === "true";
+      } else {
         process.stderr.write(
-          `[channel] channel.auto_trust_trellis_symlinks: invalid value '${val}', ignoring\n`,
+          `[channel] channel.${key}: invalid value '${val}', ignoring\n`,
         );
       }
       continue;
     }
   }
 
-  return { trustedDirs, autoTrustSymlinks };
+  return { trustedDirs, autoTrustSymlinks: autoTrustSymlinks ?? legacyAutoTrust };
 }
 
 function stripTrustValue(s: string): string {

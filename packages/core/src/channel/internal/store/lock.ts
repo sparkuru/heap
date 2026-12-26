@@ -25,7 +25,7 @@ export async function acquireLock(
   const interval = opts.retryIntervalMs ?? DEFAULT_RETRY_INTERVAL_MS;
   const deadline = Date.now() + (opts.maxWaitMs ?? DEFAULT_MAX_WAIT_MS);
 
-  fs.mkdirSync(path.dirname(lockFile), { recursive: true });
+  fs.mkdirSync(path.dirname(lockFile), { recursive: true, mode: 0o700 });
 
   while (true) {
     try {

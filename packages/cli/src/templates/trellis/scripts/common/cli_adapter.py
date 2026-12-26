@@ -24,7 +24,7 @@ class CLIAdapter:
     # OpenCode has a built-in plan agent whose name cannot be overridden.
     _AGENT_NAME_MAP: ClassVar[dict[Platform, dict[str, str]]] = {
         "claude": {},
-        "opencode": {"plan": "trellis-plan"},
+        "opencode": {"plan": "heap-plan"},
     }
 
     def get_agent_name(self, agent: str) -> str:
@@ -67,45 +67,47 @@ class CLIAdapter:
             commands_dir = self.get_config_dir(project_root) / "commands"
             if not parts:
                 return commands_dir
-            if len(parts) >= 2 and parts[0] == "trellis":
+            if len(parts) >= 2 and parts[0] in ("heap", "trellis"):
                 filename = parts[-1].removesuffix(".md")
-                return commands_dir / f"trellis-{filename}.md"
+                return commands_dir / f"heap-{filename}.md"
             return commands_dir / Path(*parts)
 
         if self.platform == "copilot":
             prompts_dir = project_root / ".github" / "prompts"
             if not parts:
                 return prompts_dir
-            if len(parts) >= 2 and parts[0] == "trellis":
+            if len(parts) >= 2 and parts[0] in ("heap", "trellis"):
                 filename = parts[-1].removesuffix(".md")
-                return prompts_dir / f"{filename}.prompt.md"
+                return prompts_dir / f"heap-{filename}.prompt.md"
             return prompts_dir / Path(*parts)
 
         if self.platform == "dsh":
             if not parts:
                 return project_root / ".dsh" / "skills"
-            if len(parts) >= 2 and parts[0] == "trellis":
+            if len(parts) >= 2 and parts[0] in ("heap", "trellis"):
                 return project_root / self.get_trellis_command_path(parts[-1].removesuffix(".md"))
             return project_root / ".dsh" / "skills" / Path(*parts)
 
         if not parts:
             return self.get_config_dir(project_root) / "commands"
+        if parts and parts[0] == "trellis":
+            parts = ("heap", *parts[1:])
         return self.get_config_dir(project_root) / "commands" / Path(*parts)
 
     def get_trellis_command_path(self, name: str) -> str:
         """Return the relative path of a heap command or skill."""
         if self.platform == "claude":
-            return f".claude/commands/trellis/{name}.md"
+            return f".claude/commands/heap/{name}.md"
         elif self.platform == "codex":
-            return f".agents/skills/trellis-{name}/SKILL.md"
+            return f".agents/skills/heap-{name}/SKILL.md"
         elif self.platform == "copilot":
-            return f".github/prompts/{name}.prompt.md"
+            return f".github/prompts/heap-{name}.prompt.md"
         elif self.platform == "dsh":
             root = ".dsh/skills" if name in ("start", "continue", "finish-work") else ".agents/skills"
-            return f"{root}/trellis-{name}/SKILL.md"
+            return f"{root}/heap-{name}/SKILL.md"
         elif self.platform == "omp":
-            return f".omp/commands/trellis-{name}.md"
-        return f"{self.config_dir_name}/commands/trellis/{name}.md"
+            return f".omp/commands/heap-{name}.md"
+        return f"{self.config_dir_name}/commands/heap/{name}.md"
 
     def get_non_interactive_env(self) -> dict[str, str]:
         """Return environment variables for the platform's non-interactive mode."""
@@ -247,8 +249,8 @@ def _has_other_platform_dir(project_root: Path, exclude: set[str]) -> bool:
 
 
 def detect_platform(project_root: Path) -> Platform:
-    """Detect a built-in platform; an explicit ``TRELLIS_PLATFORM`` wins."""
-    env_platform = os.environ.get("TRELLIS_PLATFORM", "").lower()
+    """Detect a built-in platform; an explicit ``HEAP_PLATFORM`` wins."""
+    env_platform = (os.getenv("HEAP_PLATFORM", "").strip() or os.getenv("TRELLIS_PLATFORM", "")).lower()
     if env_platform in ("claude", "codex", "copilot", "opencode", "dsh", "omp"):
         return env_platform  # type: ignore[return-value]
 
@@ -273,7 +275,7 @@ def detect_platform(project_root: Path) -> Platform:
     ):
         try:
             for entry in agents_skills.iterdir():
-                if entry.is_dir() and entry.name.startswith("trellis-"):
+                if entry.is_dir() and entry.name.startswith(("heap-", "trellis-")):
                     return "codex"
         except OSError:
             pass

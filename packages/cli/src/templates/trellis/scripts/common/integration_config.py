@@ -133,6 +133,8 @@ def block(command: str) -> dict:
 
 OPENCODE_DISABLE = {
     "HEAP_INTEGRATION_DISABLE": "1",
+    "HEAP_DISABLE_HOOKS": "1",
+    "HEAP_HOOKS": "0",
     "TRELLIS_DISABLE_HOOKS": "1",
     "TRELLIS_HOOKS": "0",
     "OPENCODE_NON_INTERACTIVE": "1",
@@ -153,7 +155,7 @@ function hooksDisabled() {
 // Match templates/opencode/lib/trellis-context.js without loading project code.
 function isTrellisSubagent(event) {
   const agent = typeof event?.agent === "string" ? event.agent.trim() : ""
-  return /^(?:[A-Za-z0-9_.-]+[/:])?trellis-(implement|check|research)$/.test(agent)
+  return /^(?:[A-Za-z0-9_.-]+[/:])?(?:heap|trellis)-(implement|check|research)$/.test(agent)
 }
 
 export default {
@@ -192,9 +194,9 @@ export default {
       const parts = typeof user.content === "string"
         ? [{ type: "text", text: user.content }] : user.content
       if (!Array.isArray(parts)) return
-      const content = parts.filter(p => !p?.metadata?.trellis?.heapPrivate)
+      const content = parts.filter(p => !p?.metadata?.heap?.heapPrivate && !p?.metadata?.trellis?.heapPrivate)
       const text = await read(event.sessionID, "context", root)
-      if (text) content.unshift({type: "text", text, metadata: {trellis: {heapPrivate: true}}})
+      if (text) content.unshift({type: "text", text, metadata: {heap: {heapPrivate: true}}})
       if (text || content.length !== parts.length) messages[i] = {...user, content}
     })
     await ctx.tool.hook("execute.before", async event => {
@@ -205,7 +207,7 @@ export default {
       const session = event.sessionID
       const dir = args.workdir ?? args.cwd ?? "."
       if (typeof dir !== "string" || !await read(session, "execute.before", resolve(root, dir))) return
-      args[key] = "export TRELLIS_CONTEXT_ID='opencode_" +
+      args[key] = "export HEAP_CONTEXT_ID='opencode_" +
         session + "'; " + args[key]
     })
   },

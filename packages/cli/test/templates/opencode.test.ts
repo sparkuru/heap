@@ -264,7 +264,22 @@ describe("opencode session-start history detection", () => {
 });
 
 describe("opencode bash session context", () => {
-  it("injects TRELLIS_CONTEXT_ID into Bash commands from plugin sessionID", async () => {
+  it("prefers Heap identity and falls back to the legacy override", async () => {
+    try {
+      vi.stubEnv("TRELLIS_CONTEXT_ID", "legacy");
+      const hooks = await createOpenCodeInjectHooks();
+      for (const [value, expected] of [["new", "new"], ["  ", "legacy"]]) {
+        vi.stubEnv("HEAP_CONTEXT_ID", value);
+        const output = { args: { command: "pwd" } };
+        await hooks["tool.execute.before"]({ tool: "bash", sessionID: "other" }, output);
+        expect(output.args.command).toBe(`export HEAP_CONTEXT_ID='${expected}'; pwd`);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("injects HEAP_CONTEXT_ID into Bash commands from plugin sessionID", async () => {
     const hooks = await createOpenCodeInjectHooks();
     const output = {
       args: {
@@ -278,7 +293,7 @@ describe("opencode bash session context", () => {
     );
 
     expect(output.args.command).toBe(
-      "export TRELLIS_CONTEXT_ID='opencode_oc-a'; python3 ./.heap/scripts/task.py start .heap/tasks/demo",
+      "export HEAP_CONTEXT_ID='opencode_oc-a'; python3 ./.heap/scripts/task.py start .heap/tasks/demo",
     );
   });
 
@@ -296,7 +311,7 @@ describe("opencode bash session context", () => {
     );
 
     expect(output.args.command).toBe(
-      "$env:TRELLIS_CONTEXT_ID = 'opencode_oc-a'; python ./.heap/scripts/task.py start .heap/tasks/demo",
+      "$env:HEAP_CONTEXT_ID = 'opencode_oc-a'; python ./.heap/scripts/task.py start .heap/tasks/demo",
     );
   });
 
@@ -316,7 +331,7 @@ describe("opencode bash session context", () => {
     );
 
     expect(output.args.command).toBe(
-      "export TRELLIS_CONTEXT_ID='opencode_oc-a'; git diff --name-only",
+      "export HEAP_CONTEXT_ID='opencode_oc-a'; git diff --name-only",
     );
   });
 
@@ -336,7 +351,7 @@ describe("opencode bash session context", () => {
     );
 
     expect(output.args.command).toBe(
-      "export TRELLIS_CONTEXT_ID='opencode_oc-a'; git status --short",
+      "export HEAP_CONTEXT_ID='opencode_oc-a'; git status --short",
     );
   });
 
@@ -356,7 +371,7 @@ describe("opencode bash session context", () => {
     );
 
     expect(output.args.command).toBe(
-      "export TRELLIS_CONTEXT_ID='opencode_oc-a'; git log --oneline -1",
+      "export HEAP_CONTEXT_ID='opencode_oc-a'; git log --oneline -1",
     );
   });
 
@@ -376,7 +391,7 @@ describe("opencode bash session context", () => {
     );
 
     expect(output.args.command).toBe(
-      "export TRELLIS_CONTEXT_ID='opencode_oc-a'; git branch --show-current",
+      "export HEAP_CONTEXT_ID='opencode_oc-a'; git branch --show-current",
     );
   });
 
@@ -396,7 +411,7 @@ describe("opencode bash session context", () => {
     );
 
     expect(output.args.command).toBe(
-      "export TRELLIS_CONTEXT_ID='opencode_oc-a'; git rev-parse --show-toplevel",
+      "export HEAP_CONTEXT_ID='opencode_oc-a'; git rev-parse --show-toplevel",
     );
   });
 
@@ -490,7 +505,7 @@ describe("opencode bash session context", () => {
     );
 
     expect(output.args.command).toBe(
-      "export TRELLIS_CONTEXT_ID='opencode_oc-a'; env | sort | grep '^TRELLIS_CONTEXT_ID='",
+      "export HEAP_CONTEXT_ID='opencode_oc-a'; env | sort | grep '^TRELLIS_CONTEXT_ID='",
     );
   });
 });
@@ -754,6 +769,7 @@ function writeSessionFile(dir: string, key: string, taskRef: string): void {
 
 describe("opencode subagent helper", () => {
   it("isTrellisSubagent matches the three trellis sub-agent names", () => {
+    expect(isTrellisSubagent({ agent: "project/heap-implement" })).toBe(true);
     expect(isTrellisSubagent({ agent: "trellis-implement" })).toBe(true);
     expect(isTrellisSubagent({ agent: "trellis-check" })).toBe(true);
     expect(isTrellisSubagent({ agent: "trellis-research" })).toBe(true);
@@ -857,13 +873,13 @@ describe("opencode inject-subagent-context (issue #264)", () => {
       output,
     );
 
-    expect(output.args.prompt).toContain("<!-- trellis-hook-injected -->");
+    expect(output.args.prompt).toContain("<!-- heap-hook-injected -->");
     expect(output.args.prompt).toContain("# Implement Agent Task");
     expect(output.args.prompt).toContain("Demo PRD");
     expect(output.args.prompt).toContain("do the implementation");
     // Marker must be at the top so generated agent definitions can detect
     // successful injection via a prefix check.
-    expect(output.args.prompt.startsWith("<!-- trellis-hook-injected -->")).toBe(
+    expect(output.args.prompt.startsWith("<!-- heap-hook-injected -->")).toBe(
       true,
     );
   });
@@ -892,7 +908,7 @@ describe("opencode inject-subagent-context (issue #264)", () => {
       output,
     );
 
-    expect(output.args.prompt).toContain("<!-- trellis-hook-injected -->");
+    expect(output.args.prompt).toContain("<!-- heap-hook-injected -->");
     expect(output.args.prompt).toContain("=== .heap/spec/demo.md ===");
     expect(output.args.prompt).toContain("UNIQUE_SPEC_MARKER_42");
     expect(output.args.prompt).toContain("Demo PRD");
@@ -911,7 +927,7 @@ describe("opencode inject-subagent-context (issue #264)", () => {
       output,
     );
 
-    expect(output.args.prompt).toContain("<!-- trellis-hook-injected -->");
+    expect(output.args.prompt).toContain("<!-- heap-hook-injected -->");
     expect(output.args.prompt).toContain("# Check Agent Task");
     expect(output.args.prompt).toContain("Demo PRD");
   });
@@ -939,7 +955,7 @@ describe("opencode inject-subagent-context (issue #264)", () => {
     expect(output.args.prompt).not.toContain("Demo PRD");
   });
 
-  it("emits the trellis-hook-injected marker for research agent too", async () => {
+  it("emits the heap-hook-injected marker for research agent too", async () => {
     const output: TaskToolOutput = {
       args: {
         subagent_type: "trellis-research",
@@ -952,7 +968,7 @@ describe("opencode inject-subagent-context (issue #264)", () => {
       output,
     );
 
-    expect(output.args.prompt).toContain("<!-- trellis-hook-injected -->");
+    expect(output.args.prompt).toContain("<!-- heap-hook-injected -->");
     expect(output.args.prompt).toContain("# Research Agent Task");
   });
 

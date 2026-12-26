@@ -66,7 +66,7 @@ heap channel post design-feedback summary \
   --scope global \
   --as main \
   --thread login-empty-state \
-  --summary "Adopted the option-B layout; ticket TRELLIS-123 owns the fix."
+  --summary "Adopted the option-B layout; ticket HEAP-123 owns the fix."
 ```
 
 Key distinctions:

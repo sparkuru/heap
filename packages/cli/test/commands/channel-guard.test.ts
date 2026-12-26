@@ -47,6 +47,8 @@ function setup(): TmpEnv {
   const oldRoot = process.env.TRELLIS_CHANNEL_ROOT;
   const oldProject = process.env.TRELLIS_CHANNEL_PROJECT;
   process.env.TRELLIS_CHANNEL_ROOT = channelsRoot;
+  vi.stubEnv("HEAP_CHANNEL_ROOT", undefined);
+  vi.stubEnv("HEAP_CHANNEL_PROJECT", undefined);
   delete process.env.TRELLIS_CHANNEL_PROJECT;
   return {
     tmpDir,
@@ -59,6 +61,7 @@ function setup(): TmpEnv {
 }
 
 function teardown(env: TmpEnv): void {
+  vi.unstubAllEnvs();
   if (env.oldRoot === undefined) delete process.env.TRELLIS_CHANNEL_ROOT;
   else process.env.TRELLIS_CHANNEL_ROOT = env.oldRoot;
   if (env.oldProject === undefined) delete process.env.TRELLIS_CHANNEL_PROJECT;
@@ -134,6 +137,25 @@ describe("resolveWorkerGuardConfig precedence", () => {
     });
     expect(cfg.idleTimeoutMs).toBe(30_000);
     expect(cfg.maxLiveWorkers).toBe(3);
+  });
+
+  it("uses legacy worker limits only when Heap overrides are absent", () => {
+    const env = {
+      TRELLIS_CHANNEL_WORKER_IDLE_TIMEOUT: "30s",
+      TRELLIS_CHANNEL_MAX_LIVE_WORKERS: "3",
+    };
+    expect(resolveWorkerGuardConfig({ cwd: "/nonexistent", env })).toEqual({
+      idleTimeoutMs: 30_000,
+      maxLiveWorkers: 3,
+    });
+    expect(resolveWorkerGuardConfig({
+      cwd: "/nonexistent",
+      env: {
+        ...env,
+        HEAP_CHANNEL_WORKER_IDLE_TIMEOUT: "0",
+        HEAP_CHANNEL_MAX_LIVE_WORKERS: "1",
+      },
+    })).toEqual({ idleTimeoutMs: 0, maxLiveWorkers: 1 });
   });
 
   it("rejects negative flag values", () => {

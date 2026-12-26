@@ -81,12 +81,6 @@ export async function* watchEvents(
   } = {},
 ): AsyncGenerator<ChannelEvent, void, unknown> {
   const file = eventsPath(channelName, opts.project);
-  // Ensure channel dir exists so fs.watch on its parent works
-  if (!fs.existsSync(channelDir(channelName, opts.project))) {
-    await fs.promises.mkdir(channelDir(channelName, opts.project), {
-      recursive: true,
-    });
-  }
 
   // Three modes:
   //   default (from-now): start at EOF. Used by `wait` so a previous

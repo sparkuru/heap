@@ -27,13 +27,13 @@ export type CliFlag = "claude" | "opencode" | "codex" | "copilot" | "dsh" | "omp
 export interface TemplateContext {
   /** Prefix for cross-referencing other commands/skills */
   cmdRefPrefix:
-    | "/trellis:"
-    | "/trellis-"
-    | "$"
+    | "/heap:"
+    | "/heap-"
+    | "$heap-"
     | "/"
-    | "/skill trellis-"
-    | "/skill:trellis-"
-    | "trellis-";
+    | "/skill heap-"
+    | "/skill:heap-"
+    | "heap-";
   /** Description of AI executor actions shown in role tables */
   executorAI:
     | "Bash scripts or Task calls"
@@ -110,7 +110,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: true,
     hasPythonHooks: true,
     templateContext: {
-      cmdRefPrefix: "/trellis:",
+      cmdRefPrefix: "/heap:",
       executorAI: "Bash scripts or Task calls",
       userActionLabel: "Slash commands",
       agentCapable: true,
@@ -128,11 +128,11 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     // `.opencode/commands/trellis/start.md` deprecation in
     // migrations/manifests/0.5.0-beta.0.json assumed a hook would replace it;
     // that never happened for OpenCode, so `resolveCommands`/`filterCommands`
-    // (see configurators/shared.ts) still generate `/start` as the live
+    // (see configurators/shared.ts) still generate `/heap:start` as the live
     // fallback command for this `agentCapable && !hasHooks` platform.
     hasPythonHooks: false,
     templateContext: {
-      cmdRefPrefix: "/trellis:",
+      cmdRefPrefix: "/heap:",
       executorAI: "Bash scripts or Task calls",
       userActionLabel: "Slash commands",
       agentCapable: true,
@@ -149,7 +149,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: false,
     hasPythonHooks: true,
     templateContext: {
-      cmdRefPrefix: "$",
+      cmdRefPrefix: "$heap-",
       executorAI: "Bash scripts or tool calls",
       userActionLabel: "Skills",
       agentCapable: true,
@@ -172,7 +172,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: false,
     hasPythonHooks: true,
     templateContext: {
-      cmdRefPrefix: "/",
+      cmdRefPrefix: "/heap-",
       executorAI: "Bash scripts or tool calls",
       userActionLabel: "Prompts",
       agentCapable: true,
@@ -186,9 +186,9 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     // `.dsh/skills/` (rank-100 project root) natively and the agent loads
     // skills by name through its skill-loader tool. No session-start hook
     // ships in the default web/headless profiles, so `hasHooks: false` and
-    // `trellis-start` stays as a user-invocable skill. Entry skills reference
-    // other skills by bare name (`trellis-<name>`), hence `cmdRefPrefix:
-    // "trellis-"`.
+    // `heap-start` stays as a user-invocable skill. Entry skills reference
+    // other skills by bare name (`heap-<name>`), hence `cmdRefPrefix:
+    // "heap-"`.
     name: "DeepSeek Harness (dsh)",
     templateDirs: ["common", "dsh"],
     configDir: ".dsh",
@@ -197,7 +197,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: false,
     hasPythonHooks: false,
     templateContext: {
-      cmdRefPrefix: "trellis-",
+      cmdRefPrefix: "heap-",
       executorAI: "Bash scripts or tool calls",
       userActionLabel: "Skills",
       agentCapable: true,
@@ -213,7 +213,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     defaultChecked: false,
     hasPythonHooks: false,
     templateContext: {
-      cmdRefPrefix: "/trellis:",
+      cmdRefPrefix: "/heap-",
       executorAI: "Bash scripts or Task calls",
       userActionLabel: "Slash commands",
       agentCapable: true,

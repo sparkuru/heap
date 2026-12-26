@@ -20,6 +20,18 @@ describe("managed-removal strict planning", () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
+  it("preserves team guidance and surrounding bytes during ablation", () => {
+    const team = "<!-- TRELLIS:START -->team<!-- TRELLIS:END -->\r\n\r\n\r\n";
+    const heap = "<!-- HEAP:START -->managed<!-- HEAP:END -->";
+    fs.writeFileSync(path.join(tmpDir, "AGENTS.md"), team + heap + "notes  ");
+    const plan = buildManagedRemovalPlan(
+      tmpDir,
+      { "AGENTS.md": "h" },
+      { strictPaths: true },
+    );
+    expect(plan.modifications[0].result.content).toBe(team + "notes  ");
+  });
+
   it.each([
     "",
     "/absolute",

@@ -46,7 +46,7 @@ const TAG_RE = /\[workflow-state:([A-Za-z0-9_-]+)\]\s*\n([\s\S]*?)\n\s*\[\/workf
 // Escape hatch for the per-turn breadcrumb (issue #427). Mirrors
 // `common.config.get_prompt_injection_config()` / the shared Python hook's
 // `_resolve_skip_keyword()` + `prompt_has_skip_keyword()`.
-const DEFAULT_PROMPT_INJECTION_SKIP_KEYWORD = "no-trellis"
+const DEFAULT_PROMPT_INJECTION_SKIP_KEYWORD = "no-heap"
 
 function stripInlineComment(value) {
   let inQuote = null
@@ -109,11 +109,12 @@ function readSkipKeyword(directory) {
 
 /**
  * Case-insensitive, word-boundary match of `keyword` in `text`. Hyphen
- * counts as a word char so "no-trellisx" / "xno-trellis" don't match, but
+ * counts as a word char so "no-heapx" / "xno-heap" don't match, but
  * punctuation/whitespace boundaries do. Empty keyword never matches.
  */
 function promptHasSkipKeyword(text, keyword) {
   if (!keyword || typeof text !== "string") return false
+  if (keyword === DEFAULT_PROMPT_INJECTION_SKIP_KEYWORD && promptHasSkipKeyword(text, "no-trellis")) return true
   const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
   const pattern = new RegExp(`(?<![\\w-])${escaped}(?![\\w-])`, "i")
   return pattern.test(text)
@@ -194,14 +195,14 @@ function buildBreadcrumb(id, status, templates, mode) {
 
 function hooksDisabled() {
   return (
-    process.env.TRELLIS_HOOKS === "0" ||
-    process.env.TRELLIS_DISABLE_HOOKS === "1" ||
+    (process.env.HEAP_HOOKS ?? process.env.TRELLIS_HOOKS) === "0" ||
+    (process.env.HEAP_DISABLE_HOOKS ?? process.env.TRELLIS_DISABLE_HOOKS) === "1" ||
     process.env.OPENCODE_NON_INTERACTIVE === "1"
   )
 }
 
 const plugin = {
-  id: "trellis-workflow-state",
+  id: "heap-workflow-state",
 
   // OpenCode v1: `server()` returns the v1 hook map.
   async server({ directory }) {
@@ -217,7 +218,7 @@ const plugin = {
           // main session only; sub-agent context comes from the parent's
           // tool.execute.before injection.
           if (isTrellisSubagent(platformInput)) {
-            debugLog("workflow-state", "Skipping trellis subagent turn:", platformInput?.agent)
+            debugLog("workflow-state", "Skipping heap subagent turn:", platformInput?.agent)
             return
           }
           if (hooksDisabled()) {
@@ -275,7 +276,7 @@ const plugin = {
     await pluginCtx.session.hook("context", (event) => {
       try {
         if (isTrellisSubagent(event)) {
-          debugLog("workflow-state", "Skipping trellis subagent turn:", event?.agent)
+          debugLog("workflow-state", "Skipping heap subagent turn:", event?.agent)
           return
         }
         if (hooksDisabled()) {

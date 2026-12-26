@@ -94,7 +94,8 @@ MAX_SUBJECT_LEN = 500
 
 # Machine-readable record identity. An HTML comment renders as nothing, so the
 # human evidence in the entry is unchanged by its presence.
-MARKER_PREFIX = "<!-- trellis-session:"
+MARKER_PREFIX = "<!-- heap-session:"
+OLD_MARKER_PREFIX = "<!-- trellis-session:"
 # Bumped when the fingerprint inputs change. Untagged markers are v1, whose
 # fingerprint mixed in the calendar date; see compute_record_fingerprint.
 MARKER_VERSION = 2
@@ -521,7 +522,7 @@ def render_marker(fingerprint: str) -> str:
 
 def render_legacy_marker(fingerprint: str) -> str:
     """The v1 marker form: no version tag. Read, never written."""
-    return f"{MARKER_PREFIX} fp={fingerprint} -->"
+    return f"{OLD_MARKER_PREFIX} fp={fingerprint} -->"
 
 
 # =============================================================================
@@ -765,6 +766,8 @@ def resolve_effective_marker(
     dev_dir: Path,
     payload: dict,
     marker: str,
+    *,
+    check_v1: bool = True,
 ) -> tuple[str, str | None]:
     """The marker this record actually carries, across both schemes.
 
@@ -782,8 +785,10 @@ def resolve_effective_marker(
     record about to be committed, and rewriting its marker mid-repair would
     move it to a state the machine does not model.
     """
-    if find_marker_entries(dev_dir, marker):
-        return marker, None
+    # Both v2 prefixes identify the same generation. Keep the exact spelling
+    # for HEAD checks and reject duplicates even across the namespace change.
+    aliases = {marker, marker.replace(MARKER_PREFIX, OLD_MARKER_PREFIX, 1)}
+    versioned: set[str] = set()
 
     matches: set[str] = set()
     for journal in sorted(dev_dir.glob(f"{FILE_JOURNAL_PREFIX}*.md")):
@@ -794,14 +799,24 @@ def resolve_effective_marker(
         except OSError:
             continue
         for i, line in enumerate(lines):
-            legacy = LEGACY_MARKER_RE.match(line.strip())
+            line = line.strip()
+            if line in aliases:
+                versioned.add(line)
+            if not check_v1 or versioned:
+                continue
+            legacy = LEGACY_MARKER_RE.match(line)
             if not legacy:
                 continue
             date = _entry_date_at(lines, i)
             if date is None:
                 continue
             if compute_legacy_fingerprint(payload, date) == legacy.group(1):
-                matches.add(line.strip())
+                matches.add(line)
+
+    if len(versioned) > 1:
+        return "", "duplicate journal entries carry both Heap and Trellis markers for this record."
+    if versioned:
+        return versioned.pop(), None
 
     if len(matches) > 1:
         return "", (
@@ -1299,6 +1314,10 @@ def add_session(
         marker = render_marker(
             compute_record_fingerprint({**payload, "generation": generation})
         )
+        marker, resolve_error = resolve_effective_marker(dev_dir, payload, marker, check_v1=False)
+        if resolve_error:
+            print(f"Error: {resolve_error}", file=sys.stderr)
+            return 1
         state, matched_file, matched_num, classify_error = classify_record(
             repo_root, dev_dir, index_file, marker
         )

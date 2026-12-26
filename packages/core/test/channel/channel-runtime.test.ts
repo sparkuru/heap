@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +9,7 @@ import {
   interruptWorker,
   listWorkers,
   readChannelEvents,
+  resolveChannelRef,
   requestInterrupt,
   sendMessage,
   spawnWorker,
@@ -71,12 +73,59 @@ describe("readChannelEvents pagination", () => {
     }
   }
 
+  it("only creates private Heap storage on first write", async () => {
+    vi.spyOn(os, "homedir").mockReturnValue(env.tmpDir);
+    delete process.env.TRELLIS_CHANNEL_ROOT;
+    const heap = path.join(env.tmpDir, ".heap");
+    expect(() => resolveChannelRef({ channel: "missing" })).toThrow(/not found/);
+    expect(fs.existsSync(heap)).toBe(false);
+    await seed();
+    const ref = resolveChannelRef({ channel: "c" });
+    expect(ref.dir).toBe(path.join(heap, "channels", ref.project, "c"));
+    if (process.platform !== "win32") {
+      expect(fs.statSync(heap).mode & 0o777).toBe(0o700);
+    }
+    expect(fs.existsSync(path.join(env.tmpDir, ".trellis"))).toBe(false);
+  });
+
+  it("reads flat channels without moving them or changing existing home permissions", async () => {
+    vi.spyOn(os, "homedir").mockReturnValue(env.tmpDir);
+    delete process.env.TRELLIS_CHANNEL_ROOT;
+    const heap = path.join(env.tmpDir, ".heap");
+    fs.mkdirSync(heap, { mode: 0o750 });
+    const mode = fs.statSync(heap).mode;
+    const root = path.join(env.tmpDir, ".trellis", "channels");
+    const flat = path.join(root, "old");
+    fs.mkdirSync(flat, { recursive: true });
+    fs.writeFileSync(path.join(flat, "events.jsonl"), '{"seq":1}\n');
+    expect(await readChannelEvents({ channel: "old" })).toHaveLength(1);
+    expect(fs.readdirSync(root)).toEqual(["old"]);
+    expect(fs.readdirSync(heap)).toEqual([]);
+    fs.mkdirSync(path.join(heap, "channels"));
+    expect(() => resolveChannelRef({ channel: "old" })).toThrow(/not found/);
+    await seed();
+    expect(fs.statSync(heap).mode).toBe(mode);
+    expect(fs.readdirSync(root)).toEqual(["old"]);
+  });
+
   it("finds existing channel history under the default home directory", async () => {
     vi.spyOn(os, "homedir").mockReturnValue(env.tmpDir);
     process.env.TRELLIS_CHANNEL_ROOT = path.join(env.tmpDir, ".trellis", "channels");
     await seed();
     delete process.env.TRELLIS_CHANNEL_ROOT;
     expect(await readChannelEvents({ channel: "c" })).toHaveLength(6);
+  });
+
+  it("selects Heap storage before legacy overrides and syncs the bucket", async () => {
+    const root = path.join(env.tmpDir, "heap-channels");
+    vi.stubEnv("HEAP_CHANNEL_ROOT", root);
+    vi.stubEnv("HEAP_CHANNEL_PROJECT", "primary");
+    process.env.TRELLIS_CHANNEL_PROJECT = "old";
+    await seed();
+    expect(resolveChannelRef({ channel: "c" }).dir).toBe(
+      path.join(root, "primary", "c"),
+    );
+    expect(process.env.TRELLIS_CHANNEL_PROJECT).toBe("primary");
   });
 
   it("returns all events with no pagination options", async () => {

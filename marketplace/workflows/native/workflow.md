@@ -97,7 +97,7 @@ Branch fields record metadata only. For a PR, record distinct source and target 
 
 > Run `python3 ./.heap/scripts/task.py --help` to see the authoritative, up-to-date list.
 
-**Current-task mechanism**: With session identity, `task.py create` sets the per-session pointer unless another unfinished task is already active; in that case it creates the task and keeps the existing pointer. `task.py start` resumes the same task, or requires `--switch` to replace a different unfinished task, then flips `task.json.status` from `planning` to `in_progress`. Only `completed` and `done` are treated as finished; unknown or unreadable status is protected. A missing task directory is stale and does not block activation. State is stored under `.heap/.runtime/sessions/`. Without a context key from hook input, `TRELLIS_CONTEXT_ID`, or a platform-native session environment variable, there is no active pointer; `start` warns and updates status in degraded mode. `task.py finish` deletes the current session file (status unchanged). `task.py archive <task>` writes `status=completed`, moves the directory to `archive/`, and deletes any runtime session files that still point at the archived task.
+**Current-task mechanism**: With session identity, `task.py create` sets the per-session pointer unless another unfinished task is already active; in that case it creates the task and keeps the existing pointer. `task.py start` resumes the same task, or requires `--switch` to replace a different unfinished task, then flips `task.json.status` from `planning` to `in_progress`. Only `completed` and `done` are treated as finished; unknown or unreadable status is protected. A missing task directory is stale and does not block activation. State is stored under `.heap/.runtime/sessions/`. `TRELLIS_CONTEXT_ID` remains a fallback for older sessions when `HEAP_CONTEXT_ID` is unset. Without a context key from hook input, `HEAP_CONTEXT_ID`, or a platform-native session environment variable, there is no active pointer; `start` warns and updates status in degraded mode. `task.py finish` deletes the current session file (status unchanged). `task.py archive <task>` writes `status=completed`, moves the directory to `archive/`, and deletes any runtime session files that still point at the archived task.
 
 **Task-specific workflows**: Save a reusable template with `heap workflow --template <id> --save-as <name>`, or create `.heap/workflows/<name>.md` yourself. `task.py create ... --workflow <name>` copies it to the task's own `workflow.md`; changing the definition later affects only new tasks. An unbound task uses the project default. If the task is known but the shell lacks session identity, add `--task <task-path>` to `get_context.py --mode phase`.
 
@@ -245,7 +245,7 @@ Preserve existing task fields and artifacts. If the correct status cannot be det
 [workflow-state:planning]
 Approved batch only: verify scope and follow **Unattended execution** (`./.heap/bin/heap unattended next`).
 Check `task.py mode` and agree on MODE.md evidence before start.
-Load `trellis-brainstorm`; stay in planning.
+Load `heap-brainstorm`; stay in planning.
 Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; review and verify start approval before `task.py start`.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
 Sub-agent mode: curate `implement.jsonl` and `check.jsonl` as spec/research manifests before start.
@@ -254,16 +254,16 @@ Sub-agent mode: curate `implement.jsonl` and `check.jsonl` as spec/research mani
 <!-- Per-turn breadcrumb: shown throughout Phase 1 when codex.dispatch_mode=inline.
      Codex-only opt-in alternate to [workflow-state:planning]. The main agent
      edits code directly in Phase 2, so jsonl curation is skipped —
-     the inline workflow loads `trellis-before-dev` instead of injecting JSONL
+     the inline workflow loads `heap-before-dev` instead of injecting JSONL
      into a sub-agent. -->
 
 [workflow-state:planning-inline]
 Approved batch only: verify scope and follow **Unattended execution** (`./.heap/bin/heap unattended next`).
 Check `task.py mode` and agree on MODE.md evidence before start.
-Load `trellis-brainstorm`; stay in planning.
+Load `heap-brainstorm`; stay in planning.
 Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; review and verify start approval before `task.py start`.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
-Inline mode: skip jsonl curation; Phase 2 reads artifacts/specs via `trellis-before-dev`.
+Inline mode: skip jsonl curation; Phase 2 reads artifacts/specs via `heap-before-dev`.
 [/workflow-state:planning-inline]
 
 [workflow-state:in_progress-mode]
@@ -287,9 +287,9 @@ Sub-agent dispatch protocol applies to all built-in sub-agent platforms: every d
 [workflow-state:in_progress]
 Approved batch only: verify scope and follow **Unattended execution** (`./.heap/bin/heap unattended next`).
 Check `task.py mode` first. For non-development work follow Task modes and MODE.md instead of the development flow below.
-Tools: `trellis-implement` / `trellis-research` are sub-agent types only (Task/Agent tool, NOT Skill; there is no skill by these names). `trellis-update-spec` is a skill. `trellis-check` exists as both; prefer the Agent form when verifying after code changes.
-Flow: `trellis-implement` -> `trellis-check` -> `trellis-update-spec` -> commit (Phase 3.4) -> `/trellis:finish-work`.
-Main-session default: dispatch implement/check sub-agents. Sub-agent self-exemption: if already running as `trellis-implement`, do NOT spawn another `trellis-implement` or `trellis-check`; if already running as `trellis-check`, do NOT spawn another `trellis-check` or `trellis-implement`. Dispatch is main session only.
+Tools: `heap-implement` / `heap-research` are sub-agent types only (Task/Agent tool, NOT Skill; there is no skill by these names). `heap-update-spec` is a skill. `heap-check` exists as both; prefer the Agent form when verifying after code changes.
+Flow: `heap-implement` -> `heap-check` -> `heap-update-spec` -> commit (Phase 3.4) -> `/heap:finish-work`.
+Main-session default: dispatch implement/check sub-agents. Sub-agent self-exemption: if already running as `heap-implement`, do NOT spawn another `heap-implement` or `heap-check`; if already running as `heap-check`, do NOT spawn another `heap-check` or `heap-implement`. Dispatch is main session only.
 Dispatch prompt starts with `Active task: <task path from task.py current>`. Read context: jsonl entries -> `prd.md` -> `design.md if present` -> `implement.md if present`.
 Use `task.py testing` before implementation, review and finish. Reuse valid evidence. Record skips with reasons and preserve failures.
 [/workflow-state:in_progress]
@@ -302,7 +302,7 @@ Use `task.py testing` before implementation, review and finish. Reuse valid evid
 [workflow-state:in_progress-inline]
 Approved batch only: verify scope and follow **Unattended execution** (`./.heap/bin/heap unattended next`).
 Check `task.py mode` first. For non-development work follow Task modes and MODE.md instead of the development flow below.
-Flow: `trellis-before-dev` -> edit -> `trellis-check` -> validation -> `trellis-update-spec` -> commit (Phase 3.4) -> `/trellis:finish-work`.
+Flow: `heap-before-dev` -> edit -> `heap-check` -> validation -> `heap-update-spec` -> commit (Phase 3.4) -> `/heap:finish-work`.
 Do not dispatch implement/check sub-agents in inline mode.
 Read context: `prd.md` -> `design.md if present` -> `implement.md if present`, plus relevant spec/research loaded by skills.
 Use `task.py testing` before implementation, review and finish. Reuse valid evidence. Record skips with reasons and preserve failures.
@@ -326,7 +326,7 @@ Use `task.py testing` before implementation, review and finish. Reuse valid evid
 
 [workflow-state:completed]
 Approved batch only: verify scope and follow **Unattended execution** (`./.heap/bin/heap unattended next`).
-Check actual commits and wrap-up permission before running `/trellis:finish-work`; if dirty, return to Phase 3.4 first.
+Check actual commits and wrap-up permission before running `/heap:finish-work`; if dirty, return to Phase 3.4 first.
 [/workflow-state:completed]
 
 ### Rules
@@ -367,17 +367,17 @@ For non-development tasks follow Task modes first. When a user request matches o
 
 [Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
 
-- Planning or unclear requirements -> `trellis-brainstorm`.
-- `in_progress` implementation/check -> dispatch `trellis-implement` / `trellis-check`.
-- Repeated debugging -> `trellis-break-loop`; spec updates -> `trellis-update-spec`.
+- Planning or unclear requirements -> `heap-brainstorm`.
+- `in_progress` implementation/check -> dispatch `heap-implement` / `heap-check`.
+- Repeated debugging -> `heap-break-loop`; spec updates -> `heap-update-spec`.
 
 [/Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
 
 [codex-inline, DeepSeek Harness]
 
-- Planning or unclear requirements -> `trellis-brainstorm`.
-- Before editing -> `trellis-before-dev`; after editing -> `trellis-check`.
-- Repeated debugging -> `trellis-break-loop`; spec updates -> `trellis-update-spec`.
+- Planning or unclear requirements -> `heap-brainstorm`.
+- Before editing -> `heap-before-dev`; after editing -> `heap-check`.
+- Repeated debugging -> `heap-break-loop`; spec updates -> `heap-update-spec`.
 
 [/codex-inline, DeepSeek Harness]
 
@@ -422,7 +422,7 @@ Skip when `python3 ./.heap/scripts/task.py current --source` already points to a
 
 #### 1.1 Requirement exploration `[required · repeatable]`
 
-Load the `trellis-brainstorm` skill and explore requirements interactively with the user per the skill's guidance.
+Load the `heap-brainstorm` skill and explore requirements interactively with the user per the skill's guidance.
 
 The brainstorm skill will guide you to:
 - Ask one question at a time
@@ -450,7 +450,7 @@ Research can happen at any time during requirement exploration. It isn't limited
 
 Spawn the research sub-agent:
 
-- **Agent type**: `trellis-research`
+- **Agent type**: `heap-research`
 - **Task description**: Research <specific question>
 - **Key requirement**: Research output MUST be persisted to `{TASK_DIR}/research/`
 
@@ -524,7 +524,7 @@ Skip this step only when both files already have real curated entries.
 
 [codex-inline, DeepSeek Harness]
 
-Skip this step. Context is loaded directly by the `trellis-before-dev` skill in Phase 2.
+Skip this step. Context is loaded directly by the `heap-before-dev` skill in Phase 2.
 
 [/codex-inline, DeepSeek Harness]
 
@@ -542,7 +542,7 @@ For lightweight tasks, `prd.md` can be enough. For complex tasks, `prd.md`, `des
 
 After this command succeeds, the breadcrumb auto-switches to `[workflow-state:in_progress]`, and the rest of Phase 2 / 3 follows.
 
-If `task.py start` errors with a session-identity message (no context key from hook input, `TRELLIS_CONTEXT_ID`, or platform-native session env), follow the hint in the error to set up session identity, then retry.
+If `task.py start` errors with a session-identity message (no context key from hook input, `HEAP_CONTEXT_ID`, or platform-native session env), follow the hint in the error to set up session identity, then retry.
 
 #### 1.5 Completion criteria
 
@@ -575,9 +575,9 @@ Read **Testing policy** in this workflow and run `python3 .heap/scripts/task.py 
 
 Spawn the implement sub-agent:
 
-- **Agent type**: `trellis-implement`
+- **Agent type**: `heap-implement`
 - **Task description**: Implement the reviewed task artifacts, consulting materials under `{TASK_DIR}/research/`; finish by running project lint and type-check
-- **Dispatch prompt guard**: The prompt MUST start with `Active task: <task path>`, then tell the spawned agent it is already the `trellis-implement` sub-agent and must implement directly, not spawn another `trellis-implement` / `trellis-check`.
+- **Dispatch prompt guard**: The prompt MUST start with `Active task: <task path>`, then tell the spawned agent it is already the `heap-implement` sub-agent and must implement directly, not spawn another `heap-implement` / `heap-check`.
 
 The platform hook/plugin auto-handles:
 - Reads `implement.jsonl` and injects referenced spec/research files into the agent prompt
@@ -590,9 +590,9 @@ The platform hook/plugin auto-handles:
 
 Spawn the implement sub-agent:
 
-- **Agent type**: `trellis-implement`
+- **Agent type**: `heap-implement`
 - **Task description**: Implement the reviewed task artifacts, consulting materials under `{TASK_DIR}/research/`; finish by running project lint and type-check
-- **Dispatch prompt guard**: The prompt MUST start with `Active task: <task path>`, then explicitly say the spawned agent is already `trellis-implement` and must implement directly without spawning another `trellis-implement` / `trellis-check`.
+- **Dispatch prompt guard**: The prompt MUST start with `Active task: <task path>`, then explicitly say the spawned agent is already `heap-implement` and must implement directly without spawning another `heap-implement` / `heap-check`.
 
 The pull-based sub-agent definition auto-handles the context load requirement:
 - Resolves the active task with `task.py current --source`, then reads `prd.md`, `design.md` if present, and `implement.md` if present
@@ -603,7 +603,7 @@ The pull-based sub-agent definition auto-handles the context load requirement:
 
 [codex-inline, DeepSeek Harness]
 
-1. Load the `trellis-before-dev` skill to read project guidelines
+1. Load the `heap-before-dev` skill to read project guidelines
 2. Read `{TASK_DIR}/prd.md`, then `design.md` if present, then `implement.md` if present
 3. Consult materials under `{TASK_DIR}/research/`
 4. Implement the code per reviewed artifacts
@@ -619,9 +619,9 @@ Read **Testing policy** in this workflow and run `python3 .heap/scripts/task.py 
 
 Spawn the check sub-agent:
 
-- **Agent type**: `trellis-check`
+- **Agent type**: `heap-check`
 - **Task description**: Review all code changes against specs and task artifacts; fix any findings directly; ensure lint and type-check pass
-- **Dispatch prompt guard**: The prompt MUST start with `Active task: <task path>`, then tell the spawned agent it is already the `trellis-check` sub-agent and must review/fix directly, not spawn another `trellis-check` / `trellis-implement`.
+- **Dispatch prompt guard**: The prompt MUST start with `Active task: <task path>`, then tell the spawned agent it is already the `heap-check` sub-agent and must review/fix directly, not spawn another `heap-check` / `heap-implement`.
 
 The check agent's job:
 - Review code changes against specs
@@ -633,7 +633,7 @@ The check agent's job:
 
 [codex-inline, DeepSeek Harness]
 
-Load the `trellis-check` skill and verify the code per its guidance:
+Load the `heap-check` skill and verify the code per its guidance:
 - Spec compliance
 - lint / type-check / tests per policy
 - Cross-layer consistency (when changes span layers)
@@ -658,7 +658,7 @@ Goal: ensure code quality, capture lessons, record the work.
 
 #### 3.2 Debug retrospective `[on demand]`
 
-If this task involved repeated debugging (the same issue was fixed multiple times), load the `trellis-break-loop` skill to:
+If this task involved repeated debugging (the same issue was fixed multiple times), load the `heap-break-loop` skill to:
 - Classify the root cause
 - Explain why earlier fixes failed
 - Propose prevention
@@ -667,7 +667,7 @@ The goal is to capture debugging lessons so the same class of issue doesn't recu
 
 #### 3.3 Spec update `[required · once]`
 
-Load the `trellis-update-spec` skill and review whether this task produced new knowledge worth recording:
+Load the `heap-update-spec` skill and review whether this task produced new knowledge worth recording:
 - Newly discovered patterns or conventions
 - Pitfalls you hit
 - New technical decisions
@@ -682,7 +682,7 @@ Read **Testing policy** in this workflow and run `python3 .heap/scripts/task.py 
 
 In an unattended batch, require explicit local `commit` authority and a successful claim. Without it leave work unstaged, report the gap and continue independent work. Check ownership of every change and the existing index. Block on overlap or unrelated staged content. Use the plan below internally when already covered, without another prompt. Never broaden the file list or assume bookkeeping permission.
 
-In interactive work the AI drives a batched commit of this task's code changes so `/finish-work` can run cleanly afterwards. Goal: produce work commits FIRST, then bookkeeping (archive + journal) commits land after — never interleaved.
+In interactive work the AI drives a batched commit of this task's code changes so `/heap:finish-work` can run cleanly afterwards. Goal: produce work commits FIRST, then bookkeeping (archive + journal) commits land after — never interleaved.
 
 **Step-by-step**:
 
@@ -736,7 +736,7 @@ In a batch verify actual results and record evidence before moving on. Require s
 
 For interactive work only if `.heap/fork/` exists, proactively catch up any missed or manual commits using **Fork Mode → Capture** before handoff. Report any gap for catch-up.
 
-In interactive work, remind the user they can run `/finish-work` to wrap up (archive the task, record the session).
+In interactive work, remind the user they can run `/heap:finish-work` to wrap up (archive the task, record the session).
 
 ---
 
@@ -825,7 +825,7 @@ This section is for developers who want to modify the Heap workflow itself. All 
 Edit the corresponding step's walkthrough body in the Phase 1 / 2 / 3 sections above. Critical invariants:
 - No active task must triage first and ask for task-creation consent before creating a Heap task.
 - Planning must distinguish lightweight PRD-only tasks from complex tasks that require `prd.md`, `design.md`, and `implement.md` before start.
-- Every required execution path must keep the Phase 3.4 commit reminder reachable before `/trellis:finish-work`.
+- Every required execution path must keep the Phase 3.4 commit reminder reachable before `/heap:finish-work`.
 
 All tag blocks live in the `## Phase Index` section above, immediately after each phase summary:
 
@@ -872,7 +872,7 @@ Supported events: `after_create / after_start / after_finish / after_archive`. N
 
 Hook commands run through a shell from the repository root, inherit the caller's full environment, and receive the absolute task JSON path in `TASK_JSON_PATH` (the archived path for `after_archive`). They run without a trust prompt or approval. Treat `.heap/config.yaml` and any scripts referenced by its hooks as executable code and review them before running lifecycle commands. The hook timeout limits waiting; it does not isolate the command.
 
-`TRELLIS_HOOKS=0` and `TRELLIS_DISABLE_HOOKS=1` disable supported platform context-injection hooks; they do not disable the lifecycle hooks configured here.
+`HEAP_HOOKS=0` and `HEAP_DISABLE_HOOKS=1` disable supported platform context-injection hooks; they do not disable the lifecycle hooks configured here.
 
 ### Full contract
 

@@ -229,7 +229,7 @@ try:
         base = p.business_root / ".heap"
         p = Identity("shared", knowledge_root=base, state_root=base / ".runtime")
     key = None
-    if os.getenv("TRELLIS_CONTEXT_ID", "").strip():
+    if os.getenv("HEAP_CONTEXT_ID", "").strip() or os.getenv("TRELLIS_CONTEXT_ID", "").strip():
         key = resolve_context_key()
     else:
         for host, env in (("dsh","DSH_SESSION_ID"), ("claude","CLAUDE_CODE_SESSION_ID"),
@@ -256,6 +256,7 @@ function systemTool(tool: "python3" | "git", args: string[]): string {
     "CODEX_HOME",
     "CLAUDE_CONFIG_DIR",
     "XDG_CONFIG_HOME",
+    "HEAP_CONTEXT_ID",
     "TRELLIS_CONTEXT_ID",
     "DSH_SESSION_ID",
     "CLAUDE_CODE_SESSION_ID",

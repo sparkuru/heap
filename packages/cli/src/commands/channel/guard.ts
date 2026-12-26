@@ -42,10 +42,10 @@ export const DEFAULT_IDLE_TTL_MS = 5 * 60 * 1000;
 export const DEFAULT_MAX_LIVE_WORKERS = 6;
 
 /** Env var override for the idle-cleanup TTL. */
-export const ENV_IDLE_TIMEOUT = "TRELLIS_CHANNEL_WORKER_IDLE_TIMEOUT";
+export const ENV_IDLE_TIMEOUT = "HEAP_CHANNEL_WORKER_IDLE_TIMEOUT";
 
 /** Env var override for the live-worker budget. */
-export const ENV_MAX_LIVE_WORKERS = "TRELLIS_CHANNEL_MAX_LIVE_WORKERS";
+export const ENV_MAX_LIVE_WORKERS = "HEAP_CHANNEL_MAX_LIVE_WORKERS";
 
 export interface WorkerGuardConfig {
   /** Idle-cleanup TTL in ms. `0` disables idle cleanup for new spawns. */
@@ -78,16 +78,22 @@ export function resolveWorkerGuardConfig(
   const cwd = opts.cwd ?? process.cwd();
   const env = opts.env ?? process.env;
   const fromConfig = loadWorkerGuardConfig(cwd);
+  const idleKey = env[ENV_IDLE_TIMEOUT]
+    ? ENV_IDLE_TIMEOUT
+    : "TRELLIS_CHANNEL_WORKER_IDLE_TIMEOUT";
+  const maxKey = env[ENV_MAX_LIVE_WORKERS]
+    ? ENV_MAX_LIVE_WORKERS
+    : "TRELLIS_CHANNEL_MAX_LIVE_WORKERS";
 
   const idleTimeoutMs = pickNonNegativeMs(
     opts.flagIdleTimeoutMs,
-    parseEnvDuration(env[ENV_IDLE_TIMEOUT], ENV_IDLE_TIMEOUT),
+    parseEnvDuration(env[idleKey], idleKey),
     fromConfig?.idleTimeoutMs,
     DEFAULT_IDLE_TTL_MS,
   );
   const maxLiveWorkers = pickNonNegativeInt(
     opts.flagMaxLiveWorkers,
-    parseEnvInt(env[ENV_MAX_LIVE_WORKERS], ENV_MAX_LIVE_WORKERS),
+    parseEnvInt(env[maxKey], maxKey),
     fromConfig?.maxLiveWorkers,
     DEFAULT_MAX_LIVE_WORKERS,
   );
@@ -653,5 +659,5 @@ export function formatBudgetOverflowError(args: {
  * (otherwise the project dir may not yet exist on first spawn).
  */
 export function ensureRootExists(): void {
-  fs.mkdirSync(channelRoot(), { recursive: true });
+  fs.mkdirSync(channelRoot(), { recursive: true, mode: 0o700 });
 }

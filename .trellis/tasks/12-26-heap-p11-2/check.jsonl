@@ -1,0 +1,13 @@
+{"file":".trellis/spec/cli/backend/platform-integration.md","reason":"P11.1 初始化、隔离与回归"}
+{"file":".trellis/spec/cli/backend/filesystem-safety.md","reason":"P11.1 初始化、隔离与回归"}
+{"file":".trellis/spec/cli/backend/script-conventions.md","reason":"P11.1 初始化、隔离与回归"}
+{"file":".trellis/spec/cli/backend/error-handling.md","reason":"P11.1 初始化、隔离与回归"}
+{"file":".trellis/spec/cli/backend/logging-guidelines.md","reason":"P11.1 初始化、隔离与回归"}
+{"file":".trellis/spec/cli/backend/release-process.md","reason":"P11.1 初始化、隔离与回归"}
+{"file":".trellis/spec/cli/unit-test/conventions.md","reason":"P11.1 初始化、隔离与回归"}
+{"file":".trellis/spec/cli/unit-test/mock-strategies.md","reason":"P11.1 初始化、隔离与回归"}
+{"file":".trellis/spec/cli/unit-test/integration-patterns.md","reason":"P11.1 初始化、隔离与回归"}
+{"file":".trellis/spec/cli/backend/migrations.md","reason":"P11.2 namespace compatibility"}
+{"file":".trellis/spec/cli/backend/uninstall-scrubbers.md","reason":"P11.2 namespace compatibility"}
+{"file":".trellis/spec/cli/backend/commands-migrate.md","reason":"P11.2 namespace compatibility"}
+{"file":".trellis/spec/cli/backend/configurator-shared.md","reason":"P11.2 namespace compatibility"}

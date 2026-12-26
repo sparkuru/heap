@@ -13,7 +13,7 @@
     ],
     "SubagentStart": [
       {
-        "matcher": "^(?:trellis-implement|trellis-check|trellis-research)$",
+        "matcher": "^(?:heap-implement|heap-check|heap-research)$",
         "hooks": [
           {
             "type": "command",

@@ -104,9 +104,9 @@ This notice is one-shot: do not repeat it after the first visible assistant repl
 
 
 def should_skip_injection() -> bool:
-    if os.environ.get("TRELLIS_HOOKS") == "0":
+    if os.getenv("HEAP_HOOKS", os.getenv("TRELLIS_HOOKS")) == "0":
         return True
-    if os.environ.get("TRELLIS_DISABLE_HOOKS") == "1":
+    if os.getenv("HEAP_DISABLE_HOOKS", os.getenv("TRELLIS_DISABLE_HOOKS")) == "1":
         return True
     return os.environ.get("CODEX_NON_INTERACTIVE") == "1"
 
@@ -181,7 +181,7 @@ def run_script(script_path: Path, context_key: str | None = None) -> str:
         env = os.environ.copy()
         env["PYTHONIOENCODING"] = "utf-8"
         if context_key:
-            env["TRELLIS_CONTEXT_ID"] = context_key
+            env["HEAP_CONTEXT_ID"] = context_key
         cmd = [sys.executable, "-W", "ignore", str(script_path)]
         result = subprocess.run(
             cmd,
@@ -274,7 +274,7 @@ def _get_task_status(trellis_dir: Path, hook_input: dict) -> str:
     if not has_prd:
         return (
             f"Status: PLANNING\nTask: {task_title}\nPresent: {present_line}\n"
-            "Next: Load trellis-brainstorm and write prd.md. Stay in planning."
+            "Next: Load heap-brainstorm and write prd.md. Stay in planning."
         )
 
     if task_status == "planning":
@@ -504,7 +504,7 @@ heap compact SessionStart context. Use it to orient the session; load details on
     output.write(_build_compact_current_state(trellis_dir, hook_input, spec_index_paths))
     output.write("\n</current-state>\n\n")
 
-    output.write("<trellis-workflow>\n")
+    output.write("<heap-workflow>\n")
     try:
         from common.task_workflow import resolve_workflow_path  # type: ignore[import-not-found]
 
@@ -513,7 +513,7 @@ heap compact SessionStart context. Use it to orient the session; load details on
         output.write(_build_workflow_toc(workflow_path, display_path))
     except (ImportError, OSError, ValueError) as exc:
         output.write(f"Cannot load task workflow: {exc}")
-    output.write("\n</trellis-workflow>\n\n")
+    output.write("\n</heap-workflow>\n\n")
 
     output.write("<guidelines>\n")
     output.write(

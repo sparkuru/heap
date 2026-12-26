@@ -1,6 +1,6 @@
 # Local Heap Architecture Overview
 
-`trellis-meta` is for user projects that have already run `heap init`. The user's machine usually has only the local `heap` command plus the Heap files generated inside the project; it may not have the Heap CLI source code.
+`heap-meta` is for user projects that have already run `heap init`. The user's machine usually has only the local `heap` command plus the Heap files generated inside the project; it may not have the Heap CLI source code.
 
 Therefore, when an AI uses this skill, the default customization target is local files inside the user project:
 
@@ -38,7 +38,7 @@ All three layers live inside the user project, so an AI can read and modify them
 1. **Find the local source of truth first**: Do not edit from memory. Read `.heap/workflow.md`, `.heap/config.yaml`, the relevant platform directory, and related task files first.
 2. **Edit the user project, not the npm package cache**: Modify generated files inside the project, not `node_modules` or the global npm install directory.
 3. **Keep platform files aligned with `.heap/`**: If workflow routing changes, also check whether platform skills or commands still describe the same flow.
-4. **Put project-specific rules in `.heap/spec/` or a local skill**: Do not put team conventions into `trellis-meta`.
+4. **Put project-specific rules in `.heap/spec/` or a local skill**: Do not put team conventions into `heap-meta`.
 5. **Preserve user changes**: If a file was already modified locally, work from the current content instead of overwriting it with a default template.
 
 ## How To Use This Directory

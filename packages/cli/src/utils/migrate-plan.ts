@@ -16,7 +16,12 @@ import {
   workflowMdTemplate,
   configYamlTemplate,
 } from "../templates/trellis/index.js";
-import { TRELLIS_BLOCK_START, TRELLIS_BLOCK_END } from "./managed-paths.js";
+import {
+  HEAP_BLOCK_START,
+  HEAP_BLOCK_END,
+  TRELLIS_BLOCK_START,
+  TRELLIS_BLOCK_END,
+} from "./managed-paths.js";
 import { computeHash, isValidPackageSpecRoot } from "./template-hash.js";
 
 export const receipt = ".trellis/.template-hashes.json";
@@ -30,6 +35,8 @@ const p11Scripts = new Set([
   ".trellis/scripts/common/private_convert.py",
   ".trellis/scripts/common/private_history.py",
   ".trellis/scripts/common/private_history_git.py",
+  ".trellis/scripts/common/private_init_plan.py",
+  ".trellis/scripts/common/private_init_transaction.py",
   ".trellis/scripts/common/private_runtime.py",
   ".trellis/scripts/common/project_identity.py",
   ".trellis/scripts/common/shell_integration.py",
@@ -46,7 +53,7 @@ export function runtimeAddition(name: string): boolean {
   );
 }
 const blocks = new Map([
-  ["AGENTS.md", [TRELLIS_BLOCK_START, TRELLIS_BLOCK_END]],
+  ["AGENTS.md", [HEAP_BLOCK_START, HEAP_BLOCK_END]],
   [
     COPILOT_INSTRUCTIONS_PATH,
     [COPILOT_INSTRUCTIONS_BLOCK_START, COPILOT_INSTRUCTIONS_BLOCK_END],
@@ -227,6 +234,8 @@ export function planMigration(
     throw new Error("Mixed roots in " + receipt);
   const changes = new Map<string, string>();
   const { files: templates, owners } = templateCatalog();
+  // Renamed host assets stay at their original paths and retain their
+  // baselines for the separate, conflict-aware platform upgrade.
   // The reader also snapshots external files. Read each receipted path once.
   const platformFiles = new Map<string, string | undefined>();
   const present = new Set<AITool>();
@@ -279,7 +288,20 @@ export function planMigration(
     } else if (!hashes[name]) {
       throw new Error("Untracked script " + name);
     } else if (markers) {
-      const [a, b] = block(old, markers[0], markers[1], name);
+      // Explicit migration accepts original Trellis input, including Copilot
+      // guidance. Never select one namespace from a mixed document.
+      const legacy =
+        name === "AGENTS.md"
+          ? [TRELLIS_BLOCK_START, TRELLIS_BLOCK_END]
+          : [
+              "<!-- TRELLIS:COPILOT-GUIDANCE:START -->",
+              "<!-- TRELLIS:COPILOT-GUIDANCE:END -->",
+            ];
+      const hasLegacy = legacy.some((marker) => old.includes(marker));
+      if (hasLegacy && markers.some((marker) => old.includes(marker)))
+        throw new Error("Ambiguous managed block in " + name);
+      const input = hasLegacy ? legacy : markers;
+      const [a, b] = block(old, input[0], input[1], name);
       const [x, y] = block(next, markers[0], markers[1], name);
       if (
         computeHash(old) !== hashes[name] &&

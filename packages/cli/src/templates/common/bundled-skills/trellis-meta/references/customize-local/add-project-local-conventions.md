@@ -1,6 +1,6 @@
 # Add Project-Local Conventions
 
-Often the user does not need to change Heap mechanics; they need local AI to understand their team's conventions. In that case, prefer `.heap/spec/` or a project-local skill instead of editing `trellis-meta`.
+Often the user does not need to change Heap mechanics; they need local AI to understand their team's conventions. In that case, prefer `.heap/spec/` or a project-local skill instead of editing `heap-meta`.
 
 ## Where To Put Things
 
@@ -17,7 +17,7 @@ Often the user does not need to change Heap mechanics; they need local AI to und
 If the user wants AI to know "how this project customizes Heap," create a local skill:
 
 ```text
-.claude/skills/trellis-local/
+.claude/skills/heap-local/
 └── SKILL.md
 ```
 
@@ -25,7 +25,7 @@ Example:
 
 ```md
 ---
-name: trellis-local
+name: heap-local
 description: "Project-local Heap customizations for this repository. Use when changing this project's Heap workflow, hooks, local agents, or team-specific conventions."
 ---
 
@@ -71,13 +71,13 @@ python3 ./.heap/scripts/task.py add-context <task> implement ".heap/spec/backend
 python3 ./.heap/scripts/task.py add-context <task> check ".heap/spec/backend/error-handling.md" "Review error handling"
 ```
 
-## Do Not Store Project-Private Rules In `trellis-meta`
+## Do Not Store Project-Private Rules In `heap-meta`
 
-`trellis-meta` is a public skill for understanding Heap architecture and local customization entry points. Put project-private content in:
+`heap-meta` is a public skill for understanding Heap architecture and local customization entry points. Put project-private content in:
 
 - `.heap/spec/`
 - a project-local skill
 - the current task
 - workspace journal
 
-This prevents future updates to Heap's built-in `trellis-meta` from overwriting the team's own conventions.
+This prevents future updates to Heap's built-in `heap-meta` from overwriting the team's own conventions.

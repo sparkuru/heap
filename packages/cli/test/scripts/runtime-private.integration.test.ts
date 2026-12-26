@@ -14,6 +14,7 @@ beforeEach(() => {
   fs.mkdirSync(cwd);
   vi.stubEnv("HOME", tmp);
   vi.stubEnv("USERPROFILE", tmp);
+  vi.stubEnv("HEAP_CONTEXT_ID", undefined);
   vi.stubEnv("TRELLIS_CONTEXT_ID", undefined);
   vi.stubEnv("DSH_SESSION_ID", undefined);
   vi.stubEnv("CLAUDE_CODE_SESSION_ID", undefined);
@@ -183,6 +184,10 @@ it("isolates lossy private overrides and preserves native bindings", async () =>
   expect(current("dev_1")).toBeNull();
   expect(current("dev/1")).toBeNull();
   expect(current("dev:1")?.title).toBe("isolated");
+  vi.stubEnv("HEAP_CONTEXT_ID", "dev:1");
+  expect(current("dev_1")?.title).toBe("isolated");
+  vi.stubEnv("HEAP_CONTEXT_ID", "  ");
+  expect(current("dev_1")).toBeNull();
   start("dev_1");
   expect(current("dev/1")).toBeNull();
   expect(current(" dev_1 ")).toBeNull();
@@ -197,6 +202,7 @@ it("isolates lossy private overrides and preserves native bindings", async () =>
   expect(current("")?.title).toBe("isolated");
   expect(current("  ")?.title).toBe("isolated");
   start("opencode_ses_123");
+  vi.stubEnv("HEAP_CONTEXT_ID", undefined);
   vi.stubEnv("TRELLIS_CONTEXT_ID", undefined);
   expect(
     JSON.parse(

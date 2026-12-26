@@ -9,7 +9,7 @@ Heap bundles integrations for six AI tools. A project's platform directories dep
 | GitHub Copilot | `--copilot` | `.github/` | `.github/skills/` | `.github/agents/` | `.github/copilot/hooks/` and prompts |
 | OpenCode | `--opencode` | `.opencode/` | `.opencode/skills/` | `.opencode/agents/` | `.opencode/plugins/` |
 | DeepSeek Harness | `--dsh` | `.dsh/` | `.agents/skills/` and `.dsh/skills/` | None; workflow skills run inline | Pull-based |
-| Oh My Pi | `--omp` | `.omp/` | `.omp/skills/` | `.omp/agents/` | `.omp/extensions/trellis/` |
+| Oh My Pi | `--omp` | `.omp/` | `.omp/skills/` | `.omp/agents/` | `.omp/extensions/heap/` |
 
 Claude Code, Codex, GitHub Copilot, OpenCode, and Oh My Pi have Heap sub-agent definitions. DeepSeek Harness uses workflow skills without separate agent files. Codex and DeepSeek Harness write the shared `.agents/skills/` layer; other tools may read it according to their own configuration.
 

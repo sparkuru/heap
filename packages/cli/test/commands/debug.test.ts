@@ -12,6 +12,8 @@ beforeEach(() => {
   dir = path.join(home, ".heap/debug");
   vi.stubEnv("HOME", home);
   vi.stubEnv("HEAP_DEBUG", "1");
+  vi.stubEnv("HEAP_CONTEXT_ID", undefined);
+  vi.stubEnv("TRELLIS_CONTEXT_ID", undefined);
   vi.stubEnv("DSH_SESSION_ID", undefined);
   vi.stubEnv("CLAUDE_CODE_SESSION_ID", undefined);
   vi.stubEnv("CODEX_THREAD_ID", "sensitive");
@@ -135,6 +137,12 @@ it.skipIf(!fs.existsSync("/usr/bin/python3"))(
       binding: "bound",
       integrations: { codex: "absent" },
     });
+    vi.stubEnv("TRELLIS_CONTEXT_ID", "missing");
+    expect(report().binding).toBe("unbound");
+    vi.stubEnv("HEAP_CONTEXT_ID", "codex_sensitive");
+    expect(report().binding).toBe("bound");
+    vi.stubEnv("HEAP_CONTEXT_ID", "  ");
+    expect(report().binding).toBe("unbound");
     expect(fs.existsSync("executed")).toBe(false);
     process.chdir(heap);
     expect(report().location).toBe("subdirectory");

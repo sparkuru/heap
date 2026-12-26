@@ -14,6 +14,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { installedTemplateName } from "../template-utils.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -47,7 +48,7 @@ export interface CommonBundledSkillFile {
 }
 
 export interface CommonBundledSkill {
-  /** Skill directory name, e.g. "trellis-meta" */
+  /** Skill directory name, e.g. "heap-meta" */
   name: string;
   /** Files that must be written under the skill directory */
   files: CommonBundledSkillFile[];
@@ -127,7 +128,7 @@ function listBundledSkillFiles(skillDir: string): CommonBundledSkillFile[] {
  */
 export function getBundledSkillTemplates(): CommonBundledSkill[] {
   cachedBundledSkills ??= listDirectories("bundled-skills").map((name) => ({
-    name,
+    name: installedTemplateName(name),
     files: listBundledSkillFiles(name),
   }));
   return cachedBundledSkills;

@@ -168,7 +168,7 @@ export async function writeSidecar(
   sidecarPath: string,
   seq: number,
 ): Promise<void> {
-  await fsp.mkdir(path.dirname(sidecarPath), { recursive: true });
+  await fsp.mkdir(path.dirname(sidecarPath), { recursive: true, mode: 0o700 });
   const tmp = `${sidecarPath}.tmp.${process.pid}.${Date.now()}`;
   await fsp.writeFile(tmp, `${seq}\n`, "utf-8");
   await fsp.rename(tmp, sidecarPath);

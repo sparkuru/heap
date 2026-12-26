@@ -1,6 +1,6 @@
 # `heap update` Command
 
-How `heap update` upgrades a user project's bundled Trellis assets (Python scripts, workflow.md, AGENTS.md, platform configs) from the version recorded in `.heap/.version` to the version of the installed CLI.
+How `heap update` upgrades a user project's bundled Heap assets (Python scripts, workflow.md, AGENTS.md, platform configs) from the version recorded in `.heap/.version` to the version of the installed CLI.
 
 This spec covers the command pipeline, flags, interactive surface, and the subsystems update orchestrates. Manifest mechanics — schema fields, migration types, hash gating semantics — live in `migrations.md`. This document references that one rather than restating it.
 
@@ -450,3 +450,11 @@ What you should test when extending update:
 | Block-merge change to `workflow.md` / `AGENTS.md` | At least one test asserting both "user prose preserved" and "managed block updated" |
 
 When a test reaches into `getAllMigrations()` or `getMigrationsForVersion`, it's exercising the boundary with `migrations/index.ts` — keep those assertions narrow (e.g., "this manifest's safe-file-delete fires") so they don't break every time the manifest list grows.
+
+## P11.2 same-version namespace upgrade
+
+Use the shared platform path mapping for detection and update even when .heap/.version equals the installed version. Only derive old names from known collector outputs. Preserve modified and unowned sources, ambiguous shared skills, disabled paths and destination collisions. Verify the old file against its receipt and backup and verify the replacement before cleanup. Preserve an old OpenCode dependency if a retained consumer still imports it. Never remove an entire skill directory with user additions.
+
+Use the managed span helper for AGENTS.md and Copilot guidance. Recognize older Heap output by its known block digest, preserve foreign Trellis spans, reject ambiguous spans and avoid duplicate guidance. Explicit migration is a separate reversible operation. Review rollback requirements before updating migrated platform assets.
+
+Verify both the first update and a second invocation using the original P11.1 artifacts. Recheck heap platforms against old-only receipts, fresh output and upgraded directories.

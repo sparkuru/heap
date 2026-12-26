@@ -24,8 +24,8 @@ Each phase contains numbered steps, such as `1.3 Configure context`. These numbe
 
 `workflow.md` separates routing by platform capability:
 
-- Platforms with sub-agent support: dispatch `trellis-implement` by default for implementation and `trellis-check` for checking.
-- Platforms without sub-agent support: the main session reads skills such as `trellis-before-dev`, then executes directly.
+- Platforms with sub-agent support: dispatch `heap-implement` by default for implementation and `heap-check` for checking.
+- Platforms without sub-agent support: the main session reads skills such as `heap-before-dev`, then executes directly.
 
 When changing local AI behavior, update the routing descriptions in `workflow.md` first, then check whether the corresponding platform skill, command, or agent files need to stay in sync.
 
@@ -59,7 +59,7 @@ Common changes:
 | Add a phase | Update the Phase Index, phase body, routing, and state blocks. |
 | Change task creation policy | Update the `no_task` state block and Phase 1 description. |
 | Change the default implementation/check path | Update Phase 2 and skill routing. |
-| Change the wrap-up flow | Update Phase 3 and `finish-work` related descriptions. Note the current split: Phase 3.4 = AI-driven code commits (batched, user-confirmed), Phase 3.5 = `/finish-work` (archive + record session). `/finish-work` refuses to run if the working tree is dirty. |
+| Change the wrap-up flow | Update Phase 3 and `finish-work` related descriptions. Note the current split: Phase 3.4 = AI-driven code commits (batched, user-confirmed), Phase 3.5 = `/heap:finish-work` (archive + record session). `/heap:finish-work` refuses to run if the working tree is dirty. |
 | Change platform differences | Update routing descriptions grouped by platform. |
 
 After editing, reload the selected workflow; do not assume the flow from the old conversation is still valid. Changes to a reusable definition affect future snapshots, not existing tasks.
@@ -68,7 +68,7 @@ After editing, reload the selected workflow; do not assume the flow from the old
 
 `workflow.md` is the semantic center of the local workflow, but each platform can also have its own entry files:
 
-- skills, such as `trellis-brainstorm` and `trellis-check`.
+- skills, such as `heap-brainstorm` and `heap-check`.
 - commands/prompts/workflows, such as continue and finish-work.
 - hooks, such as session-start or workflow-state injection.
 

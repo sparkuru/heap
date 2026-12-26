@@ -15,7 +15,7 @@ Platform files do not store business state. They let the corresponding AI tool r
 | --- | --- | --- |
 | settings/config | `.claude/settings.json`, `.codex/hooks.json`, `.github/copilot/hooks.json` | Register hooks, plugins, extensions, or platform behavior. |
 | hooks/plugins/extensions | `.claude/hooks/`, `.opencode/plugins/`, `.omp/extensions/` | Inject context at session start, user input, agent startup, shell execution, and similar events. |
-| agents | `.claude/agents/`, `.codex/agents/`, `.omp/agents/` | Define `trellis-research`, `trellis-implement`, and `trellis-check`. |
+| agents | `.claude/agents/`, `.codex/agents/`, `.omp/agents/` | Define `heap-research`, `heap-implement`, and `heap-check`. |
 | skills | `.claude/skills/`, `.agents/skills/`, `.omp/skills/` | Capability descriptions that auto-trigger or can be read on demand. |
 | commands/prompts/workflows | `.claude/commands/`, `.github/prompts/`, `.omp/commands/` | Entry points explicitly invoked by the user. |
 

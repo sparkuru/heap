@@ -13,6 +13,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { installedTemplateName } from "../template-utils.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -49,7 +50,7 @@ export function getAllAgents(): AgentTemplate[] {
     if (file.endsWith(".md")) {
       const name = file.replace(".md", "");
       const content = readTemplate(`agents/${file}`);
-      agents.push({ name, content });
+      agents.push({ name: installedTemplateName(name), content });
     }
   }
 

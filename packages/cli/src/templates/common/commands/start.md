@@ -10,4 +10,4 @@ Run `{{PYTHON_CMD}} ./.heap/scripts/get_context.py` once for current state. Reus
 
 For authorized task work, use the same `get_context.py --mode phase` index once for routing and required gates. Load only the next unfinished step with `{{PYTHON_CMD}} ./.heap/scripts/get_context.py --mode phase --step <X.Y> --platform {{CLI_FLAG}}`. Add `--task <task-path>` to phase commands for an explicit task. Full reference: task workflow.md or .heap/workflow.md.
 
-Before coding, use `trellis-before-dev` for `get_context.py --mode packages` and relevant guidelines. Read .heap/spec/guides/index.md and layer indexes only if present. Missing or empty specs are valid. Do not recreate them automatically. Honor `task.py testing`, required checks and CI.
+Before coding, use `heap-before-dev` for `get_context.py --mode packages` and relevant guidelines. Read .heap/spec/guides/index.md and layer indexes only if present. Missing or empty specs are valid. Do not recreate them automatically. Honor `task.py testing`, required checks and CI.

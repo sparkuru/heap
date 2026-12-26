@@ -781,7 +781,7 @@ def cmd_create(args: argparse.Namespace) -> int:
     # `task.py validate` and to PR preflight, so the curation instructions go
     # to the console below instead of into the files. Agent-less platforms
     # such as dsh skip this — they load specs via the
-    # trellis-before-dev skill instead of JSONL.
+    # heap-before-dev skill instead of JSONL.
     created_jsonl = False
     if _has_subagent_platform(repo_root):
         for jsonl_name in ("implement.jsonl", "check.jsonl"):

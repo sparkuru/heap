@@ -121,7 +121,7 @@ describeFn("no-trellis skip keyword (issue #427)", () => {
         tmp,
         "print(get_prompt_injection_config(REPO_ROOT))",
       );
-      expect(out.trim()).toBe("{'skip_keyword': 'no-trellis'}");
+      expect(out.trim()).toBe("{'skip_keyword': 'no-heap'}");
     });
 
     it("returns the default skip_keyword when config.yaml is absent", () => {
@@ -129,7 +129,7 @@ describeFn("no-trellis skip keyword (issue #427)", () => {
         tmp,
         "print(get_prompt_injection_config(REPO_ROOT))",
       );
-      expect(out.trim()).toBe("{'skip_keyword': 'no-trellis'}");
+      expect(out.trim()).toBe("{'skip_keyword': 'no-heap'}");
     });
 
     it("applies an explicit custom skip_keyword override", () => {
@@ -158,11 +158,11 @@ describeFn("no-trellis skip keyword (issue #427)", () => {
   });
 
   describe("inject-workflow-state.py: default keyword", () => {
-    it("emits empty stdout when the prompt contains 'no-trellis' as a standalone word", () => {
+    it.each(["no-heap", "no-trellis"])("emits empty stdout for standalone %s", (keyword) => {
       const { stdout, status } = runHook(
         tmp,
         "inject-workflow-state.py",
-        "no-trellis how do I write this regex",
+        keyword + " how do I write this regex",
       );
       expect(status).toBe(0);
       expect(stdout).toBe("");

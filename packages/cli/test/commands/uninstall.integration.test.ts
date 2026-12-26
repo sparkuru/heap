@@ -7,10 +7,17 @@ import inquirer from "inquirer";
 vi.mock("figlet", () => ({ default: { textSync: () => "TRELLIS" } }));
 vi.mock("inquirer", () => ({ default: { prompt: vi.fn() } }));
 
+import { agentsMdContent } from "../../src/templates/markdown/index.js";
+import {
+  COPILOT_INSTRUCTIONS_PATH,
+  getCopilotInstructions,
+} from "../../src/templates/copilot/index.js";
 import { init } from "../../src/commands/init.js";
 import { uninstall } from "../../src/commands/uninstall.js";
 import { DIR_NAMES } from "../../src/constants/paths.js";
 import {
+  HEAP_BLOCK_END,
+  HEAP_BLOCK_START,
   TRELLIS_BLOCK_END,
   TRELLIS_BLOCK_START,
 } from "../../src/utils/managed-paths.js";
@@ -49,7 +56,7 @@ beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation(noop);
   vi.spyOn(console, "error").mockImplementation(noop);
   vi.spyOn(console, "warn").mockImplementation(noop);
-  vi.mocked(inquirer.prompt).mockResolvedValue({ proceed: true });
+  vi.mocked(inquirer.prompt).mockReset().mockResolvedValue({ proceed: true });
   previousIsTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
   Object.defineProperty(process.stdin, "isTTY", {
     configurable: true,
@@ -99,7 +106,7 @@ describe("uninstall", () => {
     ).toEqual(before);
     expect(fs.existsSync(path.join(project, ".omp", "empty"))).toBe(true);
     const withoutBlock = managed.replace(
-      new RegExp(`${TRELLIS_BLOCK_START}[\\s\\S]*?${TRELLIS_BLOCK_END}`),
+      new RegExp(`${HEAP_BLOCK_START}[\\s\\S]*?${HEAP_BLOCK_END}`),
       "",
     );
     expect(fs.readFileSync(agentsPath, "utf8")).toBe(
@@ -111,10 +118,57 @@ describe("uninstall", () => {
     fs.mkdirSync(path.join(project, DIR_NAMES.WORKFLOW));
     writeProjectFile(
       "AGENTS.md",
-      `${TRELLIS_BLOCK_START}\nmanaged\n${TRELLIS_BLOCK_END}\n`,
+      `${HEAP_BLOCK_START}\nmanaged\n${HEAP_BLOCK_END}\n`,
     );
     await uninstall({ yes: true });
     expect(fs.readFileSync(path.join(project, "AGENTS.md"), "utf8")).toBe("\n");
+  });
+
+  it("keeps unverified Trellis blocks even without a team directory", async () => {
+    fs.mkdirSync(path.join(project, DIR_NAMES.WORKFLOW));
+    const team = `${TRELLIS_BLOCK_START}\nmanaged\n${TRELLIS_BLOCK_END}\n`;
+    writeProjectFile("AGENTS.md", team);
+    await uninstall({ yes: true });
+    expect(fs.readFileSync(path.join(project, "AGENTS.md"), "utf8")).toBe(team);
+  });
+
+  it("removes a pristine legacy Heap block beside team guidance", async () => {
+    fs.mkdirSync(path.join(project, DIR_NAMES.WORKFLOW));
+    const team = `${TRELLIS_BLOCK_START}\n# Trellis Instructions\n${TRELLIS_BLOCK_END}\r\n`;
+    const legacy = agentsMdContent
+      .replaceAll("HEAP:", "TRELLIS:")
+      .replaceAll("/heap:", "/trellis:");
+    writeProjectFile("AGENTS.md", team + legacy + "尾注");
+    await uninstall({ yes: true });
+    expect(fs.readFileSync(path.join(project, "AGENTS.md"), "utf8")).toBe(
+      team + "\n尾注",
+    );
+  });
+
+  it("removes original Heap Copilot guidance beside an independent team block", async () => {
+    fs.mkdirSync(path.join(project, DIR_NAMES.WORKFLOW));
+    const team =
+      "<!-- TRELLIS:COPILOT-GUIDANCE:START -->team<!-- TRELLIS:COPILOT-GUIDANCE:END -->\r\n";
+    const legacy = getCopilotInstructions().replaceAll("HEAP:", "TRELLIS:");
+    writeProjectFile(COPILOT_INSTRUCTIONS_PATH, team + legacy + "footer");
+    await uninstall({ yes: true });
+    expect(
+      fs.readFileSync(path.join(project, COPILOT_INSTRUCTIONS_PATH), "utf8"),
+    ).toBe(team + "\nfooter");
+  });
+
+  it("checks concurrent Copilot edits before changing AGENTS.md", async () => {
+    fs.mkdirSync(path.join(project, DIR_NAMES.WORKFLOW));
+    writeProjectFile("AGENTS.md", agentsMdContent);
+    writeProjectFile(COPILOT_INSTRUCTIONS_PATH, getCopilotInstructions());
+    vi.mocked(inquirer.prompt).mockImplementationOnce(async () => {
+      writeProjectFile(COPILOT_INSTRUCTIONS_PATH, "new notes");
+      return { proceed: true };
+    });
+    await expect(uninstall({})).rejects.toThrow(/changed while uninstall/);
+    expect(fs.readFileSync(path.join(project, "AGENTS.md"), "utf8")).toBe(
+      agentsMdContent,
+    );
   });
 
   it("works without a receipt and leaves unmarked AGENTS.md alone", async () => {
@@ -165,7 +219,14 @@ describe("uninstall", () => {
     expect(fs.readFileSync(path.join(root, "notes"), "utf8")).toBe("keep me");
   });
 
-  it.each([TRELLIS_BLOCK_START, TRELLIS_BLOCK_END])(
+  it.each([
+    TRELLIS_BLOCK_START,
+    TRELLIS_BLOCK_END,
+    HEAP_BLOCK_START,
+    HEAP_BLOCK_END,
+    HEAP_BLOCK_START + TRELLIS_BLOCK_END,
+    TRELLIS_BLOCK_START + HEAP_BLOCK_START + HEAP_BLOCK_END + TRELLIS_BLOCK_END,
+  ])(
     "refuses an unmatched %s before removing the framework",
     async (marker) => {
       fs.mkdirSync(path.join(project, DIR_NAMES.WORKFLOW));
@@ -203,7 +264,7 @@ describe("uninstall", () => {
     fs.mkdirSync(path.join(project, DIR_NAMES.WORKFLOW));
     writeProjectFile(
       "AGENTS.md",
-      `${TRELLIS_BLOCK_START}\nmanaged\n${TRELLIS_BLOCK_END}\n`,
+      `${HEAP_BLOCK_START}\nmanaged\n${HEAP_BLOCK_END}\n`,
     );
     vi.mocked(inquirer.prompt).mockImplementationOnce(async () => {
       writeProjectFile("AGENTS.md", "new user instructions\n");

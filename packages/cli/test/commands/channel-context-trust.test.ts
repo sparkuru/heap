@@ -42,6 +42,11 @@ describe("parseChannelTrustSection", () => {
     ]);
   });
 
+  it("keeps Heap auto-trust disabled despite a later legacy opt-in", () => {
+    const config = "channel:\n  auto_trust_heap_symlinks: false\n  auto_trust_trellis_symlinks: true\n";
+    expect(parseChannelTrustSection(config).autoTrustSymlinks).toBe(false);
+  });
+
   it("parses auto_trust_trellis_symlinks true/false", () => {
     expect(
       parseChannelTrustSection("channel:\n  auto_trust_trellis_symlinks: false\n")

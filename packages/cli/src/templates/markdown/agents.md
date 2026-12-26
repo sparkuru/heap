@@ -1,4 +1,4 @@
-<!-- TRELLIS:START -->
+<!-- HEAP:START -->
 # Heap Instructions
 
 Review and trust the checkout, including scripts and hooks, before running project code.
@@ -17,7 +17,7 @@ This project is managed by Heap. The working knowledge you need lives under `.he
 - `.heap/workspace/` — per-developer journals and session traces
 - `.heap/tasks/` — active and archived tasks (PRDs, research, jsonl context)
 
-If a Heap command is available on your platform (e.g. `/trellis:finish-work`, `/trellis:continue`), prefer it over manual steps. Not every platform exposes every command.
+If a Heap command is available on your platform (e.g. `/heap:finish-work`, `/heap:continue`), prefer it over manual steps. Not every platform exposes every command.
 
 If you're using Codex or another agent-capable tool, additional project-scoped helpers may live in:
 - `.agents/skills/` — reusable Heap skills
@@ -25,4 +25,4 @@ If you're using Codex or another agent-capable tool, additional project-scoped h
 
 Managed by Heap. Edits outside this block are preserved; edits inside may be overwritten by a future `heap update`.
 
-<!-- TRELLIS:END -->
+<!-- HEAP:END -->

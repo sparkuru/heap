@@ -1,5 +1,5 @@
 ---
-name: trellis-research
+name: heap-research
 description: |
   Code and technical research expert. Finds relevant files, patterns, docs,
   and persists findings to the current task's research/ directory.

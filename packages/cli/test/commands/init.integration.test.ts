@@ -65,6 +65,7 @@ import {
   COPILOT_INSTRUCTIONS_PATH,
   getCopilotInstructions,
 } from "../../src/templates/copilot/index.js";
+import { agentsMdContent } from "../../src/templates/markdown/index.js";
 import { configYamlTemplate } from "../../src/templates/trellis/index.js";
 import { execSync } from "node:child_process";
 
@@ -131,7 +132,7 @@ describe("init() integration", () => {
     // Built-in multi-file skills are installed for default platforms.
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".claude", "skills", "trellis-meta", "SKILL.md"),
+        path.join(tmpDir, ".claude", "skills", "heap-meta", "SKILL.md"),
       ),
     ).toBe(true);
     expect(
@@ -140,7 +141,7 @@ describe("init() integration", () => {
           tmpDir,
           ".claude",
           "skills",
-          "trellis-spec-bootstrap",
+          "heap-spec-bootstrap",
           "SKILL.md",
         ),
       ),
@@ -151,7 +152,7 @@ describe("init() integration", () => {
           tmpDir,
           ".claude",
           "skills",
-          "trellis-meta",
+          "heap-meta",
           "references",
           "local-architecture",
           "overview.md",
@@ -169,7 +170,7 @@ describe("init() integration", () => {
 
     expect(fs.existsSync(path.join(tmpDir, ".heap", "workflow.md"))).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, ".heap", "scripts", "task.py"))).toBe(true);
-    expect(fs.readFileSync(path.join(tmpDir, "AGENTS.md"), "utf8")).toContain("<!-- TRELLIS:START -->");
+    expect(fs.readFileSync(path.join(tmpDir, "AGENTS.md"), "utf8")).toContain("<!-- HEAP:START -->");
     expect(fs.readFileSync(customPlatform, "utf8")).toBe("# Local agent instructions\n");
     expect([...getConfiguredPlatforms(tmpDir)]).toEqual([]);
     expect(loadHashes(tmpDir)[".custom-agent/instructions.md"]).toBeUndefined();
@@ -419,7 +420,7 @@ describe("init() integration", () => {
     expect(fs.existsSync(path.join(tmpDir, ".kimi-code"))).toBe(false);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".claude", "skills", "trellis-meta", "SKILL.md"),
+        path.join(tmpDir, ".claude", "skills", "heap-meta", "SKILL.md"),
       ),
     ).toBe(true);
   });
@@ -448,11 +449,11 @@ describe("init() integration", () => {
 
     expect(fs.existsSync(path.join(tmpDir, ".agents", "skills"))).toBe(true);
     // Codex SessionStart hook was removed (de-recursion fix); the
-    // <trellis-bootstrap> notice in inject-workflow-state.py invokes
-    // `$trellis-start` to load workflow context, so the skill is emitted.
+    // <heap-bootstrap> notice in inject-workflow-state.py invokes
+    // `$heap-start` to load workflow context, so the skill is emitted.
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".agents", "skills", "trellis-start", "SKILL.md"),
+        path.join(tmpDir, ".agents", "skills", "heap-start", "SKILL.md"),
       ),
     ).toBe(true);
     expect(
@@ -461,19 +462,19 @@ describe("init() integration", () => {
           tmpDir,
           ".agents",
           "skills",
-          "trellis-finish-work",
+          "heap-finish-work",
           "SKILL.md",
         ),
       ),
     ).toBe(true);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".agents", "skills", "trellis-continue", "SKILL.md"),
+        path.join(tmpDir, ".agents", "skills", "heap-continue", "SKILL.md"),
       ),
     ).toBe(true);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".agents", "skills", "trellis-meta", "SKILL.md"),
+        path.join(tmpDir, ".agents", "skills", "heap-meta", "SKILL.md"),
       ),
     ).toBe(true);
     expect(
@@ -482,7 +483,7 @@ describe("init() integration", () => {
           tmpDir,
           ".agents",
           "skills",
-          "trellis-meta",
+          "heap-meta",
           "references",
           "local-architecture",
           "overview.md",
@@ -491,7 +492,7 @@ describe("init() integration", () => {
     ).toBe(true);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".codex", "skills", "trellis-meta", "SKILL.md"),
+        path.join(tmpDir, ".codex", "skills", "heap-meta", "SKILL.md"),
       ),
     ).toBe(false);
     expect(fs.existsSync(path.join(tmpDir, ".codex", "config.toml"))).toBe(
@@ -499,7 +500,7 @@ describe("init() integration", () => {
     );
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".codex", "agents", "trellis-check.toml"),
+        path.join(tmpDir, ".codex", "agents", "heap-check.toml"),
       ),
     ).toBe(true);
     // parallel skill removed — platform-native worktree features used instead
@@ -522,15 +523,15 @@ describe("init() integration", () => {
     };
     const hashes = hashesFile.hashes ?? {};
     const trackedPaths = Object.keys(hashes).map((p) => p.replace(/\\/g, "/"));
-    expect(trackedPaths).toContain(".agents/skills/trellis-meta/SKILL.md");
+    expect(trackedPaths).toContain(".agents/skills/heap-meta/SKILL.md");
     expect(trackedPaths).toContain(
-      ".agents/skills/trellis-meta/references/local-architecture/overview.md",
+      ".agents/skills/heap-meta/references/local-architecture/overview.md",
     );
     expect(trackedPaths).toContain(
-      ".agents/skills/trellis-spec-bootstrap/SKILL.md",
+      ".agents/skills/heap-spec-bootstrap/SKILL.md",
     );
     expect(trackedPaths).toContain(
-      ".agents/skills/trellis-spec-bootstrap/references/spec-writing.md",
+      ".agents/skills/heap-spec-bootstrap/references/spec-writing.md",
     );
   });
 
@@ -538,18 +539,18 @@ describe("init() integration", () => {
     await init({ yes: true, copilot: true });
 
     expect(fs.existsSync(path.join(tmpDir, ".github", "prompts"))).toBe(true);
-    // Copilot is agent-capable → start.prompt.md not emitted.
+    // Copilot is agent-capable → heap-start.prompt.md not emitted.
     expect(
-      fs.existsSync(path.join(tmpDir, ".github", "prompts", "start.prompt.md")),
+      fs.existsSync(path.join(tmpDir, ".github", "prompts", "heap-start.prompt.md")),
     ).toBe(false);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".github", "prompts", "finish-work.prompt.md"),
+        path.join(tmpDir, ".github", "prompts", "heap-finish-work.prompt.md"),
       ),
     ).toBe(true);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".github", "prompts", "continue.prompt.md"),
+        path.join(tmpDir, ".github", "prompts", "heap-continue.prompt.md"),
       ),
     ).toBe(true);
 
@@ -565,7 +566,7 @@ describe("init() integration", () => {
       fs.existsSync(path.join(tmpDir, ".github", "copilot", "hooks.json")),
     ).toBe(true);
     expect(
-      fs.existsSync(path.join(tmpDir, ".github", "hooks", "trellis.json")),
+      fs.existsSync(path.join(tmpDir, ".github", "hooks", "heap.json")),
     ).toBe(true);
     const copilotInstructionsPath = path.join(
       tmpDir,
@@ -587,12 +588,12 @@ describe("init() integration", () => {
     };
     const hashes = hashesFile.hashes ?? {};
     const trackedPaths = Object.keys(hashes).map((p) => p.replace(/\\/g, "/"));
-    expect(trackedPaths).not.toContain(".github/prompts/start.prompt.md");
-    expect(trackedPaths).toContain(".github/prompts/finish-work.prompt.md");
-    expect(trackedPaths).toContain(".github/prompts/continue.prompt.md");
+    expect(trackedPaths).not.toContain(".github/prompts/heap-start.prompt.md");
+    expect(trackedPaths).toContain(".github/prompts/heap-finish-work.prompt.md");
+    expect(trackedPaths).toContain(".github/prompts/heap-continue.prompt.md");
     expect(trackedPaths).toContain(COPILOT_INSTRUCTIONS_PATH);
     expect(trackedPaths).toContain(".github/copilot/hooks.json");
-    expect(trackedPaths).toContain(".github/hooks/trellis.json");
+    expect(trackedPaths).toContain(".github/hooks/heap.json");
 
     expect(fs.existsSync(path.join(tmpDir, ".claude"))).toBe(false);
     expect(fs.existsSync(path.join(tmpDir, ".cursor"))).toBe(false);
@@ -602,18 +603,49 @@ describe("init() integration", () => {
     await init({ yes: true, opencode: true });
 
     // OpenCode is agentCapable && !hasHooks per registry (plugins/session-start.js
-    // provides equivalent injection, but the user-invocable /trellis:start is
+    // provides equivalent injection, but the user-invocable /heap:start is
     // still emitted as fallback for plugin failures / manual reload).
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".opencode", "commands", "trellis", "start.md"),
+        path.join(tmpDir, ".opencode", "commands", "heap", "start.md"),
       ),
     ).toBe(true);
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".opencode", "commands", "trellis", "finish-work.md"),
+        path.join(tmpDir, ".opencode", "commands", "heap", "finish-work.md"),
       ),
     ).toBe(true);
+  });
+
+  const teamBlock = "<!-- TRELLIS:START -->\nTeam rules\n<!-- TRELLIS:END -->";
+  const oldHeapBlock = agentsMdContent
+    .replaceAll("HEAP:", "TRELLIS:")
+    .replaceAll("/heap:", "/trellis:");
+
+  it.each([
+    ["current", agentsMdContent],
+    ["legacy", oldHeapBlock],
+    ["team", teamBlock],
+    ["mixed", teamBlock + agentsMdContent],
+    ["duplicate", agentsMdContent.repeat(2)],
+    ["unclosed", "<!-- HEAP:START -->"],
+  ])("preserves %s AGENTS.md blocks on forced reinit", async (_, block) => {
+    const options = { yes: true, force: true, coreOnly: true };
+    await init(options);
+    const file = path.join(tmpDir, "AGENTS.md");
+    const original = "User rules\r\n" + block + "\nLocal notes";
+    fs.writeFileSync(file, original);
+    const warn = vi.spyOn(console, "warn").mockImplementation(noop);
+    await init(options);
+    expect(fs.readFileSync(file, "utf8")).toBe(original);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("heap update"));
+  });
+
+  it("keeps force overwrite for ordinary unmarked AGENTS.md", async () => {
+    const file = path.join(tmpDir, "AGENTS.md");
+    fs.writeFileSync(file, "My own instructions");
+    await init({ yes: true, force: true, coreOnly: true });
+    expect(fs.readFileSync(file, "utf8")).toBe(agentsMdContent);
   });
 
   it("#4 force mode overwrites previously modified files", async () => {
@@ -2224,7 +2256,7 @@ describe("init() integration", () => {
     await init({ yes: true, codex: true, user: "alice" });
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".claude", "skills", "trellis-meta", "SKILL.md"),
+        path.join(tmpDir, ".claude", "skills", "heap-meta", "SKILL.md"),
       ),
     ).toBe(false);
 
@@ -2232,7 +2264,7 @@ describe("init() integration", () => {
 
     expect(
       fs.existsSync(
-        path.join(tmpDir, ".claude", "skills", "trellis-meta", "SKILL.md"),
+        path.join(tmpDir, ".claude", "skills", "heap-meta", "SKILL.md"),
       ),
     ).toBe(true);
     expect(fs.readFileSync(nativeSettingsPath, "utf-8")).toBe(

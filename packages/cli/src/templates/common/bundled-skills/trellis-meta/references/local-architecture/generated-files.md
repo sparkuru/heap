@@ -41,7 +41,7 @@ Different platforms generate different directories. Common categories:
 | --- | --- | --- |
 | hooks | `.claude/hooks/`, `.codex/hooks/`, `.omp/extensions/` | Inject session context, workflow-state, and sub-agent context. |
 | settings | `.claude/settings.json`, `.codex/hooks.json`, `.github/copilot/hooks.json` | Tell the platform when to run hooks or plugins. |
-| agents | `.claude/agents/`, `.codex/agents/`, `.omp/agents/` | Define agents such as `trellis-research`, `trellis-implement`, and `trellis-check`. |
+| agents | `.claude/agents/`, `.codex/agents/`, `.omp/agents/` | Define agents such as `heap-research`, `heap-implement`, and `heap-check`. |
 | skills | `.claude/skills/`, `.agents/skills/`, `.omp/skills/` | Skills that auto-trigger or can be read by AI. |
 | commands/prompts/workflows | `.claude/commands/`, `.github/prompts/`, `.omp/commands/` | Explicit user-invoked command or workflow entry points. |
 

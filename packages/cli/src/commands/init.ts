@@ -30,6 +30,7 @@ import { prepareFrontendGuide } from "./frontend-tools.js";
 import { preparePrivateInit } from "./private-init.js";
 import { inspectProject } from "./project-stage.js";
 import { VERSION } from "../constants/version.js";
+import { findHeapBlock } from "../utils/managed-paths.js";
 import { agentsMdContent } from "../templates/markdown/index.js";
 import { configYamlTemplate } from "../templates/trellis/index.js";
 import {
@@ -438,9 +439,9 @@ code every session.
 - **Task lifecycle**: planning → in_progress → done → archive, under
   \`.heap/tasks/\`.
 - **Core slash commands**:
-  - \`/trellis:continue\` — resume the current session's active task
-  - \`/trellis:finish-work\` — wrap up a finished task
-  - \`/trellis:start\` — session boot from scratch (not needed here; the
+  - \`/heap:continue\` — resume the current session's active task
+  - \`/heap:finish-work\` — wrap up a finished task
+  - \`/heap:start\` — session boot from scratch (not needed here; the
     SessionStart hook does its job automatically)
 
 ### 2. Runtime mechanics (explain when they ask "how does it know what to do")
@@ -450,14 +451,14 @@ code every session.
   conversation at every session start.
 - **\`<workflow-state>\` tag** is auto-injected with every user message,
   carrying the current task + phase hint.
-- **\`/trellis:continue\`** loads the Phase Index, reads \`prd.md\` + recent
-  activity, and routes to the right skill (\`trellis-brainstorm\` for planning,
-  \`trellis-implement\` for coding, \`trellis-check\` for verification).
-- **\`trellis-implement\` sub-agent** is spawned when code needs to be written.
+- **\`/heap:continue\`** loads the Phase Index, reads \`prd.md\` + recent
+  activity, and routes to the right skill (\`heap-brainstorm\` for planning,
+  \`heap-implement\` for coding, \`heap-check\` for verification).
+- **\`heap-implement\` sub-agent** is spawned when code needs to be written.
   The platform hook reads \`{TASK_DIR}/implement.jsonl\` and auto-injects those
   spec files + \`prd.md\` into the sub-agent's prompt so it codes per project
   conventions.
-- **\`trellis-check\` sub-agent** follows the same pattern with \`check.jsonl\`
+- **\`heap-check\` sub-agent** follows the same pattern with \`check.jsonl\`
   — reviews changes against specs, auto-fixes issues, runs lint/typecheck.
 
 File layout (mention when they ask "where does what live"):
@@ -491,8 +492,8 @@ File layout (mention when they ask "where does what live"):
 ## Optional: walk through a small task end-to-end
 
 If they want to practice before touching real work, offer to pick a tiny
-P3 task or a typo fix and run the full cycle together: \`/trellis:continue\`
-→ you implement via sub-agents → \`/trellis:finish-work\`.
+P3 task or a typo fix and run the full cycle together: \`/heap:continue\`
+→ you implement via sub-agents → \`/heap:finish-work\`.
 
 ---
 
@@ -2102,7 +2103,22 @@ function askInput(prompt: string): Promise<string> {
 async function createRootFiles(cwd: string): Promise<void> {
   const agentsPath = path.join(cwd, FILE_NAMES.AGENTS);
 
-  // Write AGENTS.md from template
+  // Whole-file overwrite and append are unsafe for existing managed or
+  // ambiguous blocks. Leave ownership checks and block upgrades to update.
+  const stat = fs.lstatSync(agentsPath, { throwIfNoEntry: false });
+  if (stat) {
+    if (!stat.isFile()) throw new Error("Cannot safely initialize AGENTS.md");
+    const existing = fs.readFileSync(agentsPath);
+    if (findHeapBlock(existing) !== undefined) {
+      if (!existing.equals(Buffer.from(agentsMdContent))) {
+        console.warn(
+          chalk.yellow("Preserved existing AGENTS.md markers. Review the blocks and run heap update."),
+        );
+      }
+      return;
+    }
+  }
+
   const agentsWritten = await writeFile(agentsPath, agentsMdContent);
   if (agentsWritten) {
     console.log(chalk.blue("📄 Created AGENTS.md"));

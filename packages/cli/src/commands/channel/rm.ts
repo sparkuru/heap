@@ -1,6 +1,6 @@
 /**
  * `heap channel rm <name>` — kill any live workers, then remove the
- * channel directory under `~/.trellis/channels/`.
+ * channel directory under `~/.heap/channels/`.
  *
  * `heap channel prune [--all | --idle <duration> | --empty]` — bulk
  * cleanup matching criteria.
@@ -15,7 +15,6 @@ import {
   currentProjectKey,
   eventsPath,
   listProjects,
-  migrateLegacyChannels,
   projectDir,
   resolveExistingChannelRef,
 } from "./store/paths.js";
@@ -76,7 +75,6 @@ export async function channelPrune(opts: PruneOptions): Promise<void> {
     );
   }
 
-  migrateLegacyChannels();
   const scope = parseChannelScope(opts.scope);
   const root = channelRoot();
   if (!fs.existsSync(root)) {

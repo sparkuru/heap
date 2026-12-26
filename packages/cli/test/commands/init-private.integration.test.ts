@@ -101,7 +101,7 @@ it("keeps all six integrations, update copies, archives and journals out of a di
   write("AGENTS.md", "local\n");
   await update({ createNew: true });
   expect(read("AGENTS.md")).toBe("local\n");
-  expect(read("AGENTS.md.new")).toContain("TRELLIS");
+  expect(read("AGENTS.md.new")).toContain("<!-- HEAP:START -->");
   expect(read(exclude)).toContain("/AGENTS.md.new\n");
   expect(
     fs.readdirSync(file(".heap")).some((n) => n.startsWith(".backup-")),

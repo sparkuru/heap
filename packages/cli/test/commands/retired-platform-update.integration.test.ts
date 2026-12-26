@@ -51,6 +51,15 @@ afterEach(() => {
   fs.rmSync(stateRoot, { recursive: true, force: true });
 });
 
+function stageLegacySkill(hashes: Record<string, string>): void {
+  const marker = ".agents/skills/trellis-continue/SKILL.md";
+  const current = ".agents/skills/heap-continue/SKILL.md";
+  fs.renameSync(path.dirname(path.join(project, current)), path.dirname(path.join(project, marker)));
+  hashes[marker] = hashes[current];
+  Reflect.deleteProperty(hashes, current);
+  expect(hashes[marker]).toBeDefined();
+}
+
 function installLegacyIflowFixture(): { oldPath: string; content: string; hash: string } {
   const oldPath = ".iflow/agents/debug.md";
   // The last shipped iFlow debug agent before efccf6f4 removed the platform.
@@ -105,7 +114,7 @@ describe("retired platform updates", () => {
 
   it("updates retained files while preserving retired files, receipts and migrations", async () => {
     await init({ codex: true, emptySpec: true, yes: true, user: "probe" });
-    const profile = ".codex/agents/trellis-research.toml";
+    const profile = ".codex/agents/heap-research.toml";
     const current = fs.readFileSync(path.join(project, profile), "utf8");
     const previous = current.replace(
       /^description = .*$/m,
@@ -159,6 +168,7 @@ describe("retired platform updates", () => {
         ([key]) => !key.startsWith(".codex/"),
       ),
     );
+    stageLegacySkill(hashes);
     const oldContent = '{"legacy":true}\n';
     writeProjectFile(oldPath, oldContent);
     hashes[oldPath] = computeHash(oldContent);
@@ -187,8 +197,7 @@ describe("retired platform updates", () => {
         ([key]) => !key.startsWith(".codex/"),
       ),
     );
-    const marker = ".agents/skills/trellis-continue/SKILL.md";
-    expect(hashes[marker]).toBeDefined();
+    stageLegacySkill(hashes);
     const oldContent = "retired platform configuration\n";
     writeProjectFile(oldPath, oldContent);
     hashes[oldPath] = computeHash(oldContent);
@@ -196,7 +205,7 @@ describe("retired platform updates", () => {
 
     await update({ skipAll: true });
 
-    expect(fs.existsSync(path.join(project, ".codex/agents/trellis-implement.toml"))).toBe(true);
+    expect(fs.existsSync(path.join(project, ".codex/agents/heap-implement.toml"))).toBe(true);
     expect(fs.readFileSync(path.join(project, oldPath), "utf8")).toBe(oldContent);
     expect(loadHashes(project)[oldPath]).toBe(hashes[oldPath]);
     const output = vi.mocked(console.log).mock.calls.flat().join("\n");

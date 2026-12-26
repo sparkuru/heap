@@ -377,7 +377,7 @@ it("uses OpenCode v2 request slots and native shell session pointers", () => {
   env.TRELLIS_CONTEXT_ID = "outer";
   const first = turn("ses_A");
   expect(first.command).toBe(
-    "export TRELLIS_CONTEXT_ID='opencode_ses_A'; heap task current",
+    "export HEAP_CONTEXT_ID='opencode_ses_A'; heap task current",
   );
   expect(first.text).toMatch(
     /bound=false.*heap workflow.*heap context.*candidate.*handoff/,
@@ -390,6 +390,9 @@ it("uses OpenCode v2 request slots and native shell session pointers", () => {
   expect(shell(second.command, 1)).toBe("");
   const silent = { text: "hello", command: "heap task current" };
   for (const agent of [
+    "heap-implement",
+    "project/heap-check",
+    " org:heap-research ",
     "trellis-implement",
     "project/trellis-check",
     " org:trellis-research ",
@@ -403,6 +406,8 @@ it("uses OpenCode v2 request slots and native shell session pointers", () => {
   );
   for (const [key, value] of [
     ["HEAP_INTEGRATION_DISABLE", "1"],
+    ["HEAP_DISABLE_HOOKS", "1"],
+    ["HEAP_HOOKS", "0"],
     ["TRELLIS_DISABLE_HOOKS", "1"],
     ["TRELLIS_HOOKS", "0"],
     ["OPENCODE_NON_INTERACTIVE", "1"],

@@ -188,7 +188,7 @@ def _detect_platform(platform_input: dict[str, Any] | None, platform: str | None
     if platform:
         return _sanitize_key(platform) or "session"
     if platform_input:
-        for key in ("_trellis_platform", "trellis_platform", "platform", "source"):
+        for key in ("_heap_platform", "heap_platform", "_trellis_platform", "trellis_platform", "platform", "source"):
             value = _string_value(platform_input.get(key))
             if value:
                 return _sanitize_key(value) or "session"
@@ -231,7 +231,7 @@ def _env_platform_name(platform_name: str | None) -> str | None:
 def _lookup_env_context_key(platform_name: str | None) -> str | None:
     """Resolve a context key from platform-provided environment variables.
 
-    Hooks pass `TRELLIS_CONTEXT_ID` to subprocesses they launch, but an AI-run
+    Hooks pass `HEAP_CONTEXT_ID` to subprocesses they launch, but an AI-run
     shell command can only see session identity if the host platform exports it
     in the command environment. These names are best-effort adapters; if none
     are present, there is no session-scoped active task.
@@ -407,11 +407,13 @@ def resolve_context_key(
 ) -> str | None:
     """Resolve a stable session/window context key, if one is available.
 
-    `TRELLIS_CONTEXT_ID` is an explicit context-key override used by CLI
+    `HEAP_CONTEXT_ID` is an explicit context-key override used by CLI
     scripts and subprocesses. It does not store the task itself.
     """
     if allow_environment_context:
-        raw = os.environ.get("TRELLIS_CONTEXT_ID", "")
+        raw = os.environ.get("HEAP_CONTEXT_ID", "")
+        if not raw.strip():
+            raw = os.environ.get("TRELLIS_CONTEXT_ID", "")
         override = _string_value(raw)
         if override:
             safe = _sanitize_key(override)

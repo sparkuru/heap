@@ -24,8 +24,10 @@ function session(root: string, key: string, task: string, workflow = ".heap") {
 function cleanEnv(): NodeJS.ProcessEnv {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
     !key.endsWith("_PROJECT_DIR") &&
-    !/(?:^TRELLIS_CONTEXT_ID$|_SESSION_?ID$|_SESSIONID$|_CONVERSATION_?ID$|_TRANSCRIPT_PATH$|^CODEX_THREAD_ID$)/.test(key),
+    !/(?:^(?:HEAP|TRELLIS)_CONTEXT_ID$|_SESSION_?ID$|_SESSIONID$|_CONVERSATION_?ID$|_TRANSCRIPT_PATH$|^CODEX_THREAD_ID$)/.test(key),
   ));
+  delete env.HEAP_HOOKS;
+  delete env.HEAP_DISABLE_HOOKS;
   delete env.TRELLIS_HOOKS;
   delete env.TRELLIS_DISABLE_HOOKS;
   return env;
@@ -74,6 +76,7 @@ describe("research output and tools", () => {
       fs.mkdirSync(dir, { recursive: true });
       fs.copyFileSync(sharedHook, path.join(dir, "inject-subagent-context.py"));
     }
+    vi.stubEnv("HEAP_CONTEXT_ID", "");
     vi.stubEnv("TRELLIS_CONTEXT_ID", "");
   });
 
@@ -100,7 +103,7 @@ describe("research output and tools", () => {
     }
   });
 
-  it.each(["trellis-implement", "trellis-check"])(
+  it.each(["heap-implement", "heap-check", "trellis-implement", "trellis-check"])(
     "only injects Claude %s context for the matching session",
     (role) => {
       session(root, "claude_parent", taskRef);

@@ -10,7 +10,7 @@ A bundled skill is a directory under `packages/cli/src/templates/common/bundled-
 | --- | --- | --- |
 | `templates/common/bundled-skills/<name>/` | Bundled skill (multi-file) | Whole directory copied to every platform skill root |
 | `templates/common/skills/<name>.md` | Single-file workflow skill | Wrapped with frontmatter, written as `<root>/<name>/SKILL.md` |
-| `templates/common/commands/<name>.md` | Slash command / prompt | Written to each platform's command directory (`.claude/commands/trellis/`, `.github/prompts/`, `.omp/commands/`, etc.) |
+| `templates/common/commands/<name>.md` | Slash command / prompt | Written to each platform's command directory (`.claude/commands/heap/`, `.github/prompts/`, `.omp/commands/`, etc.) |
 | `templates/<platform>/skills/` | Platform-specific skill | Written only into that platform's directory (e.g. `.codex/skills/`) |
 | User skills under `.claude/skills/<my-skill>/` etc. | Marketplace or user-authored | Not managed by Heap at all |
 
@@ -22,10 +22,10 @@ The set is discovered at runtime by listing directories under `templates/common/
 
 | Skill | Purpose |
 | --- | --- |
-| `trellis-meta` | This skill. Explains the local Heap architecture and customization entry points to an AI working inside a user project. |
-| `trellis-session-insight` | Wraps the `heap mem` CLI so an AI knows when and how to reach into past Claude Code / Codex / OpenCode conversation logs. |
-| `trellis-spec-bootstrap` | Platform-neutral workflow for creating or refreshing `.heap/spec/` from the real codebase (with optional GitNexus / ABCoder integration). |
-| `trellis-channel` | Capability skill teaching an AI when to reach for `heap channel` for multi-agent collaboration, forum/thread persistent boards, and dispatcher-wait patterns. |
+| `heap-meta` | This skill. Explains the local Heap architecture and customization entry points to an AI working inside a user project. |
+| `heap-session-insight` | Wraps the `heap mem` CLI so an AI knows when and how to reach into past Claude Code / Codex / OpenCode conversation logs. |
+| `heap-spec-bootstrap` | Platform-neutral workflow for creating or refreshing `.heap/spec/` from the real codebase (with optional GitNexus / ABCoder integration). |
+| `heap-channel` | Capability skill teaching an AI when to reach for `heap channel` for multi-agent collaboration, forum/thread persistent boards, and dispatcher-wait patterns. |
 
 The list is discovered at runtime, so adding a new directory under `bundled-skills/` is the only step required to register a new skill (see "Adding a New Bundled Skill" below).
 
@@ -115,7 +115,7 @@ There is no formal "project-local skill" mechanism (e.g. `.heap/skills/`). Bundl
 
 The supported pattern relies on the existing template-hash diff in `heap update`:
 
-1. Edit the local file directly. Example: `.claude/skills/trellis-meta/SKILL.md`.
+1. Edit the local file directly. Example: `.claude/skills/heap-meta/SKILL.md`.
 2. The file's hash now diverges from the entry in `.heap/.template-hashes.json`.
 3. The next `heap update` detects the user modification and leaves the file untouched (Heap never overwrites user-modified files without an explicit `--force`).
 
@@ -124,7 +124,7 @@ Caveats:
 - The override only applies to the one platform whose directory you edited. To override the same skill across, for example, Claude Code and Codex, you must edit both `.claude/skills/<name>/` and `.agents/skills/<name>/`.
 - A future `heap update --force` will overwrite local edits. Keep the override under version control so it can be reapplied if needed.
 - Marketplace skills installed under the same platform skill root with a different folder name (e.g. `.claude/skills/my-custom-meta/`) are untouched by Heap and are the cleaner option when the goal is to add behavior, not to mutate the bundled skill.
-- Team-private conventions belong in `.heap/spec/` or in a separate marketplace-style local skill, not in modifications to `trellis-meta` itself. See `customize-local/add-project-local-conventions.md`.
+- Team-private conventions belong in `.heap/spec/` or in a separate marketplace-style local skill, not in modifications to `heap-meta` itself. See `customize-local/add-project-local-conventions.md`.
 
 ## Removing a Bundled Skill From a Project
 

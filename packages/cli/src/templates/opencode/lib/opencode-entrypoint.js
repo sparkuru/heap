@@ -12,7 +12,7 @@ let cachedMajor
 function hostMajor() {
   if (cachedMajor !== undefined) return cachedMajor
 
-  const override = process.env.TRELLIS_OPENCODE_MAJOR
+  const override = process.env.HEAP_OPENCODE_MAJOR?.trim() || process.env.TRELLIS_OPENCODE_MAJOR
   if (override === "1" || override === "2") {
     cachedMajor = Number(override)
     return cachedMajor
@@ -42,7 +42,7 @@ function hostMajor() {
   }
 
   if (!isRuntime || process.versions?.bun || process.env.OPENCODE || process.env.OPENCODE_PRINT_LOGS) {
-    console.warn("heap: unable to identify OpenCode version; set TRELLIS_OPENCODE_MAJOR=1 or 2 if needed.")
+    console.warn("heap: unable to identify OpenCode version; set HEAP_OPENCODE_MAJOR=1 or 2 if needed.")
   }
   cachedMajor = 1
   return cachedMajor

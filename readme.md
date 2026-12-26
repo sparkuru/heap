@@ -48,6 +48,18 @@ Heap
 - [ ] Verify remaining compaction and subagent events
 - [ ] Verify project identity when the original drive is offline
 
+## Heap names and upgrades
+
+New shared projects use `<!-- HEAP:START -->` and `<!-- HEAP:END -->`
+in AGENTS.md. Use the names your host exposes, such as `/heap:continue`
+in Claude Code or `heap-continue` in Codex. The project CLI remains
+`./.heap/bin/heap`. For an explicit session override, set `HEAP_CONTEXT_ID`.
+
+In an existing Heap checkout, run `heap update` and review the changes.
+An existing Trellis checkout requires a separate decision about
+[migration or private coexistence](MIGRATION.md). See the
+[upgrade walkthrough](debug/README.md#已有项目如何升级).
+
 ## Build and initialize
 
 From the Heap repository root, build the CLI. Use `heap.js` for `heap` in the tree above.

@@ -65,8 +65,6 @@ import {
 } from "../templates/trellis/index.js";
 import { agentsMdContent } from "../templates/markdown/index.js";
 import {
-  COPILOT_INSTRUCTIONS_BLOCK_END,
-  COPILOT_INSTRUCTIONS_BLOCK_START,
   COPILOT_INSTRUCTIONS_PATH,
   getCopilotInstructions,
 } from "../templates/copilot/index.js";
@@ -82,6 +80,11 @@ import {
   preserveCodexAgentModelKeys,
 } from "../configurators/codex.js";
 import { ensureGitattributes } from "../configurators/workflow.js";
+import {
+  finishPlatformNamespace,
+  planPlatformNamespace,
+  platformNamespace,
+} from "../utils/platform-namespace.js";
 import { pruneOrphanManifestKeys } from "../utils/manifest-prune.js";
 import {
   hasRetiredSharedSkillsPlatform,
@@ -99,14 +102,12 @@ import {
   type RegistrySource,
 } from "../utils/template-fetcher.js";
 import { loadSpecRegistryConfig } from "../utils/registry-config.js";
-import {
-  cleanupEmptyDirs,
-  TRELLIS_BLOCK_END,
-  TRELLIS_BLOCK_START,
-} from "../utils/managed-paths.js";
+import { cleanupEmptyDirs, findHeapBlock } from "../utils/managed-paths.js";
 
 export {
   cleanupEmptyDirs,
+  HEAP_BLOCK_START,
+  HEAP_BLOCK_END,
   TRELLIS_BLOCK_END,
   TRELLIS_BLOCK_START,
 } from "../utils/managed-paths.js";
@@ -140,14 +141,6 @@ interface ChangeAnalysis {
 type ConflictAction = "overwrite" | "skip" | "create-new";
 
 const CLAUDE_SETTINGS_PATH = ".claude/settings.json";
-const LEGACY_UNTRACKED_AGENTS_MD_BLOCK_HASHES = new Set<string>([
-  // v0.5.0-beta.17 and earlier wrote AGENTS.md but did not hash-track it.
-  // This hash is the pristine heap-managed block before the Subagents
-  // section was added, so old untouched projects can be updated without a
-  // false "modified by you" conflict.
-  "c1f511b1cfc1902f2147da159f09cc51f380b0c9e341cdb3ac5dea5233f3e307",
-]);
-
 const USER_RECORD_DIRS = [
   `${DIR_NAMES.WORKFLOW}/todo`,
   `${DIR_NAMES.WORKFLOW}/fork`,
@@ -173,173 +166,41 @@ const PROTECTED_PATHS = [
   `${DIR_NAMES.WORKFLOW}/.current-task`,
 ];
 
-function getManagedBlock(
-  content: string,
-  startMarker: string,
-  endMarker: string,
-): string | null {
-  const start = content.indexOf(startMarker);
-  if (start === -1) {
-    return null;
-  }
-
-  const end = content.indexOf(endMarker, start);
-  if (end === -1) {
-    return null;
-  }
-
-  return content.slice(start, end + endMarker.length);
-}
-
-function getTrellisManagedBlock(content: string): string | null {
-  return getManagedBlock(content, TRELLIS_BLOCK_START, TRELLIS_BLOCK_END);
-}
-
-function replaceManagedBlock(
-  existingContent: string,
-  templateContent: string,
-  startMarker: string,
-  endMarker: string,
-): string | null {
-  const existingStart = existingContent.indexOf(startMarker);
-  if (existingStart === -1) {
-    return null;
-  }
-
-  const existingEnd = existingContent.indexOf(endMarker, existingStart);
-  if (existingEnd === -1) {
-    return null;
-  }
-
-  const templateBlock = getManagedBlock(
-    templateContent,
-    startMarker,
-    endMarker,
-  );
-  if (!templateBlock) {
-    return null;
-  }
-
-  return (
-    existingContent.slice(0, existingStart) +
-    templateBlock +
-    existingContent.slice(existingEnd + endMarker.length)
-  );
-}
-
-function mergeManagedBlockContent(
-  existingContent: string,
-  templateContent: string,
-  startMarker: string,
-  endMarker: string,
-): string {
-  const replaced = replaceManagedBlock(
-    existingContent,
-    templateContent,
-    startMarker,
-    endMarker,
-  );
-  if (replaced !== null) {
-    return replaced;
-  }
-
-  const templateBlock = getManagedBlock(
-    templateContent,
-    startMarker,
-    endMarker,
-  );
-  if (!templateBlock) {
-    return templateContent;
-  }
-
-  const trimmed = existingContent.replace(/\s+$/, "");
-  return `${trimmed}\n\n${templateBlock}\n`;
-}
-
-function buildManagedBlockTemplate(
+function buildGuidanceTemplate(
   cwd: string,
-  relativePath: string,
-  templateContent: string,
-  startMarker: string,
-  endMarker: string,
-): string {
-  const fullPath = path.join(cwd, ...relativePath.split("/"));
-  if (!fs.existsSync(fullPath)) {
-    return templateContent;
+  kind: "agents" | "copilot",
+): string | undefined {
+  const copilot = kind === "copilot";
+  const name = copilot ? COPILOT_INSTRUCTIONS_PATH : FILE_NAMES.AGENTS;
+  const template = copilot ? getCopilotInstructions() : agentsMdContent;
+  if (copilot) {
+    const parent = fs.lstatSync(path.join(cwd, ".github"), { throwIfNoEntry: false });
+    if (parent && !parent.isDirectory()) throw new Error(`Cannot safely update ${name}`);
   }
-
-  const existingContent = fs.readFileSync(fullPath, "utf-8");
-  return mergeManagedBlockContent(
-    existingContent,
-    templateContent,
-    startMarker,
-    endMarker,
-  );
-}
-
-function buildAgentsMdTemplate(cwd: string): string {
-  return buildManagedBlockTemplate(
-    cwd,
-    FILE_NAMES.AGENTS,
-    agentsMdContent,
-    TRELLIS_BLOCK_START,
-    TRELLIS_BLOCK_END,
-  );
-}
-
-function buildCopilotInstructionsTemplate(cwd: string): string {
-  return buildManagedBlockTemplate(
-    cwd,
-    COPILOT_INSTRUCTIONS_PATH,
-    getCopilotInstructions(),
-    COPILOT_INSTRUCTIONS_BLOCK_START,
-    COPILOT_INSTRUCTIONS_BLOCK_END,
-  );
-}
-
-function isKnownUntrackedTemplate(
-  relativePath: string,
-  existingContent: string,
-): boolean {
-  if (relativePath !== FILE_NAMES.AGENTS) {
-    return false;
+  const file = path.join(cwd, name);
+  const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (!stat) return template;
+  if (!stat.isFile()) throw new Error(`Cannot safely update ${name}`);
+  const bytes = fs.readFileSync(file);
+  const content = bytes.toString("utf8");
+  const span = findHeapBlock(content, kind);
+  if (typeof span === "string" || !Buffer.from(content).equals(bytes)) {
+    console.warn(`Preserved ${name}: ambiguous markers or unverified ownership.`);
+    return undefined;
   }
-
-  const managedBlock = getTrellisManagedBlock(existingContent);
-  if (!managedBlock) {
-    return false;
+  if (!span) {
+    return content + (content.endsWith("\n") ? "" : "\n") + template;
   }
-
-  return LEGACY_UNTRACKED_AGENTS_MD_BLOCK_HASHES.has(computeHash(managedBlock));
-}
-
-function isSafeUntrackedCopilotInstructionsMerge(
-  relativePath: string,
-  existingContent: string,
-  newContent: string,
-): boolean {
-  if (relativePath !== COPILOT_INSTRUCTIONS_PATH) {
-    return false;
+  const block = content.slice(span.start, span.end);
+  const replacement = template.trimEnd();
+  if (!span.legacy && block !== replacement) {
+    const hash = loadHashes(cwd)[name];
+    if (![content, block, block + "\n"].some((value) => computeHash(value) === hash)) {
+      console.warn(`Preserved customized HEAP block in ${name}.`);
+      return undefined;
+    }
   }
-
-  if (
-    getManagedBlock(
-      existingContent,
-      COPILOT_INSTRUCTIONS_BLOCK_START,
-      COPILOT_INSTRUCTIONS_BLOCK_END,
-    )
-  ) {
-    return false;
-  }
-
-  return (
-    mergeManagedBlockContent(
-      existingContent,
-      getCopilotInstructions(),
-      COPILOT_INSTRUCTIONS_BLOCK_START,
-      COPILOT_INSTRUCTIONS_BLOCK_END,
-    ) === newContent
-  );
+  return content.slice(0, span.start) + replacement + content.slice(span.end);
 }
 
 /**
@@ -915,7 +776,7 @@ async function collectRegistrySpecTemplates(
 
 async function collectTemplateFiles(
   cwd: string,
-  extraPlatforms?: Set<AITool>,
+  platforms: ReadonlySet<AITool>,
   /**
    * Bypass `update.skip` when collecting templates. Enable this for breaking
    * releases so new files (e.g. `continue.md` added in 0.5.0) and template
@@ -928,13 +789,6 @@ async function collectTemplateFiles(
 ): Promise<{ files: Map<string, string>; registrySpecPaths: Set<string> }> {
   const files = new Map<string, string>();
   const registrySpecPaths = new Set<string>();
-  const platforms = getConfiguredPlatforms(cwd);
-  if (extraPlatforms) {
-    for (const p of extraPlatforms) {
-      platforms.add(p);
-    }
-  }
-
   for (const [name, content] of runtimeTemplates(replacePythonCommandLiterals)) {
     files.set(`${DIR_NAMES.WORKFLOW}/${name}`, content);
   }
@@ -963,7 +817,8 @@ async function collectTemplateFiles(
   files.set(`${DIR_NAMES.WORKFLOW}/workflow.md`, workflowMdTemplate);
   // workspace/index.md stays excluded — it's runtime-appended by add_session.py
   // (journal index) and has no script-parsed structure.
-  files.set(FILE_NAMES.AGENTS, buildAgentsMdTemplate(cwd));
+  const agents = buildGuidanceTemplate(cwd, "agents");
+  if (agents !== undefined) files.set(FILE_NAMES.AGENTS, agents);
 
   // Platform-specific templates (only for configured platforms)
   for (const platformId of platforms) {
@@ -973,10 +828,9 @@ async function collectTemplateFiles(
         files.set(filePath, content);
       }
       if (platformId === "copilot") {
-        files.set(
-          COPILOT_INSTRUCTIONS_PATH,
-          buildCopilotInstructionsTemplate(cwd),
-        );
+        const guidance = buildGuidanceTemplate(cwd, "copilot");
+        if (guidance === undefined) files.delete(COPILOT_INSTRUCTIONS_PATH);
+        else files.set(COPILOT_INSTRUCTIONS_PATH, guidance);
       }
     }
   }
@@ -1131,14 +985,10 @@ function analyzeChanges(
           (storedHash &&
             codexPristine !== undefined &&
             storedHash === computeHash(codexPristine)) ||
-          (!storedHash &&
-            isKnownUntrackedTemplate(relativePath, existingContent)) ||
-          (!storedHash &&
-            isSafeUntrackedCopilotInstructionsMerge(
-              relativePath,
-              existingContent,
-              newContent,
-            ))
+          (relativePath === FILE_NAMES.AGENTS &&
+            typeof findHeapBlock(existingContent) === "object") ||
+          (relativePath === COPILOT_INSTRUCTIONS_PATH &&
+            typeof findHeapBlock(existingContent, "copilot") !== "string")
         ) {
           // The tracked content matches directly or after stripping supported
           // Codex model overrides, or this is a known untracked template.
@@ -2305,20 +2155,28 @@ export async function update(options: UpdateOptions): Promise<void> {
     );
   }
 
+  const configuredPlatforms = getConfiguredPlatforms(cwd);
+  if (codexUpgradeNeeded) configuredPlatforms.add("codex");
+  const aliases = platformNamespace(hashes, configuredPlatforms);
+
   // Self-heal poisoned manifests: prune entries that no current platform
   // configurator owns. This silently removes user-owned paths that early
   // buggy versions of `heap init` over-hashed (e.g. .codex/sessions/*).
   // Include codex in known-platforms when codexUpgradeNeeded so legacy Codex
   // markers under .agents/skills/ survive into the upgrade flow.
   {
-    const configuredPlatforms = new Set<AITool>(getConfiguredPlatforms(cwd));
-    if (codexUpgradeNeeded) configuredPlatforms.add("codex");
     const prune = pruneOrphanManifestKeys(
       cwd,
       [...configuredPlatforms],
       hashes,
       { persist: false, preserveRetired: true },
     );
+    // Keep historical baselines until their replacements have been verified.
+    prune.pruned = prune.pruned.filter((key) => {
+      if (!aliases.has(key)) return true;
+      prune.hashes[key] = hashes[key];
+      return false;
+    });
     // General pruning retains all workflow keys, including stale claims on user records.
     const recordKeys = Object.keys(prune.hashes).filter(isUserRecordPath);
     if (recordKeys.length > 0) {
@@ -2368,12 +2226,19 @@ export async function update(options: UpdateOptions): Promise<void> {
   // Collect templates (used for both migration classification and change analysis)
   const { files: templates, registrySpecPaths } = await collectTemplateFiles(
     cwd,
-    codexUpgradeNeeded ? new Set<AITool>(["codex"]) : undefined,
+    configuredPlatforms,
     breakingBypass,
   );
 
   // Load update.skip paths (used for both safe-file-delete and template collection)
   const skipPaths = loadUpdateSkipPaths(cwd);
+
+  const namespaceCleanup = planPlatformNamespace(
+    cwd, hashes, aliases, templates, breakingBypass ? [] : skipPaths,
+  );
+  if (namespaceCleanup.size > 0) {
+    console.log(chalk.cyan(`  Upgrade ${namespaceCleanup.size} legacy platform files to Heap paths`));
+  }
 
   // The ignore file is mixed user-owned content and is excluded from the
   // template receipt. Never send it through whole-file conflict resolution.
@@ -2398,7 +2263,9 @@ export async function update(options: UpdateOptions): Promise<void> {
     isRetiredPlatformPath(filePath) ||
     (retiredPlatforms.length > 0 && isSharedSkillsPath(filePath));
   const keepMigration = (item: MigrationItem): boolean =>
-    !retainLegacyFile(item.from) && !(item.to && retainLegacyFile(item.to));
+    !aliases.has(item.from) && !retainLegacyFile(item.from) &&
+    !(item.to && (retainLegacyFile(item.to) ||
+      (aliases.has(item.to) && fs.existsSync(path.join(cwd, item.to)))));
   const allMigrations = getAllMigrations().filter(keepMigration);
   const safeFileDeletes = collectSafeFileDeletes(
     privateMode ? allMigrations.filter(item => !external(item.from)) : allMigrations,
@@ -2542,6 +2409,15 @@ export async function update(options: UpdateOptions): Promise<void> {
 
   // Analyze changes (pass hashes for modification detection)
   const changes = analyzeChanges(cwd, hashes, templates);
+  // Keep user platform selections and update.skip rules even under force.
+  // Leave the bundled template available for additive config migrations.
+  if (options.force && configuredPlatforms.size > 0) {
+    changes.changedFiles = changes.changedFiles.filter((file) => {
+      if (file.relativePath !== ".heap/config.yaml") return true;
+      console.warn("Preserved modified .heap/config.yaml during platform update.");
+      return false;
+    });
+  }
   const unchangedFileHashRepairs = collectUnchangedFileHashRepairs(
     changes,
     hashes,
@@ -2586,6 +2462,7 @@ export async function update(options: UpdateOptions): Promise<void> {
     changes.changedFiles.length === 0 &&
     !hasPendingMigrations &&
     !hasSafeDeletes &&
+    namespaceCleanup.size === 0 &&
     hookIgnorePlan.kind !== "write"
   ) {
     if (!options.dryRun) {
@@ -2725,6 +2602,7 @@ export async function update(options: UpdateOptions): Promise<void> {
     unchangedFileHashRepairs.size > 0 ||
     prunedHashesPending ||
     hasSafeDeletes ||
+    namespaceCleanup.size > 0 ||
     migrationMayWriteReceipt ||
     changes.newFiles.length > 0 ||
     changes.autoUpdateFiles.length > 0 ||
@@ -2756,7 +2634,7 @@ export async function update(options: UpdateOptions): Promise<void> {
         outputs.push(name);
       }
     }
-    privateFiles = protectPrivateOutputs(cwd, outputs);
+    privateFiles = protectPrivateOutputs(cwd, [...outputs, ...namespaceCleanup.keys()]);
   }
 
   if (!privateMode) ensureGitattributes(cwd);
@@ -2845,7 +2723,7 @@ export async function update(options: UpdateOptions): Promise<void> {
         writeRegistrySpecFile(file.path, file.newContent, "create", file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"));
       } else {
         fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(file.path, file.newContent);
+        fs.writeFileSync(file.path, file.newContent, { flag: "wx" });
       }
 
       // Make scripts executable
@@ -2982,6 +2860,9 @@ export async function update(options: UpdateOptions): Promise<void> {
   if (filesToHash.size > 0) {
     updateHashes(cwd, filesToHash);
   }
+  if (backupDir && namespaceCleanup.size > 0) {
+    finishPlatformNamespace(cwd, backupDir, namespaceCleanup, templates);
+  }
 
   // Print summary
   console.log(chalk.cyan("\n--- Summary ---\n"));
@@ -3072,7 +2953,7 @@ export async function update(options: UpdateOptions): Promise<void> {
           status: "planning",
           scope: "migration",
           priority: "P1",
-          creator: "trellis-update",
+          creator: "heap-update",
           assignee: currentDeveloper,
           createdAt: todayStr,
         });

@@ -62,9 +62,9 @@ FILE_TASK_JSON = "task.json"
 # Subagent Constants (change here to rename subagent types)
 # =============================================================================
 
-AGENT_IMPLEMENT = "trellis-implement"
-AGENT_CHECK = "trellis-check"
-AGENT_RESEARCH = "trellis-research"
+AGENT_IMPLEMENT = "heap-implement"
+AGENT_CHECK = "heap-check"
+AGENT_RESEARCH = "heap-research"
 
 # Agents that require a task directory
 AGENTS_REQUIRE_TASK = (AGENT_IMPLEMENT, AGENT_CHECK)
@@ -88,11 +88,11 @@ def find_repo_root(start_path: str) -> str | None:
 def _detect_platform(input_data: dict) -> str | None:
     if _hook_event_name(input_data) == "SubagentStart":
         return "codex"
-    for key in ("_trellis_platform", "trellis_platform"):
+    for key in ("_heap_platform", "heap_platform", "_trellis_platform", "trellis_platform"):
         value = input_data.get(key)
         if isinstance(value, str) and value.strip():
             return value.strip().lower()
-    explicit = os.environ.get("TRELLIS_PLATFORM", "").strip().lower()
+    explicit = (os.getenv("HEAP_PLATFORM", "").strip() or os.getenv("TRELLIS_PLATFORM", "").strip()).lower()
     if explicit:
         return explicit
 
@@ -654,7 +654,7 @@ def get_finish_context(repo_root: str, task_dir: str) -> str:
 
 def build_implement_prompt(original_prompt: str, context: str) -> str:
     """Build complete prompt for Implement"""
-    return f"""<!-- trellis-hook-injected -->
+    return f"""<!-- heap-hook-injected -->
 # Implement Agent Task
 
 You are the Implement Agent in the Multi-Agent Pipeline.
@@ -689,7 +689,7 @@ All the information you need has been prepared for you:
 
 def build_check_prompt(original_prompt: str, context: str) -> str:
     """Build complete prompt for Check"""
-    return f"""<!-- trellis-hook-injected -->
+    return f"""<!-- heap-hook-injected -->
 # Check Agent Task
 
 You are the Check Agent in the Multi-Agent Pipeline (code and cross-layer checker).
@@ -724,7 +724,7 @@ All check specs and dev specs you need:
 
 def build_finish_prompt(original_prompt: str, context: str) -> str:
     """Build complete prompt for Finish (final check before PR)"""
-    return f"""<!-- trellis-hook-injected -->
+    return f"""<!-- heap-hook-injected -->
 # Finish Agent Task
 
 You are performing the final check before creating a PR.
@@ -892,6 +892,10 @@ def _hook_event_name(input_data: dict) -> str:
     )
 
 
+def _canonical_agent(name: str) -> str:
+    return name.replace("trellis-", "heap-", 1) if name.startswith("trellis-") else name
+
+
 def _codex_subagent_type(input_data: dict) -> str:
     """Return a heap Codex agent type only for a native start event."""
     if _hook_event_name(input_data) != "SubagentStart":
@@ -899,6 +903,7 @@ def _codex_subagent_type(input_data: dict) -> str:
     agent_type = _string_value(
         input_data.get("agent_type") or input_data.get("agentType")
     )
+    agent_type = _canonical_agent(agent_type)
     return agent_type if agent_type in AGENTS_ALL else ""
 
 
@@ -908,8 +913,8 @@ def build_codex_subagent_context(
     context: str,
 ) -> str:
     """Build developer context for a native, already-dispatched Codex role."""
-    role = subagent_type.removeprefix("trellis-")
-    return f"""<!-- trellis-hook-injected -->
+    role = subagent_type.removeprefix("heap-")
+    return f"""<!-- heap-hook-injected -->
 # heap Native {role.title()} Subagent
 
 You are the dispatched `{subagent_type}` role for this task. Perform that role
@@ -1033,7 +1038,7 @@ def _extract_subagent_name(value: Any) -> str:
         return case_name
 
     for agent_name in AGENTS_ALL:
-        if agent_name in value:
+        if agent_name in value or agent_name.replace("heap-", "trellis-") in value:
             return agent_name
 
     return ""
@@ -1085,19 +1090,19 @@ def _parse_hook_input(input_data: dict) -> tuple[str, str, dict]:
         return agent_name, tool_input.get("prompt", input_data.get("prompt", "")), tool_input
 
     # Some hook adapters use the agent name as the tool name.
-    if tool_name in AGENTS_ALL:
+    if _canonical_agent(tool_name) in AGENTS_ALL:
         return tool_name, tool_input.get("prompt", ""), tool_input
 
     # An adapter may send the agent name in camelCase toolName.
     tool_name_camel = input_data.get("toolName", "")
-    if tool_name_camel in AGENTS_ALL:
+    if _canonical_agent(tool_name_camel) in AGENTS_ALL:
         return tool_name_camel, input_data.get("toolArgs", ""), tool_input
 
     return "", "", tool_input
 
 
 def main():
-    if os.environ.get("TRELLIS_HOOKS") == "0" or os.environ.get("TRELLIS_DISABLE_HOOKS") == "1":
+    if os.getenv("HEAP_HOOKS", os.getenv("TRELLIS_HOOKS")) == "0" or os.getenv("HEAP_DISABLE_HOOKS", os.getenv("TRELLIS_DISABLE_HOOKS")) == "1":
         sys.exit(0)
 
     try:
@@ -1117,6 +1122,7 @@ def main():
         sys.exit(0)
 
     subagent_type, original_prompt, tool_input = _parse_hook_input(input_data)
+    subagent_type = _canonical_agent(subagent_type)
     cwd = input_data.get("cwd", os.getcwd())
 
     # Only handle subagent types we care about
