@@ -601,3 +601,25 @@ P9 in progress. Six tasks archived, host verification blocked.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 21: Heap 用户环境与分组帮助
+<!-- trellis-session: v=2 fp=e7ae8b3faa44742b -->
+
+**Date**: 2026-12-26
+**Task**: Heap 用户环境与分组帮助
+**Branch**: `feat/heap-user-cli`
+
+### Summary
+
+完成安装来源发现与冲突保护、status、doctor、setup、首页和按用户与项目分组的帮助。验证开发版和托管版并行安装、隔离配置、会话任务与分发包。2916 项通过，1 项跳过。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6218f504` | feat(cli): unify user environment commands and scoped help |
+
+### Status
+
+[OK] **Completed**
