@@ -1,0 +1,2 @@
+# Unified heap uninstall
+Automatically distinguish project modes. External Private at project root detaches only current copy, retaining external knowledge, history, state and every other copy. No edits to working tree, host integrations or CLI. Explain effect before confirmation, support --yes and --dry-run, cancellation. Unmanaged successful clear no-op. Keep Shared and legacy local uninstall behavior with existing guards. No --private needed. Reject conflicts and ambiguous identity. No real project changes.
