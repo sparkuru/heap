@@ -374,3 +374,36 @@ run `git sparse-checkout set --no-cone /docs/`, and verify the affected paths
 are tagged S before invoking the CLI. Check absence on disk, index entries,
 and the absence of partial outputs after refusal. A clean staged diff alone
 does not catch a worktree overwrite.
+
+### User integration files
+
+**Scope.** Applies to user shell startup files and host configuration during
+offline installation, management and direct CLI use. Private ownership
+receipts, project state and executable installation paths retain their own
+validation rules.
+
+**Commands.** Exercise `heap shell doctor|install|update|uninstall bash|zsh`,
+`heap integration doctor|install|uninstall codex|claude|opencode` and
+`heap setup --integrations claude --shell zsh --yes --json`.
+
+**Contract.** Keep the logical path under HOME as the user's entry point.
+For an existing linked startup file or Claude settings file, update its
+regular target. Leave the link text and unrelated settings intact. Reading
+status must never create the file or require write access.
+
+| Input | Expected result |
+| --- | --- |
+| Ordinary file or group-writable settings directory | Inspect normally. Allow edits with effective access. |
+| Relative or absolute link to existing dotfile | Preserve the link through install, rollback and removal. |
+| Broken link, loop or nonregular target | Report a conflict without replacing the entry. |
+| Edited managed block | Refuse removal and preserve the edit. |
+
+**Examples.** A plain .bashrc is the baseline. A .zshrc linked into a Git
+checkout must work too. A link pointing back to itself must fail promptly.
+
+**Verification.** Use an isolated HOME. Compare readlink, original bytes and
+modes before installation and after removal. Check that a failed transaction
+leaves unrelated settings intact. Cover direct and managed integrations.
+
+**Write pattern.** Renaming over the logical link destroys it. Stage and
+publish at the resolved destination, including during rollback.

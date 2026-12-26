@@ -98,14 +98,50 @@ for (const shell of ["bash", "zsh"]) {
   );
 }
 
+for (const shell of ["bash", "zsh"]) {
+  it(`edits a linked ${shell} RC in a dotfiles checkout without replacing the link`, () => {
+    const rc = path.join(home, `.${shell}rc`);
+    const target = path.join(home, "dotfiles", shell);
+    fs.mkdirSync(path.join(home, "dotfiles", ".git"), { recursive: true });
+    fs.writeFileSync(target, "# mine");
+    fs.chmodSync(target, 0o664);
+    const link = shell === "bash" ? path.relative(home, target) : target;
+    fs.symlinkSync(link, rc);
+    const inode = fs.lstatSync(rc).ino;
+    for (const action of ["install", "doctor", "update", "uninstall"]) {
+      const result = heap("shell", action, shell);
+      expect(result.status, result.stderr).toBe(0);
+      expect(fs.lstatSync(rc).ino).toBe(inode);
+      expect(fs.readlinkSync(rc)).toBe(link);
+      expect(fs.statSync(target).mode & 0o777).toBe(0o664);
+      const content = fs.readFileSync(target, "utf8");
+      if (action === "uninstall") expect(content).toBe("# mine");
+      else expect(content).toContain("# mine\n# >>> heap shell");
+    }
+  });
+}
+
+it("keeps the target when a Heap-created RC was moved and linked", () => {
+  const rc = path.join(home, ".bashrc");
+  expect(heap("shell", "install", "bash").status).toBe(0);
+  fs.renameSync(rc, path.join(home, "moved"));
+  fs.symlinkSync("moved", rc);
+  expect(heap("shell", "uninstall", "bash").status).toBe(0);
+  expect(fs.readlinkSync(rc)).toBe("moved");
+  expect(fs.readFileSync(rc, "utf8")).toBe("");
+});
+
 it("rejects unsafe RC targets and preserves conflicting user edits", () => {
   const rc = path.join(home, ".bashrc");
   const target = path.join(home, "target");
   fs.writeFileSync(target, "keep");
-  fs.symlinkSync(target, rc);
   const install = () => heap("shell", "install", "bash").status;
-  expect(install()).toBe(1);
-  fs.unlinkSync(rc);
+  for (const dest of ["missing", ".bashrc", ".", ".heap/registry.json"]) {
+    fs.symlinkSync(dest, rc);
+    expect(install()).toBe(1);
+    expect(fs.readlinkSync(rc)).toBe(dest);
+    fs.unlinkSync(rc);
+  }
   fs.linkSync(target, rc);
   expect(install()).toBe(1);
   expect(fs.readFileSync(target, "utf8")).toBe("keep");
@@ -121,7 +157,8 @@ it("rejects unsafe RC targets and preserves conflicting user edits", () => {
 
 it("keeps original bytes and mode when publication fails under lock", () => {
   const rc = path.join(home, ".bashrc");
-  fs.writeFileSync(rc, "# original", { mode: 0o640 });
+  fs.symlinkSync("original", rc);
+  fs.writeFileSync(path.join(home, "original"), "# original", { mode: 0o640 });
   const result = spawnSync(
     "python3",
     [
@@ -148,7 +185,9 @@ runpy.run_path(sys.argv[0], run_name="__main__")
   expect(fs.readFileSync(rc, "utf8")).toBe("# original");
   expect(fs.statSync(rc).mode & 0o777).toBe(0o640);
   expect(
-    fs.readdirSync(home).filter((name) => name.startsWith(".heap-shell-")),
+    fs
+      .readdirSync(home)
+      .filter((name) => name.startsWith(".heap-integration-")),
   ).toEqual([]);
 });
 

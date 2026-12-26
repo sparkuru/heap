@@ -58,6 +58,11 @@ can outlive an uninstalled host. Claude Code (`claude`), Codex (`codex`) and
 OpenCode (`opencode`) support user integrations. GitHub Copilot, DeepSeek
 Harness and Oh My Pi currently support project-level setup only.
 
+If your shell startup file or Claude settings file is a symlink, Heap edits
+the existing target and keeps the link. If you track that target in Git,
+the managed configuration will appear in your working tree. Group write
+permission on a host configuration directory is supported.
+
 ## Verify
 
 ```sh

@@ -5,13 +5,12 @@ from __future__ import annotations
 import hashlib
 import os
 from pathlib import Path
-import secrets
 import shlex
-import stat
 import sys
 
 from . import identity_registry, project_identity
-from .identity_files import checked_directory, git_directory, inspect_path
+from .identity_files import checked_directory, git_directory, inspect_path, require
+from .integration_store import FileState, destination, metadata, publish
 
 START = b"# >>> heap shell"
 END = b"# <<< heap shell <<<\n"
@@ -98,75 +97,44 @@ def edit(data: bytes, exists: bool, shell: str, action: str) -> tuple[bytes | No
     return prefix + block(replacement, origin[0]) + suffix, "installed"
 
 
-def snapshot(directory: int, name: str) -> tuple[bytes, os.stat_result | None, dict[str, bytes]]:
+def snapshot(directory: int, name: str) -> tuple[bytes, FileState | None]:
     try:
         fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
     except FileNotFoundError:
-        return b"", None, {}
+        return b"", None
     with os.fdopen(fd, "rb") as stream:
-        info = os.fstat(fd)
-        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
-                or info.st_uid != os.geteuid() or info.st_mode & 0o7022):
-            raise ValueError("Unsafe shell RC ownership, links or permissions")
-        attrs = {}
-        if hasattr(os, "listxattr"):
-            attrs = {key: os.getxattr(fd, key) for key in os.listxattr(fd)}
-        return stream.read(), info, attrs
+        state = metadata(fd)
+        return stream.read(), state
 
 
-def apply(directory: int, name: str, shell: str, action: str) -> str:
-    data, info, attrs = snapshot(directory, name)
-
-    def unchanged() -> bool:
-        # Reading the RC may change atime, even with no concurrent editor.
-        current, meta, attributes = snapshot(directory, name)
-        if current != data or attributes != attrs:
-            return False
-        if not info or not meta:
-            return info is meta
-        return (os.path.samestat(info, meta) and info.st_mode == meta.st_mode
-                and info.st_gid == meta.st_gid and info.st_ctime_ns == meta.st_ctime_ns
-                and info.st_mtime_ns == meta.st_mtime_ns)
-
-    updated, result = edit(data, info is not None, shell, action)
-    if action == "doctor" or updated == data:
-        return result
-    if info and not info.st_mode & stat.S_IWUSR:
-        raise ValueError("Read-only shell RC")
-    if updated is None:
-        if not unchanged():
-            raise ValueError("Shell RC changed during uninstall")
-        os.unlink(name, dir_fd=directory)
-        return result
-
-    temp = ".heap-shell-" + secrets.token_hex(16)
-    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
+def apply(rc: Path, shell: str, action: str) -> str:
+    dest = destination(rc)
+    target = dest.path
+    inspect_path(target, directory=False)
+    directory = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(updated)
-            stream.flush()
-            if info:
-                os.fchown(fd, info.st_uid, info.st_gid)
-                os.fchmod(fd, stat.S_IMODE(info.st_mode))
-                for key, value in attrs.items():
-                    os.setxattr(fd, key, value)
-            os.fsync(fd)
-        staged, meta, copied = snapshot(directory, temp)
-        if (staged != updated or not meta or (info and (
-                meta.st_mode != info.st_mode or meta.st_gid != info.st_gid or copied != attrs))):
-            raise ValueError("Cannot preserve shell RC metadata")
-        if not unchanged():
-            raise ValueError("Shell RC changed during edit")
-        if info:
-            os.replace(temp, name, src_dir_fd=directory, dst_dir_fd=directory)
-        else:
-            os.link(temp, name, src_dir_fd=directory, dst_dir_fd=directory)
+        data, state = snapshot(directory, target.name)
+
+        def validate() -> None:
+            require(os.path.samestat(os.fstat(directory), target.parent.stat()))
+            require(destination(rc) == dest)
+            if state:
+                require(state.matches(rc.stat()))
+            else:
+                require(dest.link is None and not os.path.lexists(rc))
+            require(snapshot(directory, target.name) == (data, state))
+
+        validate()
+        updated, result = edit(data, state is not None, shell, action)
+        if action == "doctor" or updated == data:
+            return result
+        # A formerly Heap-created RC may have been moved into a dotfiles repo.
+        if dest.link and updated is None:
+            updated = b""
+        publish(directory, target.name, updated, state, validate)
+        return result
     finally:
-        try:
-            os.unlink(temp, dir_fd=directory)
-        except FileNotFoundError:
-            pass
-    return result
+        os.close(directory)
 
 
 def check_location(home: Path, info: os.stat_result, projects: dict) -> project_identity.Identity:
@@ -199,17 +167,15 @@ def configure(shell: str, action: str) -> str:
     directory = os.open(home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         info = os.fstat(directory)
-        if info.st_uid != os.geteuid() or info.st_mode & 0o022:
-            raise ValueError("Unsafe HOME")
         name = f".{shell}rc"
         if action == "doctor":
-            result = apply(directory, name, shell, action)
+            result = apply(home / name, shell, action)
             return "disabled" if os.getenv("HEAP_SHELL_DISABLE") == "1" else result
         # Lock acquisition can create ~/.heap, so validate before it as well.
         expected = check_location(home, info, identity_registry.load())
         with identity_registry.locked() as projects:
             if check_location(home, info, projects) != expected:
                 raise ValueError("Project identity changed during shell edit")
-            return apply(directory, name, shell, action)
+            return apply(home / name, shell, action)
     finally:
         os.close(directory)

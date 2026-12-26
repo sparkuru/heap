@@ -40,10 +40,17 @@ for (const [host, variable, file] of [
     const dir = path.join(home, "user config");
     env[variable] = dir;
     fs.mkdirSync(dir, { mode: 0o700 });
+    fs.chmodSync(dir, 0o775);
     const config = path.join(dir, file);
     const original =
       '{"mine":true, "hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo hello"}]}]}}\r\n';
-    fs.writeFileSync(config, original, { mode: 0o640 });
+    const target = path.join(home, "dotfiles", file);
+    if (host === "claude") {
+      fs.mkdirSync(path.dirname(target));
+      fs.symlinkSync(path.relative(dir, target), config);
+    }
+    fs.writeFileSync(config, original);
+    fs.chmodSync(config, 0o664);
     const manage = (action: string) =>
       JSON.parse(heap("integration", action, host));
     manage("install");
@@ -58,7 +65,7 @@ for (const [host, variable, file] of [
       followed: "unknown",
     });
     expect(fs.readFileSync(config, "utf8")).toBe(installed);
-    expect(fs.statSync(config).mode & 0o777).toBe(0o640);
+    expect(fs.statSync(config).mode & 0o777).toBe(0o664);
     const hooks = JSON.parse(installed).hooks;
     for (const [event, source] of [
       ["SessionStart", "startup"],
@@ -98,7 +105,9 @@ for (const [host, variable, file] of [
         );
         expect(result.stdout).toMatch(/new task.*no prior handoff/i);
         expect(result.stdout).toContain("ordinary requests");
-        expect(result.stdout).toMatch(/\.heap.*private storage.*other sessions/);
+        expect(result.stdout).toMatch(
+          /\.heap.*private storage.*other sessions/,
+        );
       }
       expect(JSON.parse(result.stdout).hookSpecificOutput).toMatchObject({
         hookEventName: event,
@@ -116,10 +125,14 @@ for (const [host, variable, file] of [
     manage("uninstall");
     expect(fs.readFileSync(config, "utf8")).toBe(original);
     expect(fs.readdirSync(dir)).toEqual([file]);
+    if (host === "claude") {
+      expect(fs.readlinkSync(config)).toBe(path.relative(dir, target));
+      expect(fs.readFileSync(target, "utf8")).toBe(original);
+    }
   }, 15000);
 }
 
-it("preserves JSONC and rejects links and unsafe template destinations", () => {
+it("preserves JSONC and rejects unsafe links and unsafe template destinations", () => {
   const template = path.join(home, "template.json");
   const config = path.join(home, ".demo", "hooks.json");
   fs.writeFileSync(template, "", { mode: 0o600 });
@@ -141,9 +154,12 @@ it("preserves JSONC and rejects links and unsafe template destinations", () => {
   heap("integration", "register", template);
   heap("integration", "register", template);
   fs.mkdirSync(path.dirname(config), { mode: 0o700 });
-  fs.symlinkSync(template, config);
-  expect(run(["integration", "install", "demo"]).status).toBe(1);
-  fs.unlinkSync(config);
+  for (const dest of ["missing", "hooks.json", ".", "../.heap/registry.json"]) {
+    fs.symlinkSync(dest, config);
+    expect(run(["integration", "install", "demo"]).status).toBe(1);
+    expect(fs.readlinkSync(config)).toBe(dest);
+    fs.unlinkSync(config);
+  }
   const original = '{ // keep\n "key": 1, /* mine */ }';
   fs.writeFileSync(config, original, { mode: 0o600 });
   heap("integration", "install", "demo");
@@ -154,7 +170,9 @@ it("preserves JSONC and rejects links and unsafe template destinations", () => {
       JSON.stringify({ cwd, session_id: "native", hook_event_name }),
     );
     expect(result.stdout).toContain(
-      hook_event_name === "SessionStart" ? "ask before" : "Recheck heap context",
+      hook_event_name === "SessionStart"
+        ? "ask before"
+        : "Recheck heap context",
     );
     expect(result.stdout).not.toContain("heap task list");
   }
@@ -208,15 +226,49 @@ it("isolates the current session and excludes private task text", () => {
   expect(event("other")).toContain("bound=false");
 }, 15000);
 
+it("inspects hosts in a group-writable HOME without creating private state", () => {
+  const fresh = path.join(home, "fresh");
+  fs.mkdirSync(fresh);
+  fs.chmodSync(fresh, 0o775);
+  env.HOME = fresh;
+  for (const host of ["codex", "claude", "opencode"]) {
+    expect(JSON.parse(heap("integration", "doctor", host))).toMatchObject({
+      host,
+      installed: false,
+    });
+  }
+  expect(fs.readdirSync(fresh)).toEqual([]);
+  const store = path.join(fresh, ".heap");
+  fs.mkdirSync(store);
+  fs.chmodSync(store, 0o775);
+  expect(run(["integration", "doctor", "codex"]).status).toBe(1);
+});
+
+it("rejects group-writable private ownership receipts", () => {
+  fs.chmodSync(home, 0o775);
+  heap("integration", "install", "codex");
+  const receipt = path.join(home, ".heap/integrations/codex.owner.json");
+  const config = path.join(home, ".codex/hooks.json");
+  const installed = fs.readFileSync(config);
+  fs.chmodSync(receipt, 0o664);
+  for (const action of ["doctor", "update", "uninstall"]) {
+    expect(run(["integration", action, "codex"]).status).toBe(1);
+    expect(fs.readFileSync(config)).toEqual(installed);
+  }
+});
+
 it("restores the original config when the ownership receipt cannot be written", () => {
   const receipts = path.join(home, ".heap", "integrations");
   fs.mkdirSync(receipts, { mode: 0o500 });
   const config = path.join(home, ".codex", "hooks.json");
   fs.mkdirSync(path.dirname(config), { mode: 0o700 });
-  fs.writeFileSync(config, '{ "before": true }', { mode: 0o640 });
+  fs.symlinkSync("../dotfile", config);
+  fs.writeFileSync(path.join(home, "dotfile"), '{ "before": true }');
+  fs.chmodSync(config, 0o664);
   expect(run(["integration", "install", "codex"]).status).toBe(1);
   expect(fs.readFileSync(config, "utf8")).toBe('{ "before": true }');
-  expect(fs.statSync(config).mode & 0o777).toBe(0o640);
+  expect(fs.statSync(config).mode & 0o777).toBe(0o664);
+  expect(fs.readlinkSync(config)).toBe("../dotfile");
   expect(fs.readdirSync(receipts)).toEqual([]);
 });
 

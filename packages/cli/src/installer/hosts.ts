@@ -1,5 +1,11 @@
 import { writeFileAtomic } from "../utils/atomic-write.js";
-import { writable, integrations, shells, type Managed } from "./storage.js";
+import {
+  stat,
+  writable,
+  integrations,
+  shells,
+  type Managed,
+} from "./storage.js";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -76,17 +82,32 @@ export function run(root: string, args: string[]): string {
   return result.stdout.trim();
 }
 
+// Only user settings may be linked. Resolve existing links strictly so a
+// dangling link is never mistaken for a new configuration file.
+function configTarget(file: string): string {
+  if (!path.isAbsolute(file))
+    throw new Error("Invalid configuration path: " + file);
+  const entry = stat(file);
+  if (!entry) return file;
+  const target = entry.isSymbolicLink() ? fs.realpathSync.native(file) : file;
+  const info = fs.lstatSync(target);
+  if (!info.isFile() || info.nlink !== 1)
+    throw new Error("Unsafe configuration: " + file);
+  return target;
+}
+
 // Track only the runtime's ownership receipt or signed shell block. User
 // settings outside that block may legitimately change between installs.
 function fingerprint(home: string, id: string): string | undefined {
   const shell = shells.includes(id);
-  const file = path.join(
+  const entry = path.join(
     home,
     shell ? "." + id + "rc" : ".heap/integrations/" + id + ".owner.json",
   );
-  const stat = fs.lstatSync(file, { throwIfNoEntry: false });
-  if (!stat) return;
-  if (!stat.isFile() || stat.nlink !== 1 || fs.realpathSync(file) !== file)
+  const file = shell ? configTarget(entry) : entry;
+  const info = stat(file);
+  if (!info) return;
+  if (!info.isFile() || info.nlink !== 1 || fs.realpathSync(file) !== file)
     throw new Error("Unsafe configuration: " + file);
   let data = fs.readFileSync(file);
   if (shell) {
@@ -121,54 +142,77 @@ export function configure(
     },
   );
   const platforms = detect(home);
-  for (const id of changes) {
+  const plans = changes.map((id) => {
     const config = platforms.find((p) => p.id === id)?.config;
-    const files = config
-      ? [
-          path.join(
-            config,
-            id === "opencode"
-              ? "plugins/heap-private.js"
-              : id === "claude"
-                ? "settings.json"
-                : "hooks.json",
-          ),
-          path.join(home, ".heap/integrations/" + id + ".owner.json"),
-        ]
-      : [path.join(home, "." + id + "rc")];
-    for (const file of files) {
-      if (!path.isAbsolute(file))
-        throw new Error("Invalid configuration path: " + file);
-      writable(path.dirname(file));
-      const info = fs.lstatSync(file, { throwIfNoEntry: false });
+    const file = config
+      ? path.join(
+          config,
+          id === "opencode"
+            ? "plugins/heap-private.js"
+            : id === "claude"
+              ? "settings.json"
+              : "hooks.json",
+        )
+      : path.join(home, "." + id + "rc");
+    const target = configTarget(file);
+    writable(path.dirname(target));
+    if (stat(target))
+      fs.accessSync(target, fs.constants.R_OK | fs.constants.W_OK);
+    if (config) {
+      const receipt = path.join(
+        home,
+        ".heap/integrations/" + id + ".owner.json",
+      );
+      writable(path.dirname(receipt));
+      const info = stat(receipt);
       if (info && (!info.isFile() || !(info.mode & 0o200)))
-        throw new Error("Unsafe or read-only configuration: " + file);
+        throw new Error("Unsafe or read-only configuration: " + receipt);
     }
     if (fingerprint(home, id) !== managed[id])
       throw new Error("Foreign or edited Heap configuration: " + id);
-  }
-  for (const id of changes) {
+    return { id, file, target };
+  });
+  for (const { id, file, target } of plans) {
     const shell = shells.includes(id);
     const group = shell ? "shell" : "integration";
     const keep = desired.includes(id);
-    const rc = path.join(home, "." + id + "rc");
-    const original = shell && !keep ? fs.readFileSync(rc) : undefined;
+    function checkTarget(): void {
+      if (configTarget(file) !== target)
+        throw new Error("Concurrent configuration edit: " + file);
+    }
+    checkTarget();
+    if (fingerprint(home, id) !== managed[id])
+      throw new Error("Foreign or edited Heap configuration: " + id);
+    const original = shell && !keep ? fs.readFileSync(target) : undefined;
     const output = run(root, [group, keep ? "install" : "uninstall", id]);
-    const remaining =
-      original && fs.existsSync(rc) ? fs.readFileSync(rc) : undefined;
+    // Register recovery before checking the result. If the link moved,
+    // report failed recovery and retain the runtime instead of redirecting undo.
+    let remaining: { data: Buffer; identity: fs.BigIntStats } | undefined;
     undo.push(() => {
+      checkTarget();
       if (original && remaining) {
         // A re-install would append the block after user text and change its
         // origin marker. Restore the exact preimage only if still unchanged.
-        if (!fs.readFileSync(rc).equals(remaining))
-          throw new Error("Concurrent shell edit: " + rc);
-        writeFileAtomic(rc, original, { requireExisting: true });
-      } else if (!managed[id]) run(root, [group, "uninstall", id]);
+        if (!fs.readFileSync(target).equals(remaining.data))
+          throw new Error("Concurrent configuration edit: " + file);
+        writeFileAtomic(target, original, {
+          requireExisting: true,
+          expectedIdentity: remaining.identity,
+        });
+      } else if (original && stat(target))
+        throw new Error("Concurrent configuration edit: " + file);
+      else if (!managed[id]) run(root, [group, "uninstall", id]);
       else if (previous) run(previous, [group, "install", id]);
       else throw new Error("Previous runtime unavailable for " + id);
       if (fingerprint(home, id) !== managed[id])
         throw new Error("Recovery fingerprint mismatch: " + id);
     });
+    checkTarget();
+    if (original && stat(target))
+      remaining = {
+        identity: fs.lstatSync(target, { bigint: true }),
+        data: fs.readFileSync(target),
+      };
     if (keep) {
       const hash = fingerprint(home, id);
       if (!hash) throw new Error("Missing ownership receipt: " + id);

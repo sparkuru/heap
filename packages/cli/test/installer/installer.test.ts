@@ -164,6 +164,48 @@ it("keeps runtime links relative and updates real hooks across switches", () => 
   expect(fs.existsSync(prefix)).toBe(false);
 }, 30000);
 
+it("preserves linked shell and Claude settings across managed switches", () => {
+  const dots = path.join(home, "dotfiles");
+  const claude = path.join(home, ".claude");
+  for (const dir of [dots, claude]) {
+    fs.mkdirSync(dir);
+    fs.chmodSync(dir, 0o775);
+  }
+  const rc = path.join(home, ".zshrc");
+  const settings = path.join(claude, "settings.json");
+  fs.writeFileSync(path.join(dots, "zshrc"), "# custom");
+  fs.writeFileSync(path.join(dots, "settings.json"), '{"custom":1}');
+  fs.symlinkSync("dotfiles/zshrc", rc);
+  fs.symlinkSync("../dotfiles/settings.json", settings);
+  for (const file of [rc, settings]) fs.chmodSync(file, 0o664);
+
+  const first = cli(["--integrations", "claude", "--shell", "zsh"]);
+  const second = cli(["--upgrade"]);
+  for (const file of [rc, settings])
+    expect(fs.readFileSync(file, "utf8")).toContain(second.current);
+  expect(cli(["--rollback"]).current).toBe(first.current);
+  for (const file of [rc, settings])
+    expect(fs.readFileSync(file, "utf8")).toContain(first.current);
+  cli(["--uninstall"]);
+  expect(fs.readlinkSync(rc)).toBe("dotfiles/zshrc");
+  expect(fs.readlinkSync(settings)).toBe("../dotfiles/settings.json");
+  expect(fs.readFileSync(rc, "utf8")).toBe("# custom");
+  expect(JSON.parse(fs.readFileSync(settings, "utf8"))).toEqual({ custom: 1 });
+  for (const file of [rc, settings])
+    expect(fs.statSync(file).mode & 0o777).toBe(0o664);
+}, 30000);
+
+it.each(["missing", ".bashrc", "."])(
+  "rejects unsafe rc link to %s before installing hosts",
+  (link) => {
+    const rc = path.join(home, ".bashrc");
+    fs.symlinkSync(link, rc);
+    cli(["--integrations", "codex", "--shell", "bash"], false);
+    expect(fs.readlinkSync(rc)).toBe(link);
+    expect(fs.existsSync(path.join(home, ".codex"))).toBe(false);
+  },
+);
+
 it("refuses foreign links, unsafe ancestors, and unowned installations", () => {
   fs.symlinkSync(root, prefix);
   cli([], false);
@@ -285,29 +327,41 @@ it("serializes host changes across prefixes and rejects a second owner", () => {
   expect(fs.readFileSync(path.join(home, ".bashrc"))).toEqual(prior);
 });
 
-it("preserves a new shell block with user suffix across failed uninstall and retry", () => {
-  cli(["--shell", "bash"]);
-  cli(["--shell", "zsh"]);
-  const rc = path.join(home, ".bashrc");
-  fs.appendFileSync(rc, "# user suffix\n");
-  const before = fs.readFileSync(rc);
-  fs.chmodSync(bin, 0o500);
-  cli(["--uninstall"], false);
-  fs.chmodSync(bin, 0o700);
-  expect(fs.readFileSync(rc)).toEqual(before);
-  const failure = spawnSync(
-    process.execPath,
-    [entry, "--prefix", prefix, "--uninstall", "--yes", "--json"],
-    {
-      encoding: "utf8",
-      env: { HOME: home, PATH: "/usr/bin:/bin", ZDOTDIR: root },
-    },
-  );
-  expect(JSON.parse(failure.stdout).error).toContain("shell uninstall zsh");
-  expect(fs.readFileSync(rc)).toEqual(before);
-  cli(["--uninstall"]);
-  expect(fs.readFileSync(rc, "utf8")).toBe("# user suffix\n");
-});
+it.each([false, true])(
+  "preserves a new shell block with user suffix across failed uninstall and retry (linked %s)",
+  (linked) => {
+    cli(["--shell", "bash"]);
+    cli(["--shell", "zsh"]);
+    const rc = path.join(home, ".bashrc");
+    if (linked) {
+      fs.renameSync(rc, path.join(home, "bashrc"));
+      fs.symlinkSync("bashrc", rc);
+      fs.chmodSync(rc, 0o664);
+    }
+    fs.appendFileSync(rc, "# user suffix\n");
+    const before = fs.readFileSync(rc);
+    fs.chmodSync(bin, 0o500);
+    cli(["--uninstall"], false);
+    fs.chmodSync(bin, 0o700);
+    expect(fs.readFileSync(rc)).toEqual(before);
+    const failure = spawnSync(
+      process.execPath,
+      [entry, "--prefix", prefix, "--uninstall", "--yes", "--json"],
+      {
+        encoding: "utf8",
+        env: { HOME: home, PATH: "/usr/bin:/bin", ZDOTDIR: root },
+      },
+    );
+    expect(JSON.parse(failure.stdout).error).toContain("shell uninstall zsh");
+    expect(fs.readFileSync(rc)).toEqual(before);
+    cli(["--uninstall"]);
+    if (linked) {
+      expect(fs.readlinkSync(rc)).toBe("bashrc");
+      expect(fs.statSync(rc).mode & 0o777).toBe(0o664);
+    }
+    expect(fs.readFileSync(rc, "utf8")).toBe("# user suffix\n");
+  },
+);
 
 it.each([
   { columns: 72, term: "xterm", noColor: false, cancel: false },
