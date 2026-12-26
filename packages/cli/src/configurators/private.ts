@@ -7,7 +7,7 @@ import { isPrivateProject, preparePrivateInit } from "../utils/private-init.js";
 import { collectPlatformTemplates, PLATFORM_IDS } from "./index.js";
 import { collectClaudeInitTemplates } from "./claude.js";
 
-export function privatePlatformFiles(
+export function initPlatformFiles(
   id: (typeof PLATFORM_IDS)[number],
   withStatusline = false,
 ): string[] {
@@ -15,7 +15,7 @@ export function privatePlatformFiles(
     id === "claude-code"
       ? collectClaudeInitTemplates({ withStatusline })
       : collectPlatformTemplates(id);
-  if (!files) throw new Error(`Unknown private outputs for ${id}`);
+  if (!files) throw new Error(`Unknown init outputs for ${id}`);
   return [...files.keys()];
 }
 
@@ -33,7 +33,7 @@ export function protectPrivateOutputs(
     : [];
   const known = new Set([
     FILE_NAMES.AGENTS,
-    ...PLATFORM_IDS.flatMap((id) => privatePlatformFiles(id, true)),
+    ...PLATFORM_IDS.flatMap((id) => initPlatformFiles(id, true)),
   ]);
   if (
     !Array.isArray(previous) ||

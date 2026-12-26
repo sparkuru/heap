@@ -1,6 +1,7 @@
+import { skippedPaths, checkSparseOutputs, skipRootAttributes } from "../utils/sparse-checkout.js";
 import { initializeRuntime, probePrivateInit, type PrivateInitPlan } from "../cli/runtime.js";
 import { isPrivateProject } from "../utils/private-init.js";
-import { privatePlatformFiles, protectPrivateOutputs } from "../configurators/private.js";
+import { initPlatformFiles, protectPrivateOutputs } from "../configurators/private.js";
 import { execFileSync, execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -11,6 +12,8 @@ import inquirer from "inquirer";
 import {
   buildMonorepoConfigAppend,
   createWorkflowStructure,
+  workflowOutputs,
+  specTemplates as localSpecTemplates,
 } from "../configurators/workflow.js";
 import {
   getInitToolChoices,
@@ -544,6 +547,7 @@ async function handleReinit(
   options: InitOptions,
   developerName: string | undefined,
   pythonCmd: string,
+  skipped: string[],
 ): Promise<boolean> {
   const TOOLS = getInitToolChoices();
   const configuredPlatforms = getConfiguredPlatforms(cwd);
@@ -563,7 +567,7 @@ async function handleReinit(
   // No explicit flags → show menu
   if (!doAddPlatforms && !doAddDeveloper) {
     if (options.yes || options.frontendTools) {
-      protectInit(cwd, options, []);
+      protectInit(cwd, options, [], skipped);
       console.log(chalk.gray(`Already initialized with: ${configuredNames}`));
       console.log(
         chalk.gray(
@@ -601,7 +605,11 @@ async function handleReinit(
   }
 
   if (options.private) validatePrivateDeveloper(developerName);
-  if (!doAddPlatforms) protectInit(cwd, options, []);
+  if (doAddDeveloper && !developerName) {
+    while (!developerName) developerName = await askInput("Your name: ");
+  }
+  const developerFiles = developerOutputs(cwd, doAddDeveloper ? developerName : undefined, true);
+  if (!doAddPlatforms) protectInit(cwd, options, [], skipped, developerFiles);
 
   // --- Add platforms ---
   if (doAddPlatforms) {
@@ -638,7 +646,7 @@ async function handleReinit(
     });
     await maybePromptStatuslineOptIn(options, additions);
     if (additions.length) preflightHashes(cwd);
-    protectInit(cwd, options, additions);
+    protectInit(cwd, options, additions, skipped, developerFiles);
 
     const reinitWritten = startRecordingWrites(cwd);
     try {
@@ -689,15 +697,8 @@ async function handleReinit(
   }
 
   // --- Add developer ---
-  if (doAddDeveloper) {
-    let devName = developerName;
-    if (!devName) {
-      devName = await askInput("Your name: ");
-      while (!devName) {
-        console.log(chalk.yellow("Name is required"));
-        devName = await askInput("Your name: ");
-      }
-    }
+  if (doAddDeveloper && developerName) {
+    const devName = developerName;
 
     // Capture pre-init state: if .developer did not exist before we ran
     // init_developer.py, this checkout had no identity → treat as a new
@@ -908,25 +909,50 @@ async function selectTools(options: InitOptions): Promise<string[]> {
   return tools;
 }
 
-function protectInit(cwd: string, options: InitOptions, tools: string[]): void {
-  if (!options.private) return;
-  const outputs = [
-    FILE_NAMES.AGENTS,
-    ...tools.flatMap((tool) => {
-      const id = resolveCliFlag(tool);
-      if (!id) throw new Error(`Unknown private platform: ${tool}`);
-      if (id === "codex") {
-        const skills = fs.lstatSync(path.join(cwd, ".codex", "skills"), {
-          throwIfNoEntry: false,
-        });
-        if (skills && !skills.isDirectory()) {
-          throw new Error("Expected a directory at .codex/skills");
-        }
+function protectInit(
+  cwd: string,
+  options: InitOptions,
+  tools: string[],
+  skipped: string[] = [],
+  extra: string[] = [],
+): void {
+  if (!options.private && !skipped.length) return;
+  const outputs = tools.flatMap((tool) => {
+    const id = resolveCliFlag(tool);
+    if (!id) throw new Error(`Unknown platform: ${tool}`);
+    if (options.private && id === "codex") {
+      const skills = fs.lstatSync(path.join(cwd, ".codex", "skills"), {
+        throwIfNoEntry: false,
+      });
+      if (skills && !skills.isDirectory()) {
+        throw new Error("Expected a directory at .codex/skills");
       }
-      return privatePlatformFiles(id, options.withStatusline);
-    }),
+    }
+    return initPlatformFiles(id, options.withStatusline);
+  });
+  if (options.private) {
+    protectPrivateOutputs(cwd, [FILE_NAMES.AGENTS, ...outputs]);
+    return;
+  }
+  if (options.frontendTools) outputs.push(".heap/frontend-tools.md");
+  if (tools.length) outputs.push(".heap/.template-hashes.json");
+  const directories: string[] = [PATHS.TASKS];
+  if (tools.some(tool => resolveCliFlag(tool) === "codex")) directories.push(".codex/skills");
+  checkSparseOutputs(skipped, [...outputs, ...extra], directories);
+}
+
+function taskOutputs(name: string): string[] {
+  return [FILE_NAMES.PRD, FILE_NAMES.TASK_JSON].map(file => `${PATHS.TASKS}/${name}/${file}`);
+}
+
+function developerOutputs(cwd: string, name: string | undefined, joiner: boolean): string[] {
+  if (!name || fs.existsSync(path.join(cwd, PATHS.DEVELOPER_FILE))) return [];
+  return [
+    PATHS.DEVELOPER_FILE,
+    `${PATHS.WORKSPACE}/${name}/index.md`,
+    `${PATHS.WORKSPACE}/${name}/journal-1.md`,
+    ...(joiner ? taskOutputs(`00-join-${slugifyDeveloperName(name)}`) : []),
   ];
-  protectPrivateOutputs(cwd, outputs);
 }
 
 function validatePrivateDeveloper(name: string | undefined): void {
@@ -1070,6 +1096,7 @@ export async function init(options: InitOptions): Promise<void> {
   const hasHistory = fs.existsSync(tasksDir) && fs.readdirSync(tasksDir).length > 0;
   const installed = fs.existsSync(path.join(cwd, PATHS.WORKFLOW_GUIDE_FILE)) &&
     fs.existsSync(path.join(cwd, PATHS.WORKFLOW, ".template-hashes.json"));
+  const skipped = options.private ? [] : skippedPaths(cwd);
   const creatorSetup = !hasHistory && !installed;
   const project = creatorSetup ? inspectProject(cwd) : undefined;
   if (options.private && options.monorepo && !detectMonorepo(cwd)) {
@@ -1089,6 +1116,7 @@ export async function init(options: InitOptions): Promise<void> {
       options,
       developerName,
       pythonCmd,
+      skipped,
     );
     if (reinitDone) {
       // Git checkouts can omit the empty tasks directory.
@@ -1152,6 +1180,22 @@ export async function init(options: InitOptions): Promise<void> {
     templateStrategy = "overwrite";
   } else if (options.append) {
     templateStrategy = "append";
+  }
+
+  const projectType: ProjectType =
+    detectedType === "unknown" ? "fullstack" : detectedType;
+  // Package downloads can write before the usual platform prompt.
+  const earlyTools = skipped.length ? await selectTools(options) : undefined;
+  if (earlyTools) {
+    protectInit(cwd, options, earlyTools, skipped, [
+      FILE_NAMES.AGENTS,
+      ".heap/.version",
+      ".heap/.template-hashes.json",
+      ...workflowOutputs(),
+      ...developerOutputs(cwd, developerName, !creatorSetup),
+      ...(project?.mainline ? [".heap/mainline.md"] : []),
+      ...(project?.issues.length ? taskOutputs(BOOTSTRAP_TASK_NAME) : []),
+    ]);
   }
 
   // Registry downloads bypass writeFile's recorder; use the installer's
@@ -1316,6 +1360,16 @@ export async function init(options: InitOptions): Promise<void> {
           emptySpec = specMode === EMPTY_SPEC_VALUE;
         }
 
+        if (skipped.length && !emptySpec) {
+          // Registry contents are unknown until installation. Reserve only
+          // package destinations that may receive a downloaded tree.
+          const remote = !!options.template || (!options.yes && !saveFrontendGuide);
+          checkSparseOutputs(skipped, [
+            ...localSpecTemplates(projectType, detected).map(doc => doc.name),
+            ...(remote ? detected.map(pkg => `${PATHS.SPEC}/${sanitizePkgName(pkg.name)}`) : []),
+          ]);
+        }
+
         // Per-package template selection (unless -y mode: all use blank spec)
         if (!emptySpec && !options.yes && !options.template && !saveFrontendGuide) {
           for (const pkg of detected) {
@@ -1426,9 +1480,7 @@ export async function init(options: InitOptions): Promise<void> {
     }
   }
 
-  const tools = await selectTools(options);
-  const projectType: ProjectType =
-    detectedType === "unknown" ? "fullstack" : detectedType;
+  const tools = earlyTools ?? await selectTools(options);
 
   // ==========================================================================
   // Template Selection (single-repo only; monorepo handles templates above)
@@ -1778,6 +1830,9 @@ export async function init(options: InitOptions): Promise<void> {
   if (options.private && !emptySpec && (selectedTemplate || registry)) {
     throw new Error("Private init cannot preflight remote spec writes. Choose local specs.");
   }
+  if (skipped.length && !emptySpec && !monorepoPackages) {
+    checkSparseOutputs(skipped, selectedTemplate || registry ? [PATHS.SPEC] : localSpecTemplates(projectType).map(doc => doc.name));
+  }
   let useRemoteTemplate = false;
   let skipAllSpecTemplates = false;
   let registrySpecConfigToPersist: SpecRegistryConfig | null = null;
@@ -1944,6 +1999,7 @@ export async function init(options: InitOptions): Promise<void> {
     console.log(chalk.blue("📁 Creating workflow structure..."));
     await createWorkflowStructure(cwd, {
       projectType,
+      skipRootAttributes: skipRootAttributes(skipped),
       skipSpecTemplates: useRemoteTemplate,
       skipAllSpecTemplates: skipAllSpecTemplates || emptySpec,
       protectSpecPaths,

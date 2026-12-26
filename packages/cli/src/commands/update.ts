@@ -1,3 +1,4 @@
+import { skippedPaths, checkSparseOutputs, skipRootAttributes } from "../utils/sparse-checkout.js";
 import { isPrivateProject } from "../utils/private-init.js";
 import { protectPrivateOutputs } from "../configurators/private.js";
 import { assertHeapProjectRoot } from "../utils/cwd-guard.js";
@@ -2407,6 +2408,26 @@ export async function update(options: UpdateOptions): Promise<void> {
     printSafeFileDeleteSummary(safeFileDeletes);
   }
 
+  // A skipped entry can look like either a new file or a user deletion,
+  // depending on the receipt. Check the filtered template set before either.
+  const sparsePaths = privateMode || options.dryRun ? [] : skippedPaths(cwd);
+  if (sparsePaths.length) {
+    const outputs = [...templates.keys(), ".heap/.version", ".heap/.template-hashes.json"];
+    if (hookIgnorePlan.kind === "write") outputs.push(LOCAL_HOOK_IGNORE_FILE);
+    if (options.migrate && classifiedMigrations) {
+      for (const item of classifiedMigrations.auto) {
+        if (item.to) outputs.push(item.to);
+      }
+      if (options.force || !options.skipAll) {
+        for (const item of classifiedMigrations.confirm) {
+          if (item.to) outputs.push(item.to);
+          if (!options.force) outputs.push((item.to ?? item.from) + ".backup");
+        }
+      }
+    }
+    checkSparseOutputs(sparsePaths, outputs);
+  }
+
   // Analyze changes (pass hashes for modification detection)
   const changes = analyzeChanges(cwd, hashes, templates);
   // Keep user platform selections and update.skip rules even under force.
@@ -2468,7 +2489,7 @@ export async function update(options: UpdateOptions): Promise<void> {
     if (!options.dryRun) {
       if (unchangedFileHashRepairs.size > 0 || prunedHashesPending) preflightHashes(cwd);
       if (privateMode) protectPrivateOutputs(cwd, []);
-      if (!privateMode) ensureGitattributes(cwd);
+      if (!privateMode && !skipRootAttributes(sparsePaths)) ensureGitattributes(cwd);
       if (prunedHashesPending) saveHashes(cwd, hashes);
     }
     // The "already up to date" exit still has to repair the receipt: this is
@@ -2587,6 +2608,31 @@ export async function update(options: UpdateOptions): Promise<void> {
     }
   }
 
+  const today = new Date();
+  const monthDay = `${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  const taskSlug = `migrate-to-${cliVersion}`;
+  const taskDirName = `${monthDay}-${taskSlug}`;
+  const tasksDir = path.join(cwd, DIR_NAMES.WORKFLOW, DIR_NAMES.TASKS);
+  const taskDir = path.join(tasksDir, taskDirName);
+
+  if (sparsePaths.length) {
+    if (isUpgrade && projectVersion !== "unknown" && !fs.existsSync(taskDir)) {
+      const metadata = getMigrationMetadata(projectVersion, cliVersion);
+      if (metadata.breaking && metadata.migrationGuides.length) {
+        checkSparseOutputs(sparsePaths, [FILE_NAMES.PRD, FILE_NAMES.TASK_JSON].map(
+          file => `${PATHS.TASKS}/${taskDirName}/${file}`,
+        ));
+      }
+    }
+    // The legacy journal migration derives its destinations from disk.
+    if (options.migrate) {
+      const journals = sparsePaths.filter(file =>
+        /^\.heap\/workspace\/[^/]+\/journal-[^/]*\.md$/.test(file) &&
+        fs.existsSync(path.join(cwd, file.replace("/journal-", "/traces-"))));
+      checkSparseOutputs(sparsePaths, journals);
+    }
+  }
+
   // The receipt writer may reject on platform, permissions or ACLs. Exercise
   // its complete staging path before changing any project file.
   const migrationMayWriteReceipt =
@@ -2613,31 +2659,32 @@ export async function update(options: UpdateOptions): Promise<void> {
   if (hookIgnorePlan.kind === "write") {
     preflightFileAtomic(path.join(cwd, LOCAL_HOOK_IGNORE_FILE));
   }
-  // Resolve private copies before backup or writes. A speculative .new
-  // exclude would otherwise hide a user's own file even on skip/overwrite.
-  const privateActions = new Map<FileChange, ConflictAction>();
+  // Resolve copies before backup when a .new file could be skipped by Git
+  // or would require a private exclude rule.
+  const plannedActions = new Map<FileChange, ConflictAction>();
   let privateFiles: string[] | undefined;
-  if (privateMode) {
+  if (privateMode || sparsePaths.some(file => file.includes(".new"))) {
     const outputs = [...changes.newFiles, ...changes.autoUpdateFiles]
       .map(file => toPosix(file.relativePath)).filter(external);
     const applyToAll: { action: ConflictAction | null } = { action: null };
     for (const file of changes.changedFiles) {
       const action = await promptConflictResolution(file, options, applyToAll);
-      privateActions.set(file, action);
+      plannedActions.set(file, action);
       const name = toPosix(file.relativePath);
       if (action === "create-new") {
-        if (fs.existsSync(file.path + ".new")) {
+        if (privateMode && fs.existsSync(file.path + ".new")) {
           throw new Error(`Private update would overwrite ${name}.new`);
         }
-        if (external(name)) outputs.push(name + ".new");
+        if (!privateMode || external(name)) outputs.push(name + ".new");
       } else if (action === "overwrite" && external(name)) {
         outputs.push(name);
       }
     }
-    privateFiles = protectPrivateOutputs(cwd, [...outputs, ...namespaceCleanup.keys()]);
+    if (privateMode) privateFiles = protectPrivateOutputs(cwd, [...outputs, ...namespaceCleanup.keys()]);
+    else checkSparseOutputs(sparsePaths, outputs);
   }
 
-  if (!privateMode) ensureGitattributes(cwd);
+  if (!privateMode && !skipRootAttributes(sparsePaths)) ensureGitattributes(cwd);
 
   // Create complete backup of all managed platform/workflow directories
   const backupDir = createFullBackup(cwd, privateFiles);
@@ -2773,7 +2820,7 @@ export async function update(options: UpdateOptions): Promise<void> {
     const applyToAll: { action: ConflictAction | null } = { action: null };
 
     for (const file of changes.changedFiles) {
-      const action = privateActions.get(file) ?? await promptConflictResolution(file, options, applyToAll);
+      const action = plannedActions.get(file) ?? await promptConflictResolution(file, options, applyToAll);
       const isRegistrySpec = registrySpecPaths.has(file.relativePath);
 
       if (action === "overwrite") {
@@ -2912,13 +2959,6 @@ export async function update(options: UpdateOptions): Promise<void> {
 
     if (metadata.breaking && metadata.migrationGuides.length > 0) {
       // Create task directory
-      const today = new Date();
-      const monthDay = `${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-      const taskSlug = `migrate-to-${cliVersion}`;
-      const taskDirName = `${monthDay}-${taskSlug}`;
-      const tasksDir = path.join(cwd, DIR_NAMES.WORKFLOW, DIR_NAMES.TASKS);
-      const taskDir = path.join(tasksDir, taskDirName);
-
       // Check if task already exists
       if (!fs.existsSync(taskDir)) {
         fs.mkdirSync(taskDir, { recursive: true });

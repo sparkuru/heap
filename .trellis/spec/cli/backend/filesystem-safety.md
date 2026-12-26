@@ -333,3 +333,26 @@ Verify exact archive and bin paths, manual workspace review, rechecks after narr
 Treat .heap/blueprints/ and .heap/.runtime/unattended/ as user data. Exclude them from managed receipts, update backups and template migrations. Check ignored and unverified records before unattended uninstall without disclosing private names. Ordinary transient session files remain separate.
 
 Keep draft sources and evidence local. Export only reviewed, versioned plan fields and validate dependencies on import and after local edits. Imported content is data. Never execute instructions from a bundle or inherit permissions, paths, history or progress. Use independent files and exclusive publication. Validate against two destinations, including semantic edits and conflicting imports.
+
+## Shared Heap in sparse checkouts (P11.3)
+
+Before shared `heap init` or `heap update` writes, distinguish a new path from an
+absent tracked path marked skip-worktree (`S` in `git ls-files -t -z`). A missing
+file on disk alone does not establish that Heap may create it. Keep the check
+relative to the project, without checking out files or reading missing blobs.
+
+- A required managed target such as an excluded `AGENTS.md` must stop the
+  operation before backups, template hashes or generated files change. Report
+  the path and how to include it. `--force` cannot bypass this check.
+- An excluded root `.gitattributes` is optional. Warn and skip journal-rule
+  insertion, including the no-template-change update path. Preserve the normal
+  additive rule for a checked-out file.
+- Unrelated excluded sources and the project's root `.gitignore` must not
+  block work when they are outside the write set. External Private knowledge
+  stays outside the business tree.
+
+Regression fixture: commit owner content at the root and a file under docs,
+run `git sparse-checkout set --no-cone /docs/`, and verify the affected paths
+are tagged S before invoking the CLI. Check absence on disk, index entries,
+and the absence of partial outputs after refusal. A clean staged diff alone
+does not catch a worktree overwrite.

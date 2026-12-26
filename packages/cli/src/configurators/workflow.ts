@@ -66,6 +66,7 @@ interface DocDefinition {
  * Options for creating workflow structure
  */
 export interface WorkflowOptions {
+  skipRootAttributes?: boolean;
   /** Detected or specified project type */
   projectType: ProjectType;
   /** Skip creating local spec templates (when using remote template) — single-repo mode */
@@ -228,7 +229,7 @@ export async function createWorkflowStructure(
 
   // Ensure project-root .gitattributes carries the journal merge=union rule
   // (additive-only — never overwrites a user's existing file wholesale).
-  if (!isPrivateProject(cwd)) ensureGitattributes(cwd);
+  if (!options?.skipRootAttributes && !isPrivateProject(cwd)) ensureGitattributes(cwd);
 
   // Dispatch channel runtime agent definitions. These are platform-agnostic
   // heap runtime files consumed by `heap channel spawn --agent <name>`
@@ -262,73 +263,86 @@ export async function createWorkflowStructure(
   }
 }
 
-/**
- * Write backend spec docs into a target spec directory.
- */
-async function writeBackendDocs(specBase: string): Promise<void> {
-  const backendDir = path.join(specBase, "backend");
-  ensureDir(backendDir);
-  const docs: DocDefinition[] = [
-    { name: "index.md", content: backendIndexContent },
-    {
-      name: "directory-structure.md",
-      content: backendDirectoryStructureContent,
-    },
-    {
-      name: "database-guidelines.md",
-      content: backendDatabaseGuidelinesContent,
-    },
-    { name: "logging-guidelines.md", content: backendLoggingGuidelinesContent },
-    { name: "quality-guidelines.md", content: backendQualityGuidelinesContent },
-    { name: "error-handling.md", content: backendErrorHandlingContent },
+const backendDocs: DocDefinition[] = [
+  { name: "index.md", content: backendIndexContent },
+  {
+    name: "directory-structure.md",
+    content: backendDirectoryStructureContent,
+  },
+  {
+    name: "database-guidelines.md",
+    content: backendDatabaseGuidelinesContent,
+  },
+  { name: "logging-guidelines.md", content: backendLoggingGuidelinesContent },
+  { name: "quality-guidelines.md", content: backendQualityGuidelinesContent },
+  { name: "error-handling.md", content: backendErrorHandlingContent },
+];
+
+const frontendDocs: DocDefinition[] = [
+  { name: "index.md", content: frontendIndexContent },
+  {
+    name: "directory-structure.md",
+    content: frontendDirectoryStructureContent,
+  },
+  { name: "type-safety.md", content: frontendTypeSafetyContent },
+  { name: "hook-guidelines.md", content: frontendHookGuidelinesContent },
+  {
+    name: "component-guidelines.md",
+    content: frontendComponentGuidelinesContent,
+  },
+  {
+    name: "quality-guidelines.md",
+    content: frontendQualityGuidelinesContent,
+  },
+  { name: "state-management.md", content: frontendStateManagementContent },
+];
+
+const guidesDocs: DocDefinition[] = [
+  { name: "index.md", content: guidesIndexContent },
+  {
+    name: "cross-layer-thinking-guide.md",
+    content: guidesCrossLayerThinkingGuideContent,
+  },
+  {
+    name: "code-reuse-thinking-guide.md",
+    content: guidesCodeReuseThinkingGuideContent,
+  },
+];
+
+export function workflowOutputs(): string[] {
+  return [
+    ...Array.from(runtimeTemplates(replacePythonCommandLiterals).keys(), name => `.heap/${name}`),
+    ...Array.from(getAllAgents().keys(), name => `${PATHS.AGENTS}/${name}`),
+    PATHS.WORKFLOW_GUIDE_FILE,
+    ".heap/.gitignore",
+    ".heap/config.yaml",
+    ".heap/workspace/index.md",
   ];
-  for (const doc of docs) {
-    await writeFile(path.join(backendDir, doc.name), doc.content);
-  }
 }
 
-/**
- * Write frontend spec docs into a target spec directory.
- */
-async function writeFrontendDocs(specBase: string): Promise<void> {
-  const frontendDir = path.join(specBase, "frontend");
-  ensureDir(frontendDir);
-  const docs: DocDefinition[] = [
-    { name: "index.md", content: frontendIndexContent },
-    {
-      name: "directory-structure.md",
-      content: frontendDirectoryStructureContent,
-    },
-    { name: "type-safety.md", content: frontendTypeSafetyContent },
-    { name: "hook-guidelines.md", content: frontendHookGuidelinesContent },
-    {
-      name: "component-guidelines.md",
-      content: frontendComponentGuidelinesContent,
-    },
-    {
-      name: "quality-guidelines.md",
-      content: frontendQualityGuidelinesContent,
-    },
-    { name: "state-management.md", content: frontendStateManagementContent },
-  ];
-  for (const doc of docs) {
-    await writeFile(path.join(frontendDir, doc.name), doc.content);
-  }
-}
-
-/**
- * Write spec docs for a given project type into a target spec directory.
- */
-async function writeSpecForType(
-  specBase: string,
+/** Use the same ordered plan for preflight and installation. */
+export function specTemplates(
   projectType: ProjectType,
-): Promise<void> {
-  if (projectType !== "frontend") {
-    await writeBackendDocs(specBase);
-  }
-  if (projectType !== "backend") {
-    await writeFrontendDocs(specBase);
-  }
+  packages?: DetectedPackage[],
+  remoteSpecPackages?: Set<string>,
+): DocDefinition[] {
+  const files: DocDefinition[] = [];
+  const add = (dir: string, docs: DocDefinition[]): void => {
+    for (const doc of docs) files.push({ name: `${dir}/${doc.name}`, content: doc.content });
+  };
+  const addProject = (base: string, type: ProjectType): void => {
+    if (type !== "frontend") add(`${base}/backend`, backendDocs);
+    if (type !== "backend") add(`${base}/frontend`, frontendDocs);
+  };
+
+  add(`${PATHS.SPEC}/guides`, guidesDocs);
+  if (packages?.length) {
+    for (const pkg of packages) {
+      const name = sanitizePkgName(pkg.name);
+      if (!remoteSpecPackages?.has(name)) addProject(`${PATHS.SPEC}/${name}`, pkg.type);
+    }
+  } else addProject(PATHS.SPEC, projectType);
+  return files;
 }
 
 async function createSpecTemplates(
@@ -338,52 +352,15 @@ async function createSpecTemplates(
   remoteSpecPackages?: Set<string>,
   protectSpecPaths = false,
 ): Promise<void> {
+  const files = specTemplates(projectType, packages, remoteSpecPackages);
   if (protectSpecPaths) {
-    const workflowRoot = path.join(cwd, ".heap");
-    const specRoot = path.join(cwd, PATHS.SPEC);
-    const directories = [path.join(specRoot, "guides")];
-    for (const pkg of packages ?? []) {
-      const name = sanitizePkgName(pkg.name);
-      if (remoteSpecPackages?.has(name)) continue;
-      const base = path.join(specRoot, name);
-      if (pkg.type !== "frontend") directories.push(path.join(base, "backend"));
-      if (pkg.type !== "backend") directories.push(path.join(base, "frontend"));
-    }
+    const workflowRoot = path.join(cwd, PATHS.WORKFLOW);
+    const directories = new Set(files.map(doc => path.dirname(path.join(cwd, doc.name))));
     for (const dir of directories) await assertSafeTemplateDirectory(workflowRoot, dir);
   }
-  // Ensure spec directory exists
-  ensureDir(path.join(cwd, PATHS.SPEC));
-
-  // Guides - always created regardless of mode
-  const guidesDir = path.join(cwd, `${PATHS.SPEC}/guides`);
-  ensureDir(guidesDir);
-  const guidesDocs: DocDefinition[] = [
-    { name: "index.md", content: guidesIndexContent },
-    {
-      name: "cross-layer-thinking-guide.md",
-      content: guidesCrossLayerThinkingGuideContent,
-    },
-    {
-      name: "code-reuse-thinking-guide.md",
-      content: guidesCodeReuseThinkingGuideContent,
-    },
-  ];
-  for (const doc of guidesDocs) {
-    await writeFile(path.join(guidesDir, doc.name), doc.content);
-  }
-
-  if (packages && packages.length > 0) {
-    // Monorepo mode: create spec/<name>/ for each package
-    for (const pkg of packages) {
-      const dirName = sanitizePkgName(pkg.name);
-      if (remoteSpecPackages?.has(dirName)) continue;
-      const pkgSpecBase = path.join(cwd, `${PATHS.SPEC}/${dirName}`);
-      ensureDir(pkgSpecBase);
-      const pkgType = pkg.type === "unknown" ? "fullstack" : pkg.type;
-      await writeSpecForType(pkgSpecBase, pkgType);
-    }
-  } else {
-    // Single-repo mode
-    await writeSpecForType(path.join(cwd, PATHS.SPEC), projectType);
+  for (const doc of files) {
+    const target = path.join(cwd, doc.name);
+    ensureDir(path.dirname(target));
+    await writeFile(target, doc.content);
   }
 }
