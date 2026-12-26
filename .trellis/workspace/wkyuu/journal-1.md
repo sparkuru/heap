@@ -579,3 +579,25 @@ P9 in progress. Six tasks archived, host verification blocked.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 20: 安装器输入与排版
+<!-- trellis-session: v=2 fp=784f7377744574e2 -->
+
+**Date**: 2026-12-26
+**Task**: 安装器输入与排版
+**Branch**: `fix/heap-installer-ui`
+
+### Summary
+
+修复退格重绘丢失提示，按阶段呈现平台、菜单和变更。PTY 与真实分发包验收通过。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `777a6c8d` | fix(cli): preserve installer prompts and improve terminal layout |
+
+### Status
+
+[OK] **Completed**

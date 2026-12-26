@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 19
+- **Total Sessions**: 20
 - **Last Active**: 2026-12-26
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~581 | Active |
+| `journal-1.md` | ~603 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 20 | 2026-12-26 | 安装器输入与排版 | `777a6c8d` | `fix/heap-installer-ui` |
 | 19 | 2026-12-26 | Heap 离线安装与 Agent 辅助安装 | `e4141045` | `feat/heap-installer` |
 | 18 | 2026-12-26 | heap convert 双向转换 | `8de147cf` | `feat/heap-convert` |
 | 17 | 2026-12-26 | P11.3 稀疏检出写入保护 | `e3e81e93` | `main` |
