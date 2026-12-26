@@ -1,0 +1,2 @@
+# Ownership
+cli-ux-ui owns human reports, help.ts, environment*.ts, installer UI, corresponding tests (not cli/index.ts or runtime.ts). cli-ux-maint owns cli/index.ts, commands update/upgrade/uninstall/ablate/restore, related tests. cli-ux-ops owns channel rm, prune and task rename command implementations and tests, including regression.test.ts. Master handles docs/specs including bundled guides, build and verification. Use existing installer/display helpers for human UI, preserve interfaces. Do not change each others files.

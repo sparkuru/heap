@@ -1,0 +1,7 @@
+{"file":".trellis/spec/cli/backend/quality-guidelines.md","reason":"User CLI and interaction"}
+{"file":".trellis/spec/cli/backend/commands-update.md","reason":"User CLI and interaction"}
+{"file":".trellis/spec/cli/backend/commands-ablate.md","reason":"User CLI and interaction"}
+{"file":".trellis/spec/cli/backend/commands-uninstall.md","reason":"User CLI and interaction"}
+{"file":".trellis/spec/cli/backend/commands-channel.md","reason":"User CLI and interaction"}
+{"file":".trellis/spec/cli/backend/filesystem-safety.md","reason":"User CLI and interaction"}
+{"file":".trellis/spec/cli/backend/release-process.md","reason":"User CLI and interaction"}
