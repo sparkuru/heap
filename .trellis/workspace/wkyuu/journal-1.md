@@ -491,3 +491,25 @@ P9 in progress. Six tasks archived, host verification blocked.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 16: P11.2 Heap 命名空间与旧版升级
+<!-- trellis-session: v=2 fp=31eca4c62ad14c76 -->
+
+**Date**: 2026-12-26
+**Task**: P11.2 Heap 命名空间与旧版升级
+**Branch**: `heap/p11.2`
+
+### Summary
+
+统一托管标记、六平台入口、环境变量及历史兼容。复验旧 Heap 同版本升级、原 Trellis 显式迁移回滚及 Private 共存。2855 通过、1 跳过。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `519a7491` | feat(namespace): use Heap names across platforms and upgrade verified legacy assets |
+
+### Status
+
+[OK] **Completed**
