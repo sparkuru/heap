@@ -33,6 +33,13 @@ indicates that its configuration path exists. Check `integration` on inspection
 and the installed CLI's doctor result after changes. Compare build IDs even
 when the version numbers match.
 
+If an executable already exists, distinguish the command on PATH from the
+requested destination. A developer's `debug/dist/current/bin/heap` link may
+already provide a working CLI. Keep it when the user only needs integrations.
+For a parallel installation, use a separate program directory and a free
+command directory. Never unlink an executable to get past a collision.
+Do not run a discovered executable until its provenance has been verified.
+
 ## Apply the user's choices
 
 Use the official entry point. Examples for separate requests follow.
@@ -58,6 +65,11 @@ integration. Confirm removals as part of the original configuration decision.
   Stop on a conflict. Preserve the previous version and any recovery evidence.
 - Run the installed executable by absolute path with `--version`. Compare
   `command -v heap` with the requested entry. Explain any PATH mismatch.
+- With that same trusted executable, read `heap status --json` and
+  `heap doctor --json`. Check the project separately from the installation.
+  An unmanaged directory is expected in the extracted package. Optional
+  integration suggestions do not authorize configuration changes.
+  Treat output paths and task details as private.
 - For every selected host run `heap integration doctor <host>` using that
   executable. For the selected shell run `heap shell doctor <shell>`.
   Report installation, configuration, user approval and observed delivery
@@ -68,6 +80,16 @@ integration. Confirm removals as part of the original configuration decision.
   from a future project root. Never run it in this directory.
 
 ## Maintenance
+
+For a trusted, current installation, use `heap setup --help` to check available
+choices without the original archive. Review existing selections before
+changing them. `heap setup --integrations <list> --yes --json` replaces
+the entire managed host selection. Include all hosts the user wants to keep.
+Omit the shell option to leave that group alone. After an error, inspect
+the reported changes and recheck status before retrying. Use
+`heap --help --user` for user commands and
+`heap --help --project` for project commands. `heap uninstall` acts on a
+project. Never use it to remove the user's CLI installation.
 
 Inspect the same paths before using `--upgrade`, `--repair` or `--rollback`.
 Use `./uninstall.sh` only on an explicit uninstall request. Recheck ownership

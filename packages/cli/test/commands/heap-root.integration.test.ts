@@ -20,12 +20,17 @@ function run(...args: string[]) {
   return spawnSync(process.execPath, [bin, ...args], { cwd, encoding: "utf8" });
 }
 
-it("shows the heap command and local update reminder", () => {
+it("reserves the local update reminder for ordinary project output", () => {
   fs.mkdirSync(path.join(cwd, ".heap"));
   fs.writeFileSync(path.join(cwd, ".heap/.version"), "0.0.1");
-  const result = run("--help");
+  const help = run("--help");
+  expect(help.status).toBe(0);
+  expect(help.stdout).toContain("Usage: heap");
+  expect(help.stdout).not.toContain("heap update available:");
+  expect(help.stdout).not.toContain("Run: heap update");
+
+  const result = run("platforms");
   expect(result.status).toBe(0);
-  expect(result.stdout).toContain("Usage: heap");
   expect(result.stdout).toContain("heap update available:");
   expect(result.stdout).toContain("Run: heap update");
 });

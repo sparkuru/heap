@@ -2,6 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { discoverInstallation } from "../../src/installer/discovery.js";
 import ts from "typescript";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
@@ -43,7 +44,7 @@ beforeAll(() => {
   }
   fs.writeFileSync(
     path.join(payload, "package.json"),
-    '{"type":"module","version":"0.6.17"}',
+    '{"name":"@sparkuru/heap","type":"module","version":"0.6.17"}',
   );
   fs.writeFileSync(path.join(payload, "BUILD_ID"), "test-build");
   fs.mkdirSync(path.join(payload, "bin"));
@@ -372,3 +373,134 @@ it.each([
   },
   20000,
 );
+
+function standalone(dir: string): string {
+  fs.mkdirSync(path.join(dir, "bin"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "dist/cli"), { recursive: true });
+  fs.copyFileSync(
+    path.join(payload, "package.json"),
+    path.join(dir, "package.json"),
+  );
+  fs.writeFileSync(path.join(dir, "BUILD_ID"), "previous-build");
+  fs.writeFileSync(path.join(dir, "dist/cli/index.js"), "");
+  fs.writeFileSync(
+    path.join(dir, "bin/heap.js"),
+    '#!/bin/sh\ntouch "$HOME/executed"\n',
+    { mode: 0o755 },
+  );
+  fs.symlinkSync("heap.js", path.join(dir, "bin/heap"));
+  return path.join(dir, "bin/heap");
+}
+
+it("shows the development link before actions and keeps it when installing alongside", () => {
+  bin = path.join(home, ".local/bin");
+  fs.mkdirSync(bin, { recursive: true });
+  const dir = path.join(home, "repo/debug/dist");
+  const pkg = path.join(dir, "build");
+  standalone(pkg);
+  fs.symlinkSync("build", path.join(dir, "current"));
+  const link = path.join(bin, "heap");
+  const target = path.join(dir, "current/bin/heap");
+  fs.symlinkSync(target, link);
+  const r = spawnSync(process.execPath, [entry], {
+    encoding: "utf8",
+    env: { HOME: home, PATH: bin + ":/usr/bin:/bin" },
+    input: "1\n\n\n\n",
+  });
+  expect(r.status, r.stderr).toBe(0);
+  expect(r.stdout).toMatch(
+    /development[\s\S]*previous-build[\s\S]*heap setup[\s\S]*Choose/,
+  );
+  expect(r.stdout).toContain("→ ~/repo/debug/dist/current/bin/heap");
+  expect(r.stdout).toContain("→ ~/.local/opt/heap/current/bin/heap");
+  expect(r.stdout).toContain("Press Enter to keep");
+  expect(r.stdout).toContain("Type change");
+  expect(r.stdout + r.stderr).not.toMatch(/Refusing|Protected|Type replace/);
+  const status = cli(["--inspect"]);
+  expect(status.linkTarget).toBe(target);
+  expect(status.plannedTarget).toBe(path.join(prefix, "current/bin/heap"));
+  expect(status.installation).toMatchObject({ kind: "development", root: pkg });
+  expect(status.conflict).toContain(link);
+  expect(status.next_steps.join(" ")).toContain("--bin-dir");
+  cli([], false);
+  expect(invoke([], "1\nreplace\nnone\nnone\ny\n").status).toBe(1);
+  expect(fs.existsSync(prefix)).toBe(false);
+  const parallel = invoke([], "1\nchange\n~/tools\nnone\nnone\ny\n");
+  expect(parallel.status, parallel.stderr).toBe(0);
+  expect(parallel.stdout).toContain(
+    "Executable: ~/tools/heap\n    → ~/app dir/current/bin/heap",
+  );
+  expect(fs.existsSync(path.join(home, "tools/heap"))).toBe(true);
+  expect(fs.readlinkSync(link)).toBe(target);
+  expect(fs.existsSync(path.join(home, "executed"))).toBe(false);
+});
+
+it("requires explicit replacement and confirmation, leaves a restorable link", () => {
+  fs.mkdirSync(bin);
+  const link = path.join(bin, "heap");
+  const target = standalone(path.join(home, "standalone"));
+  fs.symlinkSync(target, link);
+  cli([], false);
+  const launcher = target + ".js";
+  expect(invoke([], "1\nreplace\nnone\nnone\ny\n").status).toBe(1);
+  expect(fs.readlinkSync(link)).toBe(target);
+  fs.copyFileSync(path.join(payload, "bin/heap.js"), launcher);
+  expect(invoke([], "1\nreplace\nnone\nnone\nn\n").status).toBe(1);
+  expect(fs.readdirSync(bin)).toEqual(["heap"]);
+  expect(fs.readlinkSync(link)).toBe(target);
+  const result = invoke([], "1\nreplace\nnone\nnone\ny\n");
+  expect(result.status, result.stderr).toBe(0);
+  expect(discoverInstallation(home, link).kind).toBe("managed");
+  cli(["--uninstall"]);
+  const files = fs.readdirSync(bin);
+  expect(files).toHaveLength(1);
+  const backup = path.join(bin, files[0]);
+  expect(result.stderr).toContain(files[0]);
+  expect(fs.readlinkSync(backup)).toBe(target);
+  expect(fs.existsSync(path.join(home, "executed"))).toBe(false);
+});
+
+it("protects ordinary files and links managed by another prefix", () => {
+  fs.mkdirSync(bin);
+  const link = path.join(bin, "heap");
+  fs.writeFileSync(link, "keep");
+  expect(cli(["--inspect"]).installation.kind).toBe("foreign");
+  expect(invoke([], "1\nreplace\nnone\nnone\ny\n").status).toBe(1);
+  expect(fs.readFileSync(link, "utf8")).toBe("keep");
+  fs.unlinkSync(link);
+  cli([]);
+  const original = fs.readlinkSync(link);
+  prefix += "-second";
+  expect(cli(["--inspect"]).installation.kind).toBe("managed");
+  expect(invoke([], "1\nreplace\nnone\nnone\ny\n").status).toBe(1);
+  expect(fs.readlinkSync(link)).toBe(original);
+});
+
+it("allows only intact active self-management with the recorded paths", () => {
+  const active = cli([]);
+  const dir = path.join(prefix, "versions", active.current);
+  const manage = (action: string, dest = bin) =>
+    spawnSync(
+      process.execPath,
+      [
+        path.join(dir, "dist/installer/index.js"),
+        action,
+        "--yes",
+        "--json",
+        "--prefix",
+        prefix,
+        "--bin-dir",
+        dest,
+        "--shell",
+        "bash",
+      ],
+      { encoding: "utf8", env: { HOME: home, PATH: "/usr/bin:/bin" } },
+    );
+  expect(manage("--manage", bin + "-other").status).toBe(1);
+  expect(manage("--upgrade").status).toBe(1);
+  const result = manage("--manage");
+  expect(result.status, result.stdout).toBe(0);
+  expect(JSON.parse(result.stdout).shells).toEqual(["bash"]);
+  fs.writeFileSync(path.join(dir, "changed"), "");
+  expect(manage("--manage").status).toBe(1);
+});

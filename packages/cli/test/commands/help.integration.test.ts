@@ -1,0 +1,79 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, expect, it } from "vitest";
+
+const bin = fileURLToPath(new URL("../../bin/heap.js", import.meta.url));
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "heap-help-"));
+const cwd = path.join(home, "workspace");
+fs.mkdirSync(path.join(cwd, ".heap"), { recursive: true });
+fs.writeFileSync(path.join(cwd, ".heap/.version"), "0.0.1");
+afterAll(() => fs.rmSync(home, { recursive: true, force: true }));
+
+function run(...args: string[]): string {
+  const result = spawnSync(process.execPath, [bin, ...args], {
+    cwd,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      HOME: home,
+      USERPROFILE: home,
+      COLUMNS: "40",
+      NO_COLOR: "1",
+    },
+  });
+  expect(result.error).toBeUndefined();
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout).not.toMatch(/update available|Run: heap update/);
+  expect(result.stdout).not.toContain("\x1b");
+  return result.stdout;
+}
+
+it("lists commands by scope and wraps narrow plain output", () => {
+  const all = run("--help");
+  expect(all).toMatch(/\nUser\n[\s\S]+\nProject\n[\s\S]+\nLegacy\n/);
+  expect(all).toContain("private-convert");
+  expect(all).toContain("Heap " + run("--version").trim());
+  expect(run("-h")).toBe(all);
+  expect(run("help")).toBe(all);
+  for (const line of all.split("\n"))
+    expect(line.length).toBeLessThanOrEqual(40);
+  const user = run("--help", "--user");
+  expect(user).toContain("integration");
+  expect(user).toMatch(/\nLegacy\n[\s\S]*upgrade/);
+  expect(user).not.toMatch(/\nProject\n|private-convert|migrate|\n {4}init\n/);
+  const project = run("--help", "--project");
+  expect(project).toContain("uninstall");
+  expect(project).toMatch(/\nLegacy\n[\s\S]*migrate[\s\S]*private-convert/);
+  expect(project).not.toMatch(/\nUser\n|upgrade|\n {4}setup\n/);
+});
+
+it("distinguishes command flags and nested help from root filters", () => {
+  expect(run("init", "--user", "dev", "--help")).toContain("Scope: Project");
+  expect(run("help", "setup")).toContain("Scope: User");
+  expect(run("help", "project")).toBe(run("project", "--help"));
+  expect(run("project", "-h")).toMatch(/register[\s\S]*Scope: Project/);
+  expect(run("project", "attach", "--help")).toContain("project_id");
+  expect(run("channel", "create", "--help")).toContain("heap channel create");
+  expect(run("journal", "--help")).toContain("Scope: Project");
+  expect(run("mem", "help")).toContain("Scope: User");
+});
+
+it("opens the overview by default and keeps machine output parseable", () => {
+  expect(run()).toContain("heap status");
+  expect(JSON.parse(run("platforms", "--json"))).toHaveProperty("platforms");
+  expect(JSON.parse(run("status", "--json"))).toHaveProperty("installation");
+});
+
+it("keeps unknown commands on Commander's error path", () => {
+  const result = spawnSync(process.execPath, [bin, "nonexistent"], {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, HOME: home, USERPROFILE: home },
+  });
+  expect(run("nonexistent", "--help")).toBe(run("--help"));
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("unknown command 'nonexistent'");
+});

@@ -92,7 +92,12 @@ function remove(file: string): void {
 }
 
 export function recordOnExit([first, second]: string[]): void {
-  if (process.env.HEAP_DEBUG !== "1" || first === "debug") return;
+  if (
+    process.env.HEAP_DEBUG !== "1" ||
+    !first ||
+    ["debug", "status", "doctor", "setup"].includes(first)
+  )
+    return;
   const name = first === "--version" || first === "-v" ? "version" : first;
   const command = known(name) ? name : "unknown";
   const subcommand = allowed(command, second) ? second : null;
@@ -205,46 +210,97 @@ function buildId(): string | undefined {
 const probe = `
 import json, os, sys
 from pathlib import Path
+if sys.version_info < (3, 9):
+    sys.exit(1)
 sys.path.insert(0, sys.argv[1])
 from common.active_task import resolve_context_key
 from common.project_identity import Identity
-from common.identity_files import inspect_path
+from common.identity_files import inspect_path, read_small, require
 from private_runtime_entry import probe, private, session_phase
 from heap_integration import inspect_host
+from common.shell_integration import configure
 
+environment = sys.argv[2] == "environment"
 p = probe()
 result = dict(mode=p.status, python=".".join(map(str,sys.version_info[:3])))
 if p.business_root:
+    if environment and str(p.business_root).isprintable():
+        result["root"] = str(p.business_root)
     result["location"] = "root" if p.business_root == Path.cwd() else "subdirectory"
 for host in ("codex", "claude", "opencode"):
     try:
-        result[host] = "installed" if inspect_host(host, "doctor")["installed"] else "absent"
+        state = inspect_host(host, "doctor")
+        result[host] = "installed" if state["installed"] else "absent"
+        result[host+"_status"] = ("absent" if not state["installed"] else
+                                  "installed" if state["current"] else "needs_update")
+        result[host+"_disabled"] = state["disabled"]
     except Exception:
-        pass
+        result[host+"_status"] = "conflict"
+if environment:
+    for shell in ("bash", "zsh"):
+        try:
+            result[shell] = configure(shell, "doctor").replace("update required", "needs_update")
+        except Exception:
+            result[shell] = "conflict"
 
 try:
     if p.status == "private":
         private.bind(p)
-    elif p.status == "shared":
+    elif p.status in ("shared", "legacy-private"):
         base = p.business_root / ".heap"
-        p = Identity("shared", knowledge_root=base, state_root=base / ".runtime")
+        p = Identity(p.status, p.business_root, knowledge_root=base, state_root=base / ".runtime")
+    if environment and p.knowledge_root:
+        try:
+            info = inspect_path(p.knowledge_root / "workflow.md", directory=False)
+            result["workflow"] = "available" if info and info.st_size else "missing"
+        except Exception:
+            pass
+        try:
+            name = os.getenv("HEAP_DEVELOPER", "").strip() or os.getenv("TRELLIS_DEVELOPER", "").strip()
+            if not name:
+                text = read_small(private.developer_file(p.business_root))
+                name = next(line[5:].strip() for line in text.split(chr(10)) if line.startswith("name="))
+            if name.isprintable() and len(name) <= 255:
+                result["developer"] = private.developer_name(name)
+        except Exception:
+            pass
     key = None
     if os.getenv("HEAP_CONTEXT_ID", "").strip() or os.getenv("TRELLIS_CONTEXT_ID", "").strip():
         key = resolve_context_key()
     else:
         for host, env in (("dsh","DSH_SESSION_ID"), ("claude","CLAUDE_CODE_SESSION_ID"),
-                          ("codex","CODEX_THREAD_ID"), ("copilot","COPILOT_SESSION_ID")):
+                          ("codex","CODEX_THREAD_ID"), ("copilot","COPILOT_SESSION_ID"),
+                          ("copilot","COPILOT_SESSIONID")):
             if os.getenv(env, "").strip():
                 result["host"] = host
                 key = resolve_context_key({"session_id": os.environ[env]}, host, allow_environment_context=False)
                 break
+    if environment and p.state_root and not key:
+        result["binding"] = "unbound"
     if key and p.state_root:
         inspect_path(p.state_root)
+        # Validate the pointer separately before projecting its logical directory.
+        # Never resolve an arbitrary task reference or scan other sessions.
+        if environment:
+            sessions = p.state_root / "sessions"
+            pointer = sessions / (key + ".json")
+            require(pointer.parent == sessions)
+            ref = None
+            if inspect_path(sessions) and inspect_path(pointer, directory=False):
+                ref = json.loads(read_small(pointer)).get("current_task")
+            if ref:
+                name = ref.removeprefix(".heap/tasks/")
+                require(ref != name and name.isprintable() and Path(name).name == name
+                        and name not in (".", "..", "archive") and chr(92) not in name)
         phase = session_phase(p, key)
         if phase is None:
             result["binding"] = "unbound"
         elif phase in ("planning","in_progress","review","completed"):
+            if environment:
+                require(ref and json.loads(read_small(pointer)).get("current_task") == ref)
+                result["task"] = ref
             result["binding"] = "bound"
+            result["phase"] = phase
 except Exception:
     pass
 print(json.dumps(result))
@@ -253,6 +309,15 @@ print(json.dumps(result))
 function systemTool(tool: "python3" | "git", args: string[]): string {
   const env: NodeJS.ProcessEnv = { PATH: "/usr/bin:/bin", HOME: os.homedir() };
   for (const key of [
+    "HEAP_DEVELOPER",
+    "TRELLIS_DEVELOPER",
+    "ZDOTDIR",
+    "HEAP_INTEGRATION_DISABLE",
+    "HEAP_DISABLE_HOOKS",
+    "HEAP_HOOKS",
+    "TRELLIS_DISABLE_HOOKS",
+    "TRELLIS_HOOKS",
+    "OPENCODE_NON_INTERACTIVE",
     "CODEX_HOME",
     "CLAUDE_CONFIG_DIR",
     "XDG_CONFIG_HOME",
@@ -262,21 +327,56 @@ function systemTool(tool: "python3" | "git", args: string[]): string {
     "CLAUDE_CODE_SESSION_ID",
     "CODEX_THREAD_ID",
     "COPILOT_SESSION_ID",
+    "COPILOT_SESSIONID",
   ]) {
     env[key] = process.env[key];
   }
-  const result = spawnSync(`/usr/bin/${tool}`, args, {
-    env,
-    encoding: "utf8",
-    timeout: 2000,
-    killSignal: "SIGKILL",
-    maxBuffer: 4096,
-    stdio: ["ignore", "pipe", "ignore"],
-  });
-  return result.status === 0 ? result.stdout.trim() : "";
+  try {
+    const result = spawnSync(`/usr/bin/${tool}`, args, {
+      env,
+      encoding: "utf8",
+      timeout: 2000,
+      killSignal: "SIGKILL",
+      maxBuffer: 4096,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return result.status === 0 ? result.stdout.trim() : "";
+  } catch {
+    return "";
+  }
 }
 
-function diagnostics(): object {
+interface HostStatus {
+  integration: string;
+  disabled: boolean | null;
+}
+
+interface ProbeResult {
+  diagnostics: {
+    platform: string;
+    arch: string;
+    node: string;
+    python: string | null;
+    git: string | null;
+    mode: string;
+    location: string;
+    binding: string;
+    host: string;
+    integrations: Record<string, string>;
+  };
+  // These fields include local paths. Never spread them into debug exports.
+  details: {
+    root: string | null;
+    developer: string | null;
+    workflow: string;
+    task: string | null;
+    phase: string;
+    hosts: Record<string, HostStatus>;
+    shells: Record<string, string>;
+  };
+}
+
+export function readDiagnostics(environment = false): ProbeResult {
   let data: Record<string, unknown> = {};
   try {
     data = JSON.parse(
@@ -287,6 +387,7 @@ function diagnostics(): object {
         fileURLToPath(
           new URL("../templates/trellis/scripts/", import.meta.url),
         ),
+        environment ? "environment" : "debug",
       ]),
     ) as Record<string, unknown>;
   } catch {
@@ -295,7 +396,32 @@ function diagnostics(): object {
   const choice = (key: string, ...values: string[]): string =>
     values.find((value) => data?.[key] === value) ?? "unknown";
   const installed = (key: string): string => choice(key, "installed", "absent");
-  return {
+  const status = (key: string): string =>
+    choice(key, "installed", "absent", "needs_update", "conflict");
+  const integration = (host: string): HostStatus => ({
+    integration: status(host + "_status"),
+    disabled:
+      typeof data?.[host + "_disabled"] === "boolean"
+        ? Boolean(data[host + "_disabled"])
+        : null,
+  });
+  const details = {
+    root:
+      typeof data?.root === "string" && path.isAbsolute(data.root)
+        ? data.root
+        : null,
+    developer: typeof data?.developer === "string" ? data.developer : null,
+    task: typeof data?.task === "string" ? data.task : null,
+    workflow: choice("workflow", "available", "missing"),
+    phase: choice("phase", "planning", "in_progress", "review", "completed"),
+    hosts: {
+      codex: integration("codex"),
+      claude: integration("claude"),
+      opencode: integration("opencode"),
+    },
+    shells: { bash: status("bash"), zsh: status("zsh") },
+  };
+  const diagnostics = {
     platform: process.platform,
     arch: process.arch,
     node: process.versions.node,
@@ -326,6 +452,7 @@ function diagnostics(): object {
       opencode: installed("opencode"),
     },
   };
+  return { diagnostics, details };
 }
 
 export function runDebug({ clear }: { clear?: boolean }): void {
@@ -345,7 +472,7 @@ export function runDebug({ clear }: { clear?: boolean }): void {
     JSON.stringify(
       clear
         ? { schema: 1, cleared: storage === "available" }
-        : { ...header, ...diagnostics(), storage, events },
+        : { ...header, ...readDiagnostics().diagnostics, storage, events },
       null,
       2,
     ),

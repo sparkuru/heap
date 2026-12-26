@@ -11,6 +11,20 @@ covers custom paths, user integrations and unattended installation.
 
 Heap is a fork of [Trellis v0.6.17](trellis-v0.6.17-readme.md) from [mindfold-ai/Trellis](https://github.com/mindfold-ai/Trellis).
 
+## Find your way around
+
+Run `heap` for an overview or `heap --help` for the full command list.
+Use `heap --help --user` for the user environment and `heap --help --project`
+for project operations. `heap help project` describes registration commands.
+
+- `heap status` shows the installation and current project separately.
+- `heap doctor` checks the environment and suggests fixes.
+- `heap setup` manages user integrations without the distribution archive.
+
+Use `--json` with status or doctor for automation. `heap probe` remains the
+read-only project identity command. `heap uninstall` removes project files.
+To remove an installer-managed CLI, use the distribution's `uninstall.sh`.
+
 ## features
 
 ```markdown

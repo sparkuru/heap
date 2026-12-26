@@ -4,6 +4,7 @@ import { constants } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Command } from "commander";
+import { isHelpFlag, scopeLabel } from "./help.js";
 import { conversionTemplates } from "../commands/convert.js";
 
 const groups = new Map([
@@ -187,7 +188,11 @@ export function registerRuntimeCommands(
       .argument("[args...]")
       .action(() => {
         // Commander consumes a leading "--". Forward the original tokens.
-        process.exitCode = runRuntime(name, argv.slice(argv.indexOf(name) + 1));
+        const args = argv.slice(argv.indexOf(name) + 1);
+        process.exitCode = runRuntime(name, args);
+        if (process.exitCode === 0 && args.length === 1 && isHelpFlag(args[0])) {
+          console.log(scopeLabel(name));
+        }
       });
   }
 }

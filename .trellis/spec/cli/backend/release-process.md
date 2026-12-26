@@ -43,6 +43,29 @@ See [the operator guide](../../../../debug/README.md).
 
 ## Offline user installer
 
+### User commands and installation discovery
+
+Use the same installation discovery in the archive and installed CLI.
+Distinguish the running package, PATH entry, requested link and project
+identity. Never run a discovered executable to identify it. Recognition
+does not confer ownership. Keep the development current link intact and
+offer a different bin directory when an entry belongs to another install.
+Only manage an installed prefix through its verified receipt.
+
+Run `heap`, `heap status --json` and `heap doctor --json` in an unmanaged
+directory and in Shared and Private workspaces. Use the installed runtime
+for read-only project discovery. Never dispatch checkout code for the
+overview. An optional unconfigured host is a suggestion. Verify user setup
+in an isolated HOME, including cancellation and configuration ownership.
+Keep update reminders out of JSON and help output.
+
+Classify new commands in the top-level help. Check `heap --help --user`,
+`heap --help --project`, `heap help project` and forwarded subcommand flags.
+User and project scope describe what a command acts on. The current
+directory alone cannot establish whether the CLI is installed.
+
+### Package contract
+
 Keep the release archive separate from the developer's local current link.
 Package the standalone runtime under `heap/payload/` with the launchers,
 checksums and dedicated documents from `debug/installer/`. Never include

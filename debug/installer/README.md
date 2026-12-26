@@ -18,14 +18,27 @@ Open a terminal in the extracted `heap/` directory and run the installer.
 
 Choose program and executable directories outside the extracted package.
 Review the suggested list of detected hosts and enter `none` for CLI only.
-Review the selected hosts and
-shell, then confirm the changes. To have an agent assist, open it in this
+Review the selected hosts and shell, then confirm the changes.
+To have an agent assist, open it in this
 directory and ask it to follow AGENTS.md. For example, “Install Heap in
 ~/apps/heap with Codex only. Keep my shell unchanged and verify the result.”
 
 The default executable is `~/.local/bin/heap`. The program lives under
 `~/.local/opt/heap`. Keep the executable directory on PATH. For the current
 terminal you can run `export PATH="$HOME/.local/bin:$PATH"`.
+
+If Heap already exists, check its location and build ID. The program
+directory holds the versioned files. The command directory holds the
+`heap` link, so changing only the program directory cannot resolve a link
+collision. Keep a working development link or choose a different command
+directory for a parallel installation. Use the new executable's absolute
+path until you have checked which copy your shell selects.
+
+When the command path is occupied, press Enter to keep the existing
+entry or type `change` to choose a different command directory. Replacement
+is offered only for eligible standalone links. Review the original target
+and backup path before confirming. Development and managed links are
+protected. Unattended installation never replaces an unrelated entry.
 
 ## Unattended examples
 
@@ -50,6 +63,8 @@ Harness and Oh My Pi currently support project-level setup only.
 ```sh
 command -v heap
 heap --version
+heap status
+heap doctor
 heap integration doctor codex
 heap shell doctor zsh
 ```
@@ -58,6 +73,29 @@ Only run the last two commands for the host and shell you selected. Use their
 actual names. Review any hook permissions in the host, including `/hooks`
 in Codex. Open a new terminal for shell changes. A successful configuration
 check cannot tell whether the host delivered the event or the agent followed it.
+
+Run `heap` for an overview. `heap --help --user` lists commands for the
+user environment. `heap --help --project` lists project commands. The
+project may show as unmanaged even when the CLI is installed correctly.
+Use `heap setup` to configure integrations later without unpacking the
+archive again. For automation, `heap status --json` and `heap doctor --json`
+provide structured reports. Review local paths before sharing them.
+
+## Configure an installed CLI
+
+Start with `heap setup` to review changes interactively. Each explicit group
+is a complete selection. For example, the following command keeps Codex
+and OpenCode as the selected hosts, removes other integrations managed by
+this installation, and leaves shell settings alone.
+
+```sh
+heap setup --integrations codex,opencode --yes --json
+```
+
+Use `--integrations none` to deselect all managed hosts or `--shell none`
+to deselect the managed shell. Check `heap status` afterwards, especially
+if only some changes succeeded. A configuration change applies across
+projects. It does not register the current directory.
 
 When ready, open your own project's root. Check `heap probe`. For a new
 unmanaged project, run `heap init --private` and choose your workflow.

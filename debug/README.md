@@ -22,6 +22,14 @@ sha256sum -c heap-0.6.17-linux-x64.tar.gz.sha256 &&
 
 ## 直接使用
 
+运行 `heap` 看当前环境，`heap --help --user` 查看用户级能力，
+`heap --help --project` 查看项目级能力。`heap help project` 仍然显示登记管理子命令。
+在分发包目录看到 `unmanaged` 只表示该目录没有登记为项目。
+用 `heap status` 核对运行中的版本、入口和集成，用 `heap doctor` 查看诊断建议。
+可以直接运行 `heap setup` 配置集成，无需再次解压安装包。
+如果保留开发构建并另装一份，请同时指定独立的 `--prefix` 和 `--bin-dir`，
+用新入口的绝对路径核验。仅修改程序目录仍可能与现有命令冲突。
+
 本机已配置 `~/.local/bin/heap → 本仓库/debug/dist/current/bin/heap`，在任意目录都可运行 `heap`。在仓库根目录执行以下命令，设置反馈目录并检查当前版本。若之前手动将旧包放在 PATH 最前面，请新开终端。
 
 ```sh

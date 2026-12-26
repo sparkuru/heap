@@ -71,6 +71,13 @@ export function directory(dir: string): void {
     current = path.join(current, component);
     const info = stat(current);
     if (!info) break;
+    if (info.uid === 65534 && info.uid !== process.geteuid?.())
+      throw new Error(
+        "Cannot verify directory ownership: " +
+          current +
+          " appears owned by nobody (UID 65534). A sandbox may hide the real owner. " +
+          "Retry in a normal terminal as your user. Do not change permissions.",
+      );
     const stickyAncestor = current !== dir && !!(info.mode & 0o1000);
     if (
       !info.isDirectory() ||

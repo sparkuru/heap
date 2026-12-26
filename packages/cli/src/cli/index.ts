@@ -1,5 +1,7 @@
 import { recordOnExit, runDebug } from "./debug.js";
 import { isRuntimeCommand, registerRuntimeCommands, runRuntime } from "./runtime.js";
+import { registerEnvironment, showHome } from "./environment.js";
+import { handleRootHelp, isHelpFlag, scopeLabel } from "./help.js";
 import fs from "node:fs";
 import path from "node:path";
 import chalk from "chalk";
@@ -60,22 +62,12 @@ function checkForUpdates(cwd: string): void {
 // Route "heap help <group>" to the same help as "heap <group> --help".
 const argv = process.argv.slice(2);
 recordOnExit(argv);
-if (argv[0] === "help" && isRuntimeCommand(argv[1])) {
+if (argv[0] === "help" && (isRuntimeCommand(argv[1]) || argv[1] === "mem")) {
   argv.shift();
   argv.push("--help");
 }
 
-// Check for updates at CLI startup (only if .heap exists)
 const cwd = process.cwd();
-if (
-  argv[0] !== "debug" &&
-  argv[0] !== "migrate" &&
-  !isRuntimeCommand(argv[0]) &&
-  fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW))
-) {
-  checkForUpdates(cwd);
-}
-
 const program = new Command();
 
 program
@@ -309,6 +301,9 @@ program
   .action((args: string[] = []) => {
     try {
       runMem(args);
+      if (args.length === 1 && (isHelpFlag(args[0]) || args[0] === "help")) {
+        console.log(scopeLabel("mem"));
+      }
     } catch (error) {
       console.error(
         chalk.red("Error:"),
@@ -424,4 +419,18 @@ program
 registerRuntimeCommands(program, argv);
 registerChannelCommand(program);
 
-program.parse(argv, { from: "user" });
+registerEnvironment(program);
+
+if (!argv.length) {
+  await showHome();
+} else if (!handleRootHelp(program, argv)) {
+  // Do not read project metadata for environment, help or machine output.
+  if (
+    !["status", "doctor", "setup", "debug", "migrate", "help", "-v", "--version"].includes(argv[0]) &&
+    !isRuntimeCommand(argv[0]) &&
+    !argv.some((arg) => isHelpFlag(arg) || arg === "help" || arg === "--json")
+  ) {
+    checkForUpdates(cwd);
+  }
+  await program.parseAsync(argv, { from: "user" });
+}

@@ -27,6 +27,7 @@ beforeAll(() => {
     "node_modules",
     "dist/commands",
     "dist/constants",
+    "dist/installer",
     "dist/configurators",
     "dist/utils",
     "dist/types",
@@ -81,7 +82,7 @@ function cli(args: string[], search = process.env.PATH) {
 it("discovers groups without Python and forwards group help", () => {
   const help = cli(["--help"], "");
   expect(help.status).toBe(0);
-  for (const group of groups) expect(help.stdout).toContain("  " + group + " ");
+  for (const group of groups) expect(help.stdout).toMatch(new RegExp(`^ +${group}\\s`, "m"));
   expect(JSON.parse(cli(["help", "task"]).stdout)[0]).toEqual([
     "--distribution",
     "task",
