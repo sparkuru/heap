@@ -604,7 +604,7 @@ included with Heap, verify the whole distribution path:
 - [ ] `npm pack --dry-run --json` includes the expected `dist/**` path.
 - [ ] The built binary installs the asset in a fresh temp repository.
 - [ ] `.heap/.template-hashes.json` tracks the generated asset path.
-- [ ] `heap update --dry-run` reports `Already up to date!` in that temp
+- [ ] `heap update --yes` reports `Already up to date!` in that temp
   repository.
 
 **Why this matters**: docs/changelog text can move independently from the code
@@ -627,6 +627,6 @@ git -C "$tmpdir" init -q
   test -f .claude/skills/<skill>/SKILL.md
   test -f .agents/skills/<skill>/SKILL.md
   grep -q '<skill>' .heap/.template-hashes.json
-  heap update --dry-run
+  heap update --yes
 )
 ```

@@ -136,11 +136,9 @@ describe("machine-local hook ignore", () => {
     expect(warning.mock.calls.flat().join(" ")).toContain("already tracked");
   });
 
-  it("leaves the file unchanged on dry-run and when update.skip includes it", async () => {
+  it("leaves the file unchanged when update.skip includes it", async () => {
     await initialize();
     const previous = simulateLegacyIgnore("# custom\n");
-    await update({ dryRun: true });
-    expect(fs.readFileSync(path.join(root, ignoreFile), "utf-8")).toBe(previous);
     fs.appendFileSync(path.join(root, ".heap/config.yaml"), "\nupdate:\n  skip:\n    - .heap/.gitignore\n");
     await update({ force: true });
     expect(fs.readFileSync(path.join(root, ignoreFile), "utf-8")).toBe(previous);

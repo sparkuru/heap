@@ -27,8 +27,8 @@ Wired in `cli/index.ts` via Commander:
 
 ```text
 heap update
-  [--dry-run]            preview only
-  [-f, --force]          overwrite all changed files; also bypasses final "Proceed?" confirm and forces modified migrations
+  [-y, --yes]            confirm the update without prompting
+  [-f, --force]          overwrite all changed files; also bypasses final "Apply these changes?" confirm and forces modified migrations
   [-s, --skip-all]       skip all changed files; also auto-skips modified migrations under --migrate
   [-n, --create-new]     write `.new` copies for changed files
   [--allow-downgrade]    permit CLI < project version
@@ -41,7 +41,7 @@ The update handler respects proxy settings for configured spec registries.
 
 ```typescript
 interface UpdateOptions {
-  dryRun?: boolean;
+  yes?: boolean;
   force?: boolean;
   skipAll?: boolean;
   createNew?: boolean;
@@ -50,7 +50,7 @@ interface UpdateOptions {
 }
 ```
 
-Note that `force` / `skipAll` / `createNew` are mutually exclusive in spirit but the code does not assert mutual exclusivity. They are checked in priority order in `commands/update.ts:promptConflictResolution`. `force` also doubles as "non-interactive" — it skips the global `Proceed?` confirm in `commands/update.ts:update`.
+Note that `force` / `skipAll` / `createNew` are mutually exclusive in spirit but the code does not assert mutual exclusivity. They are checked in priority order in `commands/update.ts:promptConflictResolution`. `force` also doubles as "non-interactive" — it skips the global `Apply these changes?` confirm in `commands/update.ts:update`.
 
 ---
 
@@ -88,7 +88,7 @@ After collection, `collectTemplateFiles` runs two final passes:
 - A fresh install includes the anchored `/hooks.local.json` rule, which does not ignore nested task files with the same name. If Git reports an effective negation, an already-tracked config, or cannot be queried, preserve that choice and warn; a new non-Git project receives the default rule.
 - `.heap/.gitignore` is mixed user-owned content excluded from template hash ownership. Remove it from ordinary whole-file conflict resolution; even `--force` must preserve its existing bytes and append only the rule when appropriate. Do not add the merged ignore file to the uninstall receipt.
 - Use Git's index to detect tracked config separately, then `git check-ignore --no-index -v -z --stdin` to detect the effective pattern, including a leading `!` from parent or repository-local exclude files. An effective negation or tracked config is preserved with a warning; an already-tracked file is never removed from the index. If Git cannot verify an existing project or it is outside a worktree, skip the update and warn.
-- Respect `update.skip`, dry-run and idempotency. Preserve CRLF and a missing final newline when appending. Reject non-UTF-8, symlink and hard-linked ignore files without modifying them. Preflight and use the metadata-preserving atomic writer; bind replacement to the captured identity and access fingerprint, and use `requireMissing` for creation. Recheck the Git choice before publishing. There is no transaction across concurrent edits to parent ignore files.
+- Respect `update.skip`, cancellation and idempotency. Preserve CRLF and a missing final newline when appending. Reject non-UTF-8, symlink and hard-linked ignore files without modifying them. Preflight and use the metadata-preserving atomic writer; bind replacement to the captured identity and access fingerprint, and use `requireMissing` for creation. Recheck the Git choice before publishing. There is no transaction across concurrent edits to parent ignore files.
 - If an older receipt contains an entry for `.heap/.gitignore` but the file has been deleted, preserve the deletion and warn instead of recreating it.
 
 #### Validation matrix
@@ -98,12 +98,12 @@ After collection, `collectTemplateFiles` runs two final passes:
 | Fresh Git project with no opposing choice | Ignore only the root local hook config. |
 | Existing customized ignore file without a negation | Append once and preserve all prior bytes. |
 | Effective negation or tracked local config | Preserve the user's choice and warn. |
-| Dry-run, `update.skip`, missing Git verification | Leave the existing file unchanged. |
+| Cancellation, `update.skip`, missing Git verification | Leave the existing file unchanged. |
 | Symlink, hard link, invalid UTF-8, unsupported replacement, or changed identity | Preserve the existing file and report why it could not be safely changed. |
 
 #### Good / bad and tests
 
-Good: an untracked local config is ignored after init or additive update while a nested `tasks/example/hooks.local.json` remains trackable. Bad: whole-file `--force` overwrite, silently defeating an effective negation, or adding the ignore file to the ownership receipt. Test real initialized/upgraded Git repositories, a tracked config, parent/local/exclude negations, custom rules, repeat runs, dry-run, `update.skip`, missing files, malformed bytes, link safety, and atomic create/replace races.
+Good: an untracked local config is ignored after init or additive update while a nested `tasks/example/hooks.local.json` remains trackable. Bad: whole-file `--force` overwrite, silently defeating an effective negation, or adding the ignore file to the ownership receipt. Test real initialized/upgraded Git repositories, a tracked config, parent/local/exclude negations, custom rules, repeat runs, cancellation, `update.skip`, missing files, malformed bytes, link safety, and atomic create/replace races.
 
 ### 2. Whole-file workflow.md update and AGENTS.md managed-block merge
 
@@ -160,9 +160,13 @@ an older template, and a simultaneous non-model edit.
 
 ## Flags Semantics
 
-### `--dry-run`
+### Confirmation
 
-Runs the full pipeline up to and including the printed plan and breaking-change banner, then returns before the `Proceed?` confirm. No file writes, no backup, no version bump. Combines safely with `--migrate`: `commands/update.ts:update` allows the migration plan to be printed but stops before `executeMigrations` runs. See `update.integration.test.ts > #2 dry run makes no file changes even when changes exist` and `> #23 breaking-change gate allows --dry-run without --migrate`.
+Show the plan before mutating the project. Default to No. Cancellation must
+leave backups, metadata, versions and project files untouched. In scripts,
+use explicit confirmation. Keep the migration gate and file conflict policy
+independent from accepting the plan. With `--yes` alone preserve user edits
+and skip modified migrations. An explicit conflict policy still applies.
 
 ### `--force` / `-f`
 
@@ -170,7 +174,7 @@ Three meanings, all in this single flag:
 
 1. **Conflict resolution** (`commands/update.ts:promptConflictResolution`): for every entry in `changedFiles`, choose `overwrite` without asking.
 2. **Migration mode** (`commands/update.ts:executeMigrations`): for every `confirm`-bucket migration, treat as `rename`/`delete` (no inline `.backup`). The full snapshot under `.heap/.backup-<timestamp>/` is the only safety net in this mode — see `update.integration.test.ts > #26 rename-anyway does NOT leave an inline .backup`.
-3. **Final confirm** (`commands/update.ts:update`): skip the global `Proceed?` prompt. This is what makes `heap update --force --migrate` viable for CI / scripted upgrades.
+3. **Final confirm** (`commands/update.ts:update`): skip the global `Apply these changes?` prompt. This is what makes `heap update --force --migrate` viable for CI / scripted upgrades.
 
 ### `--skip-all` / `-s`
 
@@ -225,7 +229,6 @@ This is the safety mechanism that prevents accidental half-migration across a ma
 ```text
 if (pendingMigrationCount > 0
     && !options.migrate
-    && !options.dryRun
     && cliVsProject > 0
     && projectVersion !== "unknown"
     && metadata.breaking
@@ -239,11 +242,10 @@ Hard-fail conditions, all of which must be true:
 
 - there is real migration work pending (excluding `safe-file-delete`)
 - `--migrate` was not passed
-- `--dry-run` was not passed (preview is always allowed)
 - the upgrade is a real upgrade (not same-version, not downgrade)
 - the version range crosses at least one manifest with both `breaking: true` AND `recommendMigrate: true`
 
-Tested in `update.integration.test.ts > #22 breaking-change gate exits 1 when --migrate is missing`, `> #23 ... allows --dry-run`, `> #24 ... allows --migrate to proceed`.
+Tested in `update.integration.test.ts > #22 breaking-change gate exits 1 when --migrate is missing`, `> #24 ... allows --migrate to proceed`.
 
 ### `breakingBypass` for `update.skip`
 
@@ -255,9 +257,9 @@ Rationale: honoring `update.skip` during a breaking upgrade leaves the project p
 
 ## Apply Phase
 
-Order of operations in `commands/update.ts:update` (after the `Proceed?` confirm, when not dry-run):
+Order of operations in `commands/update.ts:update` (after confirmation):
 
-Before project mutation, `preflightHashes(cwd)` exercises the atomic receipt writer's real filesystem, metadata and interpreter checks when the planned work can update the receipt. The exported `executeMigrations` and safe-file-delete executor also protect direct calls. Preflight stages no published receipt and does not run for dry-run or a true no-op that needs no receipt write. Manifest pruning during planning is in memory; persist it only after successful preflight. This catches deterministic refusals before a rename, delete or template write, but later disk failures or concurrent changes can still leave a partially applied multi-file update.
+Before project mutation, `preflightHashes(cwd)` exercises the atomic receipt writer's real filesystem, metadata and interpreter checks when the planned work can update the receipt. The exported `executeMigrations` and safe-file-delete executor also protect direct calls. Preflight stages no published receipt and does not run for a cancelled operation or a true no-op that needs no receipt write. Manifest pruning during planning is in memory; persist it only after successful preflight. This catches deterministic refusals before a rename, delete or template write, but later disk failures or concurrent changes can still leave a partially applied multi-file update.
 
 1. **Backup** — `commands/update.ts:createFullBackup` snapshots every `BACKUP_DIRS` (= `configurators/index.ts:ALL_MANAGED_DIRS`) entry plus `BACKUP_FILES` (= `AGENTS.md`) into `.heap/.backup-<ISO-timestamp>/`. `commands/update.ts:shouldExcludeFromBackup` filters out previous backups, `node_modules/`, user-data dirs (`workspace/`, `tasks/`, `spec/`, `backlog/`, `agent-traces/`), and platform-native worktree dirs (`/worktrees/`, `/worktree/`). Symlinks (and Windows directory junctions) are never followed in `commands/update.ts:collectAllFiles` — a junction to an ancestor would loop forever.
 
@@ -347,7 +349,7 @@ This document does NOT restate any of that. When extending update behavior, deci
 
 ### Multi-version hop chain (v0.4 → v0.5+)
 
-`getMigrationsForVersion(from, to)` walks every manifest where `manifest.version` falls strictly above `from` and ≤ `to`. A v0.4 → v0.5.6 jump applies migrations from 0.4.x.y, 0.5.0.0, 0.5.1, …, 0.5.6 in version order. If any of those manifests is `breaking` + `recommendMigrate: true`, the breaking gate fires once for the whole hop. Consequence: a user who deferred upgrades for several releases sees a single hard-fail without `--migrate`, but the migration list can be very long. Test with `--dry-run` before running `--migrate` on big hops.
+`getMigrationsForVersion(from, to)` walks every manifest where `manifest.version` falls strictly above `from` and ≤ `to`. A v0.4 → v0.5.6 jump applies migrations from 0.4.x.y, 0.5.0.0, 0.5.1, …, 0.5.6 in version order. If any of those manifests is `breaking` + `recommendMigrate: true`, the breaking gate fires once for the whole hop. Consequence: a user who deferred upgrades for several releases sees a single hard-fail without `--migrate`, but the migration list can be very long. Review the interactive migration plan before confirming large updates.
 
 ### Breaking + recommendMigrate must ship `migrationGuide`
 
@@ -405,7 +407,7 @@ bogus platform detections and unsafe update or ablation plans.
 
 ### Things that look like bugs but aren't
 
-- The `Proceed?` prompt asks for confirmation even when the only "change" is a version bump. Some of those cases short-circuit before the prompt (no file changes, no migrations, no safe-deletes — see the early return after `analyzeChanges`); others legitimately have changes worth confirming.
+- Version-only updates and receipt repairs require approval. A clean Shared project with no pending changes returns without a prompt.
 
 ---
 

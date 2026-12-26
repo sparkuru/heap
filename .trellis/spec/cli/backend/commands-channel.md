@@ -162,7 +162,8 @@ trellis channel kill <name> [opts]
   --force                : SIGKILL immediately (skip graceful)
   → exit 0 sent; non-zero if no such worker
 
-trellis channel rm <name> [opts]
+heap channel rm <name> [opts]
+  --yes                  : confirm stopping live workers and deleting the channel
   --scope <scope>        : project | global
   → kill any live workers, rmrf channel dir
   → exit 0 removed; throws if not found
@@ -178,17 +179,16 @@ trellis channel title clear <name> [opts]
   --as <agent>           : author identity (default "main")
   → stdout: appended `channel` title clear event as JSON
 
-trellis channel prune [opts]
+heap channel prune [opts]
   --scope <scope>        : project | global
   --all                  : remove all channels (except live + --keep)
   --empty                : remove channels with only the create event
   --idle <duration>      : remove channels whose last event is older than duration
   --ephemeral            : remove only ephemeral channels
   --keep <csv>           : whitelist channel names
-  --yes                  : actually delete (default is dry-run)
-  --dry-run              : show what would be removed (default behavior)
+  -y, --yes              : confirm deletion without prompting
   → throws if --all/--empty/--idle/--ephemeral specified more than one
-  → stdout: list of candidates + "(dry-run) would remove N" or "Removed N"
+  → stdout: list of candidates before confirmation and a summary after deletion
 
 trellis channel run [name] [opts]
   (auto-generates name "run-<8hex>" if not provided, --ephemeral implied)
@@ -948,7 +948,7 @@ only applies to per-worker supervisor cleanup.
 | `wait --all` without `--from` | throw `"--all requires --from <a,b,...>"` |
 | `wait` timeout | exit 124; if `--all`, stderr `"timeout: still waiting on <csv>"` |
 | `prune` with >1 of `--all/--empty/--idle/--ephemeral` | throw `"prune flags are mutually exclusive: <flags>. Pick one."` |
-| `prune` without `--yes` | print candidates + `(dry-run)` notice; exit 0 without deleting |
+| `prune` without `--yes` | show candidates and default to No in a terminal. Refuse unattended deletion |
 | `run` worker exits with `error` or `killed` before `done` | exit 1, stderr `"channel kept for inspection: <path>"` |
 | `selectExistingChannelProject(name)` channel exists in ≥2 project buckets | throw `"Channel '<name>' exists in multiple project buckets: <csv>. Run from the owning project cwd or use --scope."` |
 | `selectExistingChannelProject(name)` not found anywhere | throw `"Channel '<name>' not found in current project bucket (<key>) or any known project bucket"` |

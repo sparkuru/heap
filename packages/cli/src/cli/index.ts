@@ -152,17 +152,17 @@ program
 
 program
   .command("update")
-  .description("Update heap configuration and commands to latest version")
-  .option("--dry-run", "Preview changes without applying them")
-  .option("-f, --force", "Overwrite all changed files without asking")
-  .option("-s, --skip-all", "Skip all changed files without asking")
-  .option("-n, --create-new", "Create .new copies for all changed files")
+  .description("Show project changes and ask before applying (default No). Scripts must pass --yes or a conflict option.")
+  .option("-y, --yes", "Apply without prompting. Keep modified files and skip modified migrations unless overridden by a conflict option.")
+  .option("-f, --force", "Apply without prompting and overwrite modified files, including migrations")
+  .option("-s, --skip-all", "Apply without prompting and skip modified files and migrations")
+  .option("-n, --create-new", "Apply with .new copies for modified files. Add --yes to skip modified migration prompts.")
   .option("--allow-downgrade", "Allow downgrading to an older version")
   .option("--migrate", "Apply pending file migrations (renames/deletions)")
   .action(async (options: Record<string, unknown>) => {
     try {
       await update({
-        dryRun: options.dryRun as boolean,
+        yes: options.yes as boolean,
         force: options.force as boolean,
         skipAll: options.skipAll as boolean,
         createNew: options.createNew as boolean,
@@ -185,7 +185,6 @@ program
   .command("upgrade")
   .description("CLI self-upgrade is temporarily unavailable")
   .option("--tag <tag>", "Unavailable while self-upgrade is paused")
-  .option("--dry-run", "Unavailable while self-upgrade is paused")
   .action(() => {
     try {
       upgrade();
@@ -206,13 +205,11 @@ program
   .description(
     `Detect the mode at the project root. External Private detaches only this copy and keeps knowledge, history, state and other copies. Shared and legacy Private remove ${DIR_NAMES.WORKFLOW}/ and managed guidance blocks. Keep platform files, integrations and the CLI. Unmanaged directories need no changes.`,
   )
-  .option("-y, --yes", "Skip confirmation prompt")
-  .option("--dry-run", "Preview the uninstall plan without making changes")
+  .option("-y, --yes", "Apply the displayed changes without prompting (default No, required for scripts)")
   .action(async (options: Record<string, unknown>) => {
     try {
       await uninstall({
         yes: options.yes as boolean,
-        dryRun: options.dryRun as boolean,
       });
     } catch (error) {
       console.error(
@@ -244,13 +241,11 @@ program
   .description(
     "Temporarily remove all project heap surfaces with an external recovery transaction",
   )
-  .option("-y, --yes", "Skip confirmation prompt")
-  .option("--dry-run", "Preview full ablation without changing files or state")
+  .option("-y, --yes", "Apply the displayed changes without prompting (default No, required for scripts)")
   .action(async (options: Record<string, unknown>) => {
     try {
       await ablate({
         yes: options.yes as boolean,
-        dryRun: options.dryRun as boolean,
       });
     } catch (error) {
       console.error(
@@ -267,13 +262,11 @@ program
 program
   .command("restore")
   .description("Restore the exact project state saved by `heap ablate`")
-  .option("-y, --yes", "Skip confirmation prompt")
-  .option("--dry-run", "Preview restoration and check conflicts")
+  .option("-y, --yes", "Apply the displayed changes without prompting (default No, required for scripts)")
   .action(async (options: Record<string, unknown>) => {
     try {
       await restore({
         yes: options.yes as boolean,
-        dryRun: options.dryRun as boolean,
       });
     } catch (error) {
       console.error(

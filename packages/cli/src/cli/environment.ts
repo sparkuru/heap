@@ -6,7 +6,7 @@ export { showHome };
 
 export function registerEnvironment(program: Command): void {
   for (const [name, description] of [
-    ["status", "Show the running installation, hosts and project context"],
+    ["status", "Show project, user settings and runtime"],
     ["doctor", "Check dependencies and suggest repairs"],
   ] as const) {
     program
@@ -27,6 +27,6 @@ export function registerEnvironment(program: Command): void {
       "Replace the entire shell selection (bash / zsh / none)",
     )
     .option("-y, --yes", "Apply explicit choices without prompting")
-    .option("--json", "Output JSON without prompting")
+    .option("--json", "Output JSON (requires --yes and explicit choices)")
     .action(setup);
 }

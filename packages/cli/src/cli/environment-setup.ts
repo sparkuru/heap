@@ -3,7 +3,13 @@ import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { heading, showChanges } from "../installer/display.js";
+import {
+  bindingStatus,
+  displayPath,
+  heading,
+  hostName,
+  showChanges,
+} from "../installer/display.js";
 import type { Installation } from "../installer/discovery.js";
 import { detect } from "../installer/hosts.js";
 import { integrations, shells } from "../installer/storage.js";
@@ -108,7 +114,10 @@ async function review(
 ): Promise<string[]> {
   if (options.yes) return plan(options);
   heading("Heap setup · " + installation.kind);
-  console.log("  Runtime:", displayValue(installation.root ?? "unknown"));
+  console.log(
+    "  Runtime:",
+    displayValue(displayPath(installation.root ?? "unknown", os.homedir())),
+  );
   console.log("  Selections replace this installation's bindings.");
   console.log("  Leave blank to keep a group.");
   const terminal = Boolean(
@@ -131,7 +140,11 @@ async function review(
       reader.prompt(true);
     } else process.stdout.write(prompt);
     const answer = await lines.next();
-    if (answer.done || cancelled) throw new Error("Cancelled");
+    if (cancelled) throw new Error("Cancelled");
+    if (answer.done)
+      throw new Error(
+        "Confirmation required. Use --yes with explicit selections.",
+      );
     return answer.value.trim();
   }
   try {
@@ -144,7 +157,7 @@ async function review(
       if (shell && shell !== "keep") options.shell = shell;
     }
     const changes = plan(options);
-    showChanges(changes);
+    showChanges(changes, "none");
     if (
       changes.length &&
       !/^(y|yes)$/i.test(await ask("Confirm changes? [y/N]: "))
@@ -202,9 +215,12 @@ export async function setup(options: Options): Promise<void> {
       const { details } = readDiagnostics(true);
       heading("Current selections");
       for (const [id, host] of Object.entries(details.hosts))
-        console.log("  " + id + ":", host.integration);
+        console.log(
+          "  " + hostName(id).padEnd(12),
+          bindingStatus(host.integration, host.disabled),
+        );
       for (const [id, status] of Object.entries(details.shells))
-        console.log("  " + id + ":", status);
+        console.log("  " + id.padEnd(12), bindingStatus(status));
     }
     if (installation.kind === "managed") return manage(installation, options);
     if (!["development", "standalone"].includes(installation.kind))
@@ -223,8 +239,15 @@ export async function setup(options: Options): Promise<void> {
       );
     else {
       heading("Heap setup complete");
-      if (options.yes) showChanges(changes);
-      console.log("  Check heap status and review host permissions.");
+      if (options.yes) showChanges(changes, "none");
+      console.log("  Run heap status to check your settings.");
+      if (
+        changes.some(
+          (change) =>
+            change.startsWith("add ") && integrations.includes(change.slice(4)),
+        )
+      )
+        console.log("  Review permissions in the selected hosts.");
     }
   } catch (cause) {
     process.exitCode = 1;

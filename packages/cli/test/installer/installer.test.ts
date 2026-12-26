@@ -408,11 +408,18 @@ it.each([
     expect(output).toContain("Cancelled");
     if (!cancel) {
       const plain = stripVTControlCharacters(output);
-      expect(plain).toContain("codex     yes  no      absent");
+      expect(plain).toMatch(
+        columns >= 58
+          ? /Codex +✓ Installed +Missing +○ Not configured/
+          : /Codex +Yes +No +○ Not configured/,
+      );
+      expect(plain).not.toContain("Host approval");
       expect(plain).toContain("Confirm changes? [y/N]:");
       if (colored) {
-        expect(output).toContain("\x1b[32myes");
-        expect(output).toContain("\x1b[2mproject only");
+        expect(output).toContain(
+          columns >= 58 ? "\x1b[32m✓ Installed" : "\x1b[32mYes",
+        );
+        expect(output).toContain("\x1b[90mProject only");
         expect(output).toContain("\x1b[1mChanges:");
         expect(output).toContain("\x1b[33mAdd to PATH:");
       }

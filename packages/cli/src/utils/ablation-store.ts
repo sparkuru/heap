@@ -119,8 +119,6 @@ export function clearMixedAblationGuard(transaction: LoadedAblationTransaction):
 }
 
 export interface RestoreAblationOptions {
-  /** Only preflight; do not transition state or restore/delete any path. */
-  dryRun?: boolean;
   /** Delete the external transaction after verified restoration. */
   deleteAfterRestore?: boolean;
 }
@@ -1064,7 +1062,7 @@ export function restoreAblationTransaction(
 
     const conflicts = collectRestoreConflicts(transaction);
     if (conflicts.length > 0) {
-      if (!options.dryRun && !mayAlreadyBeRestored(transaction.state)) {
+      if (!mayAlreadyBeRestored(transaction.state)) {
         transitionAblationState(transaction, "conflict");
       }
       throw new AblationConflictError(conflicts);
@@ -1085,8 +1083,6 @@ export function restoreAblationTransaction(
         );
       }
     }
-
-    if (options.dryRun) return;
 
     transitionAblationState(transaction, "restoring");
     restoreTransactionFiles(transaction, { verifyExpectedState: true });

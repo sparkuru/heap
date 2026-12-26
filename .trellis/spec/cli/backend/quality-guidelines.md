@@ -440,10 +440,10 @@ if (hasExplicitTools) {
 
 - `--force`, `--skip-all`, and `--create-new` resolve file conflicts without
   per-file prompts.
-- The same flags also bypass the final `Proceed?` confirmation prompt.
+- The same flags also bypass the final `Apply these changes?` confirmation prompt.
 - `--migrate` alone may still prompt for modified migration entries and final
   confirmation.
-- `--dry-run` must return before any mutation or confirmation prompt.
+- Declining the plan must leave project data and metadata untouched.
 - A no-op update with batch flags must still complete without touching
   `inquirer.prompt`.
 
@@ -456,7 +456,7 @@ if (hasExplicitTools) {
 | `update --skip-all` with modified template | preserves file, no prompt |
 | `update --create-new` with modified template | writes `.new`, no prompt |
 | `update --migrate` without batch flag | may prompt interactively |
-| `update --dry-run` | no prompt, no backup, no writes |
+| Update declined | no backup, no writes |
 
 #### 5. Good/Base/Bad Cases
 
@@ -464,7 +464,7 @@ if (hasExplicitTools) {
   test with closed stdin and either update files or report already up to date.
 - Base: `trellis update --migrate` in a terminal asks the user how to handle
   modified migrated files.
-- Bad: `--force` resolves file conflicts but still asks `Proceed?`, then
+- Bad: `--force` resolves file conflicts but still asks `Apply these changes?`, then
   crashes in CI with `ERR_USE_AFTER_CLOSE`.
 
 #### 6. Tests Required
@@ -480,17 +480,17 @@ if (hasExplicitTools) {
 ##### Wrong
 
 ```typescript
-if (!options.dryRun) {
-  await inquirer.prompt([{ name: "proceed", message: "Proceed?" }]);
-}
+await inquirer.prompt([{ name: "proceed", message: "Apply these changes?" }]);
 ```
 
 ##### Correct
 
 ```typescript
 const batchMode = options.force || options.skipAll || options.createNew;
-if (!options.dryRun && !batchMode) {
-  await inquirer.prompt([{ name: "proceed", message: "Proceed?" }]);
+if (!options.yes && !batchMode) {
+  if (!process.stdin.isTTY) throw new Error("Pass --yes to confirm.");
+  const { proceed } = await inquirer.prompt([{ type: "confirm", name: "proceed", message: "Continue?", default: false }]);
+  if (!proceed) return;
 }
 ```
 

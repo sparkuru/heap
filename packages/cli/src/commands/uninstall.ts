@@ -29,7 +29,6 @@ import { findHeapBlock } from "../utils/managed-paths.js";
 
 export interface UninstallOptions {
   yes?: boolean;
-  dryRun?: boolean;
 }
 
 interface GuidanceChange {
@@ -169,21 +168,17 @@ export function collectUncommittedTrellisData(cwd: string): string[] {
 
 async function promptContinue(): Promise<boolean> {
   const { proceed } = await inquirer.prompt<{ proceed: boolean }>([
-    { type: "confirm", name: "proceed", message: "Continue?", default: true },
+    { type: "confirm", name: "proceed", message: "Continue?", default: false },
   ]);
   return proceed;
 }
 
 async function confirmUninstall(options: UninstallOptions): Promise<boolean> {
-  if (options.dryRun) {
-    console.log(chalk.gray("Dry run — no files were modified."));
-    return false;
-  }
   if (!options.yes) {
     if (!process.stdin.isTTY) {
       console.error(
         chalk.red(
-          "Refusing to prompt for confirmation in a non-interactive shell. Pass --yes/-y to confirm or --dry-run to preview.",
+          "Refusing to prompt for confirmation in a non-interactive shell. Pass --yes/-y to confirm.",
         ),
       );
       readline.createInterface({ input: process.stdin }).close();
@@ -302,7 +297,6 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
     );
   }
   if (
-    !options.dryRun &&
     uncommitted.length > 0 &&
     options.yes &&
     (process.env.HEAP_ALLOW_DIRTY_UNINSTALL ??

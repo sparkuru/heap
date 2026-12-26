@@ -2,12 +2,12 @@
 
 ## Scope and signatures
 
-`heap uninstall [-y|--yes] [--dry-run]` selects the operation from project identity at the current root. Shared and legacy local projects use the local removal plan below. External Private projects use the registry detach operation. No mode flag is required.
+`heap uninstall [-y|--yes]` selects the operation from project identity at the current root. Shared and legacy local projects use the local removal plan below. External Private projects use the registry detach operation. No mode flag is required.
 
 ### External Private
 
 Use the distribution runtime for identity checks. Never run checkout scripts.
-Preview and cancellation leave the registration and Git marker intact.
+Cancellation and non-interactive refusal leave the registration and Git marker intact.
 Revalidate the expected root, project and copy under the registry lock before
 detaching. A changed binding must invalidate the plan. Remove only the current
 registration and its optional local Git marker. Preserve business files,
@@ -16,7 +16,7 @@ integrations. Reject ambiguous identity and attempts to detach an ancestor
 from a subdirectory. Unmanaged roots succeed without changes.
 
 Test two copies sharing one private project. Compare their identities, Git
-markers and external files after preview, cancellation and confirmed removal.
+markers and external files after refusal, cancellation and confirmed removal.
 Verify the second copy stays attached and repeated uninstall is a no-op.
 Checking for a missing local directory alone misclassifies External Private.
 Use the verified identity to distinguish it from an unmanaged directory.
@@ -25,7 +25,7 @@ Use the verified identity to distinguish it from an unmanaged directory.
 
 - Leave platform files in place. Only the recognized guidance spans are eligible for removal. Verify ownership without relying on a receipt alone.
 - Use findHeapBlock for HEAP:START/END, HEAP:COPILOT-GUIDANCE:START/END and known legacy Heap block hashes. Preserve foreign Trellis blocks and all bytes outside the selected span. A missing or unmarked file requires no change.
-- Print the plan before execution. `--dry-run` must not modify files. `--yes` skips the interactive confirmation.
+- Print the plan before execution. Default to No. Refuse non-interactive changes without explicit confirmation. `--yes` skips the interactive confirmation.
 - Continue to warn about uncommitted spec/task/workspace data. Scripted `--yes` fails closed when such data exists unless `HEAP_ALLOW_DIRTY_UNINSTALL=1` is set (legacy fallback TRELLIS_ALLOW_DIRTY_UNINSTALL); an interactive confirmation can proceed.
 - Preserve the home-directory guard. Remove only the selected framework directory, not the user's home directory or platform roots.
 - Reversible `heap ablate` uses its own ownership-aware removal plan and is not an alias for uninstall.
@@ -47,7 +47,7 @@ The existing metadata-preserving atomic writer captures the file identity and ac
 
 ## Tests required
 
-Run real init/uninstall integration tests covering built-in and user-added platform files, a retired platform directory, an empty platform directory, an unmarked or block-only `AGENTS.md`, a missing receipt, dry-run, declined confirmation, malformed markers, and concurrent `AGENTS.md` edits. Keep the Git-backed dirty-data guard tests. Verify platform bytes outside managed guidance remain identical.
+Run real init/uninstall integration tests covering built-in and user-added platform files, a retired platform directory, an empty platform directory, an unmarked or block-only `AGENTS.md`, a missing receipt, non-interactive refusal, declined confirmation, malformed markers, and concurrent `AGENTS.md` edits. Keep the Git-backed dirty-data guard tests. Verify platform bytes outside managed guidance remain identical.
 
 Never use the template receipt to authorize deletion of a platform directory. Check mixed, incomplete and duplicate markers before removing the framework.
 

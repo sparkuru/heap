@@ -20,6 +20,7 @@ from __future__ import annotations
 from . import private_runtime as private
 
 import argparse
+import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -943,11 +944,7 @@ _JSONL_NAMES: tuple[str, ...] = ("implement.jsonl", "check.jsonl")
 
 @dataclass
 class _RenamePlan:
-    """Every change a rename would make, computed before anything is written.
-
-    ``--dry-run`` and the real run render their output from this one structure,
-    so the printed change set cannot drift from the applied one.
-    """
+    """The change set shown before confirmation and applied after it."""
 
     task_dir: Path
     new_dir: Path
@@ -982,6 +979,12 @@ def _split_date_prefix(dir_name: str) -> tuple[str, str]:
     return "", dir_name
 
 
+def _rename_message(text: str, color: str) -> str:
+    if not sys.stderr.isatty() or "NO_COLOR" in os.environ or os.getenv("TERM") == "dumb":
+        return text
+    return colored(text, color)
+
+
 def _validate_rename_slug(slug: str, date_prefix: str) -> str | None:
     """Return the slug body to rename to, or None after reporting the refusal.
 
@@ -991,12 +994,12 @@ def _validate_rename_slug(slug: str, date_prefix: str) -> str | None:
     *original* creation date, not today's.
     """
     if not slug:
-        print(colored("Error: new slug is required", Colors.RED), file=sys.stderr)
+        print(_rename_message("Error: new slug is required", Colors.RED), file=sys.stderr)
         return None
 
     if "/" in slug or "\\" in slug or ".." in slug:
         print(
-            colored(
+            _rename_message(
                 f"Error: <new-slug> must be a plain name without path separators or '..': {slug}",
                 Colors.RED,
             ),
@@ -1009,7 +1012,7 @@ def _validate_rename_slug(slug: str, date_prefix: str) -> str | None:
         return slug
     if slug_prefix == date_prefix:
         print(
-            colored(
+            _rename_message(
                 f'warning: <new-slug> should not include the MM-DD prefix; normalized to "{body}"',
                 Colors.YELLOW,
             ),
@@ -1017,7 +1020,7 @@ def _validate_rename_slug(slug: str, date_prefix: str) -> str | None:
         )
         return body
     print(
-        colored(
+        _rename_message(
             f"Error: <new-slug> starts with a date prefix ({slug_prefix}-), but rename keeps "
             f"the task's own creation date ({date_prefix}).",
             Colors.RED,
@@ -1155,7 +1158,7 @@ def _plan_reported_refs(
 
 
 def _render_rename_plan(plan: _RenamePlan, repo_root: Path) -> list[str]:
-    """Render the change set. Identical for --dry-run and the real run."""
+    """Render the planned changes before confirmation."""
     lines = [
         f"rename: {plan.old_name} -> {plan.new_name}",
         f"  dir: {plan.old_rel} -> {plan.new_rel}",
@@ -1217,7 +1220,7 @@ def _apply_rename(plan: _RenamePlan, repo_root: Path) -> int:
             jsonl_path.write_text(text, encoding="utf-8")
         except OSError as exc:
             print(
-                colored(f"Error: Failed to write {jsonl_path}: {exc}", Colors.RED),
+                _rename_message(f"Error: Failed to write {jsonl_path}: {exc}", Colors.RED),
                 file=sys.stderr,
             )
             _rename_interrupted(plan)
@@ -1233,7 +1236,7 @@ def _apply_rename(plan: _RenamePlan, repo_root: Path) -> int:
         plan.task_dir.rename(plan.new_dir)
     except OSError as exc:
         print(
-            colored(f"Error: Failed to move {plan.old_rel} -> {plan.new_rel}: {exc}", Colors.RED),
+            _rename_message(f"Error: Failed to move {plan.old_rel} -> {plan.new_rel}: {exc}", Colors.RED),
             file=sys.stderr,
         )
         _rename_interrupted(plan)
@@ -1251,78 +1254,76 @@ def _apply_rename(plan: _RenamePlan, repo_root: Path) -> int:
     return 0
 
 
-def cmd_rename(args: argparse.Namespace) -> int:
-    """Rename a task and every reference to it."""
-    repo_root = get_repo_root()
+def _plan_rename(args: argparse.Namespace, repo_root: Path) -> _RenamePlan | None:
     tasks_dir = get_tasks_dir(repo_root)
 
     task_dir = resolve_task_dir(args.name, repo_root)
     if task_dir is None or not task_dir.is_dir():
         if task_dir is not None:
-            print(colored(f"Error: Task not found: {args.name}", Colors.RED), file=sys.stderr)
-        return 1
+            print(_rename_message(f"Error: Task not found: {args.name}", Colors.RED), file=sys.stderr)
+        return None
 
     # Narrower than resolve_task_dir's containment: an archived task has left
     # the active set, so its back-references are no longer maintained here.
     if not is_within_tasks_dir(task_dir, repo_root):
         print(
-            colored(
+            _rename_message(
                 f"Error: refusing to rename '{args.name}': "
                 f"{task_dir} is not an active task under {tasks_dir}",
                 Colors.RED,
             ),
             file=sys.stderr,
         )
-        return 1
+        return None
 
     old_name = task_dir.name
     date_prefix, _old_slug = _split_date_prefix(old_name)
 
     slug = _validate_rename_slug(args.new_slug, date_prefix)
     if slug is None:
-        return 1
+        return None
 
     new_name = f"{date_prefix}-{slug}" if date_prefix else slug
     if new_name == old_name:
         print(
-            colored(f"Error: '{new_name}' is the task's current name", Colors.RED),
+            _rename_message(f"Error: '{new_name}' is the task's current name", Colors.RED),
             file=sys.stderr,
         )
-        return 1
+        return None
 
     new_dir = task_dir.parent / new_name
     if new_dir.exists():
         print(
-            colored(f"Error: Task already exists: {new_name}", Colors.RED),
+            _rename_message(f"Error: Task already exists: {new_name}", Colors.RED),
             file=sys.stderr,
         )
         print(f"Existing task at: {_repo_relative_path(new_dir, repo_root)}", file=sys.stderr)
         print("Pick a different slug.", file=sys.stderr)
-        return 1
+        return None
 
     archived_task_dir = _find_archived_task_by_dir_name(tasks_dir, new_name)
     if archived_task_dir:
         print(
-            colored(f"Error: Task already archived: {new_name}", Colors.RED),
+            _rename_message(f"Error: Task already archived: {new_name}", Colors.RED),
             file=sys.stderr,
         )
         print(f"Archived at: {_repo_relative_path(archived_task_dir, repo_root)}", file=sys.stderr)
         print("Pick a different slug.", file=sys.stderr)
-        return 1
+        return None
 
     task_json_path = task_dir / FILE_TASK_JSON
     if not task_json_path.is_file():
         print(
-            colored(f"Error: task.json not found at {task_dir}", Colors.RED),
+            _rename_message(f"Error: task.json not found at {task_dir}", Colors.RED),
             file=sys.stderr,
         )
-        return 1
+        return None
 
     task_data, reason = read_json_checked(task_json_path)
     if task_data is None:
         _report_read_failure(task_json_path, reason)
         print("Nothing was renamed.", file=sys.stderr)
-        return 1
+        return None
 
     plan = _RenamePlan(
         task_dir=task_dir,
@@ -1346,13 +1347,22 @@ def cmd_rename(args: argparse.Namespace) -> int:
     rewritten = {path for path, _linenos, _text in plan.jsonl}
     rewritten.update(path for path, _data, _labels in plan.backrefs)
     plan.reported = _plan_reported_refs(repo_root, task_dir, rewritten, old_name)
+    return plan
+
+
+def cmd_rename(args: argparse.Namespace) -> int:
+    """Rename a task and every reference to it."""
+    repo_root = get_repo_root()
+    plan = _plan_rename(args, repo_root)
+    if plan is None:
+        return 1
 
     for line in _render_rename_plan(plan, repo_root):
         print(line)
 
     for json_path in plan.unreadable:
         print(
-            colored(
+            _rename_message(
                 f"Warning: {_repo_relative_path(json_path, repo_root)} could not be read; "
                 "any back-reference in it is left as-is.",
                 Colors.YELLOW,
@@ -1360,18 +1370,31 @@ def cmd_rename(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
 
-    if getattr(args, "dry_run", False):
-        print(colored("Dry run: nothing was written.", Colors.YELLOW), file=sys.stderr)
-        return 0
+    if not args.yes:
+        sys.stdout.flush()
+        if not sys.stdin.isatty() or not sys.stdout.isatty():
+            print("Error: Non-interactive rename requires --yes.", file=sys.stderr)
+            return 1
+        try:
+            answer = input("Continue? [y/N] ")
+        except EOFError:
+            answer = ""
+        if answer.strip().lower() not in ("y", "yes"):
+            print("Cancelled.", file=sys.stderr)
+            return 0
+        # Avoid overwriting edits or a new destination created during the prompt.
+        if _plan_rename(args, repo_root) != plan:
+            print("Task changes detected. Run rename again.", file=sys.stderr)
+            return 1
 
     rc = _apply_rename(plan, repo_root)
     if rc != 0:
         return rc
 
-    print(colored(f"Renamed: {old_name} -> {new_name}", Colors.GREEN), file=sys.stderr)
+    print(_rename_message(f"Renamed: {plan.old_name} -> {plan.new_name}", Colors.GREEN), file=sys.stderr)
     if plan.reported:
         print(
-            colored(
+            _rename_message(
                 f"{len(plan.reported)} reference(s) elsewhere under {DIR_WORKFLOW}/ "
                 "still name the old task; they are listed above and were not rewritten.",
                 Colors.YELLOW,

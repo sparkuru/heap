@@ -477,9 +477,10 @@ export function registerChannelCommand(program: Command): void {
     .command("rm <name>")
     .description("Kill workers and delete a channel directory entirely")
     .option("--scope <scope>", "channel scope: project | global")
-    .action(async (name: string, raw: Record<string, unknown>) => {
+    .option("-y, --yes", "confirm removal without prompting")
+    .action(async (name: string, opts: { scope?: string; yes?: boolean }) => {
       try {
-        await channelRm(name, raw as { scope?: string });
+        await channelRm(name, { scope: opts.scope, yes: opts.yes });
       } catch (err) {
         console.error(
           chalk.red("Error:"),
@@ -491,9 +492,7 @@ export function registerChannelCommand(program: Command): void {
 
   channel
     .command("prune")
-    .description(
-      "Bulk-remove channels by criteria (defaults to dry-run preview)",
-    )
+    .description("Remove matching channels without live workers")
     .option("--scope <scope>", "channel scope: project | global")
     .option("--all", "remove all channels (except live ones and --keep)")
     .option("--empty", "remove channels with no activity (only create event)")
@@ -505,8 +504,7 @@ export function registerChannelCommand(program: Command): void {
       "--ephemeral",
       "remove only channels marked `--ephemeral` at create time",
     )
-    .option("--yes", "actually delete (default is dry-run)")
-    .option("--dry-run", "show what would be removed without deleting", true)
+    .option("-y, --yes", "confirm removal without prompting")
     .option(
       "--keep <names>",
       "comma-separated channel names to keep regardless",
@@ -518,7 +516,6 @@ export function registerChannelCommand(program: Command): void {
         idle?: string;
         ephemeral?: boolean;
         yes?: boolean;
-        dryRun?: boolean;
         keep?: string;
         scope?: string;
       };
@@ -529,7 +526,6 @@ export function registerChannelCommand(program: Command): void {
           idleMs: parseDuration(opts.idle),
           ephemeral: opts.ephemeral,
           yes: opts.yes,
-          dryRun: !opts.yes,
           keep: parseCsv(opts.keep),
           scope: opts.scope,
         });

@@ -346,6 +346,13 @@ async function main(): Promise<void> {
       : null;
     if (!json) {
       showPlatforms(platforms);
+      heading("Installation");
+      console.log(
+        "  Login shell:",
+        path
+          .basename(process.env.SHELL ?? "unknown")
+          .replace(/[\p{Cc}\p{Cf}]/gu, "?"),
+      );
       if (prior)
         console.log(
           "  Installed:",
@@ -542,7 +549,10 @@ async function main(): Promise<void> {
           "BUILD_ID",
           target.buildId ?? "unknown",
         );
-      showChanges(changes);
+      showChanges(
+        changes,
+        action === "install" ? "none (CLI only)" : "no host or shell changes",
+      );
       if (interactive) console.log();
     }
     if (

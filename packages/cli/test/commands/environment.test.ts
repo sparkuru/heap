@@ -59,7 +59,67 @@ it("keeps home and environment inspection out of debug storage", () => {
   expect(fs.readdirSync(home)).toEqual([]);
 });
 
+function human(command?: "status" | "doctor"): string {
+  const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  if (command) {
+    const program = new Command();
+    registerEnvironment(program);
+    program.parse([command], { from: "user" });
+  } else showHome();
+  const output = log.mock.calls.map((args) => args.join(" ")).join("\n");
+  log.mockRestore();
+  return output;
+}
+
 const python = fs.existsSync("/usr/bin/python3");
+it.skipIf(!python)("offers explicit recovery only outside a project", () => {
+  vi.stubEnv("COLUMNS", "40");
+  fs.mkdirSync("29-myterm-docs");
+  fs.mkdirSync(".local/bin", { recursive: true });
+  fs.symlinkSync(
+    fileURLToPath(new URL("../../bin/heap.js", import.meta.url)),
+    ".local/bin/heap",
+  );
+  vi.stubEnv("PATH", path.join(home, ".local/bin") + ":/usr/bin:/bin");
+  process.chdir("29-myterm-docs");
+  expect(subprocess.spawnSync("/usr/bin/git", ["init", "-q"]).status).toBe(0);
+  const overview = human();
+  expect(overview).toMatch(/Name: +29-myterm-docs\n +Mode: +Not initialized/);
+  expect(overview).toMatch(
+    /CLI: +✓ Ready\n +Integrations: +○ Not configured\n +Shell: +○ Not configured/,
+  );
+  const unmanaged = human("status");
+  expect(unmanaged).toMatch(
+    /Name: +29-myterm-docs\n +Mode: +Not initialized\n +Root: +~\/29-myterm-docs/,
+  );
+  expect(unmanaged).toMatch(
+    /Installation: +Standalone installation\n +Data: +~\/.heap\n +Executable: +~\/.local\/bin\/heap/,
+  );
+  expect(unmanaged).toMatch(/Claude Code +No +No +○ Not configured/);
+  for (const line of (unmanaged + "\n" + human("doctor")).split("\n"))
+    expect(line.length).toBeLessThanOrEqual(40);
+  process.chdir(home);
+  expect(overview).toMatch(
+    /heap setup[\s\S]*heap init[\s\S]*heap init --private/,
+  );
+  expect(overview).toMatch(
+    /heap project list[\s\S]*heap project attach <project_id>/,
+  );
+  for (const line of overview.split("\n"))
+    expect(line.length).toBeLessThanOrEqual(40);
+  fs.mkdirSync("repo/.heap", { recursive: true });
+  process.chdir("repo");
+  expect(human()).not.toMatch(/heap init|heap project (list|attach)/);
+  const status = human("status");
+  expect(status).toMatch(
+    /Project\n +Name: +repo\n +Mode: +Shared\n +Root: +~\/repo/,
+  );
+  expect(status).toMatch(/User\n[\s\S]*Hosts\n[\s\S]*Shell\n[\s\S]*Runtime\n/);
+  expect(status).not.toContain(home);
+  expect(status).not.toMatch(/Host approval|Running:|unbound/);
+  expect(status).not.toContain("\x1b");
+});
+
 it.skipIf(!python)(
   "uses the running package and isolated probe even with a shadowed PATH",
   async () => {
@@ -117,6 +177,10 @@ it.skipIf(!python)(
         }),
       ]),
     });
+    expect(human()).not.toContain("heap setup");
+    vi.stubEnv("COLUMNS", "80");
+    expect(human("status")).toMatch(/Codex +– Missing +Found +! Disabled/);
+    expect(human("doctor")).toContain("Codex (disabled)");
     expect(
       await run("setup", "--yes", "--integrations", "none", "--shell", "none"),
     ).toMatchObject({ success: true });

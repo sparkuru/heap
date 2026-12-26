@@ -183,14 +183,12 @@ describe("uninstall", () => {
     );
   });
 
-  it("does not change any file in dry-run or when confirmation is declined", async () => {
+  it("does not change any file when confirmation is declined", async () => {
     await init({ yes: true, codex: true, emptySpec: true, user: "probe" });
     const before = snapshotTree(project);
-    await uninstall({ dryRun: true });
-    expect(snapshotTree(project)).toEqual(before);
-    expect(inquirer.prompt).not.toHaveBeenCalled();
     vi.mocked(inquirer.prompt).mockResolvedValueOnce({ proceed: false });
     await uninstall({});
+    expect(inquirer.prompt).toHaveBeenCalledWith([expect.objectContaining({ type: "confirm", default: false })]);
     expect(snapshotTree(project)).toEqual(before);
   });
 
@@ -309,7 +307,7 @@ describe("External Private uninstall", () => {
     fs.rmSync(home, { recursive: true, force: true });
   });
 
-  it("previews, cancels and detaches only this marked copy while retaining private data", async () => {
+  it("shows the plan, cancels and detaches only this marked copy while retaining private data", async () => {
     writeProjectFile("prd.md", "# Fixture");
     await init({ yes: true, private: true, emptySpec: true, user: "fixture" });
     const first = runtime(project, "project", "register", "--git-marker");
@@ -332,16 +330,11 @@ describe("External Private uninstall", () => {
     const registry = path.join(home, ".heap/registry.json");
     const original = fs.readFileSync(registry);
     vi.clearAllMocks();
-    await uninstall({ dryRun: true });
-    expect(inquirer.prompt).not.toHaveBeenCalled();
+    vi.mocked(inquirer.prompt).mockResolvedValueOnce({ proceed: false });
+    await uninstall();
     expect(console.log).toHaveBeenCalledWith(
       expect.stringContaining("Detach only this copy"),
     );
-    expect(fs.readFileSync(registry)).toEqual(original);
-    expect(snapshotTree(project)).toEqual(before);
-
-    vi.mocked(inquirer.prompt).mockResolvedValueOnce({ proceed: false });
-    await uninstall();
     expect(inquirer.prompt).toHaveBeenCalledOnce();
     expect(fs.readFileSync(registry)).toEqual(original);
     expect(snapshotTree(project)).toEqual(before);

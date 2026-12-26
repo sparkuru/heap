@@ -4,7 +4,7 @@
 Applies to CLI startup, session notices and project maintenance. Distribution is paused until a trusted Heap release channel exists.
 
 ## Signatures
-The only binary is `heap` from `@sparkuru/heap`. Its version-locked SDK is `@sparkuru/heap-core`. Keep `heap upgrade [--tag <tag>] [--dry-run]` recognizable while unavailable.
+The only binary is `heap` from `@sparkuru/heap`. Its version-locked SDK is `@sparkuru/heap-core`. Keep `heap upgrade [--tag <tag>]` recognizable while unavailable.
 
 ## Contracts
 Use `.heap/` for new projects. Retain configuration keys and TRELLIS_* variables, including TRELLIS_CONTEXT_ID and TRELLIS_OPENCODE_MAJOR. Keep the defaults `~/.trellis/channels/` and `~/.trellis/ablations/v1/` so existing state stays discoverable. The repository itself still uses `.trellis/scripts/`. Its Python mirror chooses the root from the installed script location. Retain agent IDs, skill names and managed block markers.

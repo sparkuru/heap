@@ -6,6 +6,7 @@ import path from "node:path";
 import { PassThrough } from "node:stream";
 
 import { Command } from "commander";
+import inquirer from "inquirer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createChannel } from "../../src/commands/channel/create.js";
@@ -17,6 +18,7 @@ import { registerChannelCommand } from "../../src/commands/channel/index.js";
 import { channelList } from "../../src/commands/channel/list.js";
 import { channelInterrupt } from "../../src/commands/channel/interrupt.js";
 import { channelMessages } from "../../src/commands/channel/messages.js";
+import { channelPrune, channelRm } from "../../src/commands/channel/rm.js";
 import { channelSend } from "../../src/commands/channel/send.js";
 import { finalizeSupervisorExit, workerEnvironment } from "../../src/commands/channel/supervisor.js";
 import { runInboxWatcher } from "../../src/commands/channel/supervisor/inbox.js";
@@ -264,6 +266,60 @@ describe("channel storage and forum channels", () => {
     expect(threadOutput).toContain(
       "description: Track thread-channel feedback.",
     );
+  });
+
+  it("defaults to No before stopping workers or removing a channel", async () => {
+    await createChannel("review", { by: "main" });
+    const prompt = vi.spyOn(inquirer, "prompt").mockResolvedValue({ proceed: false });
+    Object.defineProperty(process, "stdin", {
+      value: Object.assign(new PassThrough(), { isTTY: true }),
+      configurable: true,
+    });
+    const tty = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
+    Object.defineProperty(process.stdout, "isTTY", { value: true, configurable: true });
+    try {
+      await channelRm("review");
+      expect(prompt).toHaveBeenCalledWith([
+        expect.objectContaining({ type: "confirm", default: false }),
+      ]);
+      expect(fs.existsSync(eventsPath("review"))).toBe(true);
+      prompt.mockResolvedValueOnce({ proceed: true });
+      await channelRm("review");
+      expect(fs.existsSync(eventsPath("review"))).toBe(false);
+    } finally {
+      if (tty) Object.defineProperty(process.stdout, "isTTY", tty);
+      else Reflect.deleteProperty(process.stdout, "isTTY");
+    }
+  });
+
+  it("requires confirmation for channel removal and protects live and kept channels", async () => {
+    Object.defineProperty(process, "stdin", {
+      value: new PassThrough(),
+      configurable: true,
+    });
+    for (const name of ["live", "keep", "idle"]) {
+      await createChannel(name, { by: "main" });
+    }
+    vi.spyOn(process, "kill").mockReturnValue(true);
+    fs.writeFileSync(workerFile("live", "worker", "pid"), "12345");
+    await expect(channelRm("idle")).rejects.toThrow("requires --yes");
+    await expect(channelPrune({ all: true })).rejects.toThrow("requires --yes");
+    expect(fs.existsSync(eventsPath("idle"))).toBe(true);
+
+    const program = new Command();
+    registerChannelCommand(program);
+    const channel = program.commands[0];
+    for (const name of ["rm", "prune"]) {
+      const help = channel.commands.find((cmd) => cmd.name() === name)?.helpInformation();
+      expect(help).toContain("--yes");
+      expect(help).not.toContain("--dry-run");
+    }
+    await program.parseAsync(["channel", "prune", "--all", "--keep", "keep", "--yes"], { from: "user" });
+    expect(fs.existsSync(eventsPath("idle"))).toBe(false);
+    expect(fs.existsSync(eventsPath("live"))).toBe(true);
+    expect(fs.existsSync(eventsPath("keep"))).toBe(true);
+    await program.parseAsync(["channel", "rm", "keep", "-y"], { from: "user" });
+    expect(fs.existsSync(eventsPath("keep"))).toBe(false);
   });
 
   it("requires explicit scope when a channel exists in global and project scopes", async () => {

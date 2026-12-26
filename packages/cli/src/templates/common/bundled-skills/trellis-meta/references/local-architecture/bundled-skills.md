@@ -105,7 +105,7 @@ The shape and dispatch wiring are already generic, so adding a skill requires on
    - `npm pack --dry-run --json` includes the expected `dist/**` paths.
    - In a fresh temp project, `heap init` writes `.claude/skills/<skill>/SKILL.md`, `.agents/skills/<skill>/SKILL.md`, `.omp/skills/<skill>/SKILL.md`, etc.
    - `.heap/.template-hashes.json` lists the generated files.
-   - `heap update --dry-run` in that temp project reports "Already up to date!".
+   - `heap update --yes` in that temp project reports "Already up to date!".
 
 6. **Add a migration manifest entry** if the skill is added in a release that other projects will upgrade into. Without an explicit manifest entry the file will land via the standard "missing file" branch of `heap update`, but a manifest makes the change visible in the changelog.
 

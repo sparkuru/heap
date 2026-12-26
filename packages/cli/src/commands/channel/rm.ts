@@ -8,6 +8,9 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import inquirer from "inquirer";
+
+import { showChanges } from "../../installer/display.js";
 
 import {
   channelDir,
@@ -20,7 +23,21 @@ import {
 } from "./store/paths.js";
 import { GLOBAL_PROJECT_KEY, parseChannelScope } from "./store/schema.js";
 
+async function confirmRemoval(yes?: boolean): Promise<boolean> {
+  if (yes) return true;
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    throw new Error("Non-interactive removal requires --yes.");
+  }
+  const { proceed } = await inquirer.prompt<{ proceed: boolean }>([
+    { type: "confirm", name: "proceed", message: "Continue?", default: false },
+  ]);
+  if (!proceed) console.log("Cancelled.");
+  return proceed;
+}
+
 export interface RmOptions {
+  yes?: boolean;
+  /** Internal cleanup only (run teardown or already confirmed prune). */
   force?: boolean;
   /** Project bucket override. Defaults to current cwd's project. */
   project?: string;
@@ -40,6 +57,10 @@ export async function channelRm(
   if (!fs.existsSync(dir)) {
     throw new Error(`Channel '${name}' not found at ${dir}`);
   }
+  if (!opts.force) {
+    showChanges([`Stop any live workers for '${name}'`, `remove ${dir}`]);
+    if (!(await confirmRemoval(opts.yes))) return;
+  }
   await killLiveWorkers(dir);
   fs.rmSync(dir, { recursive: true, force: true });
   if (!opts.force) {
@@ -53,7 +74,6 @@ export interface PruneOptions {
   idleMs?: number;
   /** Remove only channels marked `ephemeral: true` in their create event. */
   ephemeral?: boolean;
-  dryRun?: boolean;
   yes?: boolean;
   keep?: string[];
   scope?: string;
@@ -168,34 +188,28 @@ export async function channelPrune(opts: PruneOptions): Promise<void> {
     return;
   }
 
-  // Show what we're about to do
-  for (const c of candidates) {
-    const last = c.lastTs ? c.lastTs.slice(0, 19).replace("T", " ") : "-";
-    console.log(`  ${c.name.padEnd(24)}  ${last}  (${c.reason})`);
-  }
+  showChanges(
+    candidates.map((c) => {
+      const last = c.lastTs?.slice(0, 19).replace("T", " ") ?? "-";
+      return `remove ${c.project}/${c.name} (${c.reason}, last activity: ${last})`;
+    }),
+  );
+  if (!(await confirmRemoval(opts.yes))) return;
 
-  if (opts.dryRun) {
-    console.log(`\n(dry-run) would remove ${candidates.length} channel(s)`);
-    return;
-  }
-  if (!opts.yes) {
-    console.log(
-      `\nRefusing to delete ${candidates.length} channel(s) without --yes. ` +
-        `Re-run with --yes (or --dry-run to preview).`,
-    );
-    return;
-  }
-
+  let removed = 0;
   for (const c of candidates) {
     try {
+      // A worker may have started while the user was deciding.
+      if (hasLiveWorker(channelDir(c.name, c.project))) continue;
       await channelRm(c.name, { force: true, project: c.project });
+      removed++;
     } catch (err) {
       console.error(
         `  failed to remove ${c.name}: ${err instanceof Error ? err.message : err}`,
       );
     }
   }
-  console.log(`\nRemoved ${candidates.length} channel(s)`);
+  console.log(`\nRemoved ${removed} channel(s)`);
 }
 
 function hasLiveWorker(dir: string): boolean {

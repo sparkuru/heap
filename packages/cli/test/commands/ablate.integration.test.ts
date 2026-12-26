@@ -143,24 +143,13 @@ describe("ablate()/restore() integration", () => {
     );
   });
 
-  it("#2 dry-run creates no recovery state and changes no project path", async () => {
-    await initialize();
-    const before = projectFingerprint();
-
-    await ablate({ dryRun: true });
-    expect(projectFingerprint()).toEqual(before);
-    expect(fs.existsSync(getTransactionPaths(projectDir).transactionDir)).toBe(
-      false,
-    );
-    expect(inquirer.prompt).not.toHaveBeenCalled();
-  });
-
   it("#3 cancel leaves both project and external state untouched", async () => {
     await initialize();
     const before = projectFingerprint();
     vi.mocked(inquirer.prompt).mockResolvedValueOnce({ proceed: false });
 
     await ablate({});
+    expect(inquirer.prompt).toHaveBeenCalledWith([expect.objectContaining({ type: "confirm", default: false })]);
     expect(projectFingerprint()).toEqual(before);
     expect(fs.existsSync(getTransactionPaths(projectDir).transactionDir)).toBe(
       false,
@@ -257,7 +246,7 @@ describe("ablate()/restore() integration", () => {
     expect(fs.readdirSync(projectDir)).toEqual([]);
   });
 
-  it("#9 restore dry-run preflights conflicts but changes neither project nor state", async () => {
+  it("#9 declining restore keeps project and state intact", async () => {
     await initialize();
     await ablate({ yes: true });
     vi.mocked(inquirer.prompt).mockClear();
@@ -265,10 +254,11 @@ describe("ablate()/restore() integration", () => {
     const stateFile = getTransactionPaths(projectDir).stateFile;
     const stateBefore = fs.readFileSync(stateFile, "utf-8");
 
-    await restore({ dryRun: true });
+    vi.mocked(inquirer.prompt).mockResolvedValueOnce({ proceed: false });
+    await restore({});
     expect(projectFingerprint()).toEqual(projectBefore);
     expect(fs.readFileSync(stateFile, "utf-8")).toBe(stateBefore);
-    expect(inquirer.prompt).not.toHaveBeenCalled();
+    expect(inquirer.prompt).toHaveBeenCalledWith([expect.objectContaining({ type: "confirm", default: false })]);
   });
 
   it.skipIf(process.platform === "win32")(

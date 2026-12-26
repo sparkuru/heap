@@ -6,9 +6,9 @@ const color =
   process.env.NO_COLOR === undefined &&
   process.env.TERM !== "dumb";
 
-const styles = { bold: 1, dim: 2, green: 32, yellow: 33, cyan: 36 };
+const styles = { bold: 1, dim: 90, red: 31, green: 32, yellow: 33, cyan: 36 };
 
-function style(text: string, name: keyof typeof styles): string {
+export function style(text: string, name: keyof typeof styles): string {
   return color ? `\x1b[${styles[name]}m${text}\x1b[0m` : text;
 }
 
@@ -23,10 +23,13 @@ export function showActions(actions: string[]): void {
   );
 }
 
-export function showChanges(changes: string[]): void {
+export function showChanges(
+  changes: string[],
+  empty = "none (CLI only)",
+): void {
   const label = style("Changes:", "bold");
   if (!changes.length) {
-    console.log("  " + label, style("none (CLI only)", "dim"));
+    console.log("  " + label, style(empty, "dim"));
     return;
   }
   console.log("  " + label);
@@ -46,28 +49,96 @@ export function heading(title: string): void {
 }
 
 export function displayPath(value: string, home: string): string {
+  if (value === home) return "~";
   return value.startsWith(home + "/") ? "~" + value.slice(home.length) : value;
 }
 
-export function showPlatforms(platforms: ReturnType<typeof detect>): void {
-  heading("Platforms");
-  console.log("Host      CLI  Config  Integration");
-  for (const p of platforms) {
-    const cli = style(
-      (p.executable ? "yes" : "no").padEnd(5),
-      p.executable ? "green" : "dim",
-    );
-    const config = p.configured ? "yes" : "no";
-    let status = p.supported
-      ? (p.integration?.replaceAll("_", " ") ?? "not checked")
-      : "project only";
-    if (p.integration === "installed") status = style(status, "green");
-    else if (p.integration === "conflict" || p.integration === "needs_update")
-      status = style(status, "yellow");
-    else if (!p.supported || p.integration === "absent")
-      status = style(status, "dim");
-    console.log(`${p.id.padEnd(10)}${cli}${config.padEnd(8)}${status}`);
+export function columns(): number {
+  return Math.max(
+    32,
+    process.stdout.columns || Number(process.env.COLUMNS) || 80,
+  );
+}
+
+export function hostName(id: string): string {
+  const names: Record<string, string> = {
+    codex: "Codex",
+    claude: "Claude Code",
+    opencode: "OpenCode",
+    copilot: "Copilot",
+    dsh: "DSH",
+    omp: "OMP",
+  };
+  return names[id] ?? id;
+}
+
+export function bindingStatus(
+  status?: string,
+  disabled?: boolean | null,
+): string {
+  switch (status) {
+    case "installed":
+      return disabled
+        ? style("! Disabled", "yellow")
+        : style("✓ Installed", "green");
+    case "absent":
+      return style("○ Not configured", "dim");
+    case "needs_update":
+      return style(
+        disabled ? "! Update (disabled)" : "! Needs update",
+        "yellow",
+      );
+    case "conflict":
+      return style("✗ Conflict", "red");
+    default:
+      return style(status ? "? Unknown" : "Not checked", "yellow");
   }
-  console.log("Host approval and delivery unknown.");
-  console.log("Login shell:", process.env.SHELL ?? "unknown");
+}
+
+type Host = ReturnType<typeof detect>[number] & { disabled?: boolean | null };
+
+export function showPlatforms(platforms: Host[]): void {
+  heading("Hosts");
+  const narrow = columns() < 58;
+  const widths = narrow ? [12, 4, 5] : [15, 15, 11];
+  const indent = narrow ? "" : "  ";
+  const row = (
+    host: string,
+    cli: string,
+    config: string,
+    heap: string,
+    p?: Host,
+  ): void => {
+    const command = cli.padEnd(widths[1]);
+    const settings = config.padEnd(widths[2]);
+    console.log(
+      indent +
+        host.padEnd(widths[0]) +
+        (p ? style(command, p.executable ? "green" : "dim") : command) +
+        (p ? style(settings, p.configured ? "green" : "dim") : settings) +
+        heap,
+    );
+  };
+  row("Host", "CLI", narrow ? "Cfg" : "Config", "Heap");
+  for (const p of platforms) {
+    const cli = p.executable ? "✓ Installed" : "– Missing";
+    const config = p.configured ? "Found" : "Missing";
+    row(
+      hostName(p.id),
+      narrow ? (p.executable ? "Yes" : "No") : cli,
+      narrow ? (p.configured ? "Yes" : "No") : config,
+      p.supported
+        ? bindingStatus(p.integration, p.disabled)
+        : style("Project only", "dim"),
+      p,
+    );
+  }
+  if (
+    platforms.some(
+      (p) =>
+        p.supported &&
+        ["installed", "needs_update"].includes(p.integration ?? ""),
+    )
+  )
+    console.log("  Host approval and delivery unknown.");
 }

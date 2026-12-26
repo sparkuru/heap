@@ -11,12 +11,11 @@ These commands temporarily subtract supported project-owned Trellis activation s
 ## Command contract
 
 ```text
-trellis ablate [--dry-run] [-y|--yes]
-trellis restore [--dry-run] [-y|--yes]
+heap ablate [-y|--yes]
+heap restore [-y|--yes]
 ```
 
-- `--dry-run` performs planning and conflict checks without project or state
-  mutation.
+- Show the planned change before confirmation. Default to No.
 - `--yes` skips confirmation. A non-TTY mutation without `--yes` fails closed.
 - Repeated `ablate` never stacks transactions; it directs the user to restore.
 - Before snapshot creation, mutation acquires one atomic per-project operation
@@ -176,7 +175,7 @@ link rather than copying its target.
 
 1. Validate cwd/install/v2 manifest and reject an existing transaction.
 2. Build the shared strict removal plan and predict empty managed directories.
-3. Render the plan; dry-run exits here.
+3. Render the plan. Cancellation exits here.
 4. Acquire the atomic per-project operation reservation and recheck that no
    transaction was published while planning or confirming.
 5. Copy exact affected paths into a temporary external transaction and verify
@@ -241,7 +240,7 @@ session. Global Trellis CLI data remains installed and explicitly callable.
 - file/directory/symlink fingerprints and non-dereferencing backup;
 - invalid manifest paths and external parent-symlink refusal;
 - exact init → ablate → restore round trip with user neighbors;
-- dry-run, cancel, non-TTY, no-install/state, repeated commands;
+- default No, cancel, non-TTY, no-install/state, repeated commands;
 - interrupted `preparing` recovery and apply rollback;
 - real ACL preservation on immediate mixed-file rollback; refuse ACL-only drift,
   missing targets and recovery while the mixed-file guard remains;

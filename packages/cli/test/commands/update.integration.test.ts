@@ -172,7 +172,11 @@ describe("update() integration", () => {
     }
   }
 
+  let previousTTY: PropertyDescriptor | undefined;
   beforeEach(() => {
+    previousTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+    Object.defineProperty(process.stdin, "isTTY", { configurable: true, value: true });
+    vi.mocked(inquirer.prompt).mockReset().mockResolvedValue({ proceed: true });
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-update-int-"));
     vi.spyOn(process, "cwd").mockReturnValue(tmpDir);
     registryDownload.files.clear();
@@ -184,6 +188,8 @@ describe("update() integration", () => {
   });
 
   afterEach(() => {
+    if (previousTTY) Object.defineProperty(process.stdin, "isTTY", previousTTY);
+    else Reflect.deleteProperty(process.stdin, "isTTY");
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
@@ -272,18 +278,17 @@ describe("update() integration", () => {
     expect(fs.readdirSync(path.dirname(receipt)).some((name) => name.startsWith(".backup-"))).toBe(false);
   });
 
-  it.skipIf(process.platform !== "linux")("dry-run and a receipt-free no-op do not preflight", async () => {
+  it.skipIf(process.platform !== "linux")("a receipt-free no-op does not preflight", async () => {
     await setupProject();
     const receipt = hashFilePath();
     fs.chmodSync(receipt, 0o444);
     const before = fs.readFileSync(receipt, "utf-8");
     await expect(update({})).resolves.toBeUndefined();
-    vi.stubEnv("PATH", path.join(tmpDir, "empty-bin"));
-    await expect(update({ dryRun: true, migrate: true })).resolves.toBeUndefined();
+    expect(inquirer.prompt).not.toHaveBeenCalled();
     expect(fs.readFileSync(receipt, "utf-8")).toBe(before);
   });
 
-  it("dry-run does not persist orphan receipt pruning", async () => {
+  it("declining metadata repairs preserves the receipt, attributes and version", async () => {
     await setupProject();
     const receipt = hashFilePath();
     const hashes = readHashesV2(receipt);
@@ -291,7 +296,13 @@ describe("update() integration", () => {
     writeHashesV2(receipt, hashes);
     const before = fs.readFileSync(receipt, "utf-8");
 
-    await update({ dryRun: true });
+    fs.unlinkSync(projectFile(".gitattributes"));
+    fs.writeFileSync(versionFilePath(), "99.0.0");
+    vi.mocked(inquirer.prompt).mockResolvedValueOnce({ proceed: false });
+    await update({ allowDowngrade: true });
+    expect(inquirer.prompt).toHaveBeenCalledWith([expect.objectContaining({ type: "confirm", default: false })]);
+    expect(fs.existsSync(projectFile(".gitattributes"))).toBe(false);
+    expect(fs.readFileSync(versionFilePath(), "utf8")).toBe("99.0.0");
 
     expect(fs.readFileSync(receipt, "utf-8")).toBe(before);
   });
@@ -458,7 +469,7 @@ describe("update() integration", () => {
     await init({ yes: true, force: true, opencode: true });
     expect(fs.existsSync(projectFile(startPath))).toBe(true);
 
-    await update({ dryRun: true });
+    await update({ yes: true });
 
     const output = vi.mocked(console.log).mock.calls.flat().join("\n");
     expect(output).not.toContain(`${startPath} (modified, skipped)`);
@@ -567,7 +578,7 @@ describe("update() integration", () => {
     expect(readHashesV2(hashFilePath())[deleted]).toBe(hashes[deleted]);
   });
 
-  it("#2 dry run makes no file changes even when changes exist", async () => {
+  it("#2 non-interactive update refuses before backup or writes", async () => {
     await setupProject();
 
     // Delete hash + file to simulate a truly new template file
@@ -584,9 +595,10 @@ describe("update() integration", () => {
     writeHashesV2(hashFile, hashes);
     fs.unlinkSync(target);
 
-    await update({ dryRun: true });
-
-    // File should still be missing (dry run didn't recreate it)
+    Object.defineProperty(process.stdin, "isTTY", { configurable: true, value: false });
+    await expect(update({})).rejects.toThrow(/Non-interactive.*--yes/);
+    expect(inquirer.prompt).not.toHaveBeenCalled();
+    expect(vi.mocked(console.log).mock.calls.flat().join("\n")).toContain(MANAGED_FILE);
     expect(fs.existsSync(target)).toBe(false);
     // No backup directory created
     const entries = fs.readdirSync(path.join(tmpDir, DIR_NAMES.WORKFLOW));
@@ -863,14 +875,15 @@ describe("update() integration", () => {
       expect(readHashesV2(hashFilePath())[profile]).toBe(computeHash(template));
     });
 
-    it("does not modify a model-only upgrade during dry-run", async () => {
+    it("does not modify a model-only upgrade when cancelled", async () => {
       const templates = await setupCodexProject();
       const profile = profiles[0];
       const old = previousTemplate(requiredTemplate(templates, profile));
       const customized = withModelOverrides(old);
       stageOldProfile(profile, old, customized);
 
-      await update({ dryRun: true });
+      vi.mocked(inquirer.prompt).mockResolvedValueOnce({ proceed: false });
+      await update({});
 
       expect(readProjectFile(profile)).toBe(customized);
       expect(readHashesV2(hashFilePath())[profile]).toBe(computeHash(old));
@@ -1935,8 +1948,7 @@ describe("update() integration", () => {
 
   // --- Breaking-change migration gate (v0.5.0-beta.0+) ---
   // Gate: if upgrading from a version that spans a breaking manifest with
-  // recommendMigrate=true, `update` must be invoked with --migrate (or --dry-run
-  // for preview). Without either, exit 1 with a clear error.
+  // recommendMigrate=true, `update` must be invoked with --migrate. Otherwise, exit 1 with a clear error.
 
   /** Simulate a 0.4.0 project by writing a legacy command file that the manifest renames */
   function stageLegacy040Project(): void {
@@ -1971,18 +1983,30 @@ describe("update() integration", () => {
     expect(exitSpy).toHaveBeenCalledWith(1);
   });
 
-  it("#23 breaking-change gate allows --dry-run without --migrate", async () => {
+  it("#23 --yes keeps local edits and applies safe changes without prompting", async () => {
+    await setupProject();
+    writeProjectFile(MANAGED_FILE, "customized");
+    fs.unlinkSync(projectFile(".gitattributes"));
+    Object.defineProperty(process.stdin, "isTTY", { configurable: true, value: false });
+    await update({ yes: true });
+    expect(inquirer.prompt).not.toHaveBeenCalled();
+    expect(readProjectFile(MANAGED_FILE)).toBe("customized");
+    expect(readProjectFile(".gitattributes")).toContain("merge=union");
+  });
+
+  it("requires a migration decision before writes and skips modified sources with --yes", async () => {
     await setupProject();
     stageLegacy040Project();
+    clearMigrationTarget();
+    Object.defineProperty(process.stdin, "isTTY", { configurable: true, value: false });
+    const options = { migrate: true, createNew: true };
+    await expect(update(options)).rejects.toThrow(/Non-interactive.*--yes/);
+    expect(fs.readFileSync(versionFilePath(), "utf8")).toBe("0.4.0");
+    expect(fs.readdirSync(projectFile(DIR_NAMES.WORKFLOW)).some(name => name.startsWith(".backup-"))).toBe(false);
 
-    const exitSpy = vi
-      .spyOn(process, "exit")
-      .mockImplementation(() => undefined as never);
-
-    await update({ dryRun: true });
-
-    // Gate must not fire for preview mode (users need to inspect before migrating)
-    expect(exitSpy).not.toHaveBeenCalled();
+    await update({ ...options, yes: true });
+    expect(readProjectFile(".claude/commands/trellis/before-dev.md")).toBe("legacy content");
+    expect(inquirer.prompt).not.toHaveBeenCalled();
   });
 
   it("#24 breaking-change gate allows --migrate to proceed", async () => {

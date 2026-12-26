@@ -15,7 +15,7 @@ Usage:
     python3 task.py set-base-branch <dir> <branch>  # Set PR target branch
     python3 task.py set-scope <dir> <scope>     # Set scope for PR title
     python3 task.py set-meta <dir> <key> <value>  # Set a task metadata key
-    python3 task.py rename <dir> <new-slug> [--dry-run]  # Rename task + references
+    python3 task.py rename <dir> <new-slug> [--yes]  # Rename task + references
     python3 task.py archive <task-dir> [--skip-branch-validation]  # Archive completed task
     python3 task.py list                        # List active tasks
     python3 task.py list-archive [month]        # List archived tasks
@@ -758,7 +758,7 @@ Monorepo options:
   --package <pkg>      Package name (validated against config.yaml packages)
 
 Rename options:
-  --dry-run            Print the change set without writing anything
+  -y, --yes            Confirm the rename without prompting
 
 Archive options:
   --no-commit                Skip the auto git commit after archiving
@@ -785,7 +785,6 @@ Examples:
   python3 task.py start {DIR_WORKFLOW}/tasks/01-21-add-login
   python3 task.py current --source
   python3 task.py finish
-  python3 task.py rename add-login add-sso --dry-run  # Preview the change set
   python3 task.py rename add-login add-sso
   python3 task.py archive add-login
   python3 task.py archive add-login --skip-branch-validation  # Task never had a branch of its own
@@ -946,13 +945,13 @@ def main() -> int:
     p_setmeta.add_argument("value", help="Metadata value")
 
     # rename
-    p_rename = subparsers.add_parser("rename", help="Rename task and its references")
+    p_rename = subparsers.add_parser("rename", allow_abbrev=False, help="Rename task and its references")
     p_rename.add_argument("name", help="Task directory or name")
     p_rename.add_argument("new_slug", help="New slug without the MM-DD date prefix")
     p_rename.add_argument(
-        "--dry-run",
+        "-y", "--yes",
         action="store_true",
-        help="Print the change set without writing anything",
+        help="Confirm the rename without prompting",
     )
 
     # archive

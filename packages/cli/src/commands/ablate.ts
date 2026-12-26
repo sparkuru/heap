@@ -53,12 +53,10 @@ import { loadHashes } from "../utils/template-hash.js";
 
 export interface AblateOptions {
   yes?: boolean;
-  dryRun?: boolean;
 }
 
 export interface RestoreOptions {
   yes?: boolean;
-  dryRun?: boolean;
 }
 
 function isTrellisPath(relativePath: string): boolean {
@@ -76,7 +74,7 @@ function promptContinue(message: string): Promise<boolean> {
   return inquirer
     .prompt<{
       proceed: boolean;
-    }>([{ type: "confirm", name: "proceed", message, default: true }])
+    }>([{ type: "confirm", name: "proceed", message, default: false }])
     .then(({ proceed }) => proceed);
 }
 
@@ -84,7 +82,7 @@ function refuseNonInteractivePrompt(command: "ablate" | "restore"): never {
   console.error(
     chalk.red(
       `Refusing to prompt for ${command} confirmation in a non-interactive shell. ` +
-        "Pass --yes/-y to confirm or --dry-run to preview.",
+        "Pass --yes/-y to confirm.",
     ),
   );
   readline.createInterface({ input: process.stdin }).close();
@@ -423,12 +421,6 @@ export async function ablate(options: AblateOptions = {}): Promise<void> {
   }
   const prunableDirectories = collectPrunableDirectories(projectRoot, plan);
   renderAblatePlan(plan, prunableDirectories, transactionPaths.transactionDir);
-  if (options.dryRun) {
-    console.log(
-      chalk.gray("Dry run — no files or recovery state were modified."),
-    );
-    return;
-  }
   if (!options.yes) {
     if (!process.stdin.isTTY) refuseNonInteractivePrompt("ablate");
     if (
@@ -501,7 +493,7 @@ export async function restore(options: RestoreOptions = {}): Promise<void> {
     return;
   }
   renderRestorePlan(transaction);
-  if (!options.dryRun && !options.yes) {
+  if (!options.yes) {
     if (!process.stdin.isTTY) refuseNonInteractivePrompt("restore");
     if (
       !(await promptContinue("Restore the exact pre-ablation heap state?"))
@@ -512,17 +504,8 @@ export async function restore(options: RestoreOptions = {}): Promise<void> {
   }
 
   restoreAblationTransaction(transaction, {
-    dryRun: options.dryRun,
-    deleteAfterRestore: !options.dryRun,
+    deleteAfterRestore: true,
   });
-  if (options.dryRun) {
-    console.log(
-      chalk.gray(
-        "Dry run — restoration is conflict-free; no files were modified.",
-      ),
-    );
-    return;
-  }
   console.log(chalk.green("heap project state restored exactly."));
   console.log(
     chalk.yellow("Start a fresh agent session to resume with heap."),

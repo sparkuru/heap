@@ -5,7 +5,15 @@ import {
   discoverInstallation,
   type Installation,
 } from "../installer/discovery.js";
-import { heading, showPlatforms } from "../installer/display.js";
+import {
+  bindingStatus,
+  columns,
+  displayPath,
+  heading,
+  hostName,
+  showPlatforms,
+  style,
+} from "../installer/display.js";
 import { detect, findExecutable } from "../installer/hosts.js";
 import { readDiagnostics } from "./debug.js";
 
@@ -57,7 +65,7 @@ interface EnvironmentReport {
   ok: boolean;
 }
 
-function inspect(): EnvironmentReport {
+function inspect(json = false): EnvironmentReport {
   const installation = runningInstallation();
   const pathInstallation = discoverInstallation(os.homedir());
   const pathMatches =
@@ -100,6 +108,12 @@ function inspect(): EnvironmentReport {
   if (["conflict", "unavailable", "unknown"].includes(project.mode))
     issues.push("Cannot verify project identity. Check heap probe.");
   function checkBinding(group: string, id: string, status?: string): void {
+    if (!json && status === "needs_update") {
+      issues.push(
+        `${id} needs an update. Check the owning installation with heap ${group} doctor ${id}.`,
+      );
+      return;
+    }
     if (status === "needs_update") {
       const executable = pathMatches
         ? "heap"
@@ -160,58 +174,146 @@ function shellQuote(file: string | null): string | null {
   return "'" + file.replaceAll("'", `'"'"'`) + "'";
 }
 
+function wrap(text: string, width: number): string {
+  const lines: string[] = [];
+  for (const word of text.split(" ")) {
+    const last = lines.at(-1);
+    if (last && last.length + word.length + 1 <= width)
+      lines[lines.length - 1] += " " + word;
+    else lines.push(word);
+  }
+  return lines.join("\n    ");
+}
+
+function advice(message: string, warning = false): void {
+  const mark = warning
+    ? style("!", message.includes("conflict") ? "red" : "yellow")
+    : "·";
+  const text = wrap(message, columns() - 4);
+  console.log(
+    "  " +
+      mark +
+      " " +
+      text.replace(
+        /heap (?:setup|probe|(?:shell|integration) doctor \w+)/g,
+        (command) => style(command, "cyan"),
+      ),
+  );
+}
+
+function field(
+  label: string,
+  value: string,
+  tone?: Parameters<typeof style>[1],
+): void {
+  const text = displayValue(displayPath(value, os.homedir()));
+  const prefix = "  " + (label + ":").padEnd(15);
+  console.log(
+    (prefix.length + text.length <= columns()
+      ? prefix
+      : prefix.trimEnd() + "\n    ") + (tone ? style(text, tone) : text),
+  );
+}
+
+function activeProject(mode: string): boolean {
+  return ["private", "shared", "legacy-private"].includes(mode);
+}
+
 function context(
   { project, session }: EnvironmentReport,
   compact = false,
 ): void {
   heading("Project");
-  console.log("  Mode:", project.mode, project.name ?? "");
-  if (!compact && project.root) console.log("  Root:", project.root);
-  if (!["private", "shared", "legacy-private"].includes(project.mode)) return;
-  console.log("  Developer:", project.developer ?? "unknown");
+  const active = activeProject(project.mode);
+  if (project.name) field("Name", project.name);
+  field(
+    "Mode",
+    project.mode === "unmanaged"
+      ? "Not initialized"
+      : project.mode.charAt(0).toUpperCase() +
+          project.mode.slice(1).replace("-", " "),
+    project.mode === "conflict" ? "red" : active ? "green" : "yellow",
+  );
+  if (!compact && project.root) field("Root", project.root);
+  if (!active) return;
+  field("Developer", project.developer ?? "not set");
   if (!compact) {
-    console.log("  Workflow:", project.workflow);
-    console.log("  Session:", session.host, session.binding);
+    field("Workflow", project.workflow);
+    if (session.host !== "unknown") field("Host", hostName(session.host));
   }
-  console.log(
-    "  Task:",
-    session.task ? session.task + " · " + session.phase : session.binding,
+  field(
+    "Task",
+    session.task
+      ? path.basename(session.task) + " · " + session.phase.replaceAll("_", " ")
+      : session.binding === "unbound"
+        ? "none"
+        : "unknown",
   );
 }
 
-function bindings(state: EnvironmentReport): string {
-  const hosts = state.platforms
-    .filter(
-      (p) =>
-        p.supported &&
-        ["installed", "needs_update"].includes(p.integration ?? ""),
-    )
-    .map(
-      (p) =>
-        p.id +
-        (p.integration === "needs_update"
-          ? " (needs update)"
-          : p.disabled
-            ? " (disabled)"
-            : ""),
-    );
-  for (const [id, status] of Object.entries(state.shells)) {
-    if (status === "installed" || status === "needs_update")
-      hosts.push(
-        id +
-          (status === "needs_update"
-            ? " (needs update)"
-            : state.shellDisabled
-              ? " (disabled)"
-              : ""),
-      );
+function hint(command: string, description: string): void {
+  const label = style(command, "cyan");
+  const gap = Math.max(2, 22 - command.length);
+  const inline = 2 + command.length + gap + description.length <= columns();
+  console.log(
+    "  " + label + (inline ? " ".repeat(gap) : "\n    ") + description,
+  );
+}
+
+function summary(
+  label: string,
+  entries: [string, string | undefined, (boolean | null)?][],
+): void {
+  const configured = entries.filter(([, status]) => status !== "absent");
+  if (!configured.length) {
+    field(label, "○ Not configured", "dim");
+    return;
   }
-  return (
-    hosts.join(", ") ||
-    (state.platforms.some((p) => p.supported && p.integration !== "absent") ||
-    Object.values(state.shells).some((s) => s !== "absent")
-      ? "unknown"
-      : "none")
+  const names = configured.map(([name, status, disabled]) => {
+    if (status === "installed") return name + (disabled ? " (disabled)" : "");
+    return name + " (" + (status?.replaceAll("_", " ") ?? "unknown") + ")";
+  });
+  const conflict = configured.some(([, status]) => status === "conflict");
+  const ready = configured.every(
+    ([, status, disabled]) => status === "installed" && !disabled,
+  );
+  const tone = conflict ? "red" : ready ? "green" : "yellow";
+  if (names.join(", ").length + 4 <= columns())
+    field(label, names.join(", "), tone);
+  else {
+    field(label, names[0], tone);
+    for (const name of names.slice(1)) console.log("    " + style(name, tone));
+  }
+}
+
+function userSummary(state: EnvironmentReport): void {
+  heading("User");
+  const broken = !["managed", "development", "standalone"].includes(
+    state.installation.kind,
+  );
+  if (broken) field("CLI", "✗ Check installation", "red");
+  else if (!state.pathMatches)
+    field(
+      "CLI",
+      state.pathInstallation.kind === "missing"
+        ? "! Not on PATH"
+        : "! PATH mismatch",
+      "yellow",
+    );
+  else field("CLI", "✓ Ready", "green");
+  summary(
+    "Integrations",
+    state.platforms
+      .filter((p) => p.supported)
+      .map((p) => [hostName(p.id), p.integration, p.disabled]),
+  );
+  summary(
+    "Shell",
+    Object.entries(state.shells).map(([name, status]) => [
+      name,
+      status,
+      state.shellDisabled,
+    ]),
   );
 }
 
@@ -219,73 +321,107 @@ export function showHome(): void {
   const state = inspect();
   const { installation, project } = state;
   heading("Heap " + (installation.version ?? "unknown"));
-  console.log("  Installation:", installation.kind);
-  if (!state.pathMatches) console.log("  PATH differs. Check heap status.");
-  console.log("  heap status   heap doctor   heap setup");
-  console.log("  Integrations:", bindings(state));
   context(state, true);
+  userSummary(state);
+  heading("Next steps");
+  if (!state.ok) hint("heap doctor", "Check your environment");
+  if (
+    state.ok &&
+    (state.platforms.every((p) => !p.supported || p.integration === "absent") ||
+      Object.values(state.shells).every((status) => status === "absent"))
+  )
+    hint("heap setup", "Set up hosts and shell");
+  if (project.mode === "unmanaged") {
+    hint("heap init", "Start a shared project");
+    hint("heap init --private", "Start a private project");
+    heading("Existing private project?");
+    hint("heap project list", "Find the project ID");
+    hint("heap project attach <project_id>", "Attach this checkout");
+  } else if (activeProject(project.mode)) {
+    hint("heap context", "Read project context");
+    hint(
+      state.session.task ? "heap task current" : "heap task list",
+      state.session.task ? "View the current task" : "Find a task",
+    );
+  } else hint("heap probe", "Check project identity");
+  console.log();
   console.log(
-    project.mode === "unmanaged"
-      ? "  heap init --help"
-      : ["private", "shared", "legacy-private"].includes(project.mode)
-        ? "  heap context   heap task current"
-        : "  heap probe",
+    "  " +
+      style("heap status", "cyan") +
+      "   ·   " +
+      style("heap --help", "cyan"),
   );
-  console.log("\n  heap --help [--user | --project]");
+}
+
+function installationInfo(i: Installation): void {
+  const kinds = {
+    development: "Development build",
+    managed: "Managed installation",
+    standalone: "Standalone installation",
+    broken: "Broken installation",
+    missing: "Missing",
+    foreign: "Other installation",
+  };
+  field("Installation", kinds[i.kind], i.kind === "broken" ? "red" : undefined);
 }
 
 export function report(command: "doctor" | "status", json: boolean): void {
-  const state = inspect();
-  const { installation: i, dependencies: d, pathInstallation, shells } = state;
+  const state = inspect(json);
+  const { installation: i, dependencies: d, shells } = state;
   if (command === "doctor" && !state.ok) process.exitCode = 1;
   if (json) {
     console.log(JSON.stringify(state));
     return;
   }
   if (command === "doctor") {
-    heading(state.ok ? "Checks passed" : "Needs attention");
     console.log(
-      "  Installation:",
-      i.kind,
-      "· PATH",
-      state.pathMatches ? "current" : "mismatch",
+      style(
+        state.ok ? "✓ Checks passed" : "! Needs attention",
+        state.ok ? "green" : "yellow",
+      ),
     );
-    console.log("  Python", d.python ?? "unknown", "· Git", d.git ?? "unknown");
-    console.log("  Project:", state.project.mode);
-    console.log("  Integrations:", bindings(state));
-    for (const issue of state.issues) console.log("  - " + issue);
+    context(state, true);
+    userSummary(state);
+    installationInfo(i);
+    heading("Runtime");
+    field("Python", d.python ?? "unknown");
+    field("Git", d.git ?? "unknown");
+    for (const issue of state.issues) advice(issue, true);
     if (state.suggestions.length) heading("Suggestions");
-    for (const suggestion of state.suggestions)
-      console.log("  - " + suggestion);
+    for (const suggestion of state.suggestions) advice(suggestion);
     return;
   }
-  heading("Installation");
-  console.log("  User data:", displayValue(state.dataDir));
-  console.log("  Heap", i.version ?? "unknown", i.kind);
-  console.log("  BUILD_ID:", i.buildId ?? "unknown");
-  console.log("  Running:", displayValue(i.executable ?? "unknown"));
-  console.log(
-    "  PATH:",
-    displayValue(pathInstallation.executable ?? "missing"),
-    state.pathMatches ? "(current)" : "(mismatch)",
-  );
-  heading("Dependencies");
-  console.log(
-    "  Node",
-    d.node,
-    "· Python",
-    d.python ?? "unknown",
-    "· Git",
-    d.git ?? "unknown",
-  );
-  showPlatforms(state.platforms);
-  for (const p of state.platforms)
-    if (p.disabled) console.log("  Disabled:", p.id);
-  console.log("  bash:", shells.bash, "· zsh:", shells.zsh);
-  if (state.shellDisabled) console.log("  Shell hints disabled");
   context(state);
+  heading("User");
+  installationInfo(i);
+  field("Data", state.dataDir);
+  const executable = state.pathInstallation.executable;
+  const short = executable && displayPath(executable, os.homedir());
+  field(
+    "Executable",
+    short
+      ? short.includes("/dist/") || short.length + 17 > columns()
+        ? "…/" + path.basename(short)
+        : short
+      : "Not on PATH",
+    executable ? undefined : "yellow",
+  );
+  if (executable && !state.pathMatches)
+    field("PATH", "! Different installation", "yellow");
+  showPlatforms(state.platforms);
+  heading("Shell");
+  field("Login", path.basename(process.env.SHELL ?? "unknown"));
+  for (const [shell, status] of Object.entries(shells))
+    console.log("  " + (shell + ":").padEnd(15) + bindingStatus(status));
+  if (state.shellDisabled) field("Hints", "disabled");
+  heading("Runtime");
+  field("Heap", i.version ?? "unknown");
+  if (i.buildId) field("Build", i.buildId);
+  field("Node", d.node);
+  field("Python", d.python ?? "unknown");
+  field("Git", d.git ?? "unknown");
   if (!state.ok) {
     heading("Needs attention");
-    for (const message of state.issues) console.log("  " + message);
+    for (const message of state.issues) advice(message, true);
   }
 }

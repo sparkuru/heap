@@ -1,6 +1,6 @@
 import type { Command } from "commander";
 import { VERSION } from "../constants/version.js";
-import { heading } from "../installer/display.js";
+import { columns, heading, style } from "../installer/display.js";
 
 interface Section {
   scope: "User" | "Project";
@@ -13,7 +13,7 @@ const sections: Section[] = [
     scope: "User",
     groups: {
       "Installation and diagnostics": {
-        status: "Show installation, hosts and project context",
+        status: "Show project, user settings and runtime",
         doctor: "Check dependencies and suggest repairs",
         debug: "Inspect local diagnostics and command records",
       },
@@ -31,15 +31,16 @@ const sections: Section[] = [
     scope: "Project",
     groups: {
       Workspace: {
-        init: "Initialize a Shared or Private project",
+        init: "Start a shared project or use --private",
         probe: "Inspect project identity as JSON",
         platforms: "List configured AI platforms",
         workflow: "View or change the project workflow",
         update: "Update project files and commands",
-        uninstall: "Remove local Heap files or detach this External Private copy",
+        uninstall:
+          "Remove local Heap files or detach this External Private copy",
       },
       "Private projects": {
-        project: "List or manage private project registrations",
+        project: "List or attach existing private projects",
         history: "Inspect or restore private knowledge history",
         convert: "Switch between Shared and External Private",
       },
@@ -104,21 +105,10 @@ export function isHelpFlag(arg: string): boolean {
   return arg === "-h" || arg === "--help";
 }
 
-// Match installer/display.ts, including when FORCE_COLOR is set in a pipe.
-const color =
-  process.stdin.isTTY &&
-  process.stdout.isTTY &&
-  process.env.NO_COLOR === undefined &&
-  process.env.TERM !== "dumb";
-
-function bold(text: string): string {
-  return color ? `\x1b[1m${text}\x1b[0m` : text;
-}
-
 function row(name: string, description: string, width: number): void {
   const compact = width < 56;
   const indent = " ".repeat(compact ? 6 : 21);
-  const label = "    " + (color ? `\x1b[32m${name}\x1b[0m` : name);
+  const label = "    " + style(name, "cyan");
   if (compact) console.log(label);
   let prefix = compact ? indent : label + " ".repeat(17 - name.length);
   let line = "";
@@ -134,11 +124,8 @@ function row(name: string, description: string, width: number): void {
 }
 
 function showHelp(filter?: string): void {
-  const width = Math.max(
-    32,
-    process.stdout.columns || Number(process.env.COLUMNS) || 80,
-  );
-  console.log(bold("Heap " + VERSION));
+  const width = columns();
+  console.log(style("Heap " + VERSION, "cyan"));
   console.log("Usage: heap [command] [options]");
   let previous = "";
   for (const { scope, legacy, groups } of sections) {
@@ -147,7 +134,7 @@ function showHelp(filter?: string): void {
     if (previous !== title) heading(title);
     previous = title;
     for (const [group, commands] of Object.entries(groups)) {
-      console.log("\n  " + bold(group));
+      console.log("\n  " + style(group, "cyan"));
       for (const [name, description] of Object.entries(commands)) {
         row(name, description, width);
       }

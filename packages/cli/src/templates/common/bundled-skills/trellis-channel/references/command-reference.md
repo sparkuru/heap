@@ -289,12 +289,12 @@ Behavior:
 ### `rm <name>`
 
 ```bash
-heap channel rm <name>
+heap channel rm <name> [--yes]
   [--scope project|global]
 ```
 
 Behavior:
-- Kills any live workers, then deletes the entire channel directory.
+- After confirmation, kills any live workers and deletes the entire channel directory.
 - Prints `Removed channel '<name>'`.
 
 ### `prune`
@@ -303,14 +303,13 @@ Behavior:
 heap channel prune
   [--scope project|global]                # omitted: scan every project
   [--all | --empty | --idle <Ns|Nm|Nh|Nd> | --ephemeral]   # mutually exclusive
-  [--yes]                                 # actually delete (default: dry-run)
-  [--dry-run]                             # default true; redundant with default
+  [--yes]                                 # confirm deletion without prompting
   [--keep <names,csv>]                    # exclusion list
 ```
 
 Behavior:
 - Filter flags are mutually exclusive — error otherwise.
-- Default is dry-run; `--yes` flips to real delete.
+- Review the candidate list. Enter cancels. Use `--yes` for authorized unattended deletion.
 - Without `--scope`, scans **every** project bucket (intentional, repo-wide
   cleanup); with `--scope project|global`, limited to that bucket.
 - Live-worker channels are always skipped regardless of filter.

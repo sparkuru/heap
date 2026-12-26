@@ -59,6 +59,18 @@ overview. An optional unconfigured host is a suggestion. Verify user setup
 in an isolated HOME, including cancellation and configuration ownership.
 Keep update reminders out of JSON and help output.
 
+For terminal acceptance, use an unmanaged Git checkout, a detached Private
+project and an active project. Verify home separates name from mode and
+suggests how to start or reconnect without guessing which identity to use.
+Check project-first status, the user and project help filters, plain output
+with NO_COLOR, narrow columns and redirected output. Do not report host
+approval as unknown when no integration is configured. Compare machine
+reports to the same fixture before changing human labels.
+
+For maintenance commands, verify Enter cancels without writing. A removed
+option must fail parsing before any automatic confirmation can take effect.
+Check the distributed runtime and newly generated task scripts together.
+
 Classify new commands in the top-level help. Check `heap --help --user`,
 `heap --help --project`, `heap help project` and forwarded subcommand flags.
 User and project scope describe what a command acts on. The current
@@ -300,7 +312,7 @@ workflow, hook, script, or generated platform asset:
    asset.
 4. Check both the generated files and `.trellis/.template-hashes.json` for the
    expected paths.
-5. Run `trellis update --dry-run` from the temp repository and confirm it
+5. Run `heap update --yes` from the temp repository and confirm it
    reports the project is already up to date.
 
 This gate is required when docs are updated before or separately from the code
@@ -326,7 +338,7 @@ git -C "$tmpdir" init -q
   test -f .claude/skills/<skill>/SKILL.md
   test -f .agents/skills/<skill>/SKILL.md
   grep -q '<skill>' .trellis/.template-hashes.json
-  node /path/to/Trellis/packages/cli/bin/trellis.js update --dry-run
+  heap update --yes
 )
 ```
 
@@ -339,7 +351,7 @@ git -C "$tmpdir" init -q
 - [ ] Manifest exists for the target version.
 - [ ] `node packages/cli/scripts/release-preflight.js check-versions` passes.
 - [ ] `node packages/cli/scripts/release-preflight.js verify-packed-cli` passes.
-- [ ] Release-claimed bundled assets are verified in `npm pack --dry-run --json` and a fresh temp-directory `trellis init` / `trellis update --dry-run` smoke test.
+- [ ] Release-claimed bundled assets are verified in `npm pack --dry-run --json` and a fresh temp-directory `trellis init` / `heap update --yes` smoke test.
 - [ ] `pnpm lint && pnpm typecheck && pnpm test` pass or the blocker is recorded.
 - [ ] Breaking releases include `migrationGuide` and `aiInstructions` in the manifest.
 - [ ] Official package publication is left to CI.

@@ -261,7 +261,7 @@ Good: add a platform after editing `.trellis/config.yaml`; the old template hash
 
 ##### 6. Tests Required
 
-Unit tests cover recorded and untouched paths, exclusions, missing/invalid receipts and POSIX normalization. Integration tests cover add-platform, full `--skip-existing`, interrupted-init recovery, explicit force, monorepo config augmentation, registry append/skip, unreadable directories under skip, and a per-package skip followed by interactive top-level append. A built CLI must reproduce init → edit → reinit → `update --dry-run` and verify that a non-forced update retains the edit and generated monorepo package configuration. Run existing update and uninstall ownership regressions.
+Unit tests cover recorded and untouched paths, exclusions, missing/invalid receipts and POSIX normalization. Integration tests cover add-platform, full `--skip-existing`, interrupted-init recovery, explicit force, monorepo config augmentation, registry append/skip, unreadable directories under skip, and a per-package skip followed by interactive top-level append. A built CLI must reproduce init → edit → reinit → `update --skip-all` and verify that a non-forced update retains the edit and generated monorepo package configuration. Run existing update and uninstall ownership regressions.
 
 ##### 7. Wrong vs Correct
 
@@ -290,7 +290,7 @@ Existing users may have poisoned manifests from older Trellis versions. `pruneOr
 
 Retired-platform paths are preserved only for update via `preserveRetired`, so their records survive without authorizing destructive operations. When a retired integration is present, update also preserves shared skill records; ablation keeps a shared-skill entry only if a configured retained platform's collector owns it. Historical migration entries do not override these guards.
 
-Use `options.persist: false` when the caller must not rewrite the receipt, including dry-run planning.
+Use `options.persist: false` when the caller must not rewrite the receipt, including planning before confirmation.
 
 #### Wrong vs Correct
 

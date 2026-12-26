@@ -115,7 +115,7 @@ export {
 } from "../utils/managed-paths.js";
 
 export interface UpdateOptions {
-  dryRun?: boolean;
+  yes?: boolean;
   force?: boolean;
   skipAll?: boolean;
   createNew?: boolean;
@@ -1027,10 +1027,8 @@ function analyzeChanges(
  * template hash. Other customizations differ from the render, land in
  * `changedFiles`, and are never seen by this function.
  *
- * That also leaves the mixed-ownership paths — `AGENTS.md`,
- * `.github/copilot-instructions.md`, `.heap/config.yaml` — free to differ
- * from their recorded hash, which for them is the correct state: once the
- * repository has appended its own content they are no longer `unchanged`.
+ * Guidance renders include repository text outside managed blocks. Keep
+ * existing baselines for mixed files while still adding missing entries.
  */
 function collectUnchangedFileHashRepairs(
   changes: ChangeAnalysis,
@@ -1056,6 +1054,11 @@ function collectUnchangedFileHashRepairs(
       continue;
     }
 
+    if (
+      (key === FILE_NAMES.AGENTS && file.newContent !== agentsMdContent) ||
+      (key === COPILOT_INSTRUCTIONS_PATH && file.newContent !== getCopilotInstructions())
+    ) continue;
+
     // An entry that already exists and disagrees with the file is repaired
     // whatever the path: a wrong value is strictly worse than an absent one,
     // because it reads as a real local modification.
@@ -1070,7 +1073,7 @@ function collectUnchangedFileHashRepairs(
 /**
  * Print change summary
  */
-function printChangeSummary(changes: ChangeAnalysis): void {
+function printChangeSummary(changes: ChangeAnalysis, options: UpdateOptions): void {
   console.log("\nScanning for changes...\n");
 
   if (changes.newFiles.length > 0) {
@@ -1103,7 +1106,11 @@ function printChangeSummary(changes: ChangeAnalysis): void {
   }
 
   if (changes.changedFiles.length > 0) {
-    console.log(chalk.yellow("  Modified by you (need your decision):"));
+    const action = options.force ? "will overwrite"
+      : options.skipAll ? "will skip"
+      : options.createNew ? "will create .new copies"
+      : "need your decision";
+    console.log(chalk.yellow(`  Modified by you (${action}):`));
     for (const file of changes.changedFiles) {
       console.log(chalk.yellow(`    ? ${file.relativePath}`));
     }
@@ -1615,7 +1622,7 @@ export function classifyMigrations(
 /**
  * Print migration summary
  */
-function printMigrationSummary(classified: ClassifiedMigrations): void {
+function printMigrationSummary(classified: ClassifiedMigrations, options: UpdateOptions): void {
   const total =
     classified.auto.length +
     classified.confirm.length +
@@ -1642,7 +1649,11 @@ function printMigrationSummary(classified: ClassifiedMigrations): void {
   }
 
   if (classified.confirm.length > 0) {
-    console.log(chalk.yellow("  ⚠ Requires confirmation (modified by user):"));
+    const action = !options.migrate ? "Pending"
+      : options.force ? "Will migrate"
+      : options.skipAll || options.yes ? "Will skip"
+      : "Requires confirmation";
+    console.log(chalk.yellow(`  ⚠ ${action} (modified by user):`));
     for (const item of classified.confirm) {
       if (item.type === "rename") {
         console.log(chalk.yellow(`    ${item.from} → ${item.to}`));
@@ -2061,6 +2072,11 @@ export function renameTracesToJournal(workspaceDir: string): {
  * Main update command
  */
 export async function update(options: UpdateOptions): Promise<void> {
+  // Approval alone never authorizes replacing local edits.
+  if (options.yes && !options.force && !options.createNew) {
+    options = { ...options, skipAll: true };
+  }
+  const skipModifiedMigrations = options.skipAll === true || options.yes === true;
   const cwd = process.cwd();
   assertHeapProjectRoot(cwd);
   const privateMode = isPrivateProject(cwd);
@@ -2336,8 +2352,8 @@ export async function update(options: UpdateOptions): Promise<void> {
       templates,
     );
 
-    printMigrationSummary(classifiedMigrations);
-    if (privateMode && options.migrate && !options.dryRun) {
+    printMigrationSummary(classifiedMigrations, options);
+    if (privateMode && options.migrate) {
       const unsafe = pendingMigrations.filter(item =>
         (external(item.from) || (item.to && external(item.to))) &&
         fs.existsSync(path.join(cwd, item.from)));
@@ -2358,7 +2374,6 @@ export async function update(options: UpdateOptions): Promise<void> {
     if (
       pendingMigrationCount > 0 &&
       !options.migrate &&
-      !options.dryRun &&
       cliVsProject > 0 &&
       projectVersion !== "unknown"
     ) {
@@ -2376,8 +2391,7 @@ export async function update(options: UpdateOptions): Promise<void> {
         console.log(
           chalk.gray(
             "  Without --migrate, renamed/relocated files from breaking releases aren't moved,\n" +
-              "  leaving your project with stale paths alongside new templates.\n" +
-              "  Use --dry-run to preview what --migrate will do.",
+              "  leaving your project with stale paths alongside new templates.",
           ),
         );
         process.exit(1);
@@ -2415,7 +2429,7 @@ export async function update(options: UpdateOptions): Promise<void> {
 
   // A skipped entry can look like either a new file or a user deletion,
   // depending on the receipt. Check the filtered template set before either.
-  const sparsePaths = privateMode || options.dryRun ? [] : skippedPaths(cwd);
+  const sparsePaths = privateMode ? [] : skippedPaths(cwd);
   if (sparsePaths.length) {
     const outputs = [...templates.keys(), ".heap/.version", ".heap/.template-hashes.json"];
     if (hookIgnorePlan.kind === "write") outputs.push(LOCAL_HOOK_IGNORE_FILE);
@@ -2423,7 +2437,7 @@ export async function update(options: UpdateOptions): Promise<void> {
       for (const item of classifiedMigrations.auto) {
         if (item.to) outputs.push(item.to);
       }
-      if (options.force || !options.skipAll) {
+      if (options.force || !skipModifiedMigrations) {
         for (const item of classifiedMigrations.confirm) {
           if (item.to) outputs.push(item.to);
           if (!options.force) outputs.push((item.to ?? item.from) + ".backup");
@@ -2450,7 +2464,7 @@ export async function update(options: UpdateOptions): Promise<void> {
   );
 
   function ensureJournalAttributes(): void {
-    if (privateMode || skipRootAttributes(sparsePaths)) return;
+    if (!needsAttributes) return;
     ensureGitattributes(cwd, () => {
       // Only exclusive creation can establish a new baseline. A failed
       // create aborts before either apply path publishes the receipt.
@@ -2461,7 +2475,7 @@ export async function update(options: UpdateOptions): Promise<void> {
   }
 
   // Print summary
-  printChangeSummary(changes);
+  printChangeSummary(changes, options);
   if (hookIgnorePlan.kind === "write") {
     console.log(chalk.cyan(`  + Protect ${LOCAL_HOOK_IGNORE_FILE.replace(".gitignore", "hooks.local.json")} with a local ignore rule`));
   }
@@ -2493,49 +2507,35 @@ export async function update(options: UpdateOptions): Promise<void> {
     (classifiedMigrations.auto.length > 0 ||
       classifiedMigrations.confirm.length > 0);
 
-  if (
+  const metadataOnly =
     changes.newFiles.length === 0 &&
     changes.autoUpdateFiles.length === 0 &&
     changes.changedFiles.length === 0 &&
     !hasPendingMigrations &&
     !hasSafeDeletes &&
     namespaceCleanup.size === 0 &&
-    hookIgnorePlan.kind !== "write"
-  ) {
-    if (!options.dryRun) {
-      if (unchangedFileHashRepairs.size > 0 || prunedHashesPending) preflightHashes(cwd);
-      if (privateMode) protectPrivateOutputs(cwd, []);
-      ensureJournalAttributes();
-      if (prunedHashesPending) saveHashes(cwd, hashes);
-    }
-    // The "already up to date" exit still has to repair the receipt: this is
-    // exactly the clean tree where every file is `unchanged`, so it is the run
-    // where a wrong entry would otherwise be skipped again.
-    if (!options.dryRun && unchangedFileHashRepairs.size > 0) {
-      updateHashes(cwd, unchangedFileHashRepairs);
-    }
+    hookIgnorePlan.kind !== "write";
 
-    if (isSameVersion) {
-      console.log(chalk.green("✓ Already up to date!"));
-    } else {
-      // Version changed but no file changes needed — still update the version stamp
-      if (!options.dryRun) updateVersionFile(cwd);
-      if (isUpgrade) {
-        console.log(
-          chalk.green(
-            `✓ No file changes needed for ${projectVersion} → ${cliVersion}`,
-          ),
-        );
-      } else if (isDowngrade) {
-        console.log(
-          chalk.green(
-            `✓ No file changes needed for ${projectVersion} → ${cliVersion} (downgrade)`,
-          ),
-        );
-      }
-    }
+  // Mirror ensureGitattributes without opening links or invoking its writer.
+  const attributes = path.join(cwd, ".gitattributes");
+  const manageAttributes = !privateMode && !skipRootAttributes(sparsePaths);
+  const stat = manageAttributes
+    ? fs.lstatSync(attributes, { throwIfNoEntry: false })
+    : undefined;
+  const needsAttributes = manageAttributes &&
+    (!stat?.isFile() || stat.nlink !== 1 ||
+      !/journal-\*\.md\s+merge=union/.test(fs.readFileSync(attributes, "utf8")));
+  if (needsAttributes) console.log("  Update journal merge rules in .gitattributes");
+  if (privateMode) console.log("  Verify and repair private Git exclusions");
+  if (unchangedFileHashRepairs.size) {
+    console.log(`  Repair ${unchangedFileHashRepairs.size} template hashes`);
+  }
+  if (metadataOnly && isSameVersion && !privateMode && !needsAttributes &&
+      !unchangedFileHashRepairs.size && !prunedHashesPending) {
+    console.log(chalk.green("✓ Already up to date!"));
     return;
   }
+  if (!isSameVersion) console.log(`  Update .heap/.version to ${cliVersion}`);
 
   // Show what this operation will do
   if (isUpgrade) {
@@ -2600,28 +2600,34 @@ export async function update(options: UpdateOptions): Promise<void> {
     }
   }
 
-  // Dry run mode
-  if (options.dryRun) {
-    console.log(chalk.gray("[Dry run] No changes made."));
-    return;
+  // Batch conflict policies also authorize the update. Creating .new files
+  // does not decide how to migrate locally modified sources.
+  if (!options.force && !skipModifiedMigrations) {
+    if (!process.stdin.isTTY) {
+      if (!options.createNew || (options.migrate && classifiedMigrations?.confirm.length)) {
+        throw new Error("Non-interactive update requires --yes, --force or --skip-all. No changes made.");
+      }
+    } else if (!options.createNew) {
+      const { proceed } = await inquirer.prompt<{ proceed: boolean }>([
+        { type: "confirm", name: "proceed", message: "Apply these changes?", default: false },
+      ]);
+      if (!proceed) {
+        console.log(chalk.yellow("Update cancelled."));
+        return;
+      }
+    }
   }
 
-  // Batch-resolution flags are explicit consent for non-interactive runs.
-  // Prompting here breaks CI and `node ... update --force --migrate` smoke tests.
-  if (!options.force && !options.skipAll && !options.createNew) {
-    const { proceed } = await inquirer.prompt<{ proceed: boolean }>([
-      {
-        type: "confirm",
-        name: "proceed",
-        message: "Proceed?",
-        default: true,
-      },
-    ]);
-
-    if (!proceed) {
-      console.log(chalk.yellow("Update cancelled."));
-      return;
-    }
+  if (metadataOnly) {
+    if (unchangedFileHashRepairs.size > 0 || prunedHashesPending) preflightHashes(cwd);
+    if (privateMode) protectPrivateOutputs(cwd, []);
+    ensureJournalAttributes();
+    if (prunedHashesPending) saveHashes(cwd, hashes);
+    if (unchangedFileHashRepairs.size > 0) updateHashes(cwd, unchangedFileHashRepairs);
+    if (!isSameVersion) updateVersionFile(cwd);
+    console.log(chalk.green(isSameVersion ? "✓ Already up to date!" :
+      `✓ No file changes needed for ${projectVersion} → ${cliVersion}${isDowngrade ? " (downgrade)" : ""}`));
+    return;
   }
 
   const today = new Date();
@@ -2656,7 +2662,7 @@ export async function update(options: UpdateOptions): Promise<void> {
     classifiedMigrations !== null &&
     (classifiedMigrations.auto.length > 0 ||
       (classifiedMigrations.confirm.length > 0 &&
-        (options.force === true || options.skipAll !== true)));
+        (options.force === true || !skipModifiedMigrations)));
   const changedFileMayWriteReceipt =
     changes.changedFiles.length > 0 &&
     (options.force === true || (!options.skipAll && !options.createNew));
@@ -2726,7 +2732,7 @@ export async function update(options: UpdateOptions): Promise<void> {
       cwd,
       {
         force: options.force,
-        skipAll: options.skipAll,
+        skipAll: skipModifiedMigrations,
       },
       templates,
     );

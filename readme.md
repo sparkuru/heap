@@ -21,13 +21,25 @@ for project operations. `heap help project` describes registration commands.
 - `heap doctor` checks the environment and suggests fixes.
 - `heap setup` manages user integrations without the distribution archive.
 
+If you previously detached a private copy, run `heap project list` to find
+its project ID and `heap project attach <project_id>` to reconnect before
+starting a new project. Heap does not guess from the directory name.
+
 Use `--json` with status or doctor for automation. `heap probe` remains the
 read-only project identity command.
 
+### Confirm changes
+
+For updates, project removal, ablation, restoration, channel cleanup and task
+renaming, review the proposed changes in a terminal. Press Enter to cancel.
+In scripts, pass `--yes` only after deciding to apply the operation.
+`heap update --yes` preserves locally modified files. Its explicit conflict
+options also authorize changes. Use `--force` only to overwrite local edits.
+
 ### Stop using Heap in a project
 
-Run `heap uninstall --dry-run` at the project root to preview the change,
-then `heap uninstall` to review and confirm it. Heap detects the project mode.
+Run `heap uninstall` at the project root. Heap detects the project mode and
+shows what will change. Press Enter to cancel or type `y` to continue.
 
 - **Shared** removes the local `.heap/` directory and managed guidance
   blocks. Back up any local tasks or notes you want to keep.

@@ -10739,7 +10739,7 @@ describe("regression: task.py rename rewrites every reference in one pass", () =
     const childA = create("kid-a", target);
     const childB = create("kid-b", target);
 
-    const r = runTask("rename", target, "renamed");
+    const r = runTask("rename", target, "renamed", "--yes");
     expect(r.status, r.stderr).toBe(0);
 
     const renamed = `${datePrefix}-renamed`;
@@ -10769,14 +10769,39 @@ describe("regression: task.py rename rewrites every reference in one pass", () =
       JSON.stringify(parentJson, null, 2) + "\n",
     );
 
-    const r = runTask("rename", target, "renamed");
+    const r = runTask("rename", target, "renamed", "--yes");
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toContain("subtasks[0]");
     expect(readTaskJson(parent).subtasks).toEqual([`${datePrefix}-renamed`]);
     expect(scanForName(target)).toEqual([]);
   });
 
-  it("[task-rename] --dry-run prints the change set it would apply, and writes nothing", () => {
+  it("[task-rename] uses the installed parser for older projects", () => {
+    const target = create("target");
+    const scripts = path.join(tmpDir, ".heap", "scripts");
+    const installed = path.join(tmpDir, "installed");
+    fs.cpSync(scripts, installed, { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, ".heap", ".version"), "0.1.0");
+    fs.writeFileSync(path.join(scripts, "task.py"), "raise SystemExit(42)");
+    const run = (...args: string[]) =>
+      spawnSync(pyCmd, [
+        "-IS", path.join(installed, "heap.py"), "--distribution", "task",
+        "rename", ...args,
+      ], { cwd: tmpDir, encoding: "utf-8" });
+    const help = run("--help");
+    expect(help.status, help.stderr).toBe(0);
+    expect(help.stdout).toContain("--yes");
+    expect(help.stdout).not.toContain("--dry-run");
+    const result = run(target, "renamed");
+    expect(result.stderr).toContain("requires --yes");
+    expect(result.status).toBe(1);
+    expect(readTaskJson(target).id).toBe("target");
+    const applied = run(target, "renamed", "--yes");
+    expect(applied.status, applied.stderr).toBe(0);
+    expect(readTaskJson(`${datePrefix}-renamed`).id).toBe("renamed");
+  });
+
+  it("[task-rename] shows the changes and refuses unattended writes without --yes", () => {
     const parent = create("mum");
     const target = create("target", parent);
     create("kid", target);
@@ -10789,31 +10814,30 @@ describe("regression: task.py rename rewrites every reference in one pass", () =
       `The plan is tracked in ${target}.\n`,
     );
 
-    const dry = runTask("rename", target, "renamed", "--dry-run");
-    expect(dry.status, dry.stderr).toBe(0);
-    expect(dry.stderr).toContain("Dry run: nothing was written");
+    const refused = runTask("rename", target, "renamed");
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain("requires --yes");
     expect(fs.existsSync(taskDir(target))).toBe(true);
     expect(fs.existsSync(taskDir(`${datePrefix}-renamed`))).toBe(false);
     expect(readTaskJson(target).id).toBe("target");
     expect(readTaskJson(parent).children).toEqual([target]);
 
-    const applied = runTask("rename", target, "renamed");
+    const applied = runTask("rename", target, "renamed", "--yes");
     expect(applied.status, applied.stderr).toBe(0);
 
-    // The whole point of the dry run: what it printed is what the real run did.
-    expect(applied.stdout).toBe(dry.stdout);
-    expect(dry.stdout).toContain(
+    expect(applied.stdout).toBe(refused.stdout);
+    expect(refused.stdout).toContain(
       `dir: .heap/tasks/${target} -> .heap/tasks/${datePrefix}-renamed`,
     );
-    expect(dry.stdout).toContain("task.json: id: target -> renamed");
-    expect(dry.stdout).toContain(
+    expect(refused.stdout).toContain("task.json: id: target -> renamed");
+    expect(refused.stdout).toContain(
       `backref: .heap/tasks/${parent}/task.json: children[0]: ${target} -> ${datePrefix}-renamed`,
     );
-    expect(dry.stdout).toContain(
+    expect(refused.stdout).toContain(
       `jsonl: .heap/tasks/${target}/implement.jsonl:1:`,
     );
     // References outside the task dir are reported, never rewritten.
-    expect(dry.stdout).toContain(
+    expect(refused.stdout).toContain(
       "reported (not rewritten): .heap/workflow.md:1",
     );
     expect(
@@ -10834,7 +10858,7 @@ describe("regression: task.py rename rewrites every reference in one pass", () =
       ].join("\n"),
     );
 
-    expect(runTask("rename", target, "renamed").status).toBe(0);
+    expect(runTask("rename", target, "renamed", "--yes").status).toBe(0);
 
     const renamed = `${datePrefix}-renamed`;
     const after = fs.readFileSync(
@@ -10886,7 +10910,7 @@ describe("regression: task.py rename rewrites every reference in one pass", () =
 
     // The task's own prefix pasted back in is a slip, not a request for
     // MM-DD-MM-DD-slug (the create-side bug in #377).
-    const ownDate = runTask("rename", target, `${datePrefix}-renamed`);
+    const ownDate = runTask("rename", target, `${datePrefix}-renamed`, "-y");
     expect(ownDate.status, ownDate.stderr).toBe(0);
     expect(ownDate.stderr).toContain("should not include the MM-DD prefix");
     expect(fs.existsSync(taskDir(`${datePrefix}-renamed`))).toBe(true);
@@ -10913,7 +10937,7 @@ describe("regression: task.py rename rewrites every reference in one pass", () =
       "utf-8",
     );
 
-    const r = runTask("rename", target, "renamed");
+    const r = runTask("rename", target, "renamed", "--yes");
     expect(r.status, r.stderr).toBe(0);
 
     const renamed = `${datePrefix}-renamed`;
