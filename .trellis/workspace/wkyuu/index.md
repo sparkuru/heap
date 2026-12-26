@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 23
+- **Total Sessions**: 24
 - **Last Active**: 2026-12-27
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~669 | Active |
+| `journal-1.md` | ~691 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 24 | 2026-12-27 | Heap CLI 交互与视觉统一 | `3fd2c045` | `feat/cli-ux` |
 | 23 | 2026-12-27 | 统一 heap uninstall 的项目模式识别 | `0211e929` | `fix/uninstall-mode` |
 | 22 | 2026-12-27 | 放宽用户集成路径限制 | `6c2b2167` | `fix/integration-paths` |
 | 21 | 2026-12-26 | Heap 用户环境与分组帮助 | `6218f504` | `feat/heap-user-cli` |

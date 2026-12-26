@@ -667,3 +667,25 @@ External Private 仅解绑当前副本，Shared 保留本地卸载流程，Unman
 ### Status
 
 [OK] **Completed**
+
+
+## Session 24: Heap CLI 交互与视觉统一
+<!-- trellis-session: v=2 fp=6f72cd4b90ac66dc -->
+
+**Date**: 2026-12-27
+**Task**: Heap CLI 交互与视觉统一
+**Branch**: `feat/cli-ux`
+
+### Summary
+
+优化首页、用户和项目状态、重连引导与安装器，移除预演选项并统一操作确认。修复稀疏检出警告重复和构建产物偏差，维护、脚本一致性及终端专项复测通过。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `3fd2c045` | feat(cli): unify terminal guidance and change confirmations |
+
+### Status
+
+[OK] **Completed**
