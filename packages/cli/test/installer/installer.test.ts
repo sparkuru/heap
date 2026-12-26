@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from "node:util";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -228,6 +229,8 @@ it("rejects installation media and replaceable directories, accepts a private gr
 
 it("preselects supported tools only after detection, reports builds and approval guidance", () => {
   const preview = invoke([], "1\n\n\nn\n");
+  expect(preview.stdout).not.toContain("\x1b");
+  expect(preview.stdout).not.toContain(fake);
   expect(preview.stdout).toContain("add codex");
   expect(preview.stdout).not.toContain("add omp");
   expect(preview.stdout).toContain("BUILD_ID test-build");
@@ -304,3 +307,68 @@ it("preserves a new shell block with user suffix across failed uninstall and ret
   cli(["--uninstall"]);
   expect(fs.readFileSync(rc, "utf8")).toBe("# user suffix\n");
 });
+
+it.each([
+  { columns: 72, term: "xterm", noColor: false, cancel: false },
+  { columns: 36, term: "xterm", noColor: false, cancel: false },
+  { columns: 36, term: "dumb", noColor: false, cancel: false },
+  { columns: 48, term: "xterm", noColor: true, cancel: false },
+  { columns: 48, term: "xterm", noColor: true, cancel: true },
+])(
+  "redraws editable paths and cancels safely on a $columns-column $term PTY (cancel=$cancel)",
+  ({ columns, term, noColor, cancel }) => {
+    const result = spawnSync(
+      "python3",
+      [
+        "-IS",
+        path.resolve("test/installer/terminal.py"),
+        String(columns),
+        process.execPath,
+        entry,
+      ],
+      {
+        cwd: root,
+        env: {
+          HOME: home,
+          PATH: fake + ":/usr/bin:/bin",
+          TERM: term,
+          ...(noColor ? { NO_COLOR: "1" } : {}),
+          ...(cancel ? { CANCEL: "1" } : {}),
+        },
+        encoding: "utf8",
+        timeout: 15000,
+      },
+    );
+    const output = result.stdout;
+    expect(result.status, result.stderr + output).toBe(1);
+    expect(result.stderr, output).toBe("");
+    const colored = !noColor && term !== "dumb";
+    if (!colored) {
+      for (const sequence of output.split("\x1b[").slice(1))
+        expect(sequence).not.toMatch(/^[\d;]*m/);
+    }
+    expect(output).not.toContain("> ~/bad");
+    if (term !== "dumb")
+      expect(output).toMatch(/Program directory[^\r\n]*: ~\/bad(?!x)/);
+    expect(output).toContain("Cancelled");
+    if (!cancel) {
+      const plain = stripVTControlCharacters(output);
+      expect(plain).toContain("codex     yes  no      absent");
+      expect(plain).toContain("Confirm changes? [y/N]:");
+      if (colored) {
+        expect(output).toContain("\x1b[32myes");
+        expect(output).toContain("\x1b[2mproject only");
+        expect(output).toContain("\x1b[1mChanges:");
+        expect(output).toContain("\x1b[33mAdd to PATH:");
+      }
+      expect(output).toMatch(
+        new RegExp(
+          "Program: +~/" + (term === "dumb" ? "bad" : "bca") + "a{80}\\r?\\n",
+        ),
+      );
+      expect(output).toMatch(/Executable:\s+~\/bin\/heap/);
+    }
+    expect(fs.readdirSync(home)).toEqual([]);
+  },
+  20000,
+);

@@ -9,6 +9,14 @@ import {
   pythonVersion,
   findExecutable,
 } from "./hosts.js";
+import {
+  displayPath,
+  heading,
+  showActions,
+  showChanges,
+  showPlatforms,
+  showWarning,
+} from "./display.js";
 import { apply, destination, intact } from "./install.js";
 import { stat, integrations, shells } from "./storage.js";
 
@@ -105,48 +113,71 @@ async function main(): Promise<void> {
     buildId: fs.readFileSync(path.join(payload, "BUILD_ID"), "utf8").trim(),
   };
   report.incoming = incoming;
-  if (!json)
-    console.log("Package", incoming.version, "BUILD_ID", incoming.buildId);
+  if (!json) console.log("Heap offline installer", incoming.version);
+  const shortPath = (value: string): string => displayPath(value, home);
   report.shell = process.env.SHELL ?? null;
   if (!pythonOk) warnings.push("Python 3.9+ required");
   if (!git) warnings.push("Git missing from PATH");
   const interactive = !json && !values.yes && action !== "inspect";
+  // Node's dumb-terminal raw mode passes DEL through as a path character.
+  // Leave erase and echo to the terminal driver in canonical mode instead.
+  const tty = process.stdin.isTTY && process.stdout.isTTY;
+  const terminal = !!tty && process.env.TERM !== "dumb";
   const reader = interactive
-    ? createInterface({ input: process.stdin, output: process.stdout })
+    ? createInterface({
+        input: process.stdin,
+        output: process.stdout,
+        terminal,
+      })
     : undefined;
+  let interrupted = false;
+  reader?.on("SIGINT", () => {
+    interrupted = true;
+    console.log();
+    reader.close();
+  });
+  // Keep one iterator for answers arriving together (paste or pipe).
   const lines = reader?.[Symbol.asyncIterator]();
-  async function ask(prompt: string, fallback: string): Promise<string> {
-    if (!lines) return fallback;
-    process.stdout.write(prompt + " [" + fallback + "]: ");
+  async function ask(
+    label: string,
+    fallback: string,
+    hint = shortPath(fallback),
+  ): Promise<string> {
+    if (!reader || !lines) return fallback;
+    let prompt = `${label} [${hint}]: `;
+    if (tty && prompt.length >= process.stdout.columns) {
+      console.log("  Default:", shortPath(fallback));
+      prompt = label + ": ";
+    }
+    if (terminal) {
+      // Readline must know the visible prompt to redraw wrapped input.
+      reader.setPrompt(prompt);
+      reader.prompt(true);
+    } else if (tty) {
+      process.stdout.write(prompt);
+    } else {
+      console.log(prompt.trimEnd());
+    }
     const answer = await lines.next();
-    if (!answer || answer.done)
+    if (interrupted) throw new Error("Cancelled");
+    if (answer.done)
       throw new Error(
         "Confirmation required. Use --yes for unattended installation.",
       );
     return answer.value.trim() || fallback;
   }
   try {
-    if (!json) {
-      for (const p of platforms)
-        console.log(
-          p.id,
-          p.executable ?? "CLI missing",
-          p.configured ? "config present" : "no config",
-          p.supported ? "user integration" : "project only",
-        );
-      console.log(
-        "Host approval and delivery unknown. Login shell:",
-        process.env.SHELL ?? "unknown",
-      );
-    }
     if (!selected.length && interactive) {
-      const choice = await ask(
-        actions.map((name, i) => `${i + 1}) ${name}`).join("  "),
-        "install",
-      );
+      showActions(actions);
+      const choice = await ask("Choose", "install");
       action = actions[Number(choice) - 1] ?? choice;
       if (!actions.includes(action)) throw new Error("Unknown action");
     }
+    if (
+      interactive &&
+      (values.prefix === undefined || values["bin-dir"] === undefined)
+    )
+      heading("Directories");
     const prefix = absolute(
       values.prefix ??
         (await ask("Program directory", path.join(home, ".local/opt/heap"))),
@@ -199,16 +230,14 @@ async function main(): Promise<void> {
       ? { version: prior.version, buildId: previousBuild ?? null }
       : null;
     if (!json) {
+      showPlatforms(platforms);
       if (prior)
         console.log(
-          "Installed",
+          "  Installed:",
           prior.version,
-          "BUILD_ID",
-          previousBuild ?? "unknown",
+          previousBuild ?? "unknown build",
         );
-      else console.log("No existing installation");
-      for (const p of platforms)
-        if (p.integration) console.log(p.id, "Heap integration", p.integration);
+      else console.log("  No existing installation");
     }
     if (
       action !== "uninstall" &&
@@ -273,8 +302,26 @@ async function main(): Promise<void> {
       });
     };
     summarize(loc.old);
+    const showPaths = (): void => {
+      console.log("  Program:   ", shortPath(prefix));
+      console.log("  Executable:", shortPath(loc.entry));
+    };
     if (action === "inspect") {
-      if (!json) console.log(JSON.stringify(report, null, 2));
+      if (!json) {
+        heading("Installation");
+        showPaths();
+        console.log("  Package build:", incoming.buildId);
+        console.log(
+          "  Node:",
+          process.versions.node,
+          " Python:",
+          version ?? "missing",
+          " Git:",
+          git ? "found" : "missing",
+        );
+        console.log("  Managed:", managed.join(", ") || "none");
+        console.log("  Use --inspect --json for details.");
+      }
       return;
     }
     if (json && !values.yes) throw new Error("Use --yes to confirm changes");
@@ -299,6 +346,15 @@ async function main(): Promise<void> {
             (p) => p.supported && p.executable && p.integration === "absent",
           )
           .map((p) => p.id);
+        if (group === integrations) {
+          heading("Integrations");
+          console.log("  Separate hosts with commas:");
+          console.log("  " + integrations.join(", "));
+          console.log("  Or enter auto, none or keep.");
+        } else {
+          heading("Shell");
+          console.log("  " + shells.join(", ") + ", none or keep");
+        }
         raw = await ask(
           prompt,
           !loc.old && group === integrations && recommended.length
@@ -324,12 +380,8 @@ async function main(): Promise<void> {
       return [...new Set([...(action === "manage" ? [] : existing), ...ids])];
     };
     const desired = [
-      ...(await choose(
-        integrations,
-        values.integrations,
-        "Integrations (auto, codex,claude,opencode or none)",
-      )),
-      ...(await choose(shells, values.shell, "Shell (bash, zsh or none)")),
+      ...(await choose(integrations, values.integrations, "Hosts")),
+      ...(await choose(shells, values.shell, "Shell")),
     ];
     const after = action === "uninstall" ? [] : desired;
     const changes = [...new Set([...managed, ...after])].map((id) => {
@@ -349,22 +401,21 @@ async function main(): Promise<void> {
           : prior && ["manage", "install"].includes(action)
             ? prior
             : incoming;
-      console.log("Plan", action, prefix, loc.entry);
+      heading("Review: " + action);
+      showPaths();
       if (action !== "uninstall" && target)
         console.log(
-          "Target",
+          "  Target:    ",
           target.version,
           "BUILD_ID",
           target.buildId ?? "unknown",
         );
-      console.log(
-        "Host and shell changes",
-        changes.join(", ") || "none (CLI only)",
-      );
+      showChanges(changes);
+      if (interactive) console.log();
     }
     if (
       interactive &&
-      !/^(y|yes)$/i.test(await ask("Confirm changes? y/N", "N"))
+      !/^(y|yes)$/i.test(await ask("Confirm changes?", "N", "y/N"))
     )
       throw new Error("Cancelled");
     if (!pythonOk && action !== "uninstall")
@@ -372,11 +423,16 @@ async function main(): Promise<void> {
     process.umask(0o077);
     const state = apply(loc, action, desired, warnings);
     summarize(state);
-    if (!json)
-      for (const step of report.next_steps as string[]) console.log(step);
     report.platforms = detect(home);
-    if (!json)
-      console.log("Heap", action, "complete", state?.versions[0].version ?? "");
+    if (!json) {
+      heading(
+        `Heap ${action} complete ${state?.versions[0].version ?? ""}`.trimEnd(),
+      );
+      for (const step of report.next_steps as string[]) {
+        // PATH advice is already emitted as a warning on stderr.
+        if (step !== "Add " + loc.binDir + " to PATH") console.log("  " + step);
+      }
+    }
   } finally {
     reader?.close();
   }
@@ -392,4 +448,8 @@ try {
   if (!json) console.error(report.error);
 }
 if (json) console.log(JSON.stringify(report));
-else for (const warning of warnings) console.error(warning);
+else
+  for (const warning of warnings) {
+    const home = process.env.HOME;
+    showWarning(home ? warning.replace(home + "/", "~/") : warning);
+  }

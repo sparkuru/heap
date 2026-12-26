@@ -60,6 +60,12 @@ Check custom paths, unmanaged link conflicts, preservation of private data,
 rollback, damaged payloads and uninstall. Preserve the previous working
 entry if verification fails. Never initialize the distribution as a project.
 
+For interactive installer changes, let readline own the entire editable
+prompt. Writing the label directly to stdout leaves the default prompt in
+the editor, so Backspace can replace the label with `> `. Check redraws in
+a real PTY after long lines wrap. Preserve piped answers and keep JSON,
+non-terminal output, `NO_COLOR` and `TERM=dumb` free of color sequences.
+
 ## CI-only publishing
 
 Official npm publishing must happen through `.github/workflows/publish.yml`.
