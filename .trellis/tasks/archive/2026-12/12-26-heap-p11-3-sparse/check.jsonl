@@ -1,0 +1,3 @@
+{"file":".trellis/spec/cli/backend/filesystem-safety.md","reason":"写入前保护工作区文件"}
+{"file":".trellis/spec/cli/backend/commands-update.md","reason":"更新计划与基线"}
+{"file":".trellis/spec/cli/backend/quality-guidelines.md","reason":"CLI 集成测试与验证"}
