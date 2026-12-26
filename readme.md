@@ -22,8 +22,23 @@ for project operations. `heap help project` describes registration commands.
 - `heap setup` manages user integrations without the distribution archive.
 
 Use `--json` with status or doctor for automation. `heap probe` remains the
-read-only project identity command. `heap uninstall` removes project files.
-To remove an installer-managed CLI, use the distribution's `uninstall.sh`.
+read-only project identity command.
+
+### Stop using Heap in a project
+
+Run `heap uninstall --dry-run` at the project root to preview the change,
+then `heap uninstall` to review and confirm it. Heap detects the project mode.
+
+- **Shared** removes the local `.heap/` directory and managed guidance
+  blocks. Back up any local tasks or notes you want to keep.
+- **External Private** disconnects only this copy. External knowledge,
+  history and copy state stay on disk. Other copies remain attached.
+  To reconnect, use `heap project list` and `heap project attach <project_id>`.
+  Reattaching creates fresh copy state.
+- **Unmanaged** leaves the directory unchanged.
+
+User integrations and the CLI stay installed. To remove an installer-managed
+CLI, use the distribution's `uninstall.sh`.
 
 ## features
 
@@ -55,7 +70,7 @@ Heap
     ├── `heap fork review`; compare local and upstream changes
     ├── `heap migrate`; back up a Trellis 0.6.17 project and migrate it to .heap/
     ├── `heap update`; refresh project files from the installed CLI
-    └── `heap uninstall`; delete .heap/ and keep platform files
+    └── `heap uninstall`; remove local Heap files or detach an External Private copy
 ```
 
 ### Private workspace status

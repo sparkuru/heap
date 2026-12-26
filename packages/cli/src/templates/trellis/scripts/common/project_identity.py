@@ -195,12 +195,19 @@ def save_with_marker(projects: dict, git: Path | None, project: str, *, remove: 
 
 
 def manage(action: str, project_id: str | None = None, *, git_marker: bool = False,
-           cwd: Path | None = None) -> Identity:
+           cwd: Path | None = None,
+           expected_binding: tuple[Path, str, str] | None = None) -> Identity:
     """Explicit management only. Attach shares knowledge with a fresh copy state."""
     require(action in ("register", "attach", "detach", "relocate"))
     here = current(cwd)
     with registry.locked() as projects:
         found = resolve(here, projects)
+        if expected_binding is not None:
+            require(action == "detach")
+            if here != found.business_root or expected_binding != (
+                found.business_root, found.project_id, found.copy_id
+            ):
+                raise ValueError("Project binding changed during uninstall. Check heap probe.")
         if found.status == "private":
             require(found.business_root and found.project_id and found.copy_id)
             root = found.business_root

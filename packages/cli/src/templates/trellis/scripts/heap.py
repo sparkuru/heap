@@ -198,7 +198,8 @@ def main(argv: list[str]) -> int:
         return 0
     group, *args = argv
     if distribution and group in ("probe", "project", "integration", "shell",
-                                   "history", "convert", "private-convert", "init-private", "init-check"):
+                                   "history", "convert", "private-convert", "init-private", "init-check",
+                                   "uninstall-detach"):
         sys.dont_write_bytecode = True
         sys.path.insert(0, str(SCRIPTS))
         isolate_distribution(Path.cwd())
@@ -208,6 +209,11 @@ def main(argv: list[str]) -> int:
         if group == "init-private":
             from private_runtime_entry import initialize
             return initialize(args)
+        if group == "uninstall-detach":
+            from common.project_identity import manage
+            root, project, copy = args
+            manage("detach", expected_binding=(Path(root), project, copy))
+            return 0
         if group == "init-check":
             from common.project_identity import probe
             status = probe().status

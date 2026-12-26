@@ -2,13 +2,30 @@
 
 ## Scope and signatures
 
-`heap uninstall [-y|--yes] [--dry-run]` removes the project .heap/ directory and recognized Heap guidance blocks in AGENTS.md and .github/copilot-instructions.md. Keep the surrounding files and platform assets.
+`heap uninstall [-y|--yes] [--dry-run]` selects the operation from project identity at the current root. Shared and legacy local projects use the local removal plan below. External Private projects use the registry detach operation. No mode flag is required.
+
+### External Private
+
+Use the distribution runtime for identity checks. Never run checkout scripts.
+Preview and cancellation leave the registration and Git marker intact.
+Revalidate the expected root, project and copy under the registry lock before
+detaching. A changed binding must invalidate the plan. Remove only the current
+registration and its optional local Git marker. Preserve business files,
+external knowledge and history, copy state, other registrations and user
+integrations. Reject ambiguous identity and attempts to detach an ancestor
+from a subdirectory. Unmanaged roots succeed without changes.
+
+Test two copies sharing one private project. Compare their identities, Git
+markers and external files after preview, cancellation and confirmed removal.
+Verify the second copy stays attached and repeated uninstall is a no-op.
+Checking for a missing local directory alone misclassifies External Private.
+Use the verified identity to distinguish it from an unmanaged directory.
 
 ## Contract
 
 - Leave platform files in place. Only the recognized guidance spans are eligible for removal. Verify ownership without relying on a receipt alone.
 - Use findHeapBlock for HEAP:START/END, HEAP:COPILOT-GUIDANCE:START/END and known legacy Heap block hashes. Preserve foreign Trellis blocks and all bytes outside the selected span. A missing or unmarked file requires no change.
-- Print the removal plan before execution. `--dry-run` must not modify files; `--yes` skips the interactive confirmation. Missing framework directory is a successful no-op.
+- Print the plan before execution. `--dry-run` must not modify files. `--yes` skips the interactive confirmation.
 - Continue to warn about uncommitted spec/task/workspace data. Scripted `--yes` fails closed when such data exists unless `HEAP_ALLOW_DIRTY_UNINSTALL=1` is set (legacy fallback TRELLIS_ALLOW_DIRTY_UNINSTALL); an interactive confirmation can proceed.
 - Preserve the home-directory guard. Remove only the selected framework directory, not the user's home directory or platform roots.
 - Reversible `heap ablate` uses its own ownership-aware removal plan and is not an alias for uninstall.
@@ -38,4 +55,4 @@ Never use the template receipt to authorize deletion of a platform directory. Ch
 
 For Heap, use the product root `.heap/`. Treat `.heap/todo/` as user data, including completion records. Report permanent deletion before removing the root. Reject unattended uninstall when the inbox has ignored or uncommitted data or Git status cannot be verified. Respect the existing explicit dirty-data override and interactive confirmation. Recommend a separate backup, especially for private projects. Update must never claim inbox paths as template files, migration destinations or backup contents.
 
-Private installs ignore the whole Heap root. A private marker or a failed marker check must enter the existing dirty-data guard even when Git reports no changes. Report only the root, never task names. Verify that unattended removal refuses and preserves an ignored task PRD. Keep interactive confirmation and the explicit dirty-data override.
+Legacy local Private installs ignore the whole Heap root. A private marker or a failed marker check must enter the existing dirty-data guard even when Git reports no changes. Report only the root, never task names. Verify that unattended removal refuses and preserves an ignored task PRD. Keep interactive confirmation and the explicit dirty-data override.

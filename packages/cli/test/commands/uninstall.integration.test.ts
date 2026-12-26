@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -275,5 +277,120 @@ describe("uninstall", () => {
       "new user instructions\n",
     );
     expect(fs.existsSync(path.join(project, DIR_NAMES.WORKFLOW))).toBe(true);
+  });
+});
+
+describe("External Private uninstall", () => {
+  const entry = fileURLToPath(
+    new URL("../../src/templates/trellis/scripts/heap.py", import.meta.url),
+  );
+  let home: string;
+
+  function runtime(cwd: string, ...args: string[]): Record<string, string> {
+    return JSON.parse(
+      execFileSync("python3", ["-IS", entry, "--distribution", ...args], {
+        cwd,
+        encoding: "utf8",
+      }),
+    ) as Record<string, string>;
+  }
+
+  beforeEach(() => {
+    home = fs.realpathSync(
+      fs.mkdtempSync(path.join(os.tmpdir(), "heap-home-")),
+    );
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("USERPROFILE", home);
+    execFileSync("git", ["init", "-q"], { cwd: project });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+
+  it("previews, cancels and detaches only this marked copy while retaining private data", async () => {
+    writeProjectFile("prd.md", "# Fixture");
+    await init({ yes: true, private: true, emptySpec: true, user: "fixture" });
+    const first = runtime(project, "project", "register", "--git-marker");
+    const sibling = path.join(home, "sibling");
+    execFileSync("git", ["init", "-q", sibling]);
+    const other = runtime(
+      sibling,
+      "project",
+      "attach",
+      first.project_id,
+      "--git-marker",
+    );
+    expect(other.knowledge_root).toBe(first.knowledge_root);
+    writeProjectFile("json.py", "raise SystemExit(99)");
+    writeProjectFile("AGENTS.md", "Keep my guidance");
+    const marker = path.join(project, ".git/heap/project-id");
+    const before = snapshotTree(project);
+    const external = snapshotTree(path.join(home, ".heap/projects"));
+    expect(Object.keys(external).length).toBeGreaterThan(0);
+    const registry = path.join(home, ".heap/registry.json");
+    const original = fs.readFileSync(registry);
+    vi.clearAllMocks();
+    await uninstall({ dryRun: true });
+    expect(inquirer.prompt).not.toHaveBeenCalled();
+    expect(console.log).toHaveBeenCalledWith(
+      expect.stringContaining("Detach only this copy"),
+    );
+    expect(fs.readFileSync(registry)).toEqual(original);
+    expect(snapshotTree(project)).toEqual(before);
+
+    vi.mocked(inquirer.prompt).mockResolvedValueOnce({ proceed: false });
+    await uninstall();
+    expect(inquirer.prompt).toHaveBeenCalledOnce();
+    expect(fs.readFileSync(registry)).toEqual(original);
+    expect(snapshotTree(project)).toEqual(before);
+
+    await uninstall({ yes: true });
+    expect(fs.existsSync(marker)).toBe(false);
+    Reflect.deleteProperty(before, path.relative(project, marker));
+    expect(snapshotTree(project)).toEqual(before);
+    expect(snapshotTree(path.join(home, ".heap/projects"))).toEqual(external);
+    expect(runtime(project, "probe").status).toBe("unmanaged");
+    expect(runtime(sibling, "probe")).toEqual(other);
+    const detached = fs.readFileSync(registry);
+    await uninstall();
+    expect(console.log).toHaveBeenCalledWith(
+      expect.stringContaining("Nothing to uninstall"),
+    );
+    expect(inquirer.prompt).toHaveBeenCalledOnce();
+    expect(fs.readFileSync(registry)).toEqual(detached);
+  });
+
+  it("rejects a replacement copy of the same project during confirmation", async () => {
+    const first = runtime(project, "project", "register", "--git-marker");
+    vi.mocked(inquirer.prompt).mockImplementationOnce(async () => {
+      runtime(project, "project", "detach");
+      runtime(project, "project", "attach", first.project_id, "--git-marker");
+      return { proceed: true };
+    });
+    await expect(uninstall()).rejects.toThrow(/binding changed/);
+    const replacement = runtime(project, "probe");
+    expect(replacement.project_id).toBe(first.project_id);
+    expect(replacement.copy_id).not.toBe(first.copy_id);
+  });
+
+  it("refuses ancestor detachment and conflicting local files without running checkout scripts", async () => {
+    const first = runtime(project, "project", "register");
+    writeProjectFile("child/file", "keep");
+    vi.mocked(process.cwd).mockReturnValue(path.join(project, "child"));
+    await expect(uninstall({ yes: true })).rejects.toThrow(/project root/);
+    vi.mocked(process.cwd).mockReturnValue(project);
+    writeProjectFile(".heap/scripts/heap.py", "open('executed', 'w').close()");
+    const before = snapshotTree(project);
+    await expect(uninstall({ yes: true })).rejects.toThrow(/conflict/);
+    expect(snapshotTree(project)).toEqual(before);
+    fs.renameSync(path.join(project, ".heap"), path.join(project, "saved"));
+    expect(runtime(project, "probe")).toEqual(first);
+    writeProjectFile(".trellis/team.md", "preserve");
+    const team = snapshotTree(project);
+    await uninstall();
+    expect(snapshotTree(project)).toEqual(team);
+    expect(runtime(project, "probe").status).toBe("unmanaged");
   });
 });

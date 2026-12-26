@@ -19,7 +19,7 @@ import {
   WorkflowCommandError,
 } from "../commands/workflow.js";
 import { registerChannelCommand } from "../commands/channel/index.js";
-import { DIR_NAMES, FILE_NAMES } from "../constants/paths.js";
+import { DIR_NAMES } from "../constants/paths.js";
 import { PACKAGE_NAME, VERSION } from "../constants/version.js";
 import { compareVersions } from "../utils/compare-versions.js";
 import { getConfiguredPlatforms } from "../configurators/index.js";
@@ -204,10 +204,10 @@ program
 program
   .command("uninstall")
   .description(
-    `Remove ${DIR_NAMES.WORKFLOW}/ and managed blocks in ${FILE_NAMES.AGENTS}. Keep platform files.`,
+    `Detect the mode at the project root. External Private detaches only this copy and keeps knowledge, history, state and other copies. Shared and legacy Private remove ${DIR_NAMES.WORKFLOW}/ and managed guidance blocks. Keep platform files, integrations and the CLI. Unmanaged directories need no changes.`,
   )
   .option("-y, --yes", "Skip confirmation prompt")
-  .option("--dry-run", "List what would be removed without changing anything")
+  .option("--dry-run", "Preview the uninstall plan without making changes")
   .action(async (options: Record<string, unknown>) => {
     try {
       await uninstall({

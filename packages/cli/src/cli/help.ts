@@ -36,7 +36,7 @@ const sections: Section[] = [
         platforms: "List configured AI platforms",
         workflow: "View or change the project workflow",
         update: "Update project files and commands",
-        uninstall: "Remove Heap from this project only",
+        uninstall: "Remove local Heap files or detach this External Private copy",
       },
       "Private projects": {
         project: "List or manage private project registrations",

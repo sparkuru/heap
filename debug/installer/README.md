@@ -108,6 +108,11 @@ In a fresh agent session ask “Which Heap workflow and tasks are available?
 Do not edit files.” Check that the agent reads Heap context. Back up private
 knowledge in `~/.heap` separately.
 
+Run `heap uninstall` at a project root to stop using Heap there. For External
+Private it detaches that copy and keeps the external data. For Shared it
+removes local Heap data and managed guidance blocks. Review the plan before
+confirming. The CLI and user integrations remain installed.
+
 ## Maintain an installation
 
 Keep the installer for maintenance. Reuse the same `--prefix` and `--bin-dir`

@@ -80,6 +80,61 @@ function setupRuntime(cwd: string, args: string[], input?: string): string {
   return result.stdout.trim();
 }
 
+interface PrivateBinding {
+  status: "private";
+  project_id: string;
+  copy_id: string;
+  business_root: string;
+}
+
+export function probeUninstall(
+  cwd: string,
+): PrivateBinding | { status: "shared" | "legacy-private" | "unmanaged" | "unavailable" } {
+  const result: unknown = JSON.parse(setupRuntime(cwd, ["probe", "--json"]));
+  if (result && typeof result === "object" && "status" in result) {
+    const { status } = result;
+    if (status === "unmanaged" || status === "unavailable") return { status };
+    if (
+      status === "shared" ||
+      status === "legacy-private" ||
+      status === "private"
+    ) {
+      if (
+        !("business_root" in result) ||
+        result.business_root !== fs.realpathSync.native(cwd)
+      ) {
+        throw new Error("Run heap uninstall at the project root.");
+      }
+      if (status !== "private") return { status };
+      if (
+        "project_id" in result &&
+        typeof result.project_id === "string" &&
+        "copy_id" in result &&
+        typeof result.copy_id === "string"
+      ) {
+        return {
+          status,
+          business_root: result.business_root,
+          project_id: result.project_id,
+          copy_id: result.copy_id,
+        };
+      }
+    }
+  }
+  throw new Error(
+    "Cannot uninstall with conflicting or ambiguous project identity. Check heap probe.",
+  );
+}
+
+export function detachForUninstall(cwd: string, binding: PrivateBinding): void {
+  setupRuntime(cwd, [
+    "uninstall-detach",
+    binding.business_root,
+    binding.project_id,
+    binding.copy_id,
+  ]);
+}
+
 // Registration can precede initialization. An attached copy may already
 // share populated knowledge, even when its own developer state is absent.
 function needsPrivateKnowledge(root: string): boolean {

@@ -1,4 +1,4 @@
-/** Remove the framework directory and its managed guidance blocks. */
+/** Detach an external copy or remove local Heap files and managed guidance. */
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -7,6 +7,7 @@ import readline from "node:readline";
 import chalk from "chalk";
 import inquirer from "inquirer";
 
+import { detachForUninstall, probeUninstall } from "../cli/runtime.js";
 import { isPrivateProject } from "../utils/private-init.js";
 import { DIR_NAMES, FILE_NAMES } from "../constants/paths.js";
 import {
@@ -173,6 +174,29 @@ async function promptContinue(): Promise<boolean> {
   return proceed;
 }
 
+async function confirmUninstall(options: UninstallOptions): Promise<boolean> {
+  if (options.dryRun) {
+    console.log(chalk.gray("Dry run — no files were modified."));
+    return false;
+  }
+  if (!options.yes) {
+    if (!process.stdin.isTTY) {
+      console.error(
+        chalk.red(
+          "Refusing to prompt for confirmation in a non-interactive shell. Pass --yes/-y to confirm or --dry-run to preview.",
+        ),
+      );
+      readline.createInterface({ input: process.stdin }).close();
+      process.exit(1);
+    }
+    if (!(await promptContinue())) {
+      console.log(chalk.yellow("Uninstall cancelled. No files modified."));
+      return false;
+    }
+  }
+  return true;
+}
+
 export async function uninstall(options: UninstallOptions = {}): Promise<void> {
   if (isCwdHomedir() && !homedirBypassEnabled()) {
     console.error(chalk.red(homedirGuardMessage("uninstall")));
@@ -180,22 +204,59 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
   }
 
   const cwd = process.cwd();
-  assertHeapProjectRoot(cwd);
   const frameworkDir = path.join(cwd, DIR_NAMES.WORKFLOW);
   const framework = fs.lstatSync(frameworkDir, { throwIfNoEntry: false });
-  if (!framework) {
+  if (framework && !framework.isDirectory()) {
+    throw new Error(
+      `Cannot uninstall: ${DIR_NAMES.WORKFLOW} is not a directory.`,
+    );
+  }
+  const identity = probeUninstall(cwd);
+  if (identity.status === "unavailable") {
+    console.error(
+      chalk.red(
+        "Cannot verify project identity (unavailable). Check heap probe and local markers.",
+      ),
+    );
+    process.exit(1);
+  }
+  // Like init --private, allow an external copy alongside a team's .trellis.
+  if (
+    identity.status !== "private" ||
+    framework ||
+    !fs
+      .lstatSync(path.join(cwd, ".trellis"), { throwIfNoEntry: false })
+      ?.isDirectory()
+  ) {
+    assertHeapProjectRoot(cwd);
+  }
+  if (identity.status === "private" && !framework) {
+    console.log(chalk.bold("\nheap uninstall plan — External Private\n"));
+    console.log(
+      "Detach only this copy and remove its local Git marker if present.",
+    );
+    console.log(
+      "Keep external knowledge, history, state and all other copies. The working tree, host integrations and Heap CLI stay unchanged.",
+    );
+    if (!(await confirmUninstall(options))) return;
+    detachForUninstall(cwd, identity);
+    console.log(chalk.green("Detached this External Private copy."));
+    return;
+  }
+  if (identity.status === "unmanaged" && !framework) {
     console.log(
       chalk.gray(
-        `heap is not installed (no ${DIR_NAMES.WORKFLOW}/ directory found).`,
+        "Unmanaged directory. Heap is not installed here. Nothing to uninstall.",
       ),
     );
     return;
   }
-
-  if (!framework.isDirectory()) {
-    throw new Error(
-      `Cannot uninstall: ${DIR_NAMES.WORKFLOW} is not a directory.`,
-    );
+  if (
+    !framework ||
+    identity.status === "private" ||
+    identity.status === "unmanaged"
+  ) {
+    throw new Error("Project identity changed. Check heap probe.");
   }
   const edits = (["agents", "copilot"] as const)
     .map((kind) => planGuidanceChange(cwd, kind))
@@ -240,11 +301,8 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
       chalk.yellow("Back up any data you want to keep outside the project.\n"),
     );
   }
-  if (options.dryRun) {
-    console.log(chalk.gray("Dry run — no files were modified."));
-    return;
-  }
   if (
+    !options.dryRun &&
     uncommitted.length > 0 &&
     options.yes &&
     (process.env.HEAP_ALLOW_DIRTY_UNINSTALL ??
@@ -257,22 +315,14 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
     );
     process.exit(1);
   }
-  if (!options.yes) {
-    if (!process.stdin.isTTY) {
-      console.error(
-        chalk.red(
-          "Refusing to prompt for confirmation in a non-interactive shell. Pass --yes/-y to confirm or --dry-run to preview.",
-        ),
-      );
-      readline.createInterface({ input: process.stdin }).close();
-      process.exit(1);
-    }
-    if (!(await promptContinue())) {
-      console.log(chalk.yellow("Uninstall cancelled. No files modified."));
-      return;
-    }
-  }
+  if (!(await confirmUninstall(options))) return;
 
+  assertHeapProjectRoot(cwd);
+  if (probeUninstall(cwd).status !== identity.status) {
+    throw new Error(
+      "Project identity changed during uninstall. Check heap probe.",
+    );
+  }
   const current = fs.lstatSync(frameworkDir);
   if (
     !current.isDirectory() ||
