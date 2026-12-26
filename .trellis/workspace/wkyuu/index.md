@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 16
+- **Total Sessions**: 17
 - **Last Active**: 2026-12-26
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~515 | Active |
+| `journal-1.md` | ~537 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 17 | 2026-12-26 | P11.3 稀疏检出写入保护 | `e3e81e93` | `main` |
 | 16 | 2026-12-26 | P11.2 Heap 命名空间与旧版升级 | `519a7491` | `heap/p11.2` |
 | 15 | 2026-12-26 | P11.1 外置 Private 初始化能力统一 | `d7ce4ad0`, `4871a803` | `heap/p11.1` |
 | 14 | 2026-12-25 | P11 收尾、私人会话隔离与本地体验包 | `4fd5cbb8`, `4689f3cd` | `heap/p11` |

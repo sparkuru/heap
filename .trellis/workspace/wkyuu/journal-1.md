@@ -513,3 +513,25 @@ P9 in progress. Six tasks archived, host verification blocked.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 17: P11.3 稀疏检出写入保护
+<!-- trellis-session: v=2 fp=801d3e2c2afaa0cb -->
+
+**Date**: 2026-12-26
+**Task**: P11.3 稀疏检出写入保护
+**Branch**: `main`
+
+### Summary
+
+保护共享 init/update 的未展开跟踪文件，覆盖可选属性、强制更新和动态迁移目标。278 项相关测试通过，隔离仓库验收完成。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `e3e81e93` | fix(cli): protect sparse checkout paths during init and update |
+
+### Status
+
+[OK] **Completed**
