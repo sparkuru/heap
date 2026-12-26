@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 22
+- **Total Sessions**: 23
 - **Last Active**: 2026-12-27
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~647 | Active |
+| `journal-1.md` | ~669 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 23 | 2026-12-27 | 统一 heap uninstall 的项目模式识别 | `0211e929` | `fix/uninstall-mode` |
 | 22 | 2026-12-27 | 放宽用户集成路径限制 | `6c2b2167` | `fix/integration-paths` |
 | 21 | 2026-12-26 | Heap 用户环境与分组帮助 | `6218f504` | `feat/heap-user-cli` |
 | 20 | 2026-12-26 | 安装器输入与排版 | `777a6c8d` | `fix/heap-installer-ui` |

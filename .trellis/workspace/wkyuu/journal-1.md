@@ -645,3 +645,25 @@ P9 in progress. Six tasks archived, host verification blocked.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 23: 统一 heap uninstall 的项目模式识别
+<!-- trellis-session: v=2 fp=aa9f3f3c2fbc64a5 -->
+
+**Date**: 2026-12-27
+**Task**: 统一 heap uninstall 的项目模式识别
+**Branch**: `fix/uninstall-mode`
+
+### Summary
+
+External Private 仅解绑当前副本，Shared 保留本地卸载流程，Unmanaged 无操作。实测双副本、换绑、取消和预览，2929 项通过，1 项跳过。未改业务项目。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `0211e929` | fix(cli): detect project mode on uninstall |
+
+### Status
+
+[OK] **Completed**
