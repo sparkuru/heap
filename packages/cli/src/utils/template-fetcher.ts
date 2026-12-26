@@ -619,7 +619,35 @@ export async function removeDirectory(dir: string): Promise<void> {
   });
 }
 
-async function runGit(args: string[]): Promise<GitCommandOutput> {
+// Repository-local overrides take precedence over cwd and git -C. Keep
+// transport settings (credentials, URL rewrites and protocol restrictions).
+const repositoryVariables = new Set([
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_IMPLICIT_WORK_TREE",
+  "GIT_COMMON_DIR",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_QUARANTINE_PATH",
+  "GIT_CONFIG",
+  "GIT_GRAFT_FILE",
+  "GIT_SHALLOW_FILE",
+  "GIT_PREFIX",
+  "GIT_NO_REPLACE_OBJECTS",
+  "GIT_REPLACE_REF_BASE",
+  "GIT_NAMESPACE",
+]);
+
+export async function runRegistryGit(
+  cwd: string,
+  args: string[],
+): Promise<GitCommandOutput> {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([key]) => !repositoryVariables.has(key.toUpperCase()),
+    ),
+  );
   const { execFile } = await import("node:child_process");
   return new Promise<GitCommandOutput>((resolve, reject) => {
     execFile(
@@ -627,8 +655,9 @@ async function runGit(args: string[]): Promise<GitCommandOutput> {
       args,
       {
         encoding: "utf-8",
+        cwd,
         // classifyGitError matches Git's English diagnostics.
-        env: { ...process.env, LC_ALL: "C", LANGUAGE: "C" },
+        env: { ...env, LC_ALL: "C", LANGUAGE: "C", GIT_TERMINAL_PROMPT: "0" },
         maxBuffer: 10 * 1024 * 1024,
         timeout: TIMEOUTS.DOWNLOAD_MS,
       },
@@ -742,29 +771,27 @@ async function cloneRegistryRef(
   );
   try {
     try {
-      await runGit([
+      await runRegistryGit(dir, [
         "clone",
         "--filter=blob:none",
         "--no-checkout",
         registry.gitUrl,
         dir,
       ]);
-      await runGit(["-C", dir, "config", "core.autocrlf", "false"]);
+      await runRegistryGit(dir, ["config", "--local", "core.autocrlf", "false"]);
     } catch (error) {
       throw classifyGitError(error, "clone", registry);
     }
 
     try {
-      await runGit([
-        "-C",
-        dir,
+      await runRegistryGit(dir, [
         "fetch",
         "--depth",
         "1",
         "origin",
         registry.ref,
       ]);
-      await runGit(["-C", dir, "checkout", "--detach", "FETCH_HEAD"]);
+      await runRegistryGit(dir, ["checkout", "--detach", "FETCH_HEAD"]);
     } catch (error) {
       throw classifyGitError(error, "fetch", registry);
     }

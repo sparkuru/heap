@@ -16,6 +16,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { assertSourcePath } from "./remote-template-installer.js";
 import { workflowMdTemplate } from "../templates/trellis/index.js";
 import {
   TIMEOUTS,
@@ -23,6 +24,7 @@ import {
   RegistryBackendError,
   parseRegistrySource,
   probeRegistryIndex,
+  runRegistryGit,
   type RegistryBackend,
   type RegistrySource,
   type SpecTemplate,
@@ -108,7 +110,12 @@ function nativeResolvedEntry(): ResolvedWorkflowTemplate {
 
 function parseSourceOrThrow(source: string): RegistrySource {
   try {
-    return parseRegistrySource(source);
+    const registry = parseRegistrySource(source);
+    validateWorkflowPath(registry.subdir);
+    if (registry.ref.startsWith("-")) {
+      throw new WorkflowResolveError("Invalid workflow registry ref.");
+    }
+    return registry;
   } catch (err) {
     throw new WorkflowResolveError(
       `Invalid workflow marketplace source "${source}": ${
@@ -304,7 +311,8 @@ async function fetchWorkflowFileHttp(
 function validateWorkflowPath(relativePath: string): void {
   const normalized = relativePath.replace(/\\/g, "/");
   if (
-    normalized.startsWith("/") ||
+    path.win32.isAbsolute(normalized) ||
+    /^[A-Za-z]:/.test(normalized) ||
     normalized.split("/").some((part) => part === "..")
   ) {
     throw new WorkflowResolveError(
@@ -320,40 +328,21 @@ async function fetchWorkflowFileGit(
   // Single shallow clone of the registry ref, then read one file. We don't
   // share clone state with template-fetcher's downloadGitRegistryPath because
   // workflow resolution is a single-file fetch (not a directory copy).
-  const { execFile } = await import("node:child_process");
   const dir = await fs.promises.mkdtemp(
     path.join(os.tmpdir(), "trellis-workflow-"),
   );
 
-  function run(args: string[]): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
-      execFile(
-        "git",
-        args,
-        {
-          encoding: "utf-8",
-          maxBuffer: 10 * 1024 * 1024,
-          timeout: TIMEOUTS.DOWNLOAD_MS,
-        },
-        (error) => {
-          if (error) reject(error);
-          else resolve();
-        },
-      );
-    });
-  }
-
   try {
     try {
-      await run([
+      await runRegistryGit(dir, [
         "clone",
         "--filter=blob:none",
         "--no-checkout",
         registry.gitUrl,
         dir,
       ]);
-      await run(["-C", dir, "fetch", "--depth", "1", "origin", registry.ref]);
-      await run(["-C", dir, "checkout", "--detach", "FETCH_HEAD"]);
+      await runRegistryGit(dir, ["fetch", "--depth", "1", "origin", registry.ref]);
+      await runRegistryGit(dir, ["checkout", "--detach", "FETCH_HEAD"]);
     } catch (err) {
       throw new RegistryBackendError(
         "network",
@@ -363,8 +352,10 @@ async function fetchWorkflowFileGit(
       );
     }
 
-    const subdir = registry.subdir.length > 0 ? registry.subdir : ".";
-    const sourceRoot = path.resolve(dir, subdir);
+    // The index and file come from separate checkouts. Check the full
+    // chain again here, including the registry subdirectory itself.
+    const sourceRoot = path.resolve(dir, registry.subdir);
+    await assertSourcePath(dir, sourceRoot);
     const candidatePath = path.resolve(sourceRoot, relativePath);
     const rel = path.relative(sourceRoot, candidatePath);
     if (rel.startsWith("..") || path.isAbsolute(rel)) {
@@ -372,12 +363,20 @@ async function fetchWorkflowFileGit(
         `Workflow template path "${relativePath}" escapes the marketplace root.`,
       );
     }
-    if (!fs.existsSync(candidatePath)) {
+    await assertSourcePath(dir, candidatePath);
+    const stat = fs.lstatSync(candidatePath, { throwIfNoEntry: false });
+    if (!stat) {
       throw new WorkflowResolveError(
         `Workflow template file "${relativePath}" not found in ${registry.gitUrl}#${registry.ref}.`,
       );
     }
-    return await fs.promises.readFile(candidatePath, "utf-8");
+    if (!stat.isFile() || stat.nlink !== 1) {
+      throw new WorkflowResolveError(
+        `Workflow template "${relativePath}" must be a single-link regular Markdown file.`,
+      );
+    }
+    const bytes = await fs.promises.readFile(candidatePath);
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch (err) {
     if (err instanceof WorkflowResolveError) throw err;
     if (err instanceof RegistryBackendError) {

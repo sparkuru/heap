@@ -1,4 +1,4 @@
-# Heap P11 体验与反馈
+# Heap P11.1 体验与反馈
 
 从这里开始试用。遇到问题时看[反馈模板](FEEDBACK.md)。这里只存手册和打包脚本，`dist/` 与 `inbox/` 的本地内容由 Git 忽略。Heap 不自动上传报告。
 
@@ -30,6 +30,29 @@ ln -sT "$PWD/debug/dist/current/bin/heap" "$HOME/.local/bin/heap"
 
 每次切换保留旧目录。若需回退，在 debug/dist 下选定已验证的旧目录，用临时软链接配合 `mv -Tf` 替换 current。清理历史包前，确认不再有进程或宿主配置引用它们。不要删除整个 debug/dist。
 
+## 第一次选择私人配置
+
+在项目根目录的交互终端运行 `heap init --private`。首次设置按以下顺序进行。
+
+1. 输入开发者名称，默认 local。可用 `-u alice` 预填。
+2. 用空格选择 Claude Code、OpenCode 或 Codex，回车继续。可以都不选。安装到用户配置需要单独确认，默认拒绝。只想体验 CLI 可加 `--core-only`。
+3. 选择内置规范、空规范、在线市场或自定义来源。只有选择在线来源才会拉取目录。Spec 仅接受普通 UTF-8 Markdown 文件。
+4. 选择原生工作流、在线市场或自定义来源。自定义工作流按原文保存，请先核对命令是否适用于外置知识目录。`heap context --mode phase` 依赖工作流中的 `## Phase Index`。
+
+完成后用 `heap probe`、`heap workflow` 和 `heap task list` 检查。项目证据写入私人 mainline.md。发现需求文件或包管理器冲突时，会新增可选的核对任务。不会执行项目脚本。
+
+在脚本中用 `-y`，或在非交互环境中提供明确参数。默认使用本地模板且不安装宿主。以下是三种独立的首次设置示例。
+
+```sh
+heap init --private -y -u alice --empty-spec
+heap init --private -y -u alice --codex --install-integrations
+heap init --private -y --registry gh:org/market --template sample --workflow-source gh:org/market --workflow review
+```
+
+第二条会修改用户级 Codex 配置。第三条中的仓库名和模板 ID 需换成你信任的来源。执行前核对来源，宿主审批仍由你决定。
+
+已初始化的项目再次执行不会重开选择或覆盖已有文件。可用 `heap init --private -y --append --template <id>` 补充缺失的规范。不支持覆盖旧规范、替换工作流或按包初始化。中断后在原副本执行 `heap init --private -y` 恢复待办。遇到内容冲突先保留现场并核对修改。
+
 ## 五分钟体验
 
 在同一终端操作。用新的 Git 仓库模拟业务项目，保留真实 HOME 以便跨会话体验。下面会在用户目录创建私人知识和登记信息。需要完全隔离时，先在临时终端设置 `export HOME="$(mktemp -d)"`，不要在这个 HOME 下登录宿主。
@@ -41,7 +64,7 @@ printf '# Demo\n\nTrack an idea without editing the checkout.\n' > prd.md
 git add prd.md
 git -c user.name=Demo -c user.email=demo@example.invalid commit -qm baseline
 git switch -qc try-heap
-heap init --private -u demo
+heap init --private -y -u demo
 heap probe
 heap workflow
 heap context

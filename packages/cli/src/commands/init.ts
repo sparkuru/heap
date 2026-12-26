@@ -1,4 +1,4 @@
-import { initializeRuntime } from "../cli/runtime.js";
+import { initializeRuntime, probePrivateInit, type PrivateInitPlan } from "../cli/runtime.js";
 import { isPrivateProject } from "../utils/private-init.js";
 import { privatePlatformFiles, protectPrivateOutputs } from "../configurators/private.js";
 import { execFileSync, execSync } from "node:child_process";
@@ -27,6 +27,7 @@ import { codexAgentReceiptOverrides } from "../configurators/codex.js";
 import { AI_TOOLS, type CliFlag } from "../types/ai-tools.js";
 import { DIR_NAMES, FILE_NAMES, PATHS } from "../constants/paths.js";
 import { prepareFrontendGuide } from "./frontend-tools.js";
+import { preparePrivateInit } from "./private-init.js";
 import { inspectProject } from "./project-stage.js";
 import { VERSION } from "../constants/version.js";
 import { agentsMdContent } from "../templates/markdown/index.js";
@@ -350,6 +351,16 @@ function recordProjectStage(
   if (project.mainline && !fs.lstatSync(mainline, { throwIfNoEntry: false })) {
     writeFileAtomic(mainline, project.mainline, { requireMissing: true });
   }
+  const bootstrap = projectReview(project, developer);
+  if (bootstrap && !writeTaskSkeleton(cwd, BOOTSTRAP_TASK_NAME, bootstrap.task, bootstrap.prd)) {
+    console.warn(chalk.yellow("Could not save optional review"), ...project.issues);
+  }
+}
+
+function projectReview(
+  project: ReturnType<typeof inspectProject>,
+  developer: string | undefined,
+): { task: TaskJson; prd: string } | undefined {
   if (!project.issues.length) return;
 
   const task = emptyTaskJson({
@@ -371,9 +382,7 @@ function recordProjectStage(
     ...project.issues.map(issue => `- [ ] ${issue}`),
     "",
   ].join("\n");
-  if (!writeTaskSkeleton(cwd, BOOTSTRAP_TASK_NAME, task, prd)) {
-    console.warn(chalk.yellow("Could not save optional review"), ...project.issues);
-  }
+  return { task, prd };
 }
 
 function getJoinerTaskJson(developer: string, taskName: string): TaskJson {
@@ -765,7 +774,8 @@ async function maybePromptStatuslineOptIn(
   options.withStatusline = answer.withStatusline;
 }
 
-interface InitOptions {
+export interface InitOptions {
+  installIntegrations?: boolean;
   frontendTools?: string;
   private?: boolean;
   claude?: boolean;
@@ -955,17 +965,23 @@ export async function init(options: InitOptions): Promise<void> {
   if (!alongsideTeam) assertHeapProjectRoot(cwd);
   const legacy = !alongsideTeam && isPrivateProject(cwd);
   if (options.private && !legacy) {
-    validatePrivateDeveloper(options.user);
-    if (options.frontendTools !== undefined) {
-      throw new Error("--frontend-tools requires a project-local Heap installation.");
+    const { first, root } = probePrivateInit(cwd);
+    const { user, assets, finishIntegrations } = await preparePrivateInit(options, first);
+    const plan: PrivateInitPlan = { version: 1, user, ...assets };
+    if (options.append) plan.append = true;
+    if (first) {
+      const project = inspectProject(root);
+      plan.mainline = project.mainline;
+      plan.bootstrap = projectReview(project, user ?? "local");
+      console.log(`Project stage: ${project.stage}`);
+      if (plan.bootstrap) console.warn(chalk.yellow("Optional project review:"), ...project.issues);
     }
-    if (options.template || options.registry || options.workflowSource ||
-      (options.workflow && options.workflow !== NATIVE_WORKFLOW_ID) ||
-      options.monorepo || options.emptySpec) {
-      throw new Error("External Private uses bundled specs and the native workflow.");
-    }
-    initializeRuntime(cwd, true, options.user);
+    initializeRuntime(cwd, true, user, plan);
+    finishIntegrations(cwd);
     return;
+  }
+  if (options.installIntegrations) {
+    throw new Error("--install-integrations requires External Private (--private).");
   }
   initializeRuntime(cwd, false);
   const saveFrontendGuide = prepareFrontendGuide(cwd, options.frontendTools);

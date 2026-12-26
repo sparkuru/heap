@@ -4,7 +4,7 @@ The migration command accepts Trellis 0.6.17 and the pre-rename Heap fork with a
 
 ## Before starting
 
-For a personal workspace alongside a team's existing Trellis checkout, see [External Private](readme.md#external-private-p11-preview). Run `heap init --private -u alice` at the root to start with separate knowledge and history. No migration is needed. If you later decide to migrate the shared checkout, preserve your private history and detach the checkout with `heap project detach` first to avoid conflicting identities.
+For a personal workspace alongside a team's existing Trellis checkout, see [External Private](readme.md#keep-a-private-workspace). Run `heap init --private -y -u alice` at the root to start with separate knowledge and history. No migration is needed. If you later decide to migrate the shared checkout, preserve your private history and detach the checkout with `heap project detach` first to avoid conflicting identities.
 
 1. Use a trusted project checkout. Stop agents, watchers and other writers. Keep the original CLI available in case you need to restore an earlier ablation.
 2. Back up your work independently, including ignored files. Check available space in your home directory. The migration backup includes project history and may contain private data.

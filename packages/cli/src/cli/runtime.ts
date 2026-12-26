@@ -49,29 +49,96 @@ function findPython(): string | undefined {
   return undefined;
 }
 
+export interface PrivateInitPlan {
+  version: 1;
+  user?: string;
+  spec?: Record<string, string>;
+  workflow?: string;
+  mainline?: string;
+  bootstrap?: { task: object; prd: string };
+  append?: boolean;
+}
+
+function setupRuntime(cwd: string, args: string[], input?: string): string {
+  const python = findPython();
+  if (!python) throw new Error("Heap requires Python 3.9+ (python3 on PATH).");
+  const result = spawnSync(python, ["-IS", entry, "--distribution", ...args], {
+    cwd,
+    encoding: "utf8",
+    input,
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error(result.stderr.trim() || `Heap ${args[0]} failed`);
+  }
+  return result.stdout.trim();
+}
+
+// Registration can precede initialization. An attached copy may already
+// share populated knowledge, even when its own developer state is absent.
+function needsPrivateKnowledge(root: string): boolean {
+  let current = path.parse(root).root;
+  for (const part of root.slice(current.length).split(path.sep)) {
+    current = path.join(current, part);
+    const entry = fs.lstatSync(current, { throwIfNoEntry: false });
+    if (!entry) return true;
+    if (!entry.isDirectory()) {
+      throw new Error("Unsafe private knowledge path. Check heap probe.");
+    }
+  }
+  return fs.readdirSync(root).length === 0;
+}
+
+export function probePrivateInit(cwd: string): {
+  first: boolean;
+  root: string;
+} {
+  const probe: unknown = JSON.parse(setupRuntime(cwd, ["probe", "--json"]));
+  if (
+    probe &&
+    typeof probe === "object" &&
+    "status" in probe &&
+    (probe.status === "private" || probe.status === "unmanaged")
+  ) {
+    const root = "business_root" in probe ? probe.business_root : cwd;
+    if (typeof root === "string" && path.isAbsolute(root)) {
+      if (probe.status === "unmanaged") return { first: true, root };
+      if (
+        "knowledge_root" in probe &&
+        typeof probe.knowledge_root === "string" &&
+        path.isAbsolute(probe.knowledge_root) &&
+        path.normalize(probe.knowledge_root) === probe.knowledge_root
+      ) {
+        return { first: needsPrivateKnowledge(probe.knowledge_root), root };
+      }
+    }
+  }
+  throw new Error("Cannot initialize External Private here. Check heap probe.");
+}
+
+export function installUserIntegration(cwd: string, host: string): void {
+  console.log(setupRuntime(cwd, ["integration", "install", host]));
+}
+
 export function initializeRuntime(
   cwd: string,
   external: boolean,
   user?: string,
+  plan?: PrivateInitPlan,
 ): void {
-  const python = findPython();
-  if (!python) throw new Error("Heap requires Python 3.9+ (python3 on PATH).");
-  const result = spawnSync(
-    python,
-    [
-      "-IS",
-      entry,
-      "--distribution",
-      external ? "init-private" : "init-check",
-      ...(user === undefined ? [] : [user]),
-    ],
-    { cwd, encoding: "utf8" },
-  );
-  if (result.error) throw result.error;
-  if (result.status !== 0) {
-    throw new Error(result.stderr.trim() || "Cannot initialize Heap");
+  const args = [external ? "init-private" : "init-check"];
+  let input: string | undefined;
+  if (plan) {
+    input = JSON.stringify({ ...plan, user: user ?? plan.user });
+    if (Buffer.byteLength(input) > 16 * 1024 * 1024) {
+      throw new Error("Private initialization plan exceeds 16 MiB.");
+    }
+    args.push("--plan");
+  } else if (user !== undefined) {
+    args.push(user);
   }
-  if (external) console.log(result.stdout.trim());
+  const output = setupRuntime(cwd, args, input);
+  if (external) console.log(output);
 }
 
 export function runRuntime(group: string, args: string[]): number {

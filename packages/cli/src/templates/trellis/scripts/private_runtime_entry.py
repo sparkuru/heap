@@ -35,46 +35,50 @@ Fork, blueprint and unattended commands require a project-local installation.
     return content
 
 
-def initialize(args: list[str]) -> int:
-    from common.developer import init_developer
-    from common.io import write_text_atomic
-    from common.private_history import initialize as initialize_history
+def assets(plan: dict, fresh: bool) -> dict[str, str]:
+    from common.private_init_plan import BOOTSTRAP
 
-    name = private.developer_name(args[0] if args else "local")
+    if not fresh:
+        if not plan.get("append"):
+            return {}
+        return {"spec/" + path: body for path, body in plan.get("spec", {}).items()}
+
+    templates = Path(__file__).resolve().parents[2]
+    files = {}
+    if "workflow" in plan:
+        files["workflow.md"] = plan["workflow"]
+    else:
+        source = templates / "trellis/workflow.md"
+        require(inspect_path(source, directory=False))
+        files["workflow.md"] = render_workflow(source.read_text(encoding="utf-8"))
+    if "spec" in plan:
+        files.update({"spec/" + path: body for path, body in plan["spec"].items()})
+    else:
+        spec = templates / "markdown/spec"
+        require(inspect_path(spec))
+        for source in spec.rglob("*.md.txt"):
+            require(inspect_path(source, directory=False))
+            path = source.relative_to(spec).with_suffix("").as_posix()
+            files["spec/" + path] = source.read_text(encoding="utf-8")
+        require(len(files) > 1)
+    if "mainline" in plan:
+        files["mainline.md"] = plan["mainline"]
+    if "bootstrap" in plan:
+        task = plan["bootstrap"]
+        files[f"tasks/{BOOTSTRAP}/task.json"] = json.dumps(task["task"], ensure_ascii=False, indent=2)
+        files[f"tasks/{BOOTSTRAP}/prd.md"] = task["prd"]
+    return files
+
+
+def initialize(args: list[str]) -> int:
+    from common.private_init_plan import parse
+    from common.private_init_transaction import resume
+
+    plan = parse(args)
     project = manage("register")
     with checked_write(project):
         private.bind(project)
-        root = project.business_root
-        knowledge = project.knowledge_root
-        state = project.state_root
-        for directory in (knowledge.parent.parent, knowledge.parent, knowledge, state.parent, state):
-            directory.mkdir(mode=0o700, exist_ok=True)
-            require(inspect_path(directory, private=True))
-        private.check_tree(knowledge)
-        private.check_tree(state)
-        for folder in ("tasks", "workspace", "spec", "todo"):
-            (knowledge / folder).mkdir(exist_ok=True)
-        templates = Path(__file__).resolve().parents[2]
-        spec = templates / "markdown/spec"
-        files = [(templates / "trellis/workflow.md", knowledge / "workflow.md")]
-        files.extend((src, knowledge / "spec" / src.relative_to(spec).with_suffix(""))
-                     for src in spec.rglob("*.md.txt"))
-        require(len(files) > 1)
-        for source, target in files:
-            if not inspect_path(target, directory=False):
-                target.parent.mkdir(parents=True, exist_ok=True)
-                content = source.read_text(encoding="utf-8")
-                if target == knowledge / "workflow.md":
-                    content = render_workflow(content)
-                require(write_text_atomic(target, content))
-        developer = private.developer_file(root)
-        if not developer.exists():
-            require(init_developer(name, root))
-        try:
-            initialize_history(project)
-        except ValueError as exc:
-            raise ValueError(f"Check heap history status and run heap history retry before repeating heap init --private: {exc}") from exc
-        print(f"Private knowledge: {knowledge}")
+        resume(project, plan, assets)
     return 0
 
 

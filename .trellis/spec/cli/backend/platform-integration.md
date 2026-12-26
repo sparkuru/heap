@@ -1002,3 +1002,26 @@ Use PROJECT/EXTERNAL/README.md and test/scripts/user-integration.test.ts. Assert
 
 ### Common mistake
 A successful model turn can contain failed shell commands. Record the failure and verify the same workflow at the registered root with `codex -C <business-root>`. Never bypass an ambiguous .git boundary based on its permissions alone.
+
+## External Private initialization
+
+### Scope
+Fresh External Private uses installed scripts and external knowledge. Keep Shared and Legacy writers separate. A registration alone does not establish a populated workspace.
+
+### Interface
+Route `heap init --private` through the read-only probe and Private planner. Send a version 1 JSON plan on stdin to `heap.py --distribution init-private --plan` (16 MiB maximum). Preserve the positional developer form for existing callers.
+
+### Contract
+Only prompt on first use with terminal input and output, without -y. Collect developer, optional hosts, Spec and Workflow before registration. Use built-in defaults offline. Empty spec is an explicit empty map. Missing spec requests the bundled default. Inspect project evidence without executing scripts. Store mainline.md and optional review in private history. User-level installation follows successful initialization and needs independent confirmation or explicit host flags with --install-integrations.
+
+### Validation and failure
+Keep Git checkout environment independent of the calling repository. Reject non-Markdown Spec assets, links and escaped paths. Check the private tree under checked_write. Resume pending files from the original copy, refuse conflicting edits and never infer success from a non-empty directory alone. A host failure must identify what succeeded and how to retry.
+
+### Cases
+Preserve empty and custom specs on repeat. Append missing files only. An attached developer may add their own journal without committing existing edits. Register then initialize must still offer choices. A normal team .trellis tree stays intact.
+
+### Tests
+Use private-assets, private-init-plan, init-private and private-init-plan.integration tests. Verify with the built CLI under an isolated HOME, a real terminal and a dirty checkout. Include cancellation, Git environment overrides, interrupted writes and a separate clone.
+
+### Common mistake
+The Shared Codex label promises project skills. Use the user-level label for Private and never dispatch a project-level configurator there.

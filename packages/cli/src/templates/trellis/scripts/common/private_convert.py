@@ -64,16 +64,18 @@ def validate(source: Path) -> dict:
                  if line.startswith("name=")]
         require(len(names) == 1 and developer_name(names[0]))
     for name, (_, content) in entries.items():
-        if name in git.ROOTS[1:]:
+        if name in git.DIRECTORIES:
             require(content is None)
-        if name.split("/")[0] in git.ROOTS:
+        if name.split("/")[0] in git.LEGACY_ROOTS:
             require(git.managed(name) or any(p.startswith(".") for p in name.split("/")))
     return entries
 
 
 def expected(entries: dict) -> dict:
+    # Keep receipts and rollback snapshots compatible with older conversions.
     return {name: [0o700 if value[1] is None else 0o600, value[1]]
-            for name, value in entries.items() if name == "." or git.managed(name)}
+            for name, value in entries.items()
+            if name == "." or (name.split("/")[0] in git.LEGACY_ROOTS and git.managed(name))}
 
 
 def publish(source: Path, root: Path, state: Path, entries: dict) -> None:

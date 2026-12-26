@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { init } from "../../src/commands/init.js";
 import { update } from "../../src/commands/update.js";
@@ -369,7 +370,26 @@ it("keeps Shared and invalid external options blocked alongside a team", async (
   const home = isolatedHome();
   fs.mkdirSync(file(".trellis"));
   await expect(init({ yes: true })).rejects.toThrow(/Found \.trellis/);
-  await expect(init({ ...setup, emptySpec: true })).rejects.toThrow(/bundled specs/);
+  await expect(init({ ...setup, overwrite: true })).rejects.toThrow(/--overwrite/);
   expect(fs.readdirSync(home)).toEqual([]);
+  expect(fs.readdirSync(root)).toEqual([".trellis"]);
+});
+
+it("allows an empty private spec alongside a team after project register", async () => {
+  isolatedHome();
+  fs.mkdirSync(file(".trellis"));
+  write(".trellis/workflow.md", "team workflow");
+  const entry = new URL("../../src/templates/trellis/scripts/heap.py", import.meta.url);
+  const registration = execFileSync(
+    "python3",
+    ["-IS", fileURLToPath(entry), "--distribution", "project", "register"],
+    { cwd: root, encoding: "utf8" },
+  );
+  const { knowledge_root: knowledge } = JSON.parse(registration);
+  expect(fs.existsSync(knowledge)).toBe(false);
+  await init({ ...setup, emptySpec: true });
+  expect(fs.readdirSync(path.join(knowledge, "spec"))).toEqual([]);
+  expect(fs.readFileSync(path.join(knowledge, "workflow.md"), "utf8")).not.toContain("team workflow");
+  expect(read(".trellis/workflow.md")).toBe("team workflow");
   expect(fs.readdirSync(root)).toEqual([".trellis"]);
 });

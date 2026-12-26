@@ -93,11 +93,21 @@ In a new session, run `./.heap/bin/heap continue --task <task-dir>` to review th
 
 ## Keep a private workspace
 
-To keep personal tasks outside the checkout, run `heap.js init --private -u alice` at the project root.
+Run `heap.js init --private` at the project root. On first use in a terminal,
+choose a developer, user-level integrations, a spec and a workflow. The
+bundled defaults work offline. Review remote sources before selecting them.
+
+For unattended setup, use `heap.js init --private -y -u alice`. This keeps
+the built-in workflow and specs and leaves host configuration alone.
+Add `--empty-spec` to start with no spec files. Project evidence and any
+optional review task belong to your private knowledge repository.
 
 This also works alongside a team's regular `.trellis/` directory when no `.heap` entry exists.
 
-Team instructions and hooks still apply.
+Team instructions and hooks still apply. User integrations affect the
+host across projects. Review host approvals separately. To check or remove
+a Codex installation, run `heap.js integration doctor codex` or
+`heap.js integration uninstall codex`.
 
 Use `heap.js probe` to locate your workspace.
 

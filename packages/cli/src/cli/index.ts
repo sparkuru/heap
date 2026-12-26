@@ -102,8 +102,12 @@ program
     (value: string, previous?: string) =>
       previous === undefined ? value : `${previous},${value}`,
   )
-  .option("--private", "Store knowledge and Git history under ~/.heap without installing host files")
-  .option("--core-only", "Initialize shared framework files without a built-in platform")
+  .option("--private", "Store knowledge and Git history under ~/.heap (no host changes by default)")
+  .option(
+    "--install-integrations",
+    "With External Private, install user-level integrations for explicit --codex, --claude or --opencode flags. Host approval is separate. Undo with heap integration uninstall <host>",
+  )
+  .option("--core-only", "Initialize without a host platform")
   .option(
     "--with-statusline",
     "Install the heap statusLine for Claude Code (off by default)",
