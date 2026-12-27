@@ -1,0 +1,33 @@
+{
+  "id": "project-context",
+  "name": "project-context",
+  "title": "Heap Project Context",
+  "description": "Unify Shared and Private project guidance, workspace scope, context discovery and lifecycle without changing upstream files.",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P0",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-27",
+  "completedAt": "2026-12-27",
+  "branch": "heap/project-context",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "12-27-context-storage",
+    "12-27-context-scope",
+    "12-27-context-delivery",
+    "12-27-context-catalog",
+    "12-27-context-cli",
+    "12-27-context-memory"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

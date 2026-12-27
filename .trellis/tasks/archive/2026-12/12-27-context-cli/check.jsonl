@@ -1,0 +1,4 @@
+{"file":".trellis/spec/cli/backend/release-process.md","reason":"Context 命令、初始化与诊断"}
+{"file":".trellis/tasks/archive/2026-12/12-27-project-context/research/delivery.md","reason":"CLI 与宿主接入边界"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"跨层调用与来源检查"}
+{"file":".trellis/spec/cli/unit-test/conventions.md","reason":"回归场景与测试规范"}

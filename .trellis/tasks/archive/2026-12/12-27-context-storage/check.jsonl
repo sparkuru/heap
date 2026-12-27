@@ -1,0 +1,4 @@
+{"file":".trellis/spec/cli/backend/commands-migrate.md","reason":"统一上下文发现与私有历史"}
+{"file":".trellis/tasks/archive/2026-12/12-27-project-context/research/storage.md","reason":"存储与历史边界"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"跨层调用与来源检查"}
+{"file":".trellis/spec/cli/unit-test/conventions.md","reason":"回归场景与测试规范"}
