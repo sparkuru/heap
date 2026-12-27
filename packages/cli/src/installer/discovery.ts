@@ -1,7 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { findExecutable } from "./hosts.js";
-import { directory, load, stat } from "./storage.js";
+import { verifyLauncher } from "./launcher.js";
+import {
+  checkLink,
+  directory,
+  load,
+  runtimePrefix,
+  stat,
+  type State,
+} from "./storage.js";
 
 export interface Installation {
   kind:
@@ -15,6 +23,7 @@ export interface Installation {
   root: string | null;
   prefix: string | null;
   binDir: string | null;
+  launcher?: string;
   version: string | null;
   buildId: string | null;
 }
@@ -24,6 +33,44 @@ function metadata(file: string): string | null {
   if (!info?.isFile() || info.size > 65536) return null;
   const value = fs.readFileSync(file, "utf8").trim();
   return value && !/[\p{Cc}]/u.test(value) ? value : null;
+}
+
+function verifyEntry(state: State): void {
+  const entry = path.join(state.binDir, "heap");
+  const current = path.join(state.prefix, "current");
+  directory(state.binDir);
+  checkLink(current, "versions/" + state.versions[0].id);
+  if (state.launcher) verifyLauncher(state.launcher, state.prefix);
+  if (entry !== state.launcher) {
+    checkLink(entry, state.launcher ?? path.join(current, "bin/heap"));
+    fs.lstatSync(entry);
+  }
+}
+
+// Resolve a generated script from its receipt, never by parsing or running it.
+function launcherRuntime(home: string, executable: string): string | undefined {
+  if (path.basename(executable) !== "heap") return;
+  const prefix = runtimePrefix(home);
+  const receipt = path.join(prefix, ".heap-installer.json");
+  if (!stat(receipt)) return;
+  directory(prefix);
+  const state = load(receipt, home, prefix);
+  if (
+    !state?.launcher ||
+    (executable !== state.launcher &&
+      executable !== path.join(state.binDir, "heap"))
+  )
+    return;
+  verifyEntry(state);
+  const expected = path.join(
+    prefix,
+    "versions",
+    state.versions[0].id,
+    "bin/heap.js",
+  );
+  if (fs.realpathSync(path.join(prefix, "current/bin/heap")) !== expected)
+    throw new Error("Invalid Heap runtime entry");
+  return expected;
 }
 
 // Descriptive only. Installation changes must independently check ownership.
@@ -46,7 +93,8 @@ export function discoverInstallation(
   try {
     if (!stat(executable)) return result;
     result.kind = "broken";
-    const file = fs.realpathSync(executable);
+    const runtimeEntry = launcherRuntime(home, executable);
+    const file = fs.realpathSync(runtimeEntry ?? executable);
     result.kind = "foreign";
     if (!stat(file)?.isFile()) return result;
     const runtime = file.endsWith("/dist/cli/index.js");
@@ -80,17 +128,21 @@ export function discoverInstallation(
         directory(parent);
         const state = load(receipt, home, prefix);
         if (state?.versions[0].id !== path.basename(root)) return result;
-        directory(state.binDir);
+        verifyEntry(state);
         const current = path.join(prefix, "current");
         if (
           fs.readlinkSync(current) !== "versions/" + state.versions[0].id ||
-          fs.readlinkSync(path.join(state.binDir, "heap")) !==
-            path.join(current, "bin/heap") ||
           fs.realpathSync(path.join(current, "bin/heap")) !==
             path.join(root, "bin/heap.js")
         )
           return result;
-        return { ...result, kind: "managed", prefix, binDir: state.binDir };
+        return {
+          ...result,
+          kind: "managed",
+          prefix,
+          binDir: state.binDir,
+          ...(state.launcher ? { launcher: state.launcher } : {}),
+        };
       }
     }
     result.kind = parent.endsWith("/debug/dist") ? "development" : "standalone";

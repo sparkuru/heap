@@ -15,6 +15,7 @@ const sections: Section[] = [
       "Installation and diagnostics": {
         status: "Show project, user settings and runtime",
         doctor: "Check dependencies and suggest repairs",
+        "uninstall --global": "Remove the managed CLI and keep user data",
         debug: "Inspect local diagnostics and command records",
       },
       Hosts: {
@@ -93,6 +94,7 @@ for (const { scope, legacy, groups } of sections) {
       scopes.set(name, legacy ? scope + " (Legacy)" : scope);
   }
 }
+scopes.set("uninstall", "Project by default, User with --global");
 scopes.set("project", "Project (user registry of private projects)");
 scopes.set("mem", "User (current project by default, --global for all)");
 
@@ -105,7 +107,7 @@ export function isHelpFlag(arg: string): boolean {
 }
 
 function row(name: string, description: string, width: number): void {
-  const compact = width < 56;
+  const compact = width < 56 || name.length >= 17;
   const indent = " ".repeat(compact ? 6 : 21);
   const label = "    " + style(name, "cyan");
   if (compact) console.log(label);

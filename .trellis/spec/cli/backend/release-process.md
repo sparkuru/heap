@@ -55,6 +55,23 @@ and transfer its selected bindings. Never change the checkout's own current
 link during takeover.
 Only manage an installed prefix through its verified receipt.
 
+### User executable and command link
+
+For a fresh installation the only directory choice is the directory D
+containing a regular executable `D/heap`. Default D to `~/.local/bin`.
+When D differs, the user command is a direct link to the absolute
+`D/heap`. Never create a self-link. The runtime and receipt live under
+`~/.heap/runtime`. Do not acquire ownership of the rest of `~/.heap`.
+Keep existing managed installations on their recorded paths. Explicit
+`--prefix` and `--bin-dir` retain their separate legacy layout.
+
+Verify both entry points after moving the extracted archive. Compare
+installation identity, selected integrations and version across upgrades
+and rollbacks. Refuse changed launchers and redirected links. Check
+`heap uninstall --global` from a project with the media unavailable.
+It must act only on the verified running installation and leave project
+files and private data intact. A plain `heap uninstall` remains project-scoped.
+
 ### Stable runtime ownership
 
 Development builds publish through `debug/dist/current`. A managed installation

@@ -42,10 +42,12 @@ it("lists commands by scope and wraps narrow plain output", () => {
     expect(line.length).toBeLessThanOrEqual(40);
   const user = run("--help", "--user");
   expect(user).toContain("integration");
+  expect(user).toContain("uninstall --global");
   expect(user).toMatch(/\nLegacy\n[\s\S]*upgrade/);
   expect(user).not.toMatch(/\nProject\n|private-convert|migrate|\n {4}init\n/);
   const project = run("--help", "--project");
   expect(project).toContain("uninstall");
+  expect(project).not.toContain("--global");
   expect(project).toMatch(/\nLegacy\n[\s\S]*migrate[\s\S]*private-convert/);
   expect(project).not.toMatch(/\nUser\n|upgrade|\n {4}setup\n/);
 });
@@ -53,6 +55,9 @@ it("lists commands by scope and wraps narrow plain output", () => {
 it("distinguishes command flags and nested help from root filters", () => {
   expect(run("init", "--user", "dev", "--help")).toContain("Scope: Project");
   expect(run("help", "setup")).toContain("Scope: User");
+  expect(run("help", "uninstall")).toContain(
+    "Project by default, User with --global",
+  );
   expect(run("help", "project")).toBe(run("project", "--help"));
   expect(run("project", "-h")).toMatch(/register[\s\S]*Scope: Project/);
   expect(run("project", "attach", "--help")).toContain("project_id");

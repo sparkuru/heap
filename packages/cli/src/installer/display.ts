@@ -1,3 +1,4 @@
+import { emitKeypressEvents, type Key } from "node:readline";
 import type { detect } from "./hosts.js";
 
 const color =
@@ -245,4 +246,74 @@ export function showHookChecks(platforms: Host[]): void {
     "  " +
       wrap("Start a new session and check the host log for Heap events.", 2),
   );
+}
+
+// The archive runs without Inquirer. Own raw input only while this menu is open.
+export async function selectHosts(
+  ids: string[],
+  defaults: string[],
+  locked: string[],
+): Promise<string[]> {
+  const input = process.stdin;
+  const output = process.stdout;
+  const checked = new Set(defaults);
+  let cursor = 0;
+  function draw(): void {
+    output.cursorTo(0);
+    output.clearScreenDown();
+    output.write(
+      ids
+        .map((id, index) => {
+          const active = index === cursor;
+          const mark = checked.has(id) ? "x" : " ";
+          const line = `  ${active ? "❯" : " "} [${mark}] ${hostName(id)}${locked.includes(id) ? " (keep)" : ""}`;
+          return active ? command(line) : line;
+        })
+        .join("\n"),
+    );
+  }
+  console.log("  ↑↓ move   Space toggle   Enter accept");
+  emitKeypressEvents(input);
+  const raw = input.isRaw;
+  input.setRawMode(true);
+  input.resume();
+  try {
+    return await new Promise<string[]>((resolve, reject) => {
+      function stop(): void {
+        input.off("keypress", onKey);
+        input.off("end", cancel);
+      }
+      function cancel(): void {
+        stop();
+        reject(new Error("Cancelled"));
+      }
+      function onKey(_text: string, key: Key): void {
+        if (
+          key.name === "escape" ||
+          (key.ctrl && ["c", "d"].includes(key.name ?? ""))
+        )
+          return cancel();
+        if (key.name === "return" || key.name === "enter") {
+          stop();
+          resolve(ids.filter((id) => checked.has(id)));
+          return;
+        }
+        if (key.name === "up") cursor = (cursor + ids.length - 1) % ids.length;
+        else if (key.name === "down") cursor = (cursor + 1) % ids.length;
+        else if (key.name === "space" && !locked.includes(ids[cursor])) {
+          const id = ids[cursor];
+          if (!checked.delete(id)) checked.add(id);
+        } else return;
+        output.moveCursor(0, 1 - ids.length);
+        draw();
+      }
+      input.on("keypress", onKey);
+      input.once("end", cancel);
+      draw();
+    });
+  } finally {
+    input.pause();
+    input.setRawMode(raw);
+    console.log();
+  }
 }

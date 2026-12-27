@@ -16,6 +16,7 @@ import {
   outcome,
   heading,
   showActions,
+  selectHosts,
   showChanges,
   showPlatforms,
   showWarning,
@@ -23,12 +24,15 @@ import {
 import { discoverInstallation, type Installation } from "./discovery.js";
 import { developmentBindings } from "./takeover.js";
 import { apply, destination, intact, replacementFor } from "./install.js";
-import { stat, integrations } from "./storage.js";
+import { stat, integrations, runtimePrefix } from "./storage.js";
 
 const help = `Heap offline installer
 install.sh [--inspect|--upgrade|--repair|--rollback|--manage|--uninstall]
-  [--prefix PATH] [--bin-dir PATH] [--integrations auto|codex,claude,opencode|none]
+  [--dir PATH | --prefix PATH --bin-dir PATH] [--integrations auto|codex,claude,opencode|none]
   [--takeover-dev] [--yes] [--json]
+--dir installs PATH/heap and links ~/.local/bin/heap to it.
+Default: ~/.local/bin/heap, with runtime in ~/.heap/runtime.
+Use --prefix and/or --bin-dir for the legacy layout.
 Use --yes to confirm non-interactively. Default: CLI only.
 --takeover-dev transfers a verified development link and selected bindings.
 --manage replaces the integration selection specified by --integrations.
@@ -79,6 +83,7 @@ async function main(): Promise<void> {
       "takeover-dev": flag,
       json: flag,
       help: { ...flag, short: "h" },
+      dir: option,
       prefix: option,
       "bin-dir": option,
       integrations: option,
@@ -101,6 +106,22 @@ async function main(): Promise<void> {
   const home = process.env.HOME;
   if (!home || !path.isAbsolute(home) || path.resolve(home) !== home)
     throw new Error("Set HOME to an absolute directory");
+  const legacy = values.prefix !== undefined || values["bin-dir"] !== undefined;
+  if (legacy && values.dir !== undefined)
+    throw new Error("--dir cannot be combined with --prefix or --bin-dir");
+  const defaultBin = path.join(home, ".local/bin");
+  const runtime = runtimePrefix(home);
+  const legacyPrefix = path.join(home, ".local/opt/heap");
+  const hasReceipt = (dir: string): boolean =>
+    !!stat(path.join(dir, ".heap-installer.json"));
+  // Receipt presence routes the request only. destination validates ownership.
+  const defaultPrefix =
+    legacy ||
+    (values.dir === undefined &&
+      !hasReceipt(runtime) &&
+      hasReceipt(legacyPrefix))
+      ? legacyPrefix
+      : runtime;
   const platforms = detect(home);
   const python = findExecutable("python3");
   const git = findExecutable("git");
@@ -122,7 +143,25 @@ async function main(): Promise<void> {
     buildId: fs.readFileSync(path.join(payload, "BUILD_ID"), "utf8").trim(),
   };
   report.incoming = incoming;
-  if (!json) console.log(command("Heap offline installer"), incoming.version);
+  if (!json) {
+    console.log(
+      command(
+        action === "uninstall"
+          ? "Heap global uninstall"
+          : "Heap offline installer",
+      ),
+      incoming.version,
+    );
+    if (action !== "uninstall")
+      console.log(
+        "  Node:",
+        process.versions.node,
+        " Python:",
+        version ?? "missing",
+        " Git:",
+        git ? "found" : "missing",
+      );
+  }
   const shortPath = (value: string): string =>
     displayValue(displayPath(value, home));
   function linkTarget(file: string | null): string | null {
@@ -141,7 +180,8 @@ async function main(): Promise<void> {
     target: string | null,
   ): void => {
     console.log("  " + label, shortPath(file));
-    if (target !== null) console.log("    →", shortPath(target));
+    if (target !== null && target !== file)
+      console.log("    →", shortPath(target));
   };
   const onPath = discoverInstallation(home);
   report.pathInstallation = onPath;
@@ -159,36 +199,39 @@ async function main(): Promise<void> {
         "  Configure integrations with " + command("heap setup") + ".",
       );
   };
-  showSource("Heap on PATH", onPath);
-  const defaultBin = path.join(home, ".local/bin");
+  if (action !== "uninstall") showSource("Heap on PATH", onPath);
   const initial = discoverInstallation(
     home,
     path.join(absolute(values["bin-dir"] ?? defaultBin, home), "heap"),
   );
-  if (initial.executable !== onPath.executable)
+  if (action !== "uninstall" && initial.executable !== onPath.executable)
     showSource("Existing entry", initial);
-  if (!pythonOk) warnings.push("Python 3.9+ required");
-  if (!git) warnings.push("Git missing from PATH");
+  if (action !== "uninstall") {
+    if (!pythonOk) warnings.push("Python 3.9+ required");
+    if (!git) warnings.push("Git missing from PATH");
+  }
   const interactive = !json && !values.yes && action !== "inspect";
   // Node's dumb-terminal raw mode passes DEL through as a path character.
   // Leave erase and echo to the terminal driver in canonical mode instead.
   const tty = process.stdin.isTTY && process.stdout.isTTY;
   const terminal = !!tty && process.env.TERM !== "dumb";
-  const reader = interactive
-    ? createInterface({
-        input: process.stdin,
-        output: process.stdout,
-        terminal,
-      })
-    : undefined;
   let interrupted = false;
-  reader?.on("SIGINT", () => {
-    interrupted = true;
-    console.log();
-    reader.close();
-  });
+  function openReader(): ReturnType<typeof createInterface> {
+    const input = createInterface({
+      input: process.stdin,
+      output: process.stdout,
+      terminal,
+    });
+    input.on("SIGINT", () => {
+      interrupted = true;
+      console.log();
+      input.close();
+    });
+    return input;
+  }
   // Keep one iterator for answers arriving together (paste or pipe).
-  const lines = reader?.[Symbol.asyncIterator]();
+  let reader = interactive ? openReader() : undefined;
+  let lines = reader?.[Symbol.asyncIterator]();
   async function ask(
     label: string,
     fallback: string,
@@ -218,40 +261,62 @@ async function main(): Promise<void> {
     return answer.value.trim() || fallback;
   }
   try {
-    if (!selected.length && interactive && !takeover) {
+    if (
+      !selected.length &&
+      interactive &&
+      !takeover &&
+      values.dir === undefined &&
+      (legacy || hasReceipt(defaultPrefix))
+    ) {
       showActions(actions);
       const choice = await ask("Choose", "install");
       action = actions[Number(choice) - 1] ?? choice;
       if (!actions.includes(action)) throw new Error("Unknown action");
     }
-    if (
-      interactive &&
-      (values.prefix === undefined || values["bin-dir"] === undefined)
-    )
-      heading("Directories");
     const prefix = absolute(
       values.prefix ??
-        (await ask("Program directory", path.join(home, ".local/opt/heap"))),
+        (interactive && legacy
+          ? await ask("Program directory", legacyPrefix)
+          : defaultPrefix),
       home,
     );
-    const rawBin =
-      values["bin-dir"] ??
-      (interactive
-        ? await ask("Executable directory", path.join(home, ".local/bin"))
-        : undefined);
-    let bin = rawBin === undefined ? undefined : absolute(rawBin, home);
+    const modern = prefix === runtime;
+    if (modern && legacy && !hasReceipt(prefix))
+      throw new Error("Use --dir to install with the managed ~/.heap/runtime");
+    let installDir =
+      values.dir === undefined ? undefined : absolute(values.dir, home);
+    let bin =
+      values["bin-dir"] === undefined
+        ? undefined
+        : absolute(values["bin-dir"], home);
+    if (
+      interactive &&
+      action === "install" &&
+      modern &&
+      !hasReceipt(prefix) &&
+      !installDir
+    ) {
+      heading("Installation");
+      console.log("  Command: ~/.local/bin/heap");
+      console.log("  Runtime: ~/.heap/runtime");
+      installDir = absolute(await ask("Install directory", defaultBin), home);
+    }
+    if (interactive && legacy && !modern && !bin)
+      bin = absolute(await ask("Executable directory", defaultBin), home);
     Object.assign(report, {
       action,
       prefix,
-      binDir: bin ?? path.join(home, ".local/bin"),
+      binDir: bin ?? defaultBin,
       platforms,
     });
-    let loc = destination(payload, home, prefix, bin, action);
+    let loc = destination(payload, home, prefix, bin, action, installDir);
 
     while (true) {
       const source = discoverInstallation(home, loc.entry);
       Object.assign(report, {
         binDir: loc.binDir,
+        executable: loc.entry,
+        launcher: loc.launcher,
         installation: source,
         linkTarget: linkTarget(loc.entry),
         plannedTarget: loc.target,
@@ -274,9 +339,13 @@ async function main(): Promise<void> {
         break;
       }
       if (!loc.conflict) break;
-      const advice = loc.old
-        ? "Keep the conflicting path. Restore the original managed links before --repair, or choose a new --prefix and --bin-dir."
-        : "Keep the existing entry or choose another --bin-dir.";
+      const advice = modern
+        ? loc.old
+          ? "Restore the original managed files before retrying."
+          : "Keep existing files. For a parallel install use --prefix and --bin-dir."
+        : loc.old
+          ? "Keep the conflicting path. Restore the original managed links before --repair, or choose a new --prefix and --bin-dir."
+          : "Keep the existing entry or choose another --bin-dir.";
       const conflictSteps = [advice];
       if (canSetup(source))
         conflictSteps.push(
@@ -286,12 +355,17 @@ async function main(): Promise<void> {
       if (!json) {
         heading(
           loc.old
-            ? "Managed link conflict"
-            : "Command already exists · " + source.kind,
+            ? "Managed installation conflict"
+            : source.kind === "missing"
+              ? "Installation path conflict"
+              : "Command already exists · " + source.kind,
         );
         if (loc.old)
-          console.log("  The links differ from the installation receipt.");
-        showEntry("Existing:", loc.entry, linkTarget(loc.entry));
+          console.log("  The files differ from the installation receipt.");
+        if (loc.old || source.kind === "missing")
+          console.log("  " + displayValue(loc.conflict));
+        if (source.kind !== "missing")
+          showEntry("Existing:", loc.entry, linkTarget(loc.entry));
         if (action === "install") showEntry("Proposed:", loc.entry, loc.target);
         if (canSetup(source))
           console.log(
@@ -303,15 +377,21 @@ async function main(): Promise<void> {
         else console.log("  " + advice);
         break;
       }
-      if (!interactive || action !== "install")
+      if (
+        !interactive ||
+        action !== "install" ||
+        (modern && source.kind === "missing")
+      )
         throw new Error(json ? loc.conflict + ". " + advice : advice);
-      const candidate = replacementFor(loc);
-      if (loc.old) {
+      const candidate = modern ? undefined : replacementFor(loc);
+      if (modern) console.log("  " + advice);
+      else if (loc.old) {
         console.log("  For a parallel install, choose a new");
         console.log("  program and executable directory.");
       }
       console.log("  Press Enter to keep the existing command.");
-      if (!loc.old) console.log("  Type change to install alongside it.");
+      if (!loc.old && !modern)
+        console.log("  Type change to install alongside it.");
       if (candidate) {
         console.log("  Type replace to back up and switch the link.");
         console.log("  Backup:", shortPath(candidate.backup));
@@ -325,14 +405,18 @@ async function main(): Promise<void> {
         loc.replacement = candidate;
         break;
       }
-      if (!["change", "change directory"].includes(choice) || loc.old)
+      if (!["change", "change directory"].includes(choice) || loc.old || modern)
         throw new Error("No changes made. " + advice);
       bin = absolute(
         await ask("Executable directory", path.join(home, ".local/heap-bin")),
         home,
       );
-      loc = destination(payload, home, prefix, bin, action);
+      loc = destination(payload, home, prefix, bin, action, installDir);
     }
+    if (!loc.old && !["install", "inspect"].includes(action))
+      throw new Error("No managed Heap installation");
+    if (action === "rollback" && !loc.old?.versions[1])
+      throw new Error("No previous version");
     const managed = Object.keys(loc.old?.managed ?? {});
     const prior = loc.old?.versions[0];
     const installedRoot = prior && path.join(loc.versions, prior.id);
@@ -351,7 +435,8 @@ async function main(): Promise<void> {
         !!trusted,
       );
     };
-    if (action === "inspect" || interactive) checkHosts(loc.old);
+    if (action === "inspect" || (interactive && action !== "uninstall"))
+      checkHosts(loc.old);
     let previousBuild = prior?.buildId;
     if (
       prior &&
@@ -367,15 +452,16 @@ async function main(): Promise<void> {
       ? { version: prior.version, buildId: previousBuild ?? null }
       : null;
     if (!json) {
-      showPlatforms(platforms);
-      heading("Installation");
+      if (action !== "uninstall") showPlatforms(platforms);
+      if (action === "inspect" || prior) heading("Installation");
       if (prior)
         console.log(
           "  Installed:",
           prior.version,
           previousBuild ?? "unknown build",
         );
-      else console.log("  No managed installation at this prefix");
+      else if (action === "inspect")
+        console.log("  No managed installation at this prefix");
     }
     if (
       action !== "uninstall" &&
@@ -387,6 +473,7 @@ async function main(): Promise<void> {
       loc.old &&
       (!stat(loc.current) ||
         !stat(loc.entry) ||
+        (loc.launcher && !stat(loc.launcher)) ||
         !stat(path.join(loc.versions, loc.old.versions[0].id, "bin/heap")))
     )
       warnings.push("Missing link. Use --repair.");
@@ -401,12 +488,14 @@ async function main(): Promise<void> {
             ? previousBuild
             : null) ??
           null,
-        next_steps: [
-          ...(!pythonOk ? ["Install Python 3.9+"] : []),
-          ...(!git ? ["Install Git and put it on PATH"] : []),
-          ...(action === "uninstall"
-            ? ["Keep ~/.heap for private knowledge."]
+        next_steps:
+          action === "uninstall"
+            ? state
+              ? ["Confirm removal with --yes or run interactively."]
+              : ["User data in ~/.heap and project files were preserved."]
             : [
+                ...(!pythonOk ? ["Install Python 3.9+"] : []),
+                ...(!git ? ["Install Git and put it on PATH"] : []),
                 ...(!(process.env.PATH ?? "").split(":").includes(loc.binDir)
                   ? ["Add " + loc.binDir + " to PATH"]
                   : []),
@@ -421,8 +510,7 @@ async function main(): Promise<void> {
                         : []),
                     ]
                   : ["Run install.sh and confirm the selected changes."]),
-              ]),
-        ],
+              ],
         installed: !!state,
         version: state?.versions[0].version ?? null,
         current: state?.versions[0].id ?? null,
@@ -434,34 +522,28 @@ async function main(): Promise<void> {
     summarize(loc.old);
     if (inspectionAdvice) report.next_steps = inspectionAdvice;
     const showPaths = (): void => {
-      console.log("  Program:   ", shortPath(prefix));
+      if (loc.launcher) {
+        console.log("  Runtime:", shortPath(prefix));
+        console.log("  Executable:", shortPath(loc.launcher));
+        if (loc.entry === loc.launcher) return;
+      } else console.log("  Program:   ", shortPath(prefix));
       showEntry(
-        "Executable:",
+        loc.launcher ? "Command:" : "Executable:",
         loc.entry,
-        action === "inspect" || action === "uninstall"
+        (action === "inspect" && !!loc.old) || action === "uninstall"
           ? linkTarget(loc.entry)
           : loc.target,
       );
     };
     if (action === "inspect") {
       if (!json) {
-        heading("Installation");
         showPaths();
         console.log("  Package build:", incoming.buildId);
-        console.log(
-          "  Node:",
-          process.versions.node,
-          " Python:",
-          version ?? "missing",
-          " Git:",
-          git ? "found" : "missing",
-        );
         console.log("  Managed:", managed.join(", ") || "none");
         console.log("  Use --inspect --json for details.");
       }
       return;
     }
-    if (json && !values.yes) throw new Error("Use --yes to confirm changes");
     if (action === "uninstall" && values.integrations !== undefined)
       throw new Error("Uninstall removes all managed integrations");
     const chooseIntegrations = async (): Promise<string[]> => {
@@ -477,15 +559,22 @@ async function main(): Promise<void> {
           )
           .map((p) => p.id);
         heading("Integrations");
-        console.log("  Separate hosts with commas:");
-        console.log("  " + integrations.join(", "));
+        const defaults =
+          !modern && !takeover && !loc.old ? recommended : managed;
+        if (terminal) {
+          reader?.close();
+          const chosen = await selectHosts(
+            integrations,
+            defaults,
+            action === "manage" ? [] : managed,
+          );
+          reader = openReader();
+          lines = reader[Symbol.asyncIterator]();
+          return chosen;
+        }
+        console.log("  Separate hosts with commas:", integrations.join(", "));
         console.log("  Or enter auto, none or keep.");
-        raw = await ask(
-          "Hosts",
-          !takeover && !loc.old && recommended.length
-            ? recommended.join(",")
-            : "keep",
-        );
+        raw = await ask("Hosts", defaults.join(",") || "keep");
         if (raw === "keep") return managed;
       }
       if (raw === undefined) return managed;
@@ -526,6 +615,7 @@ async function main(): Promise<void> {
           " and replace the link",
       );
     report.changes = changes;
+    if (json && !values.yes) throw new Error("Use --yes to confirm changes");
     // setup confirmed a specific delta before spawning this process. Bind
     // it to loc.old, which apply checks again under the installer lock.
     const reviewed = process.env.HEAP_SETUP_REVIEWED_CHANGES;
@@ -547,7 +637,15 @@ async function main(): Promise<void> {
             ? prior
             : incoming;
       heading("Review: " + action);
-      showPaths();
+      if (action === "uninstall") {
+        console.log("  Remove managed versions, receipt and command files");
+        showPaths();
+        console.log(
+          "  Keep user data in ~/.heap, project files and unrelated host settings.",
+        );
+      } else showPaths();
+      if (["upgrade", "repair", "rollback"].includes(action))
+        console.log("  Keep command paths and user data in ~/.heap.");
       if (action !== "uninstall" && target)
         console.log(
           "  Target:    ",
@@ -572,11 +670,12 @@ async function main(): Promise<void> {
     const state = apply(loc, action, desired, warnings);
     summarize(state);
     report.platforms = detect(home);
+    const firstOnPath = state && findExecutable("heap");
     if (
       state &&
-      onPath.executable &&
-      onPath.executable !== loc.entry &&
-      findExecutable("heap") !== loc.entry
+      firstOnPath &&
+      firstOnPath !== loc.entry &&
+      firstOnPath !== state.launcher
     )
       warnings.push(
         "Another heap is first on PATH. Use " +

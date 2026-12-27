@@ -16,6 +16,7 @@ export interface State {
   home: string;
   prefix: string;
   binDir: string;
+  launcher?: string;
   versions: Version[];
   managed: Managed;
 }
@@ -91,6 +92,25 @@ export function contains(parent: string, child: string): boolean {
   return parent === child || child.startsWith(parent + "/");
 }
 
+export function runtimePrefix(home: string): string {
+  return path.join(home, ".heap/runtime");
+}
+
+export function launcherPath(home: string, dir: string): string {
+  directory(dir);
+  const file = path.join(dir, "heap");
+  const entry = path.join(home, ".local/bin/heap");
+  if (
+    path.resolve(dir) !== dir ||
+    contains(dir, home) ||
+    contains(path.join(home, ".heap"), dir) ||
+    contains(path.join(home, ".heap-installer-hosts.lock"), dir) ||
+    (file !== entry && (contains(file, entry) || contains(entry, file)))
+  )
+    throw new Error("Unsafe launcher directory: " + dir);
+  return file;
+}
+
 export function load(
   file: string,
   home: string,
@@ -115,6 +135,13 @@ export function load(
     data.prefix !== prefix ||
     typeof data.binDir !== "string" ||
     path.resolve(data.binDir) !== data.binDir ||
+    (prefix === runtimePrefix(home)
+      ? data.binDir !== path.join(home, ".local/bin") ||
+        typeof data.launcher !== "string" ||
+        data.launcher !== launcherPath(home, path.dirname(data.launcher))
+      : data.launcher !== undefined ||
+        contains(path.join(home, ".heap"), prefix)) ||
+    contains(path.join(home, ".heap"), data.binDir) ||
     !Array.isArray(data.versions) ||
     !data.versions.length ||
     !data.versions.every(
@@ -172,7 +199,13 @@ export function digest(root: string): string {
 
 export function checkLink(file: string, expected?: string): void {
   const info = stat(file);
-  if (info && (!info.isSymbolicLink() || fs.readlinkSync(file) !== expected))
+  if (
+    info &&
+    (!info.isSymbolicLink() ||
+      info.nlink !== 1 ||
+      info.uid !== process.geteuid?.() ||
+      fs.readlinkSync(file) !== expected)
+  )
     throw new Error("Refusing to replace foreign path: " + file);
 }
 

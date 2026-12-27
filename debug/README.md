@@ -12,7 +12,17 @@ sha256sum -c heap-0.6.17-linux-x64.tar.gz.sha256 &&
   ./install.sh
 ```
 
-请在空目录解压。也可以在解压出的 `heap/` 目录启动 Agent，告诉它
+请在空目录解压。首次安装默认在 `~/.local/bin/heap` 创建可执行文件。要换目录，在解压后的 `heap/` 中交互选择，或直接执行以下命令。
+
+```sh
+./install.sh --dir "$HOME/cargo/bin" --yes
+```
+
+这样会创建 `~/cargo/bin/heap`，并让 `~/.local/bin/heap` 直接链接到它。运行时与安装记录放在 `~/.heap/runtime/`。验证 `heap --version` 和 `heap doctor` 后即可移走解压目录。
+
+使用 `heap uninstall --global` 卸载当前受管程序及其集成，保留项目、私有知识和历史。单独执行 `heap uninstall` 仅作用于当前项目。
+
+也可以在解压出的 `heap/` 目录启动 Agent，告诉它
 “按 AGENTS.md 检查环境并协助安装 Heap，只配置 Codex”。
 先核对来源，用户本人决定宿主授权。详情见[安装说明](installer/README.md)和
 [Agent 指南](installer/AGENTS.md)。开发者已使用本文的 current 链接时，请保留它，
@@ -30,7 +40,7 @@ sha256sum -c heap-0.6.17-linux-x64.tar.gz.sha256 &&
 如果保留开发构建并另装一份，请同时指定独立的 `--prefix` 和 `--bin-dir`，
 用新入口的绝对路径核验。仅修改程序目录仍可能与现有命令冲突。
 
-本机已配置 `~/.local/bin/heap → 本仓库/debug/dist/current/bin/heap`，在任意目录都可运行 `heap`。在仓库根目录执行以下命令，设置反馈目录并检查当前版本。若之前手动将旧包放在 PATH 最前面，请新开终端。
+以下命令适用于已配置 `~/.local/bin/heap → 本仓库/debug/dist/current/bin/heap` 的开发者。在仓库根目录执行以下命令，设置反馈目录并检查当前版本。若之前手动将旧包放在 PATH 最前面，请新开终端。
 
 ```sh
 export HEAP_REPO="$PWD"

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { preflightFileAtomic, writeFileAtomic } from "../utils/atomic-write.js";
+import { publishLauncher, verifyLauncher } from "./launcher.js";
 import { discoverInstallation } from "./discovery.js";
 import { developmentBindings, script, type Bindings } from "./takeover.js";
 import { configure, run } from "./hosts.js";
@@ -11,6 +12,8 @@ import {
   digest,
   directory,
   writable,
+  launcherPath,
+  runtimePrefix,
   load,
   setLink,
   stat,
@@ -40,7 +43,25 @@ interface Location {
   versions: string;
   entry: string;
   target: string;
+  launcher?: string;
   createdPrefix: boolean;
+}
+
+function checkEntries(loc: Location, action: string): void {
+  const { old, current, prefix, entry, launcher, target } = loc;
+  checkLink(current, old && "versions/" + old.versions[0].id);
+  if (launcher && old && (action !== "repair" || stat(launcher)))
+    verifyLauncher(launcher, prefix);
+  if (launcher && launcher !== entry && !old) checkLink(launcher);
+  if (launcher !== entry || !old)
+    checkLink(entry, loc.replacement?.link ?? (old && target));
+  if (
+    old &&
+    launcher &&
+    action !== "repair" &&
+    (!stat(current) || !stat(entry))
+  )
+    throw new Error("Missing Heap link. Use --repair from the archive.");
 }
 
 export function destination(
@@ -49,40 +70,51 @@ export function destination(
   prefix: string,
   bin: string | undefined,
   action: string,
+  installDir?: string,
 ): Location {
   directory(home);
   directory(prefix);
   const receipt = path.join(prefix, ".heap-installer.json");
   const old = load(receipt, home, prefix);
-  const binDir = bin ?? old?.binDir ?? path.join(home, ".local/bin");
+  const defaultBin = path.join(home, ".local/bin");
+  const binDir = bin ?? old?.binDir ?? defaultBin;
   directory(binDir);
+  const userLayout = prefix === runtimePrefix(home);
+  if (
+    (userLayout && binDir !== defaultBin) ||
+    (!userLayout && installDir !== undefined)
+  )
+    throw new Error("Incompatible Heap installation directories");
   if (old && old.binDir !== binDir)
     throw new Error("Installed bin directory is " + old.binDir);
+  const launcher = userLayout
+    ? launcherPath(
+        home,
+        installDir ?? (old?.launcher ? path.dirname(old.launcher) : defaultBin),
+      )
+    : undefined;
+  if (old && launcher !== old.launcher)
+    throw new Error(
+      "Uninstall Heap before changing the installation directory.",
+    );
   const current = path.join(prefix, "current");
   const versions = path.join(prefix, "versions");
   const entry = path.join(binDir, "heap");
-  const target = path.join(current, "bin/heap");
+  const target = launcher ?? path.join(current, "bin/heap");
   const self =
-    action === "manage" &&
+    (action === "manage" || action === "uninstall") &&
     old &&
     payload === path.join(versions, old.versions[0].id);
-  if (self) {
-    directory(payload);
+  const dirs = [prefix, binDir];
+  if (launcher) dirs.push(path.dirname(launcher));
+  for (const dir of dirs) {
     if (
-      fs.readlinkSync(current) !== "versions/" + old.versions[0].id ||
-      fs.readlinkSync(entry) !== target ||
-      !intact(payload, old.versions[0])
-    )
-      throw new Error(
-        "Invalid active Heap installation. Use --repair from the archive.",
-      );
-  }
-  for (const dir of [prefix, binDir]) {
-    if (
+      path.resolve(dir) !== dir ||
       contains(dir, home) ||
       (contains(dir, payload) && !(self && dir === prefix)) ||
       contains(path.dirname(payload), dir) ||
-      contains(path.join(home, ".heap"), dir)
+      (contains(path.join(home, ".heap"), dir) &&
+        !(userLayout && dir === prefix))
     )
       throw new Error("Unsafe installation path: " + dir);
   }
@@ -91,16 +123,7 @@ export function destination(
   directory(versions);
   if (!old && stat(prefix) && fs.readdirSync(prefix).length)
     throw new Error("Unmanaged nonempty prefix: " + prefix);
-  let conflict: string | undefined;
-  try {
-    checkLink(current, old && "versions/" + old.versions[0].id);
-    checkLink(entry, old && target);
-  } catch (error) {
-    if (!(error instanceof Error)) throw error;
-    conflict = error.message;
-  }
-  return {
-    conflict,
+  const loc: Location = {
     createdPrefix: old?.createdPrefix ?? !stat(prefix),
     payload,
     home,
@@ -112,7 +135,34 @@ export function destination(
     versions,
     entry,
     target,
+    launcher,
   };
+  if (self) {
+    verifySelf(loc);
+    checkEntries(loc, action);
+    return loc;
+  }
+  try {
+    checkEntries(loc, action);
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    loc.conflict = error.message;
+  }
+  return loc;
+}
+
+function verifySelf(loc: Location): void {
+  const { old, payload, current, entry } = loc;
+  directory(payload);
+  if (
+    !old ||
+    fs.readlinkSync(current) !== "versions/" + old.versions[0].id ||
+    !stat(entry) ||
+    !intact(payload, old.versions[0])
+  )
+    throw new Error(
+      "Invalid active Heap installation. Use --repair from the archive.",
+    );
 }
 
 // Accept exactly the link chain published by debug/pack.mjs. Read checkout
@@ -136,6 +186,7 @@ function developmentSource(
     link !== path.join(current, "bin/heap") ||
     contains(checkout, loc.prefix) ||
     contains(checkout, loc.entry) ||
+    (loc.launcher && contains(checkout, loc.launcher)) ||
     !/^[a-f0-9]{12,64}$/.test(build) ||
     !version.startsWith(build + "-") ||
     !/^[a-zA-Z0-9]{6}$/.test(version.slice(build.length + 1)) ||
@@ -183,6 +234,8 @@ export function replacementFor(
       info.nlink !== 1
     )
       return;
+    if (loc.launcher && loc.launcher !== loc.entry && stat(loc.launcher))
+      return;
     const link = fs.readlinkSync(loc.entry);
     const source = discoverInstallation(loc.home, loc.entry);
     const root = source.root;
@@ -191,6 +244,7 @@ export function replacementFor(
       source.kind !== (takeover ? "development" : "standalone") ||
       !source.buildId ||
       contains(root, loc.entry) ||
+      (loc.launcher && contains(root, loc.launcher)) ||
       contains(root, loc.prefix) ||
       (!takeover &&
         !["bin/heap", "bin/heap.js"].some(
@@ -263,6 +317,7 @@ function change(
     versions,
     entry,
     target,
+    launcher,
   } = loc;
 
   const uninstall = action === "uninstall";
@@ -317,6 +372,10 @@ function change(
         : undefined;
     if (!uninstall) fs.mkdirSync(binDir, { recursive: true, mode: 0o755 });
     directory(binDir);
+    if (launcher && !stat(launcher)) {
+      fs.mkdirSync(path.dirname(launcher), { recursive: true, mode: 0o755 });
+      directory(path.dirname(launcher));
+    }
     const replacement = loc.replacement;
     function verifyReplacement(): void {
       if (
@@ -327,7 +386,7 @@ function change(
       )
         throw new Error("Heap link or package changed. Inspect again.");
     }
-    checkLink(current, prior && "versions/" + prior.id);
+    checkEntries(loc, action);
     if (replacement?.development) {
       verifyReplacement();
       if (
@@ -345,6 +404,8 @@ function change(
       undo,
       warnings,
     );
+    checkEntries(loc, action);
+    verifyReceipt(loc);
     const publish = (
       file: string,
       expected: string | undefined,
@@ -371,11 +432,21 @@ function change(
           ".",
       );
     }
-    publish(
-      entry,
-      replacement?.link ?? (old && target),
-      uninstall ? undefined : target,
-    );
+    if (launcher)
+      publishLauncher(
+        launcher,
+        prefix,
+        !!old && (action !== "repair" || !!stat(launcher)),
+        uninstall,
+        undo,
+        launcher === entry ? replacement?.link : undefined,
+      );
+    if (launcher !== entry)
+      publish(
+        entry,
+        replacement?.link ?? (old && target),
+        uninstall ? undefined : target,
+      );
     if (!uninstall) {
       const state: State = {
         format: 1,
@@ -383,6 +454,7 @@ function change(
         home,
         prefix,
         binDir,
+        launcher,
         versions: history,
         managed,
       };
@@ -413,6 +485,16 @@ function change(
     fs.rmdirSync(versions);
 }
 
+function verifyReceipt(loc: Location): void {
+  directory(loc.prefix);
+  directory(loc.versions);
+  directory(loc.binDir);
+  if (loc.launcher) directory(path.dirname(loc.launcher));
+  const latest = load(loc.receipt, loc.home, loc.prefix);
+  if (JSON.stringify(latest) !== JSON.stringify(loc.old))
+    throw new Error("Installation changed. Inspect again.");
+}
+
 export function apply(
   loc: Location,
   action: string,
@@ -423,7 +505,9 @@ export function apply(
     throw new Error(loc.conflict);
   if (!loc.old && action !== "install")
     throw new Error("No managed Heap installation");
+  verifyReceipt(loc);
   writable(loc.prefix);
+  if (loc.launcher) writable(path.dirname(loc.launcher));
   writable(loc.binDir);
   writable(loc.versions);
   fs.mkdirSync(loc.prefix, { recursive: true, mode: 0o700 });
@@ -431,8 +515,13 @@ export function apply(
   const lock = path.join(loc.prefix, ".heap-installer.lock");
   fs.mkdirSync(lock, { mode: 0o700 });
   try {
-    const latest = load(loc.receipt, loc.home, loc.prefix);
-    if (JSON.stringify(latest) !== JSON.stringify(loc.old))
+    verifyReceipt(loc);
+    checkEntries(loc, action);
+    if (contains(loc.prefix, loc.payload)) verifySelf(loc);
+    if (
+      !loc.old &&
+      fs.readdirSync(loc.prefix).some((name) => name !== path.basename(lock))
+    )
       throw new Error("Installation changed. Inspect again.");
     if (
       loc.old &&

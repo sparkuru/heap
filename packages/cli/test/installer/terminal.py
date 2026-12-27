@@ -28,9 +28,7 @@ def until(marker):
 
 
 try:
-    until(b"Choose [install]: ")
-    os.write(master, b"1\r")
-    until(b"Program directory")
+    until(b"Install directory")
     os.write(master, b"~/badx\x7f")
     until(b"~/bad")
     if os.environ.get("CANCEL"):
@@ -41,8 +39,12 @@ try:
         if os.environ["TERM"] != "dumb":
             os.write(master, b"\x1b[D\x1b[Dc\x1b[C\x1b[3~")
         os.write(master, b"a" * 80 + b"x\x7f\r")
-        until(b"Executable directory")
-        os.write(master, b"~/bin\rnone\r")
+        if os.environ["TERM"] == "dumb":
+            until(b"Hosts [keep]")
+            os.write(master, b"none\r")
+        else:
+            until(b"[ ] OpenCode")
+            os.write(master, b"\x1b[B \r")
         until(b"Confirm changes?")
         os.write(master, b"\r")
         until(b"Add to PATH:")

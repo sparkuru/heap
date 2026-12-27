@@ -16,29 +16,27 @@ Open a terminal in the extracted `heap/` directory and run the installer.
 ./install.sh
 ```
 
-Choose program and executable directories outside the extracted package.
-Review the suggested list of detected hosts and enter `none` for CLI only.
-Review the selected hosts, then confirm the changes.
-To have an agent assist, open it in this
-directory and ask it to follow AGENTS.md. For example, “Install Heap in
-~/apps/heap with Codex only. Verify the result.”
+Choose a directory for the `heap` executable outside the extracted package.
+Select any agent integrations you want and review the changes before confirming.
+You can also ask an agent to follow AGENTS.md in this directory.
 
-The default executable is `~/.local/bin/heap`. The program lives under
-`~/.local/opt/heap`. Keep the executable directory on PATH. For the current
-terminal you can run `export PATH="$HOME/.local/bin:$PATH"`.
+The default installs an executable at `~/.local/bin/heap`. To put it in
+`~/cargo/bin` instead, run this command from the extracted directory.
 
-If Heap already exists, check its location and build ID. The program
-directory holds the versioned files. The command directory holds the
-`heap` link, so changing only the program directory cannot resolve a link
-collision. Keep a working development link or choose a different command
-directory for a parallel installation. Use the new executable's absolute
-path until you have checked which copy your shell selects.
+```sh
+./install.sh --dir "$HOME/cargo/bin" --yes
+```
 
-When the command path is occupied, press Enter to keep the existing
-entry or type `change` to choose a different command directory. Replacement
-is offered only for eligible standalone links. Review the original target
-and backup path before confirming. Development and managed links are
-protected. Unattended installation never replaces an unrelated entry.
+This creates `~/cargo/bin/heap` and links `~/.local/bin/heap` directly to it.
+Keep `~/.local/bin` on PATH. For the current terminal you can run
+`export PATH="$HOME/.local/bin:$PATH"`. Both entry points use the versioned
+runtime and installation record in `~/.heap/runtime/`. Keep that directory
+in place. After verification you can delete the downloaded archive and the
+extracted package.
+
+If an entry already exists, check its location and build ID before proceeding.
+Heap protects unrelated files and changed links. For a parallel installation
+use separate `--prefix` and `--bin-dir` paths as described below.
 
 ## Switch from a development build
 
@@ -58,7 +56,7 @@ pinned to one build stops the transfer. Review older bindings with the
 development CLI and explicitly update them to its stable path first.
 Choose a separate command directory for a parallel CLI-only installation.
 
-The installed CLI and hooks follow `<prefix>/current` through
+The installed CLI and hooks follow the active runtime through
 upgrades and rollbacks. The installer leaves the checkout's `current` alone.
 Check host approvals again after switching. If installation fails, check
 any recovery warnings before retrying. To return to development after a
@@ -73,7 +71,7 @@ Pick one installation command. The inspection command makes no changes.
 ```sh
 ./install.sh --inspect --json
 ./install.sh --yes
-./install.sh --yes --prefix "$HOME/apps/heap" --bin-dir "$HOME/bin"
+./install.sh --dir "$HOME/cargo/bin" --integrations codex --yes
 ./install.sh --yes --integrations codex,opencode --json
 ./install.sh --yes --integrations auto
 ```
@@ -139,12 +137,19 @@ confirming. The CLI and user integrations remain installed.
 
 ## Maintain an installation
 
-Keep the installer for maintenance. Reuse the same `--prefix` and `--bin-dir`
-if you customized them. Run `./install.sh --help` for options. For upgrades,
-start from the new trusted package. Use `--upgrade` to switch builds,
-`--repair` to repair an installation or `--rollback` to return to the previous
-version. Recheck the executable and selected integrations after a switch.
-Use `./uninstall.sh` to uninstall. Keep private project knowledge and backups.
+For upgrades, extract the new trusted package and run `./install.sh --upgrade`.
+The installer reuses your recorded executable directory. Run
+`./install.sh --help` for options. Use `--repair` to restore a missing
+launcher or `--rollback` to return to the previous version. Recheck the
+executable and selected integrations after a switch. To change the executable
+directory, uninstall Heap and install it again with the new `--dir`.
+
+To remove the installed CLI from any directory, run `heap uninstall --global`.
+Review the paths and integrations before confirming. For unattended removal,
+use `heap uninstall --global --yes`. This removes the managed launcher,
+command link if present, owned runtime versions and managed integrations.
+It preserves your projects, registry, private history and backups. You can
+also run `./uninstall.sh` from a trusted package.
 
 Use `--manage` to replace the list of managed hosts. This example keeps
 only Codex.
@@ -153,7 +158,16 @@ only Codex.
 ./install.sh --manage --integrations codex --yes
 ```
 
-If another installation owns the executable, choose a separate directory
-with `--bin-dir`. If a host configuration conflicts, preserve the existing
+## Separate and legacy installations
+
+For a second installation, choose an independent runtime prefix and a free
+command directory. This uses the original layout. Reuse both options for
+maintenance. Do not combine them with `--dir`.
+
+```sh
+./install.sh --prefix "$HOME/apps/heap" --bin-dir "$HOME/bin" --yes
+```
+
+If a host configuration conflicts, preserve the existing
 file and review its ownership before retrying. Never run the installer with
 sudo to work around a conflict.

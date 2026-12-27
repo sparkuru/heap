@@ -322,6 +322,58 @@ it("serializes host changes across prefixes and rejects a second owner", () => {
   expect(fs.readFileSync(path.join(home, ".codex/hooks.json"))).toEqual(prior);
 });
 
+it("previews piped installation and self-uninstall before any write", () => {
+  const env = { HOME: home, PATH: fake + ":/usr/bin:/bin" };
+  const run = (input: string) =>
+    spawnSync(process.execPath, [entry], { encoding: "utf8", input, env });
+  const declined = run("~/my tools\n\n\n");
+  expect(declined.status).toBe(1);
+  expect(declined.stdout).not.toContain("Choose [install]");
+  expect(declined.stdout).toContain("none (CLI only)");
+  expect(declined.stdout).toContain(
+    "Command: ~/.local/bin/heap\n    → ~/my tools/heap",
+  );
+  expect(fs.readdirSync(home)).toEqual([]);
+  const result = run("~/my tools\nnone\ny\n");
+  expect(result.status, result.stderr).toBe(0);
+  const runtime = path.join(home, ".heap/runtime");
+  const commandDir = path.join(home, ".local/bin");
+  const command = path.join(commandDir, "heap");
+  const launcher = path.join(home, "my tools/heap");
+  expect(fs.readlinkSync(command)).toBe(launcher);
+  const current = fs.readlinkSync(path.join(runtime, "current"));
+  const upgrade = spawnSync(process.execPath, [entry, "--upgrade"], {
+    encoding: "utf8",
+    env,
+    input: "\n",
+  });
+  expect(upgrade.status).toBe(1);
+  expect(upgrade.stdout).toMatch(
+    /Installed:[\s\S]*Review: upgrade[\s\S]*my tools\/heap[\s\S]*Target:[\s\S]*Confirm changes/,
+  );
+  expect(upgrade.stderr).toContain("Cancelled");
+  expect(fs.readlinkSync(path.join(runtime, "current"))).toBe(current);
+  const uninstall = spawnSync(
+    process.execPath,
+    [
+      path.join(runtime, "current/dist/installer/index.js"),
+      "--uninstall",
+      "--prefix",
+      runtime,
+      "--bin-dir",
+      commandDir,
+    ],
+    { encoding: "utf8", env, input: "\n" },
+  );
+  expect(uninstall.status, uninstall.stderr).toBe(1);
+  expect(uninstall.stdout).toMatch(
+    /Remove managed[\s\S]*my tools\/heap[\s\S]*Keep user data[\s\S]*Confirm changes/,
+  );
+  expect(uninstall.stderr).toContain("Cancelled");
+  expect(fs.readlinkSync(command)).toBe(launcher);
+  expect(fs.statSync(launcher).isFile()).toBe(true);
+});
+
 it.each([
   { columns: 72, term: "xterm", noColor: false, cancel: false },
   { columns: 36, term: "xterm", noColor: false, cancel: false },
@@ -363,7 +415,7 @@ it.each([
     }
     expect(output).not.toContain("> ~/bad");
     if (term !== "dumb")
-      expect(output).toMatch(/Program directory[^\r\n]*: ~\/bad(?!x)/);
+      expect(output).toMatch(/Install directory[^\r\n]*: ~\/bad(?!x)/);
     expect(output).toContain("Cancelled");
     if (!cancel) {
       const plain = stripVTControlCharacters(output);
@@ -384,10 +436,12 @@ it.each([
       }
       expect(output).toMatch(
         new RegExp(
-          "Program: +~/" + (term === "dumb" ? "bad" : "bca") + "a{80}\\r?\\n",
+          "Executable: +~/" + (term === "dumb" ? "bad" : "bca") + "a{80}/heap",
         ),
       );
-      expect(output).toMatch(/Executable:\s+~\/bin\/heap/);
+      expect(output).toContain("Command: ~/.local/bin/heap");
+      expect(output).toContain("Runtime: ~/.heap/runtime");
+      if (term !== "dumb") expect(plain).toContain("add claude");
     }
     expect(fs.readdirSync(home)).toEqual([]);
   },
@@ -425,16 +479,16 @@ it("shows the development link before actions and keeps it when installing along
   const r = spawnSync(process.execPath, [entry], {
     encoding: "utf8",
     env: { HOME: home, PATH: bin + ":/usr/bin:/bin" },
-    input: "1\n\n\n\n",
+    input: "\n\n",
   });
   expect(r.status, r.stderr).toBe(0);
   expect(r.stdout).toMatch(
-    /development[\s\S]*previous-build[\s\S]*heap setup[\s\S]*Choose/,
+    /development[\s\S]*previous-build[\s\S]*heap setup[\s\S]*Install directory/,
   );
   expect(r.stdout).toContain("→ ~/repo/debug/dist/current/bin/heap");
-  expect(r.stdout).toContain("→ ~/.local/opt/heap/current/bin/heap");
+  expect(r.stdout).toContain("Proposed: ~/.local/bin/heap");
   expect(r.stdout).toContain("Press Enter to keep");
-  expect(r.stdout).toContain("Type change");
+  expect(r.stdout).toContain("--prefix and --bin-dir");
   expect(r.stdout + r.stderr).not.toMatch(/Refusing|Protected|Type replace/);
   const status = cli(["--inspect"]);
   expect(status.linkTarget).toBe(target);

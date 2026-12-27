@@ -1,6 +1,7 @@
 import { recordOnExit, runDebug } from "./debug.js";
 import { isRuntimeCommand, registerRuntimeCommands, runRuntime } from "./runtime.js";
 import { registerEnvironment, showHome } from "./environment.js";
+import { uninstallGlobal } from "./environment-setup.js";
 import { handleRootHelp, isHelpFlag, scopeLabel } from "./help.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -202,16 +203,27 @@ program
 
 program
   .command("uninstall")
+  .allowExcessArguments(false)
   .description(
-    `Detect the mode at the project root. External Private detaches only this copy and keeps knowledge, history, state and other copies. Shared and legacy Private remove ${DIR_NAMES.WORKFLOW}/ and managed guidance blocks. Keep platform files, integrations and the CLI. Unmanaged directories need no changes.`,
+    `By default, detect the mode at the project root. External Private detaches only this copy and keeps knowledge, history, state and other copies. Shared and legacy Private remove ${DIR_NAMES.WORKFLOW}/ and managed guidance blocks. Keep platform files, integrations and the CLI. Unmanaged directories need no changes.`,
   )
+  .option("--global", "Remove the running managed CLI and its managed integrations. Keep projects and user data.")
+  .option("--json", "Output JSON (requires --global and --yes)")
   .option("-y, --yes", "Apply the displayed changes without prompting (default No, required for scripts)")
-  .action(async (options: Record<string, unknown>) => {
+  .action(async (options: { global?: boolean; yes?: boolean; json?: boolean }) => {
     try {
-      await uninstall({
-        yes: options.yes as boolean,
-      });
+      if (options.global) return uninstallGlobal(options);
+      if (options.json) throw new Error("--json requires --global.");
+      await uninstall({ yes: options.yes });
     } catch (error) {
+      if (options.json) {
+        process.exitCode = 1;
+        console.log(JSON.stringify({
+          success: false,
+          error: error instanceof Error ? error.message : String(error),
+        }));
+        return;
+      }
       console.error(
         chalk.red("Error:"),
         error instanceof Error ? error.message : error,
@@ -420,6 +432,7 @@ if (!argv.length) {
   // Do not read project metadata for environment, help or machine output.
   if (
     !["status", "doctor", "setup", "debug", "migrate", "help", "-v", "--version"].includes(argv[0]) &&
+    !(argv[0] === "uninstall" && argv.includes("--global")) &&
     !isRuntimeCommand(argv[0]) &&
     !argv.some((arg) => isHelpFlag(arg) || arg === "help" || arg === "--json")
   ) {

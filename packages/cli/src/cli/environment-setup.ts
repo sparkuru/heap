@@ -16,6 +16,7 @@ import {
   wrap,
 } from "../installer/display.js";
 import type { Installation } from "../installer/discovery.js";
+import { destination } from "../installer/install.js";
 import { detect } from "../installer/hosts.js";
 import { integrations, load } from "../installer/storage.js";
 import { readDiagnostics } from "./debug.js";
@@ -27,15 +28,30 @@ interface Options {
   json?: boolean;
 }
 
-function manage(
-  { root, prefix, binDir }: Installation,
+function runInstaller(
+  action: "manage" | "uninstall",
+  { kind, root, prefix, binDir }: Installation,
   options: Options,
   reviewed?: string[],
 ): void {
-  if (!root || !prefix || !binDir) throw new Error("Missing installer receipt");
+  if (kind !== "managed" || !root || !prefix || !binDir)
+    throw new Error(
+      "A verified managed installation is required. Check heap doctor.",
+    );
+  // Discovery identifies the running package. Verify its contents before
+  // executing the installer, which checks ownership again under its lock.
+  const location = destination(root, os.homedir(), prefix, binDir, action);
+  if (
+    location.conflict ||
+    !location.old ||
+    root !== path.join(location.versions, location.old.versions[0].id)
+  )
+    throw new Error(
+      "Cannot verify the active Heap version. Check heap doctor.",
+    );
   const args = [
     path.join(root, "dist/installer/index.js"),
-    "--manage",
+    "--" + action,
     "--prefix",
     prefix,
     "--bin-dir",
@@ -57,6 +73,16 @@ function manage(
   });
   if (child.error) throw child.error;
   if (child.status !== 0) process.exitCode = 1;
+}
+
+export function uninstallGlobal(options: {
+  yes?: boolean;
+  json?: boolean;
+}): void {
+  const home = process.env.HOME;
+  if (!home || !path.isAbsolute(home) || path.resolve(home) !== home)
+    throw new Error("Set HOME to an absolute directory.");
+  runInstaller("uninstall", runningInstallation(), options);
 }
 
 type Inspection = ReturnType<typeof readDiagnostics>;
@@ -248,7 +274,7 @@ export async function setup(options: Options): Promise<void> {
       process.env.TERM !== "dumb",
     );
     if (installation.kind === "managed" && options.yes)
-      return manage(installation, options);
+      return runInstaller("manage", installation, options);
     const inspection = readDiagnostics(true);
     if (!options.yes) {
       const { details } = inspection;
@@ -263,7 +289,7 @@ export async function setup(options: Options): Promise<void> {
       installation.kind === "managed" &&
       (!terminal || options.integrations !== undefined)
     )
-      return manage(installation, options);
+      return runInstaller("manage", installation, options);
     if (!["development", "standalone", "managed"].includes(installation.kind))
       throw new Error("Cannot verify installation. Check heap doctor.");
     const changes = options.yes
@@ -273,7 +299,12 @@ export async function setup(options: Options): Promise<void> {
     if (!options.yes && plan(options, installation).join() !== changes.join())
       throw new Error("Configuration changed. Retry heap setup.");
     if (installation.kind === "managed" && changes.length)
-      return manage(installation, { ...options, yes: true }, changes);
+      return runInstaller(
+        "manage",
+        installation,
+        { ...options, yes: true },
+        changes,
+      );
     for (const change of changes) {
       apply(change);
       applied.push(change);

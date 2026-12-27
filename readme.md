@@ -79,7 +79,8 @@ Heap
     ├── `heap fork review`                 Compare local and upstream changes
     ├── `heap migrate`                     Back up and migrate a Trellis 0.6.17 project
     ├── `heap update`                      Refresh project files
-    └── `heap uninstall`                   Delete shared .heap/ or detach a private copy
+    ├── `heap uninstall`                   Delete shared .heap/ or detach a private copy
+    └── `heap uninstall --global`          Remove the installed CLI and keep user data
 ```
 
 ## roadmap

@@ -10,8 +10,8 @@ dependencies from the network. The same installer serves people and agents.
    from a source the user trusts before executing anything. Check the archive
    against an independently supplied digest when available. Internal checksums
    detect damage but cannot authenticate the publisher.
-2. Run `./install.sh --inspect --json`. Pass the requested `--prefix` and
-   `--bin-dir` here and on every later invocation. Read the exit status and
+2. Run `./install.sh --inspect --json`. For a custom executable directory,
+   pass `--dir "$HOME/cargo/bin"` with the requested directory substituted. Read the exit status and
    JSON. Report missing prerequisites, existing installations, collisions and
    configuration-only detections. Never run detected host binaries to test them.
 3. Summarize the destination, executable and selected integrations.
@@ -36,8 +36,12 @@ when the version numbers match.
 If an executable already exists, distinguish the command on PATH from the
 requested destination. A developer's `debug/dist/current/bin/heap` link may
 already provide a working CLI. Keep it when the user only needs integrations.
-For a parallel installation, use a separate program directory and a free
-command directory. Never unlink an executable to get past a collision.
+For a new installation, `--dir D` creates the executable at `D/heap` and
+links `~/.local/bin/heap` directly to it. The default creates just the
+executable there. Keep `~/.heap/runtime` in place. Never use `--prefix`
+to specify an executable directory. For a separate parallel installation
+use both `--prefix` and `--bin-dir` with free paths. Never unlink an
+executable to get past a collision.
 
 If the user wants this release to take over the development command, use
 `--takeover-dev` with all existing development integrations
@@ -51,7 +55,7 @@ Use the official entry point. Examples for separate requests follow.
 
 ```sh
 ./install.sh --yes --json
-./install.sh --yes --json --prefix "$HOME/apps/heap" --bin-dir "$HOME/bin"
+./install.sh --yes --json --dir "$HOME/cargo/bin"
 ./install.sh --yes --json --integrations codex,opencode
 ```
 
@@ -95,6 +99,8 @@ After an error, inspect the reported changes and recheck status before retrying.
 project. Never use it to remove the user's CLI installation.
 
 Inspect the same paths before using `--upgrade`, `--repair` or `--rollback`.
-Use `./uninstall.sh` only on an explicit uninstall request. Recheck ownership
-and any enabled integrations afterwards. Never remove the user's `~/.heap`,
+On explicit request, use `heap uninstall --global` to remove the managed
+installation without the archive, or use `./uninstall.sh` from trusted media.
+Recheck ownership and any enabled integrations afterwards.
+Never remove the user's `~/.heap`,
 other versions by hand, credentials, or unrelated host configuration.
