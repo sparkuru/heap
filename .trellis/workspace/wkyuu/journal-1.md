@@ -711,3 +711,25 @@ Improved private initialization, context-sensitive suggestions, hook checks and 
 ### Status
 
 [OK] **Completed**
+
+
+## Session 26: Project context for Shared and Private workspaces
+<!-- trellis-session: v=2 fp=98a23fe533256ac0 -->
+
+**Date**: 2026-12-27
+**Task**: Project context for Shared and Private workspaces
+**Branch**: `heap/project-context`
+
+### Summary
+
+Delivered scoped guidance, 16 context types, private history, host discovery, optional initialization and archive-backed memory. Verified isolated sparse and full copies, PTY and local build fbd546cf921b.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `fbd546cf` | feat(cli): manage shared and private project context across workspaces |
+
+### Status
+
+[OK] **Completed**
