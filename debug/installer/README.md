@@ -28,6 +28,12 @@ The default installs an executable at `~/.local/bin/heap`. To put it in
 ```
 
 This creates `~/cargo/bin/heap` and links `~/.local/bin/heap` directly to it.
+
+`--dir` always names a directory. If you enter `~/cargo/bin/heap`, the
+interactive installer asks whether to use `~/cargo/bin` instead. Keep the
+original directory only if you want `~/cargo/bin/heap/heap`. With `--yes`,
+Heap uses the directory exactly as supplied.
+
 Keep `~/.local/bin` on PATH. For the current terminal you can run
 `export PATH="$HOME/.local/bin:$PATH"`. Both entry points use the versioned
 runtime and installation record in `~/.heap/runtime/`. Keep that directory

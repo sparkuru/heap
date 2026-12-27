@@ -29,9 +29,38 @@ def until(marker):
 
 try:
     until(b"Install directory")
-    os.write(master, b"~/badx\x7f")
-    until(b"~/bad")
-    if os.environ.get("CANCEL"):
+    menu = os.environ.get("DIRECTORY_MENU")
+    if not menu:
+        os.write(master, b"~/badx\x7f")
+        until(b"~/bad")
+    if menu:
+        directory = os.environ["INSTALL_DIR"].encode() + b"\r"
+        if menu == "batch":
+            os.write(master, directory + b"\x1b[B\r")
+        elif menu == "invalid":
+            os.write(master, directory + b"x\r")
+            until(b"Invalid choice")
+        elif menu == "dumb":
+            os.write(master, directory)
+            until(b"Choice [1/2]")
+            os.write(master, b"n\r")
+        else:
+            os.write(master, directory)
+            until(b"No, keep")
+            os.write(master, b"\x1b[B")
+            until("❯ No, keep".encode())
+            os.write(master, b"\x1b[A\r")
+        if menu != "invalid":
+            if menu == "dumb":
+                until(b"Hosts [keep]")
+                os.write(master, b"none\r")
+            else:
+                until(b"[ ] OpenCode")
+                os.write(master, b"\r")
+            until(b"Confirm changes?")
+            os.write(master, b"\r")
+            until(b"Cancelled")
+    elif os.environ.get("CANCEL"):
         os.write(master, b"\x03")
         until(b"Cancelled")
     else:

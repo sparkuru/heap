@@ -65,6 +65,13 @@ When D differs, the user command is a direct link to the absolute
 Keep existing managed installations on their recorded paths. Explicit
 `--prefix` and `--bin-dir` retain their separate legacy layout.
 
+Keep `--dir` directory-only. Explain the appended filename before prompting.
+On a fresh interactive install, if the typed or prefilled directory ends
+in a component named `heap`, show both resulting paths. Offer the parent
+directory as the default and let the user keep the supplied directory.
+Validate the chosen destination and require final confirmation as usual.
+Never infer a correction in unattended, JSON or inspection mode.
+
 Verify both entry points after moving the extracted archive. Compare
 installation identity, selected integrations and version across upgrades
 and rollbacks. Refuse changed launchers and redirected links. Check

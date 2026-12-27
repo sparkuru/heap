@@ -16,6 +16,7 @@ import {
   outcome,
   heading,
   showActions,
+  selectDirectory,
   selectHosts,
   showChanges,
   showPlatforms,
@@ -31,6 +32,7 @@ install.sh [--inspect|--upgrade|--repair|--rollback|--manage|--uninstall]
   [--dir PATH | --prefix PATH --bin-dir PATH] [--integrations auto|codex,claude,opencode|none]
   [--takeover-dev] [--yes] [--json]
 --dir installs PATH/heap and links ~/.local/bin/heap to it.
+Heap appends the filename heap to the directory you enter.
 Default: ~/.local/bin/heap, with runtime in ~/.heap/runtime.
 Use --prefix and/or --bin-dir for the legacy layout.
 Use --yes to confirm non-interactively. Default: CLI only.
@@ -260,6 +262,28 @@ async function main(): Promise<void> {
       );
     return answer.value.trim() || fallback;
   }
+  const chooseDirectory = async (raw: string): Promise<string> => {
+    const dir = absolute(raw, home);
+    if (path.basename(dir) !== "heap") return dir;
+    const parent = path.dirname(dir);
+    console.log(
+      `  This will install Heap at ${shortPath(path.join(dir, "heap"))}.`,
+    );
+    console.log(`  Did you mean ${shortPath(dir)} instead?`);
+    if (terminal) {
+      reader?.close();
+      const choice = await selectDirectory(shortPath(parent), shortPath(dir));
+      reader = openReader();
+      lines = reader[Symbol.asyncIterator]();
+      return choice === 0 ? parent : dir;
+    }
+    console.log(`  1. Yes, use ${shortPath(parent)} (default)`);
+    console.log(`  2. No, keep ${shortPath(dir)}`);
+    const choice = await ask("Choice", "1", "1/2");
+    if (/^(1|y|yes)$/i.test(choice)) return parent;
+    if (/^(2|n|no)$/i.test(choice)) return dir;
+    throw new Error("Invalid choice. Enter 1 or 2.");
+  };
   try {
     if (
       !selected.length &&
@@ -289,17 +313,22 @@ async function main(): Promise<void> {
       values["bin-dir"] === undefined
         ? undefined
         : absolute(values["bin-dir"], home);
-    if (
-      interactive &&
-      action === "install" &&
-      modern &&
-      !hasReceipt(prefix) &&
-      !installDir
-    ) {
-      heading("Installation");
-      console.log("  Command: ~/.local/bin/heap");
-      console.log("  Runtime: ~/.heap/runtime");
-      installDir = absolute(await ask("Install directory", defaultBin), home);
+    if (interactive && action === "install" && modern && !hasReceipt(prefix)) {
+      if (!installDir) {
+        heading("Installation");
+        console.log("  Command: ~/.local/bin/heap");
+        console.log("  Runtime: ~/.heap/runtime");
+        console.log("  Heap will be installed as <directory>/heap.");
+        // Switch key handlers synchronously on Enter. Awaiting ask first
+        // would let readline consume arrows in the same input chunk.
+        let pending: Promise<string> | undefined;
+        if (terminal)
+          reader?.once("line", (line) => {
+            pending = chooseDirectory(line.trim() || defaultBin);
+          });
+        const raw = await ask("Install directory", defaultBin);
+        installDir = await (pending ?? chooseDirectory(raw));
+      } else installDir = await chooseDirectory(installDir);
     }
     if (interactive && legacy && !modern && !bin)
       bin = absolute(await ask("Executable directory", defaultBin), home);

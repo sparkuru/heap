@@ -248,37 +248,74 @@ export function showHookChecks(platforms: Host[]): void {
   );
 }
 
-// The archive runs without Inquirer. Own raw input only while this menu is open.
 export async function selectHosts(
   ids: string[],
   defaults: string[],
   locked: string[],
 ): Promise<string[]> {
+  const checked = new Set(defaults);
+  console.log("  ↑↓ move   Space toggle   Enter accept");
+  await selectMenu(
+    ids,
+    (id) =>
+      `[${checked.has(id) ? "x" : " "}] ${hostName(id)}${locked.includes(id) ? " (keep)" : ""}`,
+    (id) => {
+      if (!locked.includes(id) && !checked.delete(id)) checked.add(id);
+    },
+  );
+  return ids.filter((id) => checked.has(id));
+}
+
+export async function selectDirectory(
+  parent: string,
+  dir: string,
+): Promise<number> {
+  // The question above shows both full paths. Keep each menu row on one
+  // line so moving the cursor never overwrites a wrapped path.
+  function label(prefix: string, value: string): string {
+    const limit = process.stdout.columns - 5;
+    if (textWidth(prefix + value) <= limit) return prefix + value;
+    let width = textWidth(prefix) + 1;
+    let tail = "";
+    for (const { segment } of [...segments.segment(value)].reverse()) {
+      width += cells(segment);
+      if (width > limit) break;
+      tail = segment + tail;
+    }
+    return prefix + "…" + tail;
+  }
+  console.log("  ↑↓ move   Enter accept");
+  return selectMenu([label("Yes, use ", parent), label("No, keep ", dir)]);
+}
+
+// The archive runs without Inquirer. Own raw input only while a menu is open.
+async function selectMenu(
+  labels: string[],
+  format: (item: string) => string = (item) => item,
+  toggle?: (item: string) => void,
+): Promise<number> {
   const input = process.stdin;
   const output = process.stdout;
-  const checked = new Set(defaults);
   let cursor = 0;
   function draw(): void {
     output.cursorTo(0);
     output.clearScreenDown();
     output.write(
-      ids
-        .map((id, index) => {
+      labels
+        .map((label, index) => {
           const active = index === cursor;
-          const mark = checked.has(id) ? "x" : " ";
-          const line = `  ${active ? "❯" : " "} [${mark}] ${hostName(id)}${locked.includes(id) ? " (keep)" : ""}`;
+          const line = `  ${active ? "❯" : " "} ${format(label)}`;
           return active ? command(line) : line;
         })
         .join("\n"),
     );
   }
-  console.log("  ↑↓ move   Space toggle   Enter accept");
   emitKeypressEvents(input);
   const raw = input.isRaw;
   input.setRawMode(true);
   input.resume();
   try {
-    return await new Promise<string[]>((resolve, reject) => {
+    return await new Promise<number>((resolve, reject) => {
       function stop(): void {
         input.off("keypress", onKey);
         input.off("end", cancel);
@@ -295,16 +332,19 @@ export async function selectHosts(
           return cancel();
         if (key.name === "return" || key.name === "enter") {
           stop();
-          resolve(ids.filter((id) => checked.has(id)));
+          resolve(cursor);
           return;
         }
-        if (key.name === "up") cursor = (cursor + ids.length - 1) % ids.length;
-        else if (key.name === "down") cursor = (cursor + 1) % ids.length;
-        else if (key.name === "space" && !locked.includes(ids[cursor])) {
-          const id = ids[cursor];
-          if (!checked.delete(id)) checked.add(id);
+        if (key.name === "up")
+          cursor = (cursor + labels.length - 1) % labels.length;
+        else if (key.name === "down") cursor = (cursor + 1) % labels.length;
+        else if (toggle && key.name === "space") toggle(labels[cursor]);
+        else if (!toggle) {
+          stop();
+          reject(new Error("Invalid choice. Use ↑↓ and Enter."));
+          return;
         } else return;
-        output.moveCursor(0, 1 - ids.length);
+        output.moveCursor(0, 1 - labels.length);
         draw();
       }
       input.on("keypress", onKey);

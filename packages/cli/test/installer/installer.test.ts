@@ -322,6 +322,95 @@ it("serializes host changes across prefixes and rejects a second owner", () => {
   expect(fs.readFileSync(path.join(home, ".codex/hooks.json"))).toEqual(prior);
 });
 
+function runDirectory(args: string[], input = "") {
+  return spawnSync(process.execPath, [entry, ...args], {
+    encoding: "utf8",
+    cwd: home,
+    input,
+    env: { HOME: home, PATH: fake + ":/usr/bin:/bin" },
+  });
+}
+
+const duplicate = "~/cargo/bin/heap";
+it.each([
+  { prefill: false, answer: "", keep: false },
+  { prefill: false, answer: "2", keep: true },
+  { prefill: true, answer: "yes", keep: false },
+  { prefill: true, answer: "n", keep: true },
+])(
+  "resolves duplicate heap (prefill=$prefill, keep=$keep)",
+  ({ prefill, answer, keep }) => {
+    const dir = duplicate + "/./";
+    const result = runDirectory(
+      prefill ? ["--dir", dir] : [],
+      (prefill ? "" : dir + "\n") + answer + "\nnone\ny\n",
+    );
+    expect(result.status, result.stderr + result.stdout).toBe(0);
+    const output = result.stdout;
+    if (prefill) expect(output).not.toContain("Install directory");
+    else
+      expect(output).toMatch(
+        /Heap will be installed as <directory>\/heap\.\s+Install directory/,
+      );
+    expect(output).toContain(
+      "This will install Heap at ~/cargo/bin/heap/heap.",
+    );
+    expect(output).toContain("Did you mean ~/cargo/bin/heap instead?");
+    expect(output).toContain("Yes, use ~/cargo/bin (default)");
+    expect(output).toContain("No, keep ~/cargo/bin/heap");
+    const target = keep ? duplicate + "/heap" : duplicate;
+    expect(output).toContain("Executable: " + target + "\n");
+    const file = path.join(home, target.slice(2));
+    expect(fs.lstatSync(file).isFile()).toBe(true);
+    expect(fs.readlinkSync(path.join(home, ".local/bin/heap"))).toBe(file);
+    const repeat = runDirectory(["--dir", path.dirname(file)], "none\nn\n");
+    expect(repeat.stdout).not.toContain("Did you mean");
+    expect(repeat.stderr).toContain("Cancelled");
+  },
+);
+
+it.each(["", "~/tools", "~/myheap"])(
+  "skips duplicate heap choice for '%s'",
+  (dir) => {
+    const result = runDirectory([], dir + "\nnone\nn\n");
+    expect(result.stdout).not.toContain("Did you mean");
+    expect(result.stdout).toContain(
+      "Executable: " + (dir || "~/.local/bin") + "/heap",
+    );
+    expect(result.stderr).toContain("Cancelled");
+    expect(fs.readdirSync(home)).toEqual([]);
+  },
+);
+
+it.each([
+  ["", "Confirmation required"],
+  ["oops\nnone\ny\n", "Invalid choice"],
+  ["1\nnone\nn\n", "Cancelled"],
+])("leaves HOME untouched on duplicate heap refusal (%s)", (input, error) => {
+  const result = runDirectory(["--dir", duplicate], input);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain(error);
+  expect(fs.readdirSync(home)).toEqual([]);
+});
+
+it("keeps duplicate heap literal during inspection, JSON and unattended installation", () => {
+  const args = ["--dir", duplicate];
+  const launcher = path.join(home, "cargo/bin/heap/heap");
+  const inspect = runDirectory([...args, "--inspect"]);
+  expect(inspect.status, inspect.stderr).toBe(0);
+  expect(inspect.stdout).toContain("Executable: ~/cargo/bin/heap/heap");
+  expect(inspect.stdout).not.toContain("Did you mean");
+  const json = runDirectory([...args, "--json"]);
+  expect(JSON.parse(json.stdout)).toMatchObject({ success: false, launcher });
+  expect(fs.readdirSync(home)).toEqual([]);
+  const installed = runDirectory([...args, "--yes", "--json"]);
+  expect(JSON.parse(installed.stdout)).toMatchObject({
+    success: true,
+    launcher,
+  });
+  expect(fs.readlinkSync(path.join(home, ".local/bin/heap"))).toBe(launcher);
+});
+
 it("previews piped installation and self-uninstall before any write", () => {
   const env = { HOME: home, PATH: fake + ":/usr/bin:/bin" };
   const run = (input: string) =>
@@ -373,6 +462,58 @@ it("previews piped installation and self-uninstall before any write", () => {
   expect(fs.readlinkSync(command)).toBe(launcher);
   expect(fs.statSync(launcher).isFile()).toBe(true);
 });
+
+it.each(["batch", "long", "invalid", "dumb"])(
+  "handles the directory menu on a PTY (%s)",
+  (mode) => {
+    const dir =
+      mode === "long" ? "~/" + "路".repeat(40) + "/bin/heap" : duplicate;
+    const result = spawnSync(
+      "python3",
+      [
+        "-IS",
+        path.resolve("test/installer/terminal.py"),
+        "36",
+        process.execPath,
+        entry,
+      ],
+      {
+        cwd: root,
+        env: {
+          HOME: home,
+          PATH: fake + ":/usr/bin:/bin",
+          TERM: mode === "dumb" ? "dumb" : "xterm",
+          DIRECTORY_MENU: mode,
+          INSTALL_DIR: dir,
+        },
+        encoding: "utf8",
+        timeout: 15000,
+      },
+    );
+    const output = stripVTControlCharacters(result.stdout);
+    expect(result.stderr, output).toBe("");
+    expect(result.status).toBe(1);
+    expect(fs.readdirSync(home)).toEqual([]);
+    if (mode === "invalid") {
+      expect(output).toContain("Invalid choice");
+      expect(output).not.toContain("Review: install");
+      return;
+    }
+    if (mode === "dumb") {
+      expect(output).toContain("2. No, keep ~/cargo/bin/heap");
+    } else if (mode === "long") {
+      expect(output).toContain("Did you mean " + dir + " instead?");
+      expect(output).toMatch(/❯ No, keep …路{1,6}\/bin\/heap/);
+      expect(output).toMatch(/❯ Yes, use …路{1,8}\/bin/g);
+    } else {
+      expect(output).toContain("❯ Yes, use ~/cargo/bin");
+      expect(output).toContain("❯ No, keep ~/cargo/bin/heap");
+    }
+    expect(output).toContain(
+      "Executable: " + (mode === "long" ? dir : dir + "/heap") + "\r\n",
+    );
+  },
+);
 
 it.each([
   { columns: 72, term: "xterm", noColor: false, cancel: false },

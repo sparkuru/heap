@@ -11,9 +11,12 @@ dependencies from the network. The same installer serves people and agents.
    against an independently supplied digest when available. Internal checksums
    detect damage but cannot authenticate the publisher.
 2. Run `./install.sh --inspect --json`. For a custom executable directory,
-   pass `--dir "$HOME/cargo/bin"` with the requested directory substituted. Read the exit status and
-   JSON. Report missing prerequisites, existing installations, collisions and
-   configuration-only detections. Never run detected host binaries to test them.
+   pass the directory containing the executable. For a requested file at
+   `~/cargo/bin/heap`, use `--dir "$HOME/cargo/bin"`. Both `--inspect` and
+   `--yes` append `/heap` even when the directory itself is named `heap`.
+   Read the exit status and JSON. Report missing prerequisites, collisions,
+   existing installations and configuration-only detections. Never run
+   detected host binaries to test them.
 3. Summarize the destination, executable and selected integrations.
    Honor choices already given. Ask once for any missing choice that
    would change existing settings. A request for the CLI alone needs no hooks.
