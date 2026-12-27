@@ -777,3 +777,25 @@ Delivered scoped guidance, 16 context types, private history, host discovery, op
 ### Status
 
 [OK] **Completed**
+
+
+## Session 29: 自定义安装目录和全局卸载
+<!-- trellis-session: v=2 fp=2fdff5bc58671687 -->
+
+**Date**: 2026-12-27
+**Task**: 自定义安装目录和全局卸载
+**Branch**: `heap/user-executable`
+
+### Summary
+
+完成离线包双入口与无介质全局卸载，验证三个隔离 HOME、升级回滚和数据保留，更新本机开发构建。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `a44cd861` | feat(installer): support user-selected executables and media-free global uninstall |
+
+### Status
+
+[OK] **Completed**
