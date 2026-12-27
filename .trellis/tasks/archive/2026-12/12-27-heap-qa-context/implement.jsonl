@@ -1,0 +1,5 @@
+{"file":".trellis/spec/cli/backend/project-context.md","reason":"Startup scope, instruction order and private context boundaries"}
+{"file":".trellis/spec/cli/backend/workflow-state-contract.md","reason":"Binding, no_task, error and phase semantics"}
+{"file":".trellis/spec/cli/backend/platform-integration.md","reason":"Host events, privacy and actual delivery"}
+{"file":".trellis/spec/cli/backend/configurator-shared.md","reason":"Generated guidance and host-specific rendering"}
+{"file":".trellis/spec/cli/backend/commands-update.md","reason":"Existing project update and customization safeguards"}
