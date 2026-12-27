@@ -733,3 +733,25 @@ Delivered scoped guidance, 16 context types, private history, host discovery, op
 ### Status
 
 [OK] **Completed**
+
+
+## Session 27: Heap 运行时接管与轻量启动
+<!-- trellis-session: v=2 fp=705f6bbca53d712a -->
+
+**Date**: 2026-12-27
+**Task**: Heap 运行时接管与轻量启动
+**Branch**: `heap/runtime-startup`
+
+### Summary
+
+开发和正式包稳定入口、接管与回滚、Private 指令及 Shared 启动。CLI 2653 通过，Core 347 通过、1 跳过。本机 Codex 已迁移，自动送达待用户审阅 /hooks 后复验。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `4f22af2d` | feat(cli): follow stable Heap runtimes and load scoped startup instructions |
+
+### Status
+
+[OK] **Completed**

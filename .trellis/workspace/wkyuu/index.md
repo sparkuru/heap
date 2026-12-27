@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 26
+- **Total Sessions**: 27
 - **Last Active**: 2026-12-27
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~735 | Active |
+| `journal-1.md` | ~757 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 27 | 2026-12-27 | Heap 运行时接管与轻量启动 | `4f22af2d` | `heap/runtime-startup` |
 | 26 | 2026-12-27 | Project context for Shared and Private workspaces | `fbd546cf` | `heap/project-context` |
 | 25 | 2026-12-27 | Heap CLI private setup and terminal guidance | `7bc12723` | `heap/cli-ux-polish` |
 | 24 | 2026-12-27 | Heap CLI 交互与视觉统一 | `3fd2c045` | `feat/cli-ux` |
