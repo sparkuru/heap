@@ -177,8 +177,8 @@ export function probePrivateInit(cwd: string): {
   throw new Error("Cannot initialize External Private here. Check heap probe.");
 }
 
-export function installUserIntegration(cwd: string, host: string): void {
-  console.log(setupRuntime(cwd, ["integration", "install", host]));
+export function installUserIntegration(cwd: string, host: string): string {
+  return setupRuntime(cwd, ["integration", "install", host]);
 }
 
 export function initializeRuntime(
@@ -186,7 +186,7 @@ export function initializeRuntime(
   external: boolean,
   user?: string,
   plan?: PrivateInitPlan,
-): void {
+): string {
   const args = [external ? "init-private" : "init-check"];
   let input: string | undefined;
   if (plan) {
@@ -198,8 +198,7 @@ export function initializeRuntime(
   } else if (user !== undefined) {
     args.push(user);
   }
-  const output = setupRuntime(cwd, args, input);
-  if (external) console.log(output);
+  return setupRuntime(cwd, args, input);
 }
 
 export function runRuntime(group: string, args: string[]): number {

@@ -8,7 +8,15 @@ import {
 import {
   bindingStatus,
   columns,
+  command,
+  outcome,
+  showHookChecks,
+  showSuggestions,
+  type Suggestion,
+  textWidth,
+  wrap,
   displayPath,
+  displayValue,
   heading,
   hostName,
   showPlatforms,
@@ -140,8 +148,9 @@ function inspect(json = false): EnvironmentReport {
   for (const [shell, status] of Object.entries(details.shells))
     checkBinding("shell", shell, status);
   if (
-    platforms.some((p) => p.supported && p.integration === "absent") ||
-    Object.values(details.shells).every((v) => v === "absent")
+    json &&
+    (platforms.some((p) => p.supported && p.integration === "absent") ||
+      Object.values(details.shells).every((v) => v === "absent"))
   )
     suggestions.push(
       "Optional hosts and shell hints: review selections with heap setup.",
@@ -165,54 +174,42 @@ function inspect(json = false): EnvironmentReport {
   };
 }
 
-export function displayValue(value: string): string {
-  return value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?");
-}
-
 function shellQuote(file: string | null): string | null {
   if (!file || file !== displayValue(file)) return null;
   return "'" + file.replaceAll("'", `'"'"'`) + "'";
 }
 
-function wrap(text: string, width: number): string {
-  const lines: string[] = [];
-  for (const word of text.split(" ")) {
-    const last = lines.at(-1);
-    if (last && last.length + word.length + 1 <= width)
-      lines[lines.length - 1] += " " + word;
-    else lines.push(word);
-  }
-  return lines.join("\n    ");
-}
-
 function advice(message: string, warning = false): void {
-  const mark = warning
-    ? style("!", message.includes("conflict") ? "red" : "yellow")
-    : "·";
-  const text = wrap(message, columns() - 4);
-  console.log(
-    "  " +
-      mark +
-      " " +
-      text.replace(
-        /heap (?:setup|probe|(?:shell|integration) doctor \w+)/g,
-        (command) => style(command, "cyan"),
-      ),
+  const text = wrap(message).replace(
+    /heap (?:probe|(?:shell|integration) doctor \w+)/g,
+    command,
   );
+  const result = warning
+    ? outcome(message.includes("conflict") ? "error" : "warning", text)
+    : "· " + text;
+  console.log("  " + result);
 }
 
 function field(
   label: string,
   value: string,
-  tone?: Parameters<typeof style>[1],
+  tone?: Parameters<typeof style>[1] | Parameters<typeof outcome>[0],
 ): void {
   const text = displayValue(displayPath(value, os.homedir()));
   const prefix = "  " + (label + ":").padEnd(15);
-  console.log(
-    (prefix.length + text.length <= columns()
-      ? prefix
-      : prefix.trimEnd() + "\n    ") + (tone ? style(text, tone) : text),
-  );
+  const state =
+    tone === "ok" ||
+    tone === "optional" ||
+    tone === "warning" ||
+    tone === "error";
+  const inline = prefix.length + textWidth(text) + (state ? 2 : 0) <= columns();
+  const valueText = inline ? text : wrap(text, state ? 6 : 4);
+  const rendered = state
+    ? outcome(tone, valueText)
+    : tone
+      ? style(valueText, tone)
+      : valueText;
+  console.log((inline ? prefix : prefix.trimEnd() + "\n    ") + rendered);
 }
 
 function activeProject(mode: string): boolean {
@@ -251,22 +248,13 @@ function context(
   );
 }
 
-function hint(command: string, description: string): void {
-  const label = style(command, "cyan");
-  const gap = Math.max(2, 22 - command.length);
-  const inline = 2 + command.length + gap + description.length <= columns();
-  console.log(
-    "  " + label + (inline ? " ".repeat(gap) : "\n    ") + description,
-  );
-}
-
 function summary(
   label: string,
   entries: [string, string | undefined, (boolean | null)?][],
 ): void {
   const configured = entries.filter(([, status]) => status !== "absent");
   if (!configured.length) {
-    field(label, "○ Not configured", "dim");
+    field(label, "Not configured", "optional");
     return;
   }
   const names = configured.map(([name, status, disabled]) => {
@@ -277,13 +265,7 @@ function summary(
   const ready = configured.every(
     ([, status, disabled]) => status === "installed" && !disabled,
   );
-  const tone = conflict ? "red" : ready ? "green" : "yellow";
-  if (names.join(", ").length + 4 <= columns())
-    field(label, names.join(", "), tone);
-  else {
-    field(label, names[0], tone);
-    for (const name of names.slice(1)) console.log("    " + style(name, tone));
-  }
+  field(label, names.join(", "), conflict ? "error" : ready ? "ok" : "warning");
 }
 
 function userSummary(state: EnvironmentReport): void {
@@ -291,16 +273,16 @@ function userSummary(state: EnvironmentReport): void {
   const broken = !["managed", "development", "standalone"].includes(
     state.installation.kind,
   );
-  if (broken) field("CLI", "✗ Check installation", "red");
+  if (broken) field("CLI", "Check installation", "error");
   else if (!state.pathMatches)
     field(
       "CLI",
       state.pathInstallation.kind === "missing"
-        ? "! Not on PATH"
-        : "! PATH mismatch",
-      "yellow",
+        ? "Not on PATH"
+        : "PATH mismatch",
+      "warning",
     );
-  else field("CLI", "✓ Ready", "green");
+  else field("CLI", "Ready", "ok");
   summary(
     "Integrations",
     state.platforms
@@ -317,40 +299,82 @@ function userSummary(state: EnvironmentReport): void {
   );
 }
 
+function setupSuggestion(state: EnvironmentReport): Suggestion | undefined {
+  if (!state.ok) return;
+  const hosts = state.platforms.every(
+    (p) => !p.supported || p.integration === "absent",
+  );
+  const shell = Object.values(state.shells).every(
+    (status) => status === "absent",
+  );
+  if (!hosts && !shell) return;
+  return {
+    command: "heap setup",
+    description: hosts
+      ? shell
+        ? "Choose optional hosts and shell hints"
+        : "Choose optional host integrations"
+      : "Enable optional shell hints",
+  };
+}
+
 export function showHome(): void {
   const state = inspect();
-  const { installation, project } = state;
-  heading("Heap " + (installation.version ?? "unknown"));
+  const { installation, project, session } = state;
+  console.log(
+    "\n" +
+      command(
+        wrap("Heap " + displayValue(installation.version ?? "unknown"), 0),
+      ),
+  );
   context(state, true);
   userSummary(state);
-  heading("Next steps");
-  if (!state.ok) hint("heap doctor", "Check your environment");
-  if (
-    state.ok &&
-    (state.platforms.every((p) => !p.supported || p.integration === "absent") ||
-      Object.values(state.shells).every((status) => status === "absent"))
-  )
-    hint("heap setup", "Set up hosts and shell");
+  const items: Suggestion[] = [];
+  if (!state.ok)
+    items.push({
+      command: "heap doctor",
+      description: "Diagnose environment issues",
+    });
   if (project.mode === "unmanaged") {
-    hint("heap init", "Start a shared project");
-    hint("heap init --private", "Start a private project");
-    heading("Existing private project?");
-    hint("heap project list", "Find the project ID");
-    hint("heap project attach <project_id>", "Attach this checkout");
-  } else if (activeProject(project.mode)) {
-    hint("heap context", "Read project context");
-    hint(
-      state.session.task ? "heap task current" : "heap task list",
-      state.session.task ? "View the current task" : "Find a task",
+    items.push(
+      { command: "heap init", description: "Start a shared project" },
+      {
+        command: "heap init --private",
+        description: "Start a private project",
+      },
+      {
+        command: "heap project list",
+        description: "Find an existing private project ID",
+      },
+      {
+        command: "heap project attach <project_id>",
+        description: "Link this checkout to that project",
+      },
     );
-  } else hint("heap probe", "Check project identity");
-  console.log();
-  console.log(
-    "  " +
-      style("heap status", "cyan") +
-      "   ·   " +
-      style("heap --help", "cyan"),
+  } else if (activeProject(project.mode)) {
+    if (session.task)
+      items.push({
+        command: "heap task current",
+        description: "View the current task",
+      });
+    items.push({
+      command: "heap context",
+      description: "Read project context",
+    });
+    if (!session.task)
+      items.push({ command: "heap task list", description: "Find a task" });
+  } else
+    items.push({
+      command: "heap probe",
+      description: "Check project identity",
+    });
+  const setup = setupSuggestion(state);
+  if (setup) items.push(setup);
+  items.push(
+    { command: "heap status", description: "Review project and user settings" },
+    { command: "heap --help", description: "Browse all commands" },
   );
+  showSuggestions(items);
 }
 
 function installationInfo(i: Installation): void {
@@ -375,9 +399,9 @@ export function report(command: "doctor" | "status", json: boolean): void {
   }
   if (command === "doctor") {
     console.log(
-      style(
-        state.ok ? "✓ Checks passed" : "! Needs attention",
-        state.ok ? "green" : "yellow",
+      outcome(
+        state.ok ? "ok" : "warning",
+        state.ok ? "Local checks passed" : "Needs attention",
       ),
     );
     context(state, true);
@@ -387,8 +411,11 @@ export function report(command: "doctor" | "status", json: boolean): void {
     field("Python", d.python ?? "unknown");
     field("Git", d.git ?? "unknown");
     for (const issue of state.issues) advice(issue, true);
-    if (state.suggestions.length) heading("Suggestions");
-    for (const suggestion of state.suggestions) advice(suggestion);
+    showHookChecks(state.platforms);
+    if (state.suggestions.length) heading("Notes");
+    for (const note of state.suggestions) advice(note);
+    const setup = setupSuggestion(state);
+    if (setup) showSuggestions([setup]);
     return;
   }
   context(state);
@@ -400,14 +427,14 @@ export function report(command: "doctor" | "status", json: boolean): void {
   field(
     "Executable",
     short
-      ? short.includes("/dist/") || short.length + 17 > columns()
+      ? short.includes("/dist/") || textWidth(short) + 17 > columns()
         ? "…/" + path.basename(short)
         : short
       : "Not on PATH",
     executable ? undefined : "yellow",
   );
   if (executable && !state.pathMatches)
-    field("PATH", "! Different installation", "yellow");
+    field("PATH", "Different installation", "warning");
   showPlatforms(state.platforms);
   heading("Shell");
   field("Login", path.basename(process.env.SHELL ?? "unknown"));

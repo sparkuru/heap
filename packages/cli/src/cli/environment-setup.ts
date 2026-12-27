@@ -3,18 +3,23 @@ import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import inquirer from "inquirer";
 import {
   bindingStatus,
+  command,
   displayPath,
+  displayValue,
   heading,
   hostName,
+  outcome,
   showChanges,
+  wrap,
 } from "../installer/display.js";
 import type { Installation } from "../installer/discovery.js";
 import { detect } from "../installer/hosts.js";
-import { integrations, shells } from "../installer/storage.js";
+import { integrations, load, shells } from "../installer/storage.js";
 import { readDiagnostics } from "./debug.js";
-import { displayValue, runningInstallation } from "./environment-report.js";
+import { runningInstallation } from "./environment-report.js";
 
 interface Options {
   integrations?: string;
@@ -26,6 +31,7 @@ interface Options {
 function manage(
   { root, prefix, binDir }: Installation,
   options: Options,
+  reviewed?: string[],
 ): void {
   if (!root || !prefix || !binDir) throw new Error("Missing installer receipt");
   const args = [
@@ -48,16 +54,80 @@ function manage(
       ...process.env,
       PATH: "/usr/bin:/bin:" + (process.env.PATH ?? ""),
       HEAP_DEBUG: "0",
+      HEAP_SETUP_REVIEWED_CHANGES: reviewed?.slice().sort().join(","),
     },
   });
   if (child.error) throw child.error;
   if (child.status !== 0) process.exitCode = 1;
 }
 
-function plan(options: Options): string[] {
-  const { details, diagnostics } = readDiagnostics(true);
+type Inspection = ReturnType<typeof readDiagnostics>;
+
+async function chooseBindings(
+  options: Options,
+  { details }: Inspection,
+): Promise<void> {
+  const current = integrations.filter(
+    (id) => details.hosts[id].integration === "installed",
+  );
+  const active = shells.filter((id) => details.shells[id] === "installed");
+  const shellLabel = shells.every((id) =>
+    ["installed", "absent"].includes(details.shells[id]),
+  )
+    ? active.join(", ") || "none"
+    : "unverified";
+  console.log("  These settings apply across projects.");
+  console.log("  Uncheck a host to remove it.");
+  const { hosts, shell } = await inquirer.prompt<{
+    hosts: string[];
+    shell: string;
+  }>([
+    {
+      type: "checkbox",
+      name: "hosts",
+      message: "Which hosts should use Heap?",
+      choices: integrations.map((id) => ({
+        name: hostName(id),
+        value: id,
+        checked: current.includes(id),
+        disabled:
+          !["installed", "absent"].includes(details.hosts[id].integration) &&
+          "Check heap doctor",
+      })),
+    },
+    {
+      type: "list",
+      name: "shell",
+      message: "Shell integration",
+      default: "keep",
+      choices: [
+        { name: "Keep current (" + shellLabel + ")", value: "keep" },
+        ...shells.map((id) => ({ name: id, value: id })),
+        { name: "Remove shell integration", value: "none" },
+      ],
+    },
+  ]);
+  if (hosts.join() !== current.join())
+    options.integrations = hosts.length ? hosts.join() : "none";
+  if (shell !== "keep") options.shell = shell;
+}
+
+function plan(
+  options: Options,
+  installation: Installation,
+  { details, diagnostics }: Inspection = readDiagnostics(true),
+): string[] {
   if (!diagnostics.python)
     throw new Error("Check Python 3.9+ at /usr/bin/python3.");
+  // The installer replaces only receipt-owned bindings. A different baseline
+  // would make its actual removals differ from the reviewed changes.
+  const prefix = installation.prefix;
+  const receipt =
+    prefix && installation.kind === "managed"
+      ? load(path.join(prefix, ".heap-installer.json"), os.homedir(), prefix)
+      : undefined;
+  if (installation.kind === "managed" && !receipt)
+    throw new Error("Missing installer receipt");
   const changes: string[] = [];
   function select(
     raw: string | undefined,
@@ -80,7 +150,10 @@ function plan(options: Options): string[] {
       throw new Error("Unsupported selection: " + raw);
     for (const id of group) {
       const status = states[id];
-      if (status !== "installed" && status !== "absent")
+      if (
+        (status !== "installed" && status !== "absent") ||
+        (receipt && Boolean(receipt.managed[id]) !== (status === "installed"))
+      )
         throw new Error(
           "Cannot verify ownership for " +
             id +
@@ -111,18 +184,24 @@ function plan(options: Options): string[] {
 async function review(
   options: Options,
   installation: Installation,
+  inspection: Inspection,
+  terminal: boolean,
 ): Promise<string[]> {
-  if (options.yes) return plan(options);
   heading("Heap setup · " + installation.kind);
   console.log(
     "  Runtime:",
-    displayValue(displayPath(installation.root ?? "unknown", os.homedir())),
+    wrap(
+      displayValue(displayPath(installation.root ?? "unknown", os.homedir())),
+      11,
+    ),
   );
-  console.log("  Selections replace this installation's bindings.");
-  console.log("  Leave blank to keep a group.");
-  const terminal = Boolean(
-    process.stdin.isTTY && process.stdout.isTTY && process.env.TERM !== "dumb",
+  console.log(
+    "  " + wrap("Selections replace this installation's bindings.", 2),
   );
+  const selecting =
+    options.integrations === undefined && options.shell === undefined;
+  if (selecting && terminal) await chooseBindings(options, inspection);
+  else if (selecting) console.log("  Leave blank to keep a group.");
   const reader = createInterface({
     input: process.stdin,
     output: process.stdout,
@@ -148,7 +227,7 @@ async function review(
     return answer.value.trim();
   }
   try {
-    if (options.integrations === undefined && options.shell === undefined) {
+    if (selecting && !terminal) {
       const hosts = await ask(
         "Hosts (codex,claude,opencode / auto / none) [keep]: ",
       );
@@ -156,7 +235,7 @@ async function review(
       if (hosts && hosts !== "keep") options.integrations = hosts;
       if (shell && shell !== "keep") options.shell = shell;
     }
-    const changes = plan(options);
+    const changes = plan(options, installation, inspection);
     showChanges(changes, "none");
     if (
       changes.length &&
@@ -211,8 +290,16 @@ export async function setup(options: Options): Promise<void> {
     if (!home || !path.isAbsolute(home) || path.resolve(home) !== home)
       throw new Error("Set HOME to an absolute directory.");
     const installation = runningInstallation();
+    const terminal = Boolean(
+      process.stdin.isTTY &&
+      process.stdout.isTTY &&
+      process.env.TERM !== "dumb",
+    );
+    if (installation.kind === "managed" && options.yes)
+      return manage(installation, options);
+    const inspection = readDiagnostics(true);
     if (!options.yes) {
-      const { details } = readDiagnostics(true);
+      const { details } = inspection;
       heading("Current selections");
       for (const [id, host] of Object.entries(details.hosts))
         console.log(
@@ -222,13 +309,23 @@ export async function setup(options: Options): Promise<void> {
       for (const [id, status] of Object.entries(details.shells))
         console.log("  " + id.padEnd(12), bindingStatus(status));
     }
-    if (installation.kind === "managed") return manage(installation, options);
-    if (!["development", "standalone"].includes(installation.kind))
+    if (
+      installation.kind === "managed" &&
+      (!terminal ||
+        options.integrations !== undefined ||
+        options.shell !== undefined)
+    )
+      return manage(installation, options);
+    if (!["development", "standalone", "managed"].includes(installation.kind))
       throw new Error("Cannot verify installation. Check heap doctor.");
-    const changes = await review(options, installation);
+    const changes = options.yes
+      ? plan(options, installation, inspection)
+      : await review(options, installation, inspection, terminal);
     // A user may have changed a receipt while reviewing the prompt.
-    if (!options.yes && plan(options).join() !== changes.join())
+    if (!options.yes && plan(options, installation).join() !== changes.join())
       throw new Error("Configuration changed. Retry heap setup.");
+    if (installation.kind === "managed" && changes.length)
+      return manage(installation, { ...options, yes: true }, changes);
     for (const change of changes) {
       apply(change);
       applied.push(change);
@@ -240,7 +337,9 @@ export async function setup(options: Options): Promise<void> {
     else {
       heading("Heap setup complete");
       if (options.yes) showChanges(changes, "none");
-      console.log("  Run heap status to check your settings.");
+      console.log(
+        "  Run " + command("heap status") + " to check your settings.",
+      );
       if (
         changes.some(
           (change) =>
@@ -256,7 +355,12 @@ export async function setup(options: Options): Promise<void> {
       console.log(JSON.stringify({ success: false, error, changes: applied }));
     else {
       if (applied.length) console.error("Already applied:", applied.join(", "));
-      console.error(displayValue(error));
+      console.error(
+        outcome(
+          error === "Cancelled" ? "optional" : "error",
+          displayValue(error),
+        ),
+      );
     }
   }
 }

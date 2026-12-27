@@ -22,6 +22,7 @@ beforeEach(() => {
     "XDG_CONFIG_HOME",
     "ZDOTDIR",
     "HEAP_INTEGRATION_DISABLE",
+    "HEAP_SHELL_DISABLE",
   ])
     vi.stubEnv(key, undefined);
   vi.stubEnv("PATH", home + ":/usr/bin:/bin");
@@ -100,16 +101,18 @@ it.skipIf(!python)("offers explicit recovery only outside a project", () => {
     expect(line.length).toBeLessThanOrEqual(40);
   process.chdir(home);
   expect(overview).toMatch(
-    /heap setup[\s\S]*heap init[\s\S]*heap init --private/,
+    /Suggestions\n +heap init\s+Start a shared project\s+heap init --private/,
   );
   expect(overview).toMatch(
-    /heap project list[\s\S]*heap project attach <project_id>/,
+    /heap project list[\s\S]*heap project attach <project_id>[\s\S]*heap setup/,
   );
   for (const line of overview.split("\n"))
     expect(line.length).toBeLessThanOrEqual(40);
   fs.mkdirSync("repo/.heap", { recursive: true });
   process.chdir("repo");
-  expect(human()).not.toMatch(/heap init|heap project (list|attach)/);
+  const shared = human();
+  expect(shared).not.toMatch(/heap init|heap project (list|attach)/);
+  expect(shared).toMatch(/heap context[\s\S]*heap task list[\s\S]*heap setup/);
   const status = human("status");
   expect(status).toMatch(
     /Project\n +Name: +repo\n +Mode: +Shared\n +Root: +~\/repo/,
@@ -119,6 +122,62 @@ it.skipIf(!python)("offers explicit recovery only outside a project", () => {
   expect(status).not.toMatch(/Host approval|Running:|unbound/);
   expect(status).not.toContain("\x1b");
 });
+
+it.skipIf(!python)(
+  "prioritizes private work over optional shell hints",
+  async () => {
+    const entry = fileURLToPath(
+      new URL("../../src/templates/trellis/scripts/heap.py", import.meta.url),
+    );
+    fs.mkdirSync("29-myterm-docs");
+    process.chdir("29-myterm-docs");
+    const registered = subprocess.spawnSync(
+      "/usr/bin/python3",
+      ["-ISB", entry, "--distribution", "project", "register"],
+      { encoding: "utf8" },
+    );
+    expect(registered.status, registered.stderr).toBe(0);
+    expect(
+      await run("setup", "--yes", "--integrations", "codex"),
+    ).toMatchObject({ success: true });
+    expect(await run("status")).toMatchObject({
+      project: { mode: "private" },
+      platforms: expect.arrayContaining([
+        expect.objectContaining({
+          id: "codex",
+          integration: "installed",
+          authorization: "unknown",
+          effective: "unknown",
+        }),
+      ]),
+    });
+    for (const width of [40, 80]) {
+      vi.stubEnv("COLUMNS", String(width));
+      const homePage = human();
+      expect(homePage).toMatch(
+        /Integrations: +✓ Codex\n +Shell: +○ Not configured/,
+      );
+      expect(homePage).toMatch(
+        /Suggestions\n +heap context\s+Read project context\s+heap task list\s+Find a task\s+heap setup\s+Enable optional shell hints/,
+      );
+      expect(homePage).toMatch(
+        /heap status\s+Review project and user settings\s+heap --help\s+Browse all commands$/,
+      );
+      for (const output of [homePage, human("status"), human("doctor")]) {
+        expect(output).not.toContain("\x1b");
+        for (const line of output.split("\n"))
+          expect(line.length, line).toBeLessThanOrEqual(width);
+        if (output === homePage) continue;
+        expect(output.replace(/\s+/g, " ")).toContain(
+          "Host approval and hook execution are unknown",
+        );
+        expect(output).toContain("heap integration doctor codex");
+        expect(output).toContain("/hooks");
+        expect(output).not.toContain("heap integration doctor claude");
+      }
+    }
+  },
+);
 
 it.skipIf(!python)(
   "uses the running package and isolated probe even with a shadowed PATH",
@@ -223,6 +282,9 @@ it("keeps installation visible and refuses setup when system probes fail", async
   vi.mocked(subprocess.spawnSync).mockImplementation(() => {
     throw new Error("unavailable");
   });
+  expect(human()).toMatch(/Suggestions\n +heap doctor[\s\S]*heap probe/);
+  expect(human("doctor")).toContain("Needs attention");
+  expect(process.exitCode).toBe(1);
   expect(await run("status")).toMatchObject({
     installation: { kind: "standalone" },
     dependencies: { python: null },
@@ -264,6 +326,9 @@ it.skipIf(!python)(
       /local-user|tasks\/selected|workflow|review/,
     );
     log.mockRestore();
+    expect(human()).toMatch(
+      /Suggestions\n +heap task current[\s\S]*heap context/,
+    );
     vi.stubEnv("HEAP_CONTEXT_ID", "other");
     expect(await run("status")).toMatchObject({
       session: { binding: "unbound", task: null },

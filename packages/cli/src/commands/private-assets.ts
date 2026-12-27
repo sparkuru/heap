@@ -139,16 +139,25 @@ async function selectSpec(
         throw new Error("--append requires --template or --registry.");
       return {};
     }
-    const mode = await choose("Spec for the external private workspace:", [
-      ...(options.append
-        ? []
-        : [
-            { name: "Built-in (offline)", value: "builtin" },
-            { name: "Empty (offline)", value: "empty" },
-          ]),
-      { name: "Browse marketplace (online)", value: "marketplace" },
-      { name: "Custom registry (online)", value: "custom" },
-    ]);
+    const mode = await choose(
+      "How should your project guidelines (Spec) start?",
+      [
+        ...(options.append
+          ? []
+          : [
+              {
+                name: "Built-in templates to fill in (offline)",
+                value: "builtin",
+              },
+              {
+                name: "Empty folder for your own rules (offline)",
+                value: "empty",
+              },
+            ]),
+        { name: "Browse marketplace templates (online)", value: "marketplace" },
+        { name: "Fetch from your own registry (online)", value: "custom" },
+      ],
+    );
     if (mode === "builtin") return {};
     if (mode === "empty") return { spec: {} };
     if (mode === "custom") registry = registryFor(await customSource());
@@ -170,7 +179,7 @@ async function selectSpec(
     if (!interactive)
       throw new Error("Indexed registry requires --template <id>.");
     id = await choose(
-      "Select a Spec:",
+      "Which guidelines should Heap download?",
       templates.map((t) => ({ name: t.name, value: t.id })),
     );
   }
@@ -195,10 +204,13 @@ async function selectWorkflow(
   let source = options.workflowSource;
   if (!id && !source) {
     if (!interactive) return {};
-    const mode = await choose("Workflow for the external private workspace:", [
-      { name: "Native (offline)", value: "native" },
-      { name: "Browse marketplace (online)", value: "marketplace" },
-      { name: "Custom registry (online)", value: "custom" },
+    const mode = await choose("How should Heap guide each task (Workflow)?", [
+      {
+        name: "Default (offline) — plan, implement, verify and wrap up",
+        value: "native",
+      },
+      { name: "Browse marketplace templates (online)", value: "marketplace" },
+      { name: "Fetch from your own registry (online)", value: "custom" },
     ]);
     if (mode === "native") return {};
     if (mode === "custom") source = await customSource();
@@ -209,7 +221,7 @@ async function selectWorkflow(
     const listing = await listWorkflowTemplates({ source });
     if (listing.errorMessage) throw new Error(listing.errorMessage);
     id = await choose(
-      "Select a Workflow:",
+      "Which workflow should Heap download?",
       listing.templates
         .filter((t) => t.source === "marketplace")
         .map((t) => ({ name: t.name, value: t.id })),

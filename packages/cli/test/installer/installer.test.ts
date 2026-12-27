@@ -538,9 +538,9 @@ it("protects ordinary files and links managed by another prefix", () => {
 });
 
 it("allows only intact active self-management with the recorded paths", () => {
-  const active = cli([]);
+  const active = cli(["--shell", "zsh"]);
   const dir = path.join(prefix, "versions", active.current);
-  const manage = (action: string, dest = bin) =>
+  const manage = (action: string, dest = bin, reviewed?: string) =>
     spawnSync(
       process.execPath,
       [
@@ -555,11 +555,25 @@ it("allows only intact active self-management with the recorded paths", () => {
         "--shell",
         "bash",
       ],
-      { encoding: "utf8", env: { HOME: home, PATH: "/usr/bin:/bin" } },
+      {
+        encoding: "utf8",
+        env: {
+          HOME: home,
+          PATH: "/usr/bin:/bin",
+          HEAP_SETUP_REVIEWED_CHANGES: reviewed,
+        },
+      },
     );
   expect(manage("--manage", bin + "-other").status).toBe(1);
   expect(manage("--upgrade").status).toBe(1);
-  const result = manage("--manage");
+  const zsh = path.join(home, ".zshrc");
+  const before = fs.readFileSync(zsh);
+  const stale = manage("--manage", bin, "add bash");
+  expect(stale.status).toBe(1);
+  expect(JSON.parse(stale.stdout).error).toContain("Configuration changed");
+  expect(fs.readFileSync(zsh)).toEqual(before);
+  expect(fs.existsSync(path.join(home, ".bashrc"))).toBe(false);
+  const result = manage("--manage", bin, "add bash,remove zsh");
   expect(result.status, result.stdout).toBe(0);
   expect(JSON.parse(result.stdout).shells).toEqual(["bash"]);
   fs.writeFileSync(path.join(dir, "changed"), "");

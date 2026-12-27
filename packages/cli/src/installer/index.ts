@@ -10,7 +10,10 @@ import {
   findExecutable,
 } from "./hosts.js";
 import {
+  command,
   displayPath,
+  displayValue,
+  outcome,
   heading,
   showActions,
   showChanges,
@@ -114,8 +117,9 @@ async function main(): Promise<void> {
     buildId: fs.readFileSync(path.join(payload, "BUILD_ID"), "utf8").trim(),
   };
   report.incoming = incoming;
-  if (!json) console.log("Heap offline installer", incoming.version);
-  const shortPath = (value: string): string => displayPath(value, home);
+  if (!json) console.log(command("Heap offline installer"), incoming.version);
+  const shortPath = (value: string): string =>
+    displayValue(displayPath(value, home));
   function linkTarget(file: string | null): string | null {
     try {
       return file && stat(file)?.isSymbolicLink()
@@ -131,9 +135,8 @@ async function main(): Promise<void> {
     file: string,
     target: string | null,
   ): void => {
-    console.log("  " + label, shortPath(file).replace(/[\p{Cc}]/gu, "?"));
-    if (target !== null)
-      console.log("    →", shortPath(target).replace(/[\p{Cc}]/gu, "?"));
+    console.log("  " + label, shortPath(file));
+    if (target !== null) console.log("    →", shortPath(target));
   };
   const onPath = discoverInstallation(home);
   report.pathInstallation = onPath;
@@ -147,7 +150,9 @@ async function main(): Promise<void> {
     if (source.version)
       console.log("  Version:", source.version, source.buildId ?? "");
     if (canSetup(source))
-      console.log("  Configure integrations with heap setup.");
+      console.log(
+        "  Configure integrations with " + command("heap setup") + ".",
+      );
   };
   showSource("Heap on PATH", onPath);
   const defaultBin = path.join(home, ".local/bin");
@@ -274,7 +279,9 @@ async function main(): Promise<void> {
         showEntry("Existing:", loc.entry, linkTarget(loc.entry));
         if (action === "install") showEntry("Proposed:", loc.entry, loc.target);
         if (canSetup(source))
-          console.log("  Configure the existing Heap with heap setup.");
+          console.log(
+            "  Configure the existing Heap with " + command("heap setup") + ".",
+          );
       }
       if (action === "inspect") {
         if (json) warnings.push(loc.conflict);
@@ -527,12 +534,25 @@ async function main(): Promise<void> {
     if (loc.replacement)
       changes.unshift(
         "Back up " +
-          shortPath(loc.entry) +
+          displayPath(loc.entry, home) +
           " to " +
-          shortPath(loc.replacement.backup) +
+          displayPath(loc.replacement.backup, home) +
           " and replace the link",
       );
     report.changes = changes;
+    // setup confirmed a specific delta before spawning this process. Bind
+    // it to loc.old, which apply checks again under the installer lock.
+    const reviewed = process.env.HEAP_SETUP_REVIEWED_CHANGES;
+    if (
+      action === "manage" &&
+      reviewed !== undefined &&
+      reviewed !==
+        changes
+          .filter((item) => !item.startsWith("keep "))
+          .sort()
+          .join(",")
+    )
+      throw new Error("Configuration changed. Retry heap setup.");
     if (!json) {
       const target =
         action === "rollback"
@@ -550,7 +570,7 @@ async function main(): Promise<void> {
           target.buildId ?? "unknown",
         );
       showChanges(
-        changes,
+        changes.map(displayValue),
         action === "install" ? "none (CLI only)" : "no host or shell changes",
       );
       if (interactive) console.log();
@@ -581,12 +601,23 @@ async function main(): Promise<void> {
       );
 
     if (!json) {
-      heading(
-        `Heap ${action} complete ${state?.versions[0].version ?? ""}`.trimEnd(),
+      console.log(
+        "\n" +
+          outcome(
+            "ok",
+            `Heap ${action} complete ${state?.versions[0].version ?? ""}`.trimEnd(),
+          ),
       );
       for (const step of report.next_steps as string[]) {
         // PATH advice is already emitted as a warning on stderr.
-        if (step !== "Add " + loc.binDir + " to PATH") console.log("  " + step);
+        if (step !== "Add " + loc.binDir + " to PATH")
+          console.log(
+            "  " +
+              step.replace(
+                /heap (?:--version|probe|(?:integration|shell) doctor \w+)|\/hooks/g,
+                command,
+              ),
+          );
       }
     }
   } finally {
@@ -601,11 +632,18 @@ try {
   report.success = false;
   report.error = error instanceof Error ? error.message : String(error);
   process.exitCode = 1;
-  if (!json) console.error(report.error);
+  if (!json)
+    console.error(
+      process.stderr.isTTY
+        ? outcome("error", displayValue(String(report.error)))
+        : displayValue(String(report.error)),
+    );
 }
 if (json) console.log(JSON.stringify(report));
 else
   for (const warning of warnings) {
     const home = process.env.HOME;
-    showWarning(home ? warning.replace(home + "/", "~/") : warning);
+    showWarning(
+      displayValue(home ? warning.replace(home + "/", "~/") : warning),
+    );
   }

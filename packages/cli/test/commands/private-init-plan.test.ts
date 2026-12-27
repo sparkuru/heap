@@ -19,6 +19,12 @@ let home: string, cwd: string;
 let status: string;
 let knowledge: string;
 let failure: string;
+let receipt: string;
+let integration: string | undefined;
+
+function transcript(): string {
+  return vi.mocked(console.log).mock.calls.flat().join("\n");
+}
 const calls: string[][] = [];
 let input: string;
 function tty(stdin: boolean, stdout: boolean) {
@@ -51,6 +57,8 @@ beforeEach(() => {
   status = "unmanaged";
   knowledge = path.join(home, "knowledge");
   failure = "";
+  receipt = `Private knowledge: ${knowledge}`;
+  integration = undefined;
   input = "";
   calls.length = 0;
   spawn.mockImplementation(
@@ -59,12 +67,21 @@ beforeEach(() => {
       calls.push(command);
       if (options.input) input = options.input;
       return {
-        status: command[0] === failure ? 1 : 0,
+        status: command[0] === failure || command[2] === failure ? 1 : 0,
         stderr: "runtime failure",
         stdout:
           command[0] === "probe"
             ? JSON.stringify({ status, knowledge_root: knowledge })
-            : "ok",
+            : command[0] === "integration"
+              ? (integration ??
+                JSON.stringify({
+                  host: command[2],
+                  installed: true,
+                  current: true,
+                  disabled: false,
+                  events: ["secret event"],
+                }))
+              : receipt,
       };
     },
   );
@@ -150,6 +167,13 @@ it("requires a separate interactive opt-in and initializes first", async () => {
   await init({ private: true, emptySpec: true, workflow: "native" });
   expect(calls).toEqual([probe, plan, ["integration", "install", "claude"]]);
   expect(JSON.parse(input)).toEqual({ version: 1, user: "alice", spec: {} });
+  const text = transcript();
+  expect(text).toContain(knowledge);
+  expect(text).toContain("Spec selected: empty folder");
+  expect(text).toContain("Workflow selected: default");
+  expect(text).toContain("Claude Code: user integration installed");
+  expect(text).toContain("heap context");
+  expect(text).not.toMatch(/secret event|\{"host"|approval granted/);
   expect(console.log).toHaveBeenCalledWith(
     expect.stringContaining("heap integration uninstall claude"),
   );
@@ -220,8 +244,13 @@ it("skips prompts and project evidence when attaching to populated knowledge", a
   tty(true, true);
   status = "private";
   fs.writeFileSync(path.join(cwd, "prd.md"), "existing");
-  await init({ private: true });
-  expect(JSON.parse(input)).toEqual({ version: 1 });
+  receipt =
+    "Private copy belongs to alice. Developer not switched to bob.\n" + receipt;
+  await init({ private: true, user: "bob" });
+  expect(transcript()).toContain("Developer not switched to bob");
+  expect(transcript()).toContain("existing workflow preserved");
+  expect(transcript()).not.toMatch(/built-in|default/);
+  expect(JSON.parse(input)).toEqual({ version: 1, user: "bob" });
   expect(prompt).not.toHaveBeenCalled();
   await expect(init({ private: true, template: "new" })).rejects.toThrow(
     "--append",
@@ -270,3 +299,103 @@ it("bounds UTF-8 bytes before dispatch and keeps the positional fallback", () =>
   initializeRuntime(cwd, true, "legacy");
   expect(calls).toEqual([["init-private", "legacy"]]);
 });
+
+it("keeps control characters in private paths out of narrow terminal output", async () => {
+  tty(true, true);
+  vi.stubEnv("COLUMNS", "40");
+  cwd = path.join(home, "demo\x1b[2J\nrepo");
+  vi.mocked(process.cwd).mockReturnValue(cwd);
+  fs.mkdirSync(cwd);
+  receipt = "Private knowledge: /tmp/store\u202eprivate";
+  await init({
+    private: true,
+    user: "alice",
+    coreOnly: true,
+    workflow: "native",
+    emptySpec: true,
+  });
+  const text = transcript();
+  expect(text).not.toContain("\x1b");
+  expect(text).not.toContain("\u202e");
+  expect(text.replace(/\s+/g, "")).toContain("demo?[2J?repo");
+  expect(text).toContain("store?private");
+  for (const line of text.split("\n"))
+    expect(line.length, line).toBeLessThanOrEqual(40);
+});
+
+it("explains offline choices and skipping integrations without printing the plan", async () => {
+  tty(true, true);
+  fs.writeFileSync(path.join(cwd, "prd.md"), "private draft");
+  prompt
+    .mockResolvedValueOnce({ hosts: [] })
+    .mockResolvedValueOnce({ choice: "builtin" })
+    .mockResolvedValueOnce({ choice: "native" });
+  await init({ private: true, user: "alice" });
+  const menus = JSON.stringify(prompt.mock.calls);
+  expect(menus).toContain("templates to fill in (offline)");
+  expect(menus).toContain("plan, implement, verify and wrap up");
+  expect(menus).toContain("registry (online)");
+  expect(transcript()).toContain("No integrations selected");
+  expect(transcript()).not.toMatch(
+    /private draft|mainline|bootstrap|uninstall/,
+  );
+  expect(calls).toEqual([probe, plan]);
+});
+
+it.each([
+  "invalid payload",
+  '{"host":"claude","installed":true}',
+  '{"host":"codex","installed":false}',
+])("does not claim success for %s", async (raw) => {
+  tty(true, true);
+  receipt = '{"private":"secret"}';
+  integration = raw;
+  await init({
+    private: true,
+    user: "alice",
+    codex: true,
+    installIntegrations: true,
+    emptySpec: true,
+    workflow: "native",
+  });
+  expect(transcript()).toContain("heap probe");
+  expect(transcript()).toContain("heap integration doctor codex");
+  expect(transcript()).not.toMatch(
+    /secret|Project ready|integration installed|uninstall|invalid payload|\{"host"/,
+  );
+});
+
+it("reports disabled hooks and preserves the earlier undo command on partial failure", async () => {
+  tty(true, true);
+  prompt
+    .mockResolvedValueOnce({ hosts: ["codex", "claude", "opencode"] })
+    .mockResolvedValueOnce({ install: true });
+  integration = JSON.stringify({
+    host: "codex",
+    installed: true,
+    current: true,
+    disabled: true,
+  });
+  failure = "claude";
+  await expect(
+    init({ private: true, user: "alice", emptySpec: true, workflow: "native" }),
+  ).rejects.toThrow(
+    /runtime failure[\s\S]+heap integration doctor claude[\s\S]+heap integration install claude/,
+  );
+  expect(transcript()).toContain("hooks disabled");
+  expect(transcript()).toContain("heap integration uninstall codex");
+  expect(transcript()).toContain("OpenCode: installation not attempted");
+  expect(calls.at(-1)).toEqual(["integration", "install", "claude"]);
+});
+
+it.each([true, false])(
+  "preserves batch runtime output (yes %s)",
+  async (yes) => {
+    tty(true, yes);
+    integration = '{"host":"codex","installed":true}';
+    await init({ private: true, yes, codex: true, installIntegrations: true });
+    expect(console.log).toHaveBeenCalledWith(receipt);
+    expect(console.log).toHaveBeenCalledWith(integration);
+    expect(prompt).not.toHaveBeenCalled();
+  },
+);

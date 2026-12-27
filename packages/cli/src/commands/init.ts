@@ -993,7 +993,7 @@ export async function init(options: InitOptions): Promise<void> {
   const legacy = !alongsideTeam && isPrivateProject(cwd);
   if (options.private && !legacy) {
     const { first, root } = probePrivateInit(cwd);
-    const { user, assets, finishIntegrations } = await preparePrivateInit(options, first);
+    const { user, assets, finish } = await preparePrivateInit(options, first);
     const plan: PrivateInitPlan = { version: 1, user, ...assets };
     if (options.append) plan.append = true;
     if (first) {
@@ -1003,8 +1003,8 @@ export async function init(options: InitOptions): Promise<void> {
       console.log(`Project stage: ${project.stage}`);
       if (plan.bootstrap) console.warn(chalk.yellow("Optional project review:"), ...project.issues);
     }
-    initializeRuntime(cwd, true, user, plan);
-    finishIntegrations(cwd);
+    const output = initializeRuntime(cwd, true, user, plan);
+    finish(cwd, root, output);
     return;
   }
   if (options.installIntegrations) {

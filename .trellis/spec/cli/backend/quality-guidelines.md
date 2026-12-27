@@ -396,6 +396,41 @@ pnpm lint && pnpm typecheck
 
 ## CLI Design Patterns
 
+### Heap terminal output and selection safety
+
+**Scope and commands.** These rules cover `heap init --private`, the home
+screen, `heap status`, `heap doctor` and `heap setup`. Keep rendering in
+the CLI. Use the shared helpers in `installer/display.ts` for headings,
+commands, outcomes and suggestions.
+
+**Output contract.** Only format private initialization results for an
+interactive input/output pair without `--yes`. Preserve piped output and
+JSON command schemas. Keep command descriptions and outcome symbols
+readable at 40 columns with `NO_COLOR=1`. A successful local check says
+nothing about host approval or event delivery. Show how to check both.
+
+| Situation | Required behavior |
+| --- | --- |
+| Private project with Codex installed and no shell | Suggest project work before optional shell setup. |
+| No project registration | Offer initialization and attachment with descriptions. |
+| Unknown installation response | Report uncertainty and give a diagnostic command. Never print the raw plan. |
+| Setup keeps all selections or the user declines | Leave files and receipts untouched. |
+| A selected binding has uncertain ownership | Refuse the change and direct the user to diagnostics. |
+
+**Managed setup.** Pass the confirmed additions and removals to the installer
+in `HEAP_SETUP_REVIEWED_CHANGES` as sorted, comma-separated operations
+(for example, `add bash,remove zsh`). Ignore unchanged bindings when
+comparing. Reject a mismatch before applying changes. Keep receipt validation
+under the installer lock even if the operations match.
+
+**Verification.** Exercise both standalone and managed setup with a temporary
+HOME. Check preselection, explicit removal, default refusal, stale selections
+and exit status. Compare JSON before and after human rendering changes.
+Verify a private checkout stays clean and that a later host failure still
+leaves earlier successes visible. Inferring hook delivery from a configuration
+file is wrong. Report installation separately and suggest checking the host
+log in a fresh session.
+
 ### Explicit Flags Take Precedence
 
 When a CLI has both explicit flags (`--tool`) and convenience flags (`-y`), explicit flags must always win:

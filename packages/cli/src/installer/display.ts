@@ -12,6 +12,93 @@ export function style(text: string, name: keyof typeof styles): string {
   return color ? `\x1b[${styles[name]}m${text}\x1b[0m` : text;
 }
 
+export function displayValue(value: string): string {
+  return value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?");
+}
+
+export function command(text: string): string {
+  return style(text, "cyan");
+}
+
+export function outcome(
+  state: "ok" | "optional" | "warning" | "error",
+  text: string,
+): string {
+  switch (state) {
+    case "ok":
+      return style("✓ " + text, "green");
+    case "optional":
+      return "○ " + text;
+    case "warning":
+      return style("! " + text, "yellow");
+    case "error":
+      return style("✗ " + text, "red");
+  }
+}
+
+// The standalone installer has no npm dependencies. Measure plain text
+// before styling, counting common wide glyphs and emoji as two cells.
+const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+function cells(glyph: string): number {
+  return /[\p{Emoji_Presentation}\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\uff01-\uff60]|\ufe0f/u.test(
+    glyph,
+  )
+    ? 2
+    : 1;
+}
+
+export function textWidth(text: string): number {
+  let width = 0;
+  for (const { segment } of segments.segment(text)) width += cells(segment);
+  return width;
+}
+
+export function wrap(text: string, indent = 4): string {
+  const width = columns() - indent;
+  if (textWidth(text) <= width) return text;
+  const lines: string[] = [];
+  let line = "";
+  let used = 0;
+  for (const word of text.split(" ")) {
+    if (line && used + 1 + textWidth(word) > width) {
+      lines.push(line);
+      line = "";
+      used = 0;
+    }
+    if (line) {
+      line += " ";
+      used++;
+    }
+    for (const { segment } of segments.segment(word)) {
+      const size = cells(segment);
+      if (used + size > width) {
+        lines.push(line);
+        line = "";
+        used = 0;
+      }
+      line += segment;
+      used += size;
+    }
+  }
+  return [...lines, line].join("\n" + " ".repeat(indent));
+}
+
+export interface Suggestion {
+  command: string;
+  description: string;
+}
+
+export function showSuggestions(items: Suggestion[]): void {
+  if (!items.length) return;
+  heading("Suggestions");
+  const width = Math.max(...items.map((item) => textWidth(item.command)));
+  for (const { command: name, description } of items) {
+    const inline = width + 4 + textWidth(description) <= columns();
+    const gap = inline ? " ".repeat(width + 2 - textWidth(name)) : "\n    ";
+    console.log("  " + command(wrap(name, 2)) + gap + wrap(description));
+  }
+}
+
 export function showWarning(message: string): void {
   console.error(process.stderr.isTTY ? style(message, "yellow") : message);
 }
@@ -45,7 +132,7 @@ export function showChanges(
 
 export function heading(title: string): void {
   console.log();
-  console.log(style(title, "cyan"));
+  console.log(style(title, "bold"));
 }
 
 export function displayPath(value: string, home: string): string {
@@ -79,19 +166,19 @@ export function bindingStatus(
   switch (status) {
     case "installed":
       return disabled
-        ? style("! Disabled", "yellow")
-        : style("✓ Installed", "green");
+        ? outcome("warning", "Disabled")
+        : outcome("ok", "Installed");
     case "absent":
-      return style("○ Not configured", "dim");
+      return outcome("optional", "Not configured");
     case "needs_update":
-      return style(
-        disabled ? "! Update (disabled)" : "! Needs update",
-        "yellow",
+      return outcome(
+        "warning",
+        disabled ? "Update (disabled)" : "Needs update",
       );
     case "conflict":
-      return style("✗ Conflict", "red");
+      return outcome("error", "Conflict");
     default:
-      return style(status ? "? Unknown" : "Not checked", "yellow");
+      return outcome("warning", status ? "Unknown" : "Not checked");
   }
 }
 
@@ -133,12 +220,29 @@ export function showPlatforms(platforms: Host[]): void {
       p,
     );
   }
-  if (
-    platforms.some(
-      (p) =>
-        p.supported &&
-        ["installed", "needs_update"].includes(p.integration ?? ""),
-    )
-  )
-    console.log("  Host approval and delivery unknown.");
+  showHookChecks(platforms);
+}
+
+export function showHookChecks(platforms: Host[]): void {
+  const configured = platforms.filter(
+    (p) =>
+      p.supported &&
+      ["installed", "needs_update"].includes(p.integration ?? ""),
+  );
+  if (!configured.length) return;
+  heading("Hooks");
+  console.log(
+    "  " +
+      outcome("warning", wrap("Host approval and hook execution are unknown.")),
+  );
+  console.log("  " + wrap("Check the integration settings:", 2));
+  for (const host of configured) {
+    console.log("    " + command(wrap("heap integration doctor " + host.id)));
+  }
+  if (configured.some((p) => p.id === "codex"))
+    console.log("  " + wrap("Review Codex permissions in /hooks.", 2));
+  console.log(
+    "  " +
+      wrap("Start a new session and check the host log for Heap events.", 2),
+  );
 }
