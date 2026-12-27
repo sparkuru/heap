@@ -1,0 +1,31 @@
+{
+  "id": "runtime-startup",
+  "name": "runtime-startup",
+  "title": "Heap 运行时切换与启动上下文",
+  "description": "开发构建跟随 current，正式安装按收据接管，按需加载工作流并验证私有指令实际送达。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P0",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-27",
+  "completedAt": "2026-12-27",
+  "branch": "heap/runtime-startup",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "12-27-dev-runtime",
+    "12-27-release-owner",
+    "12-27-startup-context",
+    "12-27-startup-guidance"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}
