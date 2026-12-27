@@ -755,3 +755,25 @@ Delivered scoped guidance, 16 context types, private history, host discovery, op
 ### Status
 
 [OK] **Completed**
+
+
+## Session 28: 移除 Shell Hook
+<!-- trellis-session: v=2 fp=a00dbe1effc5b4cc -->
+
+**Date**: 2026-12-27
+**Task**: 移除 Shell Hook
+**Branch**: `heap/remove-shell-hook`
+
+### Summary
+
+清理目录提示和启动文件管理，CLI 按需发现项目。验证开发与正式包、宿主接管和回滚，已切换本机版本。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `45beaf10` | refactor(cli): remove shell hints and startup file management |
+
+### Status
+
+[OK] **Completed**
