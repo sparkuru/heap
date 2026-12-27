@@ -1,0 +1,4 @@
+{"file":".trellis/spec/cli/backend/release-process.md","reason":"CLI、分发和宿主配置边界"}
+{"file":".trellis/spec/cli/backend/filesystem-safety.md","reason":"CLI、分发和宿主配置边界"}
+{"file":".trellis/spec/cli/backend/quality-guidelines.md","reason":"CLI、分发和宿主配置边界"}
+{"file":".trellis/spec/cli/backend/script-conventions.md","reason":"CLI、分发和宿主配置边界"}
