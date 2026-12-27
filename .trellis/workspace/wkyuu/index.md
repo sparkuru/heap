@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 30
+- **Total Sessions**: 31
 - **Last Active**: 2026-12-27
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~823 | Active |
+| `journal-1.md` | ~845 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 31 | 2026-12-27 | 普通问答与行动前核验 | `8321f1ec` | `heap/qa-context` |
 | 30 | 2026-12-27 | 明确安装目录并提示重复文件名 | `ce658e5c` | `heap/dir-input` |
 | 29 | 2026-12-27 | 自定义安装目录和全局卸载 | `a44cd861` | `heap/user-executable` |
 | 28 | 2026-12-27 | 移除 Shell Hook | `45beaf10` | `heap/remove-shell-hook` |

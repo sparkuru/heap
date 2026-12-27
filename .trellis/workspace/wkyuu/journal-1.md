@@ -821,3 +821,25 @@ Delivered scoped guidance, 16 context types, private history, host discovery, op
 ### Status
 
 [OK] **Completed**
+
+
+## Session 31: 普通问答与行动前核验
+<!-- trellis-session: v=2 fp=627551a5efc4b016 -->
+
+**Date**: 2026-12-27
+**Task**: 普通问答与行动前核验
+**Branch**: `heap/qa-context`
+
+### Summary
+
+区分只读问答和任务授权，保留可信启动与异常诊断。全套回归、升级和本地 Codex 只读会话完成，未代批宿主 Hook。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `8321f1ec` | fix(context): keep read-only questions task-free and verify bindings before action |
+
+### Status
+
+[OK] **Completed**
