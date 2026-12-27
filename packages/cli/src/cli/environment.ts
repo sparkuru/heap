@@ -17,14 +17,10 @@ export function registerEnvironment(program: Command): void {
   }
   program
     .command("setup")
-    .description("Configure user integrations and shell support")
+    .description("Configure host integrations")
     .option(
       "--integrations <hosts>",
       "Replace the entire host selection (codex,claude,opencode / auto / none)",
-    )
-    .option(
-      "--shell <shell>",
-      "Replace the entire shell selection (bash / zsh / none)",
     )
     .option("-y, --yes", "Apply explicit choices without prompting")
     .option("--json", "Output JSON (requires --yes and explicit choices)")

@@ -14,12 +14,7 @@ beforeEach(() => {
   vi.stubEnv("HOME", home);
   vi.stubEnv("TERM", "xterm");
   vi.stubEnv("NO_COLOR", "1");
-  for (const key of [
-    "CODEX_HOME",
-    "CLAUDE_CONFIG_DIR",
-    "XDG_CONFIG_HOME",
-    "ZDOTDIR",
-  ])
+  for (const key of ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME"])
     vi.stubEnv(key, undefined);
   process.chdir(home);
   vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -68,41 +63,29 @@ async function interact(
 
 describe.skipIf(!fs.existsSync("/usr/bin/python3"))("setup selections", () => {
   beforeEach(async () => {
-    fs.writeFileSync(".bashrc", "echo user", { mode: 0o600 });
-    await setup({ yes: true, integrations: "codex", shell: "bash" });
+    await setup({ yes: true, integrations: "codex" });
     expect(fs.existsSync(".codex/hooks.json")).toBe(true);
     vi.mocked(console.log).mockClear();
   });
 
-  it("keeps the selected host and shell on Enter without rewriting either", async () => {
-    const files = [".bashrc", ".codex/hooks.json"];
-    const before = files.map((file) => fs.statSync(file).ino);
-    const text = await interact([
-      ["OpenCode", "\r"],
-      ["Remove shell", "\r"],
-    ]);
-    expect(text).toContain("Keep current (bash)");
+  it("keeps the selected host on Enter without rewriting it", async () => {
+    const before = fs.statSync(".codex/hooks.json").ino;
+    const text = await interact([["OpenCode", "\r"]]);
     expect(text).not.toContain("Confirm changes?");
-    expect(files.map((file) => fs.statSync(file).ino)).toEqual(before);
+    expect(fs.statSync(".codex/hooks.json").ino).toBe(before);
     expect(console.error).not.toHaveBeenCalled();
   });
 
   it.each(["", "yes"])(
     "reviews explicit removal with confirmation %j",
     async (answer) => {
-      const before = fs.readFileSync(".bashrc", "utf8");
       await interact([
         ["OpenCode", " \r"],
-        ["Remove shell", "\x1b[A\r"],
         ["Confirm changes?", answer + "\r"],
       ]);
       const log = vi.mocked(console.log).mock.calls.flat().join(" ");
       expect(log).toContain("remove codex");
-      expect(log).toContain("remove bash");
       expect(fs.existsSync(".codex/hooks.json")).toBe(!answer);
-      expect(fs.readFileSync(".bashrc", "utf8")).toBe(
-        answer ? "echo user" : before,
-      );
       expect(process.exitCode).toBe(answer ? exitCode : 1);
     },
   );
@@ -110,17 +93,18 @@ describe.skipIf(!fs.existsSync("/usr/bin/python3"))("setup selections", () => {
   it("rechecks ownership before removing any reviewed bindings", async () => {
     await interact([
       ["OpenCode", " \r"],
-      ["Remove shell", "\x1b[A\r"],
-      ["Confirm changes?", "y\r", () => fs.writeFileSync(".bashrc", "edited")],
+      [
+        "Confirm changes?",
+        "y\r",
+        () => fs.writeFileSync(".codex/hooks.json", "edited"),
+      ],
     ]);
     expect(process.exitCode).toBe(1);
-    expect(fs.existsSync(".codex/hooks.json")).toBe(true);
-    expect(fs.readFileSync(".bashrc", "utf8")).toBe("edited");
+    expect(fs.readFileSync(".codex/hooks.json", "utf8")).toBe("edited");
   });
 
-  it("retains piped keep and none answers", async () => {
-    await interact([["Hosts (", "keep\nnone\ny\n"]], false);
-    expect(fs.existsSync(".codex/hooks.json")).toBe(true);
-    expect(fs.readFileSync(".bashrc", "utf8")).toBe("echo user");
+  it.each(["keep", "none"])("accepts piped %s", async (answer) => {
+    await interact([["Hosts (", answer + "\ny\n"]], false);
+    expect(fs.existsSync(".codex/hooks.json")).toBe(answer === "keep");
   });
 });

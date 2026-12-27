@@ -23,15 +23,15 @@ import {
 import { discoverInstallation, type Installation } from "./discovery.js";
 import { developmentBindings } from "./takeover.js";
 import { apply, destination, intact, replacementFor } from "./install.js";
-import { stat, integrations, shells } from "./storage.js";
+import { stat, integrations } from "./storage.js";
 
 const help = `Heap offline installer
 install.sh [--inspect|--upgrade|--repair|--rollback|--manage|--uninstall]
   [--prefix PATH] [--bin-dir PATH] [--integrations auto|codex,claude,opencode|none]
-  [--shell bash|zsh|bash,zsh|none] [--takeover-dev] [--yes] [--json]
+  [--takeover-dev] [--yes] [--json]
 Use --yes to confirm non-interactively. Default: CLI only.
 --takeover-dev transfers a verified development link and selected bindings.
---manage replaces only the specified integration or shell selection.
+--manage replaces the integration selection specified by --integrations.
 Host approval and actual delivery require separate verification.`;
 const payload = fileURLToPath(new URL("../../", import.meta.url)).replace(
   /\/$/,
@@ -82,7 +82,6 @@ async function main(): Promise<void> {
       prefix: option,
       "bin-dir": option,
       integrations: option,
-      shell: option,
     },
   });
   const names = tokens.flatMap((t) => (t.kind === "option" ? [t.name] : []));
@@ -168,7 +167,6 @@ async function main(): Promise<void> {
   );
   if (initial.executable !== onPath.executable)
     showSource("Existing entry", initial);
-  report.shell = process.env.SHELL ?? null;
   if (!pythonOk) warnings.push("Python 3.9+ required");
   if (!git) warnings.push("Git missing from PATH");
   const interactive = !json && !values.yes && action !== "inspect";
@@ -371,12 +369,6 @@ async function main(): Promise<void> {
     if (!json) {
       showPlatforms(platforms);
       heading("Installation");
-      console.log(
-        "  Login shell:",
-        path
-          .basename(process.env.SHELL ?? "unknown")
-          .replace(/[\p{Cc}\p{Cf}]/gu, "?"),
-      );
       if (prior)
         console.log(
           "  Installed:",
@@ -421,20 +413,11 @@ async function main(): Promise<void> {
                 ...(state
                   ? [
                       "Run heap --version and heap probe in your project.",
-                      ...ids.map(
-                        (id) =>
-                          "Run heap " +
-                          (shells.includes(id) ? "shell" : "integration") +
-                          " doctor " +
-                          id,
-                      ),
+                      ...ids.map((id) => "Run heap integration doctor " + id),
                       ...(ids.includes("codex")
                         ? [
                             "Review and approve Codex hooks in /hooks, then start a fresh session.",
                           ]
-                        : []),
-                      ...(ids.some((id) => shells.includes(id))
-                        ? ["Open a new terminal."]
                         : []),
                     ]
                   : ["Run install.sh and confirm the selected changes."]),
@@ -445,8 +428,7 @@ async function main(): Promise<void> {
         current: state?.versions[0].id ?? null,
         binDir: loc.binDir,
         executable: loc.entry,
-        integrations: ids.filter((id) => integrations.includes(id)),
-        shells: ids.filter((id) => shells.includes(id)),
+        integrations: ids,
       });
     };
     summarize(loc.old);
@@ -480,17 +462,10 @@ async function main(): Promise<void> {
       return;
     }
     if (json && !values.yes) throw new Error("Use --yes to confirm changes");
-    if (
-      action === "uninstall" &&
-      (values.integrations !== undefined || values.shell !== undefined)
-    )
+    if (action === "uninstall" && values.integrations !== undefined)
       throw new Error("Uninstall removes all managed integrations");
-    const choose = async (
-      group: string[],
-      raw: string | undefined,
-      prompt: string,
-    ): Promise<string[]> => {
-      const existing = managed.filter((id) => group.includes(id));
+    const chooseIntegrations = async (): Promise<string[]> => {
+      let raw = values.integrations;
       if (
         raw === undefined &&
         interactive &&
@@ -501,41 +476,32 @@ async function main(): Promise<void> {
             (p) => p.supported && p.executable && p.integration === "absent",
           )
           .map((p) => p.id);
-        if (group === integrations) {
-          heading("Integrations");
-          console.log("  Separate hosts with commas:");
-          console.log("  " + integrations.join(", "));
-          console.log("  Or enter auto, none or keep.");
-        } else {
-          heading("Shell");
-          console.log("  Separate shells with commas:");
-          console.log("  " + shells.join(", ") + ", none or keep");
-        }
+        heading("Integrations");
+        console.log("  Separate hosts with commas:");
+        console.log("  " + integrations.join(", "));
+        console.log("  Or enter auto, none or keep.");
         raw = await ask(
-          prompt,
-          !takeover && !loc.old && group === integrations && recommended.length
+          "Hosts",
+          !takeover && !loc.old && recommended.length
             ? recommended.join(",")
             : "keep",
         );
-        if (raw === "keep") return existing;
+        if (raw === "keep") return managed;
       }
-      if (raw === undefined) return existing;
+      if (raw === undefined) return managed;
       const ids =
         raw === "none"
           ? []
-          : raw === "auto" && group === integrations
+          : raw === "auto"
             ? platforms
                 .filter((p) => p.supported && p.executable)
                 .map((p) => p.id)
             : raw.split(",");
-      if (ids.some((id) => !group.includes(id)))
+      if (ids.some((id) => !integrations.includes(id)))
         throw new Error("Unsupported selection: " + raw);
-      return [...new Set([...(action === "manage" ? [] : existing), ...ids])];
+      return [...new Set([...(action === "manage" ? [] : managed), ...ids])];
     };
-    const desired = [
-      ...(await choose(integrations, values.integrations, "Hosts")),
-      ...(await choose(shells, values.shell, "Shell")),
-    ];
+    const desired = await chooseIntegrations();
     if (loc.replacement?.development) {
       loc.bindings = developmentBindings(home, loc.replacement.link, desired);
       report.transfers = Object.keys(loc.bindings.managed);
@@ -591,7 +557,7 @@ async function main(): Promise<void> {
         );
       showChanges(
         changes.map(displayValue),
-        action === "install" ? "none (CLI only)" : "no host or shell changes",
+        action === "install" ? "none (CLI only)" : "no host changes",
       );
       if (interactive) console.log();
     }
@@ -634,7 +600,7 @@ async function main(): Promise<void> {
           console.log(
             "  " +
               step.replace(
-                /heap (?:--version|probe|(?:integration|shell) doctor \w+)|\/hooks/g,
+                /heap (?:--version|probe|integration doctor \w+)|\/hooks/g,
                 command,
               ),
           );

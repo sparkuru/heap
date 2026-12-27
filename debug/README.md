@@ -13,7 +13,7 @@ sha256sum -c heap-0.6.17-linux-x64.tar.gz.sha256 &&
 ```
 
 请在空目录解压。也可以在解压出的 `heap/` 目录启动 Agent，告诉它
-“按 AGENTS.md 检查环境并协助安装 Heap，只配置 Codex，保留现有 Shell 设置”。
+“按 AGENTS.md 检查环境并协助安装 Heap，只配置 Codex”。
 先核对来源，用户本人决定宿主授权。详情见[安装说明](installer/README.md)和
 [Agent 指南](installer/AGENTS.md)。开发者已使用本文的 current 链接时，请保留它，
 在隔离环境或不同的命令目录体验安装器。

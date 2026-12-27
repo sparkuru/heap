@@ -129,13 +129,11 @@ describe.skipIf(process.platform !== "linux")("explicit migration", () => {
       "common/private_init_transaction.py",
       "common/private_runtime.py",
       "common/project_identity.py",
-      "common/shell_integration.py",
       "heap_history.py",
       "heap_integration.py",
       "heap_private_convert.py",
       "heap_probe.py",
       "heap_project.py",
-      "heap_shell.py",
       "private_runtime_entry.py",
     ];
     const metadata = JSON.parse(read(receipt));

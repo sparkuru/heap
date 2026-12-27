@@ -2,17 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { binding, fingerprint, findExecutable } from "./hosts.js";
-import {
-  directory,
-  integrations,
-  shells,
-  stat,
-  type Managed,
-} from "./storage.js";
+import { directory, integrations, stat, type Managed } from "./storage.js";
 
 export const script = "dist/templates/trellis/scripts/heap.py";
 
-// Mirror shlex.join for the two generated POSIX command forms. A substring
+// Mirror shlex.join for generated hook commands. A substring
 // containing the right checkout is insufficient to establish ownership.
 function quote(value: string): string {
   return /^[\w@%+=:,./-]+$/.test(value)
@@ -24,21 +18,19 @@ function ownsCommand(
   id: string,
   entry: string,
   text: string,
-  receipt?: string,
+  receipt: string,
 ): boolean {
   const executable = findExecutable("python3");
   if (!executable) return false;
-  const args = [fs.realpathSync(executable), "-IS", entry, "--distribution"];
-  if (!receipt) {
-    const command = [...args, "shell", "hint"].map(quote).join(" ");
-    const block = text
-      .split("# >>> heap shell")[1]
-      ?.split("# <<< heap shell")[0];
-    return !!block?.includes(
-      "    if [[ $(" + command + " 2>/dev/null) == '[heap private]' ]]; then\n",
-    );
-  }
-  args.push("integration", "hook", id);
+  const args = [
+    fs.realpathSync(executable),
+    "-IS",
+    entry,
+    "--distribution",
+    "integration",
+    "hook",
+    id,
+  ];
   if (id === "opencode") {
     const line = text.match(/^ *const \[python, \.\.\.args\] = (\[.*\])$/m);
     return (
@@ -57,8 +49,7 @@ export interface Bindings {
 }
 
 // Bind confirmation to the configuration and owner files together. The
-// trusted incoming runtime additionally checks each event, plugin hash and
-// signed shell block when applying its own change.
+// trusted incoming runtime also checks each event and plugin hash.
 export function developmentBindings(
   home: string,
   link: string,
@@ -78,7 +69,7 @@ export function developmentBindings(
         throw new Error("Review unsupported Heap binding: " + name);
     }
   }
-  for (const id of [...integrations, ...shells]) {
+  for (const id of integrations) {
     const { file, target, receipt } = binding(home, id);
     const info = stat(target);
     if (
@@ -89,7 +80,7 @@ export function developmentBindings(
     )
       throw new Error("Unsafe configuration: " + file);
     const text = info ? fs.readFileSync(target, "utf8") : "";
-    const owner = receipt && stat(receipt);
+    const owner = stat(receipt);
     if (
       owner &&
       (owner.size > 4194304 ||

@@ -17,13 +17,12 @@ import {
 } from "../installer/display.js";
 import type { Installation } from "../installer/discovery.js";
 import { detect } from "../installer/hosts.js";
-import { integrations, load, shells } from "../installer/storage.js";
+import { integrations, load } from "../installer/storage.js";
 import { readDiagnostics } from "./debug.js";
 import { runningInstallation } from "./environment-report.js";
 
 interface Options {
   integrations?: string;
-  shell?: string;
   yes?: boolean;
   json?: boolean;
 }
@@ -44,7 +43,6 @@ function manage(
   ];
   if (options.integrations !== undefined)
     args.push("--integrations", options.integrations);
-  if (options.shell !== undefined) args.push("--shell", options.shell);
   if (options.yes) args.push("--yes");
   if (options.json) args.push("--json");
   const child = spawnSync(process.execPath, args, {
@@ -70,17 +68,10 @@ async function chooseBindings(
   const current = integrations.filter(
     (id) => details.hosts[id].integration === "installed",
   );
-  const active = shells.filter((id) => details.shells[id] === "installed");
-  const shellLabel = shells.every((id) =>
-    ["installed", "absent"].includes(details.shells[id]),
-  )
-    ? active.join(", ") || "none"
-    : "unverified";
   console.log("  These settings apply across projects.");
   console.log("  Uncheck a host to remove it.");
-  const { hosts, shell } = await inquirer.prompt<{
+  const { hosts } = await inquirer.prompt<{
     hosts: string[];
-    shell: string;
   }>([
     {
       type: "checkbox",
@@ -95,21 +86,9 @@ async function chooseBindings(
           "Check heap doctor",
       })),
     },
-    {
-      type: "list",
-      name: "shell",
-      message: "Shell integration",
-      default: "keep",
-      choices: [
-        { name: "Keep current (" + shellLabel + ")", value: "keep" },
-        ...shells.map((id) => ({ name: id, value: id })),
-        { name: "Remove shell integration", value: "none" },
-      ],
-    },
   ]);
   if (hosts.join() !== current.join())
     options.integrations = hosts.length ? hosts.join() : "none";
-  if (shell !== "keep") options.shell = shell;
 }
 
 function plan(
@@ -129,55 +108,36 @@ function plan(
   if (installation.kind === "managed" && !receipt)
     throw new Error("Missing installer receipt");
   const changes: string[] = [];
-  function select(
-    raw: string | undefined,
-    group: string[],
-    states: Record<string, string>,
-  ): void {
-    if (raw === undefined) return;
-    const desired =
-      raw === "none"
-        ? []
-        : raw === "auto" && group === integrations
-          ? detect(os.homedir())
-              .filter((p) => p.supported && p.executable)
-              .map((p) => p.id)
-          : raw.split(",");
+  const raw = options.integrations;
+  if (raw === undefined) return changes;
+  const desired =
+    raw === "none"
+      ? []
+      : raw === "auto"
+        ? detect(os.homedir())
+            .filter((p) => p.supported && p.executable)
+            .map((p) => p.id)
+        : raw.split(",");
+  if (desired.some((id) => !integrations.includes(id)))
+    throw new Error("Unsupported selection: " + raw);
+  for (const id of integrations) {
+    const status = details.hosts[id].integration;
     if (
-      desired.some((id) => !group.includes(id)) ||
-      (group === shells && desired.length > 1)
+      (status !== "installed" && status !== "absent") ||
+      (receipt && Boolean(receipt.managed[id]) !== (status === "installed"))
     )
-      throw new Error("Unsupported selection: " + raw);
-    for (const id of group) {
-      const status = states[id];
-      if (
-        (status !== "installed" && status !== "absent") ||
-        (receipt && Boolean(receipt.managed[id]) !== (status === "installed"))
-      )
-        throw new Error(
-          "Cannot verify ownership for " +
-            id +
-            " (" +
-            status +
-            "). Check heap doctor.",
-        );
-      if (desired.includes(id)) {
-        if (status === "installed") continue;
-        changes.push("add " + id);
-      } else if (status === "installed") changes.push("remove " + id);
-    }
+      throw new Error(
+        "Cannot verify ownership for " +
+          id +
+          " (" +
+          status +
+          "). Check heap doctor.",
+      );
+    if (desired.includes(id)) {
+      if (status === "installed") continue;
+      changes.push("add " + id);
+    } else if (status === "installed") changes.push("remove " + id);
   }
-  select(
-    options.integrations,
-    integrations,
-    Object.fromEntries(
-      Object.entries(details.hosts).map(([id, state]) => [
-        id,
-        state.integration,
-      ]),
-    ),
-  );
-  select(options.shell, shells, details.shells);
   return changes;
 }
 
@@ -198,10 +158,9 @@ async function review(
   console.log(
     "  " + wrap("Selections replace this installation's bindings.", 2),
   );
-  const selecting =
-    options.integrations === undefined && options.shell === undefined;
+  const selecting = options.integrations === undefined;
   if (selecting && terminal) await chooseBindings(options, inspection);
-  else if (selecting) console.log("  Leave blank to keep a group.");
+  else if (selecting) console.log("  Leave blank to keep current hosts.");
   const reader = createInterface({
     input: process.stdin,
     output: process.stdout,
@@ -231,9 +190,7 @@ async function review(
       const hosts = await ask(
         "Hosts (codex,claude,opencode / auto / none) [keep]: ",
       );
-      const shell = await ask("Shell (bash / zsh / none) [keep]: ");
       if (hosts && hosts !== "keep") options.integrations = hosts;
-      if (shell && shell !== "keep") options.shell = shell;
     }
     const changes = plan(options, installation, inspection);
     showChanges(changes, "none");
@@ -250,7 +207,6 @@ async function review(
 
 function apply(change: string): void {
   const [action, id] = change.split(" ");
-  const group = shells.includes(id) ? "shell" : "integration";
   const entry = fileURLToPath(
     new URL("../templates/trellis/scripts/heap.py", import.meta.url),
   );
@@ -260,7 +216,7 @@ function apply(change: string): void {
       "-ISB",
       entry,
       "--distribution",
-      group,
+      "integration",
       action === "add" ? "install" : "uninstall",
       id,
     ],
@@ -280,12 +236,8 @@ export async function setup(options: Options): Promise<void> {
   try {
     if (options.json && !options.yes)
       throw new Error("Use --yes with explicit selections for JSON setup.");
-    if (
-      options.yes &&
-      options.integrations === undefined &&
-      options.shell === undefined
-    )
-      throw new Error("Select --integrations or --shell.");
+    if (options.yes && options.integrations === undefined)
+      throw new Error("Select --integrations.");
     const home = process.env.HOME;
     if (!home || !path.isAbsolute(home) || path.resolve(home) !== home)
       throw new Error("Set HOME to an absolute directory.");
@@ -306,14 +258,10 @@ export async function setup(options: Options): Promise<void> {
           "  " + hostName(id).padEnd(12),
           bindingStatus(host.integration, host.disabled),
         );
-      for (const [id, status] of Object.entries(details.shells))
-        console.log("  " + id.padEnd(12), bindingStatus(status));
     }
     if (
       installation.kind === "managed" &&
-      (!terminal ||
-        options.integrations !== undefined ||
-        options.shell !== undefined)
+      (!terminal || options.integrations !== undefined)
     )
       return manage(installation, options);
     if (!["development", "standalone", "managed"].includes(installation.kind))
@@ -340,12 +288,7 @@ export async function setup(options: Options): Promise<void> {
       console.log(
         "  Run " + command("heap status") + " to check your settings.",
       );
-      if (
-        changes.some(
-          (change) =>
-            change.startsWith("add ") && integrations.includes(change.slice(4)),
-        )
-      )
+      if (changes.some((change) => change.startsWith("add ")))
         console.log("  Review permissions in the selected hosts.");
     }
   } catch (cause) {

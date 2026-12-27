@@ -1,11 +1,5 @@
 import { writeFileAtomic } from "../utils/atomic-write.js";
-import {
-  stat,
-  writable,
-  integrations,
-  shells,
-  type Managed,
-} from "./storage.js";
+import { stat, writable, integrations, type Managed } from "./storage.js";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -64,11 +58,7 @@ export function detect(home: string): Platform[] {
   });
 }
 
-export function run(
-  root: string,
-  args: string[],
-  env: NodeJS.ProcessEnv = {},
-): string {
+export function run(root: string, args: string[]): string {
   const result = spawnSync(
     process.execPath,
     [path.join(root, "bin/heap"), ...args],
@@ -76,7 +66,6 @@ export function run(
       cwd: root,
       env: {
         ...process.env,
-        ...env,
         HEAP_MANAGED_PREFIX: path.dirname(path.dirname(root)),
       },
       encoding: "utf8",
@@ -105,29 +94,18 @@ function configTarget(file: string): string {
   return target;
 }
 
-// Track only the runtime's ownership receipt or signed shell block. User
-// settings outside that block may legitimately change between installs.
+function ownerReceipt(home: string, id: string): string {
+  return path.join(home, ".heap/integrations", id + ".owner.json");
+}
+
+// User settings can change independently of the ownership receipt.
 export function fingerprint(home: string, id: string): string | undefined {
-  const shell = shells.includes(id);
-  const entry = path.join(
-    home,
-    shell ? "." + id + "rc" : ".heap/integrations/" + id + ".owner.json",
-  );
-  const file = shell ? configTarget(entry) : entry;
+  const file = ownerReceipt(home, id);
   const info = stat(file);
   if (!info) return;
   if (!info.isFile() || info.nlink !== 1 || fs.realpathSync(file) !== file)
     throw new Error("Unsafe configuration: " + file);
-  let data = fs.readFileSync(file);
-  if (shell) {
-    const start = data.indexOf("# >>> heap shell");
-    if (start < 0) return;
-    const end = "# <<< heap shell <<<\n";
-    const stop = data.indexOf(end, start);
-    if (stop < 0) throw new Error("Edited Heap block: " + file);
-    data = data.subarray(start, stop + end.length);
-  }
-  return createHash("sha256").update(data).digest("hex");
+  return createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 }
 
 export function binding(
@@ -136,26 +114,23 @@ export function binding(
 ): {
   file: string;
   target: string;
-  receipt?: string;
+  receipt: string;
 } {
-  const config = detect(home).find((p) => p.id === id)?.config;
-  const file = config
-    ? path.join(
-        config,
-        id === "opencode"
-          ? "plugins/heap-private.js"
-          : id === "claude"
-            ? "settings.json"
-            : "hooks.json",
-      )
-    : path.join(home, "." + id + "rc");
+  const config = detect(home).find((p) => p.supported && p.id === id)?.config;
+  if (!config) throw new Error("Unsupported integration: " + id);
+  const file = path.join(
+    config,
+    id === "opencode"
+      ? "plugins/heap-private.js"
+      : id === "claude"
+        ? "settings.json"
+        : "hooks.json",
+  );
   const target = configTarget(file);
   return {
     file,
     target,
-    receipt: config
-      ? path.join(home, ".heap/integrations/" + id + ".owner.json")
-      : undefined,
+    receipt: ownerReceipt(home, id),
   };
 }
 
@@ -177,12 +152,8 @@ function snapshot(file: string): Snapshot | undefined {
   return { identity, data: fs.readFileSync(file) };
 }
 
-// Suspension affects hints, not ownership. Only the recovery probe ignores
-// the disable flag so doctor still rejects absent, stale or edited blocks.
 function verifyBinding(root: string, id: string): void {
-  if (shells.includes(id)) {
-    run(root, ["shell", "doctor", id], { HEAP_SHELL_DISABLE: undefined });
-  } else if (!JSON.parse(run(root, ["integration", "doctor", id])).current) {
+  if (!JSON.parse(run(root, ["integration", "doctor", id])).current) {
     throw new Error("Concurrent configuration edit: " + id);
   }
 }
@@ -198,18 +169,6 @@ function verifyUpdate(
 ): void {
   verifyBinding(root, id);
   const conflict = new Error("Concurrent configuration edit: " + id);
-  if (shells.includes(id)) {
-    const outside = (data: Buffer): string =>
-      data
-        .toString()
-        .replace(
-          /^# >>> heap shell [^\n]*\n[\s\S]*?^# <<< heap shell <<<\n/m,
-          "",
-        );
-    if (outside(before[0]) !== outside(after[0])) throw conflict;
-    return;
-  }
-
   const old = JSON.parse(before[1].toString());
   const next = JSON.parse(after[1].toString());
   if (id === "opencode") {
@@ -266,19 +225,15 @@ export function configure(
     writable(path.dirname(target));
     if (stat(target))
       fs.accessSync(target, fs.constants.R_OK | fs.constants.W_OK);
-    if (receipt) {
-      writable(path.dirname(receipt));
-      const info = stat(receipt);
-      if (info && (!info.isFile() || !(info.mode & 0o200)))
-        throw new Error("Unsafe or read-only configuration: " + receipt);
-    }
+    writable(path.dirname(receipt));
+    const info = stat(receipt);
+    if (info && (!info.isFile() || !(info.mode & 0o200)))
+      throw new Error("Unsafe or read-only configuration: " + receipt);
     if (fingerprint(home, id) !== managed[id])
       throw new Error("Foreign or edited Heap configuration: " + id);
     return { id, file, target, receipt };
   });
   for (const { id, file, target, receipt } of plans) {
-    const shell = shells.includes(id);
-    const group = shell ? "shell" : "integration";
     const keep = desired.includes(id);
     function checkTarget(): void {
       if (configTarget(file) !== target)
@@ -287,7 +242,7 @@ export function configure(
     checkTarget();
     if (fingerprint(home, id) !== managed[id])
       throw new Error("Foreign or edited Heap configuration: " + id);
-    const files = [target, ...(receipt ? [receipt] : [])];
+    const files = [target, receipt];
     const before = files.map(snapshot);
     let written: (Snapshot | undefined)[] | undefined;
     // Register before launching the child. Even a timeout or nonzero exit
@@ -315,40 +270,20 @@ export function configure(
               expectedIdentity: after[i]?.identity,
             });
         }
-      } else if (!keep && shell && before[0] && after[0]) {
-        const original = before[0].data;
-        const remaining = original
-          .toString()
-          .replace(
-            /^# >>> heap shell ([^ ]+) [^\n]*\n[\s\S]*?^# <<< heap shell <<<\n/m,
-            "",
-          );
-        if (
-          after[0].data.toString() !== remaining &&
-          !(
-            original.includes("# >>> heap shell separator ") &&
-            remaining === after[0].data.toString() + "\n"
-          )
-        )
-          throw conflict;
-        writeFileAtomic(target, original, {
-          requireExisting: true,
-          expectedIdentity: after[0].identity,
-        });
       } else if (!managed[id]) {
         // Remove only a complete binding to this runtime. The runtime
         // checks ownership again and preserves unrelated user settings.
         verifyBinding(root, id);
-        run(root, [group, "uninstall", id]);
+        run(root, ["integration", "uninstall", id]);
       } else if (previous && !fingerprint(home, id)) {
-        run(previous, [group, "install", id]);
+        run(previous, ["integration", "install", id]);
       } else throw conflict;
       if (fingerprint(home, id) !== managed[id])
         throw new Error("Recovery fingerprint mismatch: " + id);
     });
     let output: string;
     try {
-      output = run(root, [group, keep ? "install" : "uninstall", id]);
+      output = run(root, ["integration", keep ? "install" : "uninstall", id]);
     } finally {
       checkTarget();
       written = files.map(snapshot);
@@ -357,12 +292,7 @@ export function configure(
       const hash = fingerprint(home, id);
       if (!hash) throw new Error("Missing ownership receipt: " + id);
       result[id] = hash;
-      if (
-        shell
-          ? process.env.HEAP_SHELL_DISABLE === "1"
-          : JSON.parse(output).disabled
-      )
-        warnings.push(id + " is disabled");
+      if (JSON.parse(output).disabled) warnings.push(id + " is disabled");
     }
   }
   return result;

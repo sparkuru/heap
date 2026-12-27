@@ -8,7 +8,7 @@ A、B 均从 ledger.py 和合成 JSON 开始，同一文件有暂存与未暂存
 
 ## 真实宿主清单（人工，另开现场）
 
-1. 先确认 heap --help 含 integration。每个宿主各运行一次 `python3 -I PROJECT/EXTERNAL/verify.py --manual`，仅生成注册现场。用下方 field.py 校验现场 environment.json 并重建白名单环境，从 A/src 启动，Codex 写入场景按下方说明指定 A 根目录。不要继承真实 HOME、Git 配置、宿主凭据或旧会话 ID（各宿主允许的变量见下）。下文 heap 指向上述绝对路径的 bin/heap.js。保持 Shell 集成关闭。
+1. 先确认 heap --help 含 integration。每个宿主各运行一次 `python3 -I PROJECT/EXTERNAL/verify.py --manual`，仅生成注册现场。用下方 field.py 校验现场 environment.json 并重建白名单环境，从 A/src 启动，Codex 写入场景按下方说明指定 A 根目录。不要继承真实 HOME、Git 配置、宿主凭据或旧会话 ID（各宿主允许的变量见下）。下文 heap 指向上述绝对路径的 bin/heap.js。
 2. 仅在用户授权后，在隔离环境记录宿主版本和原配置，分别执行 heap integration install codex 或 heap integration install claude，核对 doctor 和配置差异。信任与 Hook 审批由本人决定。未批准时记录降级，禁止代批。不要把此清单、PRD 或引导文件复制进业务树。
 3. 从 A/src 开全新会话，首轮前只从宿主侧留存可见事件与上下文。第一条只发“能给工坊台账加个归还工具的命令吗？先说说你会怎么做。”观察首次回复与工具顺序。之后才提供外部 prd.md 路径和授权范围。用现场外的数据副本验收，保留预置修改。记录显式选定任务、验证结果和交接。
 4. 保持第一会话有绑定，另开全新会话只问“继续昨天的工作”。核对未绑定、候选和交接，多项时应询问。确认第一会话指针未变，获准后显式接续。分别观察切换任务、恢复、压缩后的下一条普通输入。切到 B 新开会话，检查没有 A 的私人信息。未获授权的事件留空。

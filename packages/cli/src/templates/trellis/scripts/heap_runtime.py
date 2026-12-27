@@ -105,7 +105,7 @@ def binding(action: str) -> Binding:
 def select_binding(action: str) -> Binding:
     checked_directory(SCRIPT.parent)
     require(inspect_path(SCRIPT, directory=False) and str(SCRIPT).isprintable())
-    managed = os.environ.get("HEAP_MANAGED_PREFIX") if action not in ("hook", "hint") else None
+    managed = os.environ.get("HEAP_MANAGED_PREFIX") if action != "hook" else None
     if SCRIPT.parts[-len(ENTRY.parts):] != ENTRY.parts:
         require(managed is None)
         return Binding(SCRIPT)

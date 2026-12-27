@@ -411,7 +411,7 @@ nothing about host approval or event delivery. Show how to check both.
 
 | Situation | Required behavior |
 | --- | --- |
-| Private project with Codex installed and no shell | Suggest project work before optional shell setup. |
+| Private project with Codex configured | Prioritize project work over optional host setup. |
 | No project registration | Offer initialization and attachment with descriptions. |
 | Unknown installation response | Report uncertainty and give a diagnostic command. Never print the raw plan. |
 | Setup keeps all selections or the user declines | Leave files and receipts untouched. |
@@ -419,7 +419,7 @@ nothing about host approval or event delivery. Show how to check both.
 
 **Managed setup.** Pass the confirmed additions and removals to the installer
 in `HEAP_SETUP_REVIEWED_CHANGES` as sorted, comma-separated operations
-(for example, `add bash,remove zsh`). Ignore unchanged bindings when
+(for example, `add codex,remove claude`). Ignore unchanged bindings when
 comparing. Reject a mismatch before applying changes. Keep receipt validation
 under the installer lock even if the operations match.
 

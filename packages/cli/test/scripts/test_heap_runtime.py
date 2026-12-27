@@ -84,10 +84,9 @@ if __name__ == "__main__":'''))
     def test_promotion_and_legacy_update(self) -> None:
         self.call(self.a, "project", "register")
         files = {"codex": self.config, "claude": self.home / ".claude/settings.json",
-                 "opencode": self.home / ".config/opencode/plugins/heap-private.js",
-                 "bash": self.home / ".bashrc", "zsh": self.home / ".zshrc"}
+                 "opencode": self.home / ".config/opencode/plugins/heap-private.js"}
         for host, file in files.items():
-            self.call(self.a, "shell" if host in ("bash", "zsh") else "integration", "install", host)
+            self.call(self.a, "integration", "install", host)
             self.assertIn(str(self.current / ENTRY), file.read_text())
         self.trigger(self.current, self.a)
         original = {file: file.read_bytes() for file in files.values()}
@@ -95,7 +94,7 @@ if __name__ == "__main__":'''))
         self.current.symlink_to(self.b.name)
         self.trigger(self.current, self.b)
         for host, file in files.items():
-            self.call(self.b, "shell" if host in ("bash", "zsh") else "integration", "doctor", host)
+            self.call(self.b, "integration", "doctor", host)
             self.assertEqual(file.read_bytes(), original[file])
         receipt = self.owner.read_text()
         for file in (self.config, self.owner):
@@ -117,12 +116,11 @@ if __name__ == "__main__":'''))
                                             events=["SessionStart"], merge="hooks")))
         template.chmod(0o600)
         for args in (("integration", "install", "codex"),
-                     ("integration", "register", str(template)), ("shell", "install", "bash")):
+                     ("integration", "register", str(template))):
             with self.subTest(args=args):
                 self.call(self.current, *args, code=1)
         self.assertFalse((self.home / ".heap").exists())
         self.assertFalse(self.config.exists())
-        self.assertFalse((self.home / ".bashrc").exists())
         self.call(standalone, "integration", "install", "codex")
         self.assertIn(str(standalone / ENTRY), self.config.read_text())
 
@@ -135,11 +133,11 @@ if __name__ == "__main__":'''))
         self.assertEqual(before, (self.config.read_bytes(), self.owner.read_bytes()))
         self.current.unlink()
         self.current.symlink_to(self.b.name)
-        self.call(self.a, "shell", "install", "bash", code=1)
+        self.call(self.a, "integration", "install", "claude", code=1)
         self.user.unlink()
         self.user.symlink_to(self.b / "bin/heap")
-        self.call(self.b, "shell", "install", "bash", code=1)
-        self.assertFalse((self.home / ".bashrc").exists())
+        self.call(self.b, "integration", "install", "claude", code=1)
+        self.assertFalse((self.home / ".claude").exists())
         self.user.unlink()
         self.user.symlink_to(self.current / "bin/heap")
         (self.b / "BUILD_ID").write_text("aaaaaaaaaaaa")

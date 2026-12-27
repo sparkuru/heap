@@ -197,7 +197,7 @@ def main(argv: list[str]) -> int:
         print(VERSION)
         return 0
     group, *args = argv
-    if distribution and group in ("probe", "project", "integration", "shell",
+    if distribution and group in ("probe", "project", "integration",
                                    "history", "convert", "private-convert", "init-private", "init-check",
                                    "uninstall-detach"):
         sys.dont_write_bytecode = True

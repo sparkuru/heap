@@ -17,10 +17,9 @@ const sections: Section[] = [
         doctor: "Check dependencies and suggest repairs",
         debug: "Inspect local diagnostics and command records",
       },
-      "Hosts and shell": {
-        setup: "Configure host integrations and shell support",
+      Hosts: {
+        setup: "Configure host integrations",
         integration: "Manage individual host integrations",
-        shell: "Manage shell startup files and hints",
       },
       "Conversation history": {
         mem: "Search local AI sessions (current project by default)",

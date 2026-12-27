@@ -6,7 +6,6 @@ import {
   type Installation,
 } from "../installer/discovery.js";
 import {
-  bindingStatus,
   columns,
   command,
   outcome,
@@ -51,8 +50,6 @@ interface EnvironmentReport {
   platforms: (ReturnType<typeof detect>[number] & {
     disabled?: boolean | null;
   })[];
-  shells: Record<string, string>;
-  shellDisabled: boolean;
   dataDir: string;
   project: {
     name: string | null;
@@ -115,10 +112,10 @@ function inspect(json = false): EnvironmentReport {
     issues.push("Check Git at /usr/bin/git and on PATH.");
   if (["conflict", "unavailable", "unknown"].includes(project.mode))
     issues.push("Cannot verify project identity. Check heap probe.");
-  function checkBinding(group: string, id: string, status?: string): void {
+  function checkBinding(id: string, status?: string): void {
     if (!json && status === "needs_update") {
       issues.push(
-        `${id} needs an update. Check the owning installation with heap ${group} doctor ${id}.`,
+        `${id} needs an update. Check the owning installation with heap integration doctor ${id}.`,
       );
       return;
     }
@@ -130,7 +127,7 @@ function inspect(json = false): EnvironmentReport {
         id +
           " needs_update. Another installation may own this binding. " +
           (installation.kind === "development" && executable
-            ? `Only for a previous build of this checkout, run: (cd "$HOME" && ${executable} ${group} update ${id})`
+            ? `Only for a previous build of this checkout, run: (cd "$HOME" && ${executable} integration update ${id})`
             : "Review the owning installation before changing it."),
       );
     } else if (status === "conflict") {
@@ -142,21 +139,11 @@ function inspect(json = false): EnvironmentReport {
   }
   for (const p of platforms) {
     if (!p.supported) continue;
-    checkBinding("integration", p.id, p.integration);
+    checkBinding(p.id, p.integration);
     if (p.disabled) suggestions.push(p.id + " hooks are disabled.");
   }
-  for (const [shell, status] of Object.entries(details.shells))
-    checkBinding("shell", shell, status);
-  if (
-    json &&
-    (platforms.some((p) => p.supported && p.integration === "absent") ||
-      Object.values(details.shells).every((v) => v === "absent"))
-  )
-    suggestions.push(
-      "Optional hosts and shell hints: review selections with heap setup.",
-    );
-  const shellDisabled = process.env.HEAP_SHELL_DISABLE === "1";
-  if (shellDisabled) suggestions.push("Shell hints are disabled.");
+  if (json && platforms.some((p) => p.supported && p.integration === "absent"))
+    suggestions.push("Review optional host integrations with heap setup.");
   return {
     dataDir: path.join(os.homedir(), ".heap"),
     installation,
@@ -164,8 +151,6 @@ function inspect(json = false): EnvironmentReport {
     pathMatches,
     dependencies,
     platforms,
-    shells: details.shells,
-    shellDisabled,
     project,
     session,
     issues,
@@ -181,7 +166,7 @@ function shellQuote(file: string | null): string | null {
 
 function advice(message: string, warning = false): void {
   const text = wrap(message).replace(
-    /heap (?:probe|(?:shell|integration) doctor \w+)/g,
+    /heap (?:probe|integration doctor \w+)/g,
     command,
   );
   const result = warning
@@ -289,32 +274,17 @@ function userSummary(state: EnvironmentReport): void {
       .filter((p) => p.supported)
       .map((p) => [hostName(p.id), p.integration, p.disabled]),
   );
-  summary(
-    "Shell",
-    Object.entries(state.shells).map(([name, status]) => [
-      name,
-      status,
-      state.shellDisabled,
-    ]),
-  );
 }
 
 function setupSuggestion(state: EnvironmentReport): Suggestion | undefined {
   if (!state.ok) return;
-  const hosts = state.platforms.every(
+  const unconfigured = state.platforms.every(
     (p) => !p.supported || p.integration === "absent",
   );
-  const shell = Object.values(state.shells).every(
-    (status) => status === "absent",
-  );
-  if (!hosts && !shell) return;
+  if (!unconfigured) return;
   return {
     command: "heap setup",
-    description: hosts
-      ? shell
-        ? "Choose optional hosts and shell hints"
-        : "Choose optional host integrations"
-      : "Enable optional shell hints",
+    description: "Choose optional host integrations",
   };
 }
 
@@ -391,7 +361,7 @@ function installationInfo(i: Installation): void {
 
 export function report(command: "doctor" | "status", json: boolean): void {
   const state = inspect(json);
-  const { installation: i, dependencies: d, shells } = state;
+  const { installation: i, dependencies: d } = state;
   if (command === "doctor" && !state.ok) process.exitCode = 1;
   if (json) {
     console.log(JSON.stringify(state));
@@ -436,11 +406,6 @@ export function report(command: "doctor" | "status", json: boolean): void {
   if (executable && !state.pathMatches)
     field("PATH", "Different installation", "warning");
   showPlatforms(state.platforms);
-  heading("Shell");
-  field("Login", path.basename(process.env.SHELL ?? "unknown"));
-  for (const [shell, status] of Object.entries(shells))
-    console.log("  " + (shell + ":").padEnd(15) + bindingStatus(status));
-  if (state.shellDisabled) field("Hints", "disabled");
   heading("Runtime");
   field("Heap", i.version ?? "unknown");
   if (i.buildId) field("Build", i.buildId);

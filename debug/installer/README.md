@@ -18,10 +18,10 @@ Open a terminal in the extracted `heap/` directory and run the installer.
 
 Choose program and executable directories outside the extracted package.
 Review the suggested list of detected hosts and enter `none` for CLI only.
-Review the selected hosts and shell, then confirm the changes.
+Review the selected hosts, then confirm the changes.
 To have an agent assist, open it in this
 directory and ask it to follow AGENTS.md. For example, “Install Heap in
-~/apps/heap with Codex only. Keep my shell unchanged and verify the result.”
+~/apps/heap with Codex only. Verify the result.”
 
 The default executable is `~/.local/bin/heap`. The program lives under
 `~/.local/opt/heap`. Keep the executable directory on PATH. For the current
@@ -45,15 +45,11 @@ protected. Unattended installation never replaces an unrelated entry.
 Use `--takeover-dev` only for a first installation over your verified
 `debug/dist/current/bin/heap` link. Review the checkout, destination, build
 ID, selected bindings and link backup before confirming. For example, if
-your development copy manages Codex and Bash, run
+your development copy manages Codex, run
 
 ```sh
-./install.sh --takeover-dev --integrations codex --shell bash
+./install.sh --takeover-dev --integrations codex
 ```
-
-If both Bash and Zsh are configured, select both with `--shell bash,zsh`.
-For example, run `./install.sh --takeover-dev --integrations codex --shell bash,zsh`.
-Subsequent upgrades and rollbacks retain both shells automatically.
 
 Add `--yes` for unattended confirmation. Without `--takeover-dev`, even
 `--yes` keeps the development link. Select every existing development
@@ -62,7 +58,7 @@ pinned to one build stops the transfer. Review older bindings with the
 development CLI and explicitly update them to its stable path first.
 Choose a separate command directory for a parallel CLI-only installation.
 
-The installed CLI, hooks and shell hints follow `<prefix>/current` through
+The installed CLI and hooks follow `<prefix>/current` through
 upgrades and rollbacks. The installer leaves the checkout's `current` alone.
 Check host approvals again after switching. If installation fails, check
 any recovery warnings before retrying. To return to development after a
@@ -78,7 +74,7 @@ Pick one installation command. The inspection command makes no changes.
 ./install.sh --inspect --json
 ./install.sh --yes
 ./install.sh --yes --prefix "$HOME/apps/heap" --bin-dir "$HOME/bin"
-./install.sh --yes --integrations codex,opencode --shell zsh --json
+./install.sh --yes --integrations codex,opencode --json
 ./install.sh --yes --integrations auto
 ```
 
@@ -88,7 +84,7 @@ can outlive an uninstalled host. Claude Code (`claude`), Codex (`codex`) and
 OpenCode (`opencode`) support user integrations. GitHub Copilot, DeepSeek
 Harness and Oh My Pi currently support project-level setup only.
 
-If your shell startup file or Claude settings file is a symlink, Heap edits
+If your Claude settings file is a symlink, Heap edits
 the existing target and keeps the link. If you track that target in Git,
 the managed configuration will appear in your working tree. Group write
 permission on a host configuration directory is supported.
@@ -101,13 +97,12 @@ heap --version
 heap status
 heap doctor
 heap integration doctor codex
-heap shell doctor zsh
 ```
 
-Only run the last two commands for the host and shell you selected. Use their
-actual names. Review any hook permissions in the host, including `/hooks`
-in Codex. Open a new terminal for shell changes. A successful configuration
-check cannot tell whether the host delivered the event or the agent followed it.
+Replace `codex` in the last command with the host you configured.
+Skip that command for a CLI-only installation. Review hook permissions in
+the host, including `/hooks` in Codex. A successful configuration check
+cannot tell whether the host delivered the event or the agent followed it.
 
 Run `heap` for an overview. `heap --help --user` lists commands for the
 user environment. `heap --help --project` lists project commands. The
@@ -118,18 +113,17 @@ provide structured reports. Review local paths before sharing them.
 
 ## Configure an installed CLI
 
-Start with `heap setup` to review changes interactively. Each explicit group
-is a complete selection. For example, the following command keeps Codex
-and OpenCode as the selected hosts, removes other integrations managed by
-this installation, and leaves shell settings alone.
+Start with `heap setup` to review changes interactively. The following
+command keeps Codex and OpenCode and removes other integrations managed by
+this installation.
 
 ```sh
 heap setup --integrations codex,opencode --yes --json
 ```
 
-Use `--integrations none` to deselect all managed hosts or `--shell none`
-to deselect the managed shell. Check `heap status` afterwards, especially
-if only some changes succeeded. A configuration change applies across
+Use `--integrations none` to deselect all managed hosts.
+Check `heap status` afterwards, especially if only some changes succeeded.
+A configuration change applies across
 projects. It does not register the current directory.
 
 When ready, open your own project's root. Check `heap probe`. For a new
@@ -152,13 +146,11 @@ start from the new trusted package. Use `--upgrade` to switch builds,
 version. Recheck the executable and selected integrations after a switch.
 Use `./uninstall.sh` to uninstall. Keep private project knowledge and backups.
 
-To change selections, use `--manage`. It replaces the named group and leaves
-the other group selected. For example, the first command keeps only Codex
-among this installation's AI integrations. The second removes its shell hint.
+Use `--manage` to replace the list of managed hosts. This example keeps
+only Codex.
 
 ```sh
 ./install.sh --manage --integrations codex --yes
-./install.sh --manage --shell none --yes
 ```
 
 If another installation owns the executable, choose a separate directory

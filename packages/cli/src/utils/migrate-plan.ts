@@ -41,7 +41,6 @@ const p11Scripts = new Set([
   ".trellis/scripts/common/private_init_transaction.py",
   ".trellis/scripts/common/private_runtime.py",
   ".trellis/scripts/common/project_identity.py",
-  ".trellis/scripts/common/shell_integration.py",
   ".trellis/scripts/private_runtime_entry.py",
 ]);
 

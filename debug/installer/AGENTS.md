@@ -14,8 +14,8 @@ dependencies from the network. The same installer serves people and agents.
    `--bin-dir` here and on every later invocation. Read the exit status and
    JSON. Report missing prerequisites, existing installations, collisions and
    configuration-only detections. Never run detected host binaries to test them.
-3. Summarize the destination, executable, selected integrations and shell
-   changes. Honor choices already given. Ask once for any missing choice that
+3. Summarize the destination, executable and selected integrations.
+   Honor choices already given. Ask once for any missing choice that
    would change existing settings. A request for the CLI alone needs no hooks.
    Keep unmanaged files, existing installs and private data intact. Do not use
    sudo or change permissions to bypass a failed check.
@@ -40,7 +40,7 @@ For a parallel installation, use a separate program directory and a free
 command directory. Never unlink an executable to get past a collision.
 
 If the user wants this release to take over the development command, use
-`--takeover-dev` with all existing development integrations and shell hints
+`--takeover-dev` with all existing development integrations
 selected. Review the verified source, destination and backup with the user.
 Follow the switch instructions in README.md. Leave host approval to the user.
 Do not run a discovered executable until its provenance has been verified.
@@ -52,17 +52,16 @@ Use the official entry point. Examples for separate requests follow.
 ```sh
 ./install.sh --yes --json
 ./install.sh --yes --json --prefix "$HOME/apps/heap" --bin-dir "$HOME/bin"
-./install.sh --yes --json --integrations codex,opencode --shell zsh
+./install.sh --yes --json --integrations codex,opencode
 ```
 
 Use `--integrations auto` only when the user requested all detected supported
 hosts. Codex, Claude Code and OpenCode accept user integrations. Copilot, DSH
-and Oh My Pi support project setup only. Do not edit host JSON or shell files
+and Oh My Pi support project setup only. Do not edit host JSON
 by hand. Avoid writing secrets or full configuration contents to the chat.
 For a change to an existing selection, `--manage --integrations codex`
 replaces the managed host list with Codex alone. Use it only if removing
-other managed hosts is intended. `--manage --shell none` removes managed shell
-integration. Confirm removals as part of the original configuration decision.
+other managed hosts is intended. Confirm removals as part of the original configuration decision.
 
 ## Verify and hand off
 
@@ -76,7 +75,7 @@ integration. Confirm removals as part of the original configuration decision.
   integration suggestions do not authorize configuration changes.
   Treat output paths and task details as private.
 - For every selected host run `heap integration doctor <host>` using that
-  executable. For the selected shell run `heap shell doctor <shell>`.
+  executable.
   Report installation, configuration, user approval and observed delivery
   separately. Never approve hooks on the user's behalf. Ask the user to review
   Codex hooks in `/hooks` and start a fresh session when needed.
@@ -90,8 +89,7 @@ For a trusted, current installation, use `heap setup --help` to check available
 choices without the original archive. Review existing selections before
 changing them. `heap setup --integrations <list> --yes --json` replaces
 the entire managed host selection. Include all hosts the user wants to keep.
-Omit the shell option to leave that group alone. After an error, inspect
-the reported changes and recheck status before retrying. Use
+After an error, inspect the reported changes and recheck status before retrying. Use
 `heap --help --user` for user commands and
 `heap --help --project` for project commands. `heap uninstall` acts on a
 project. Never use it to remove the user's CLI installation.

@@ -59,7 +59,7 @@ Only manage an installed prefix through its verified receipt.
 
 Development builds publish through `debug/dist/current`. A managed installation
 publishes through `<prefix>/current`. Persist the verified owner's stable
-path for hooks and shell hints. Resolve a concrete version for internal calls
+path for agent hooks. Resolve a concrete version for internal calls
 within one event. Never use a command found on PATH as proof of ownership.
 
 | Case | Required result |
@@ -113,7 +113,7 @@ extracted package outside a repository with an isolated HOME and PATH.
 The inspection contract is `./install.sh --inspect --json`. It must leave
 the filesystem unchanged and must not execute discovered host binaries.
 Keep machine output parseable on failure. Only explicit user selections
-can modify host or shell configuration. Reuse the installed integration
+can modify host configuration. Reuse the installed integration
 commands and check their runtime paths when switching builds. User approval
 and actual event delivery require separate evidence.
 

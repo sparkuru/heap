@@ -306,7 +306,7 @@ An ordinary checkout needs no marker. A confirmed rename retains knowledge and c
 
 ### Tests
 
-Run the identity, runtime-private, private-history, private-convert, user-shell and user-integration suites. Build once before PROJECT/EXTERNAL/verify.py and PROJECT/MIGRATE/accept. Compare business index, HEAD, status, remote and file snapshots. Verify hook delivery separately on real hosts.
+Run the identity, runtime-private, private-history, private-convert and user-integration suites. Build once before PROJECT/EXTERNAL/verify.py and PROJECT/MIGRATE/accept. Compare business index, HEAD, status, remote and file snapshots. Verify hook delivery separately on real hosts.
 
 ### Common mistake
 
@@ -377,17 +377,17 @@ does not catch a worktree overwrite.
 
 ### User integration files
 
-**Scope.** Applies to user shell startup files and host configuration during
+**Scope.** Applies to user-level agent configuration during
 offline installation, management and direct CLI use. Private ownership
 receipts, project state and executable installation paths retain their own
 validation rules.
 
-**Commands.** Exercise `heap shell doctor|install|update|uninstall bash|zsh`,
+**Commands.** Exercise
 `heap integration doctor|install|uninstall codex|claude|opencode` and
-`heap setup --integrations claude --shell zsh --yes --json`.
+`heap setup --integrations claude --yes --json`.
 
 **Contract.** Keep the logical path under HOME as the user's entry point.
-For an existing linked startup file or Claude settings file, update its
+For an existing linked Claude settings file, update its
 regular target. Leave the link text and unrelated settings intact. Reading
 status must never create the file or require write access.
 
@@ -398,7 +398,7 @@ status must never create the file or require write access.
 | Broken link, loop or nonregular target | Report a conflict without replacing the entry. |
 | Edited managed block | Refuse removal and preserve the edit. |
 
-**Examples.** A plain .bashrc is the baseline. A .zshrc linked into a Git
+**Examples.** A regular Claude settings file is the baseline. A file linked into a Git
 checkout must work too. A link pointing back to itself must fail promptly.
 
 **Verification.** Use an isolated HOME. Compare readlink, original bytes and

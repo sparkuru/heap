@@ -21,7 +21,6 @@ const actions = new Map(
     mem: "list search context extract projects help",
     channel:
       "create send wait interrupt spawn run rm prune list messages kill post forum thread context title",
-    shell: "install uninstall doctor",
     todo: "add list show remove",
   }),
 );
@@ -218,7 +217,6 @@ from common.project_identity import Identity
 from common.identity_files import inspect_path, read_small, require
 from private_runtime_entry import probe, private, session_phase
 from heap_integration import inspect_host
-from common.shell_integration import configure
 
 environment = sys.argv[2] == "environment"
 p = probe()
@@ -236,12 +234,6 @@ for host in ("codex", "claude", "opencode"):
         result[host+"_disabled"] = state["disabled"]
     except Exception:
         result[host+"_status"] = "conflict"
-if environment:
-    for shell in ("bash", "zsh"):
-        try:
-            result[shell] = configure(shell, "doctor").replace("update required", "needs_update")
-        except Exception:
-            result[shell] = "conflict"
 
 try:
     if p.status == "private":
@@ -311,7 +303,6 @@ function systemTool(tool: "python3" | "git", args: string[]): string {
   for (const key of [
     "HEAP_DEVELOPER",
     "TRELLIS_DEVELOPER",
-    "ZDOTDIR",
     "HEAP_INTEGRATION_DISABLE",
     "HEAP_DISABLE_HOOKS",
     "HEAP_HOOKS",
@@ -372,7 +363,6 @@ interface ProbeResult {
     task: string | null;
     phase: string;
     hosts: Record<string, HostStatus>;
-    shells: Record<string, string>;
   };
 }
 
@@ -419,7 +409,6 @@ export function readDiagnostics(environment = false): ProbeResult {
       claude: integration("claude"),
       opencode: integration("opencode"),
     },
-    shells: { bash: status("bash"), zsh: status("zsh") },
   };
   const diagnostics = {
     platform: process.platform,

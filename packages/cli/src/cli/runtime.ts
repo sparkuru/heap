@@ -17,7 +17,6 @@ const groups = new Map([
   ],
   ["private-convert", "Convert a legacy private project"],
   ["integration", "Manage user-level host integrations"],
-  ["shell", "Manage shell integration"],
   ["context", "Read session context and manage project notes"],
   ["developer", "Initialize a developer identity"],
   ["session", "Record a session"],

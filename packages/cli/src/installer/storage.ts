@@ -2,8 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 export const integrations = ["codex", "claude", "opencode"];
-export const shells = ["bash", "zsh"];
-const targets = [...integrations, ...shells];
 export type Managed = Record<string, string>;
 
 export interface Version {
@@ -132,7 +130,7 @@ export function load(
     typeof data.managed !== "object" ||
     Array.isArray(data.managed) ||
     !Object.entries(data.managed).every(
-      ([id, digest]) => targets.includes(id) && hash(digest),
+      ([id, digest]) => integrations.includes(id) && hash(digest),
     )
   )
     throw new Error("Invalid Heap receipt: " + file);

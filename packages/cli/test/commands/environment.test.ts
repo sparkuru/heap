@@ -20,9 +20,7 @@ beforeEach(() => {
     "CODEX_HOME",
     "CLAUDE_CONFIG_DIR",
     "XDG_CONFIG_HOME",
-    "ZDOTDIR",
     "HEAP_INTEGRATION_DISABLE",
-    "HEAP_SHELL_DISABLE",
   ])
     vi.stubEnv(key, undefined);
   vi.stubEnv("PATH", home + ":/usr/bin:/bin");
@@ -86,9 +84,7 @@ it.skipIf(!python)("offers explicit recovery only outside a project", () => {
   expect(subprocess.spawnSync("/usr/bin/git", ["init", "-q"]).status).toBe(0);
   const overview = human();
   expect(overview).toMatch(/Name: +29-myterm-docs\n +Mode: +Not initialized/);
-  expect(overview).toMatch(
-    /CLI: +✓ Ready\n +Integrations: +○ Not configured\n +Shell: +○ Not configured/,
-  );
+  expect(overview).toMatch(/CLI: +✓ Ready\n +Integrations: +○ Not configured/);
   const unmanaged = human("status");
   expect(unmanaged).toMatch(
     /Name: +29-myterm-docs\n +Mode: +Not initialized\n +Root: +~\/29-myterm-docs/,
@@ -117,14 +113,14 @@ it.skipIf(!python)("offers explicit recovery only outside a project", () => {
   expect(status).toMatch(
     /Project\n +Name: +repo\n +Mode: +Shared\n +Root: +~\/repo/,
   );
-  expect(status).toMatch(/User\n[\s\S]*Hosts\n[\s\S]*Shell\n[\s\S]*Runtime\n/);
+  expect(status).toMatch(/User\n[\s\S]*Hosts\n[\s\S]*Runtime\n/);
   expect(status).not.toContain(home);
   expect(status).not.toMatch(/Host approval|Running:|unbound/);
   expect(status).not.toContain("\x1b");
 });
 
 it.skipIf(!python)(
-  "prioritizes private work over optional shell hints",
+  "suggests private project work with Codex configured",
   async () => {
     const entry = fileURLToPath(
       new URL("../../src/templates/trellis/scripts/heap.py", import.meta.url),
@@ -154,11 +150,9 @@ it.skipIf(!python)(
     for (const width of [40, 80]) {
       vi.stubEnv("COLUMNS", String(width));
       const homePage = human();
+      expect(homePage).toMatch(/Integrations: +✓ Codex/);
       expect(homePage).toMatch(
-        /Integrations: +✓ Codex\n +Shell: +○ Not configured/,
-      );
-      expect(homePage).toMatch(
-        /Suggestions\n +heap context\s+Read project context\s+heap task list\s+Find a task\s+heap setup\s+Enable optional shell hints/,
+        /Suggestions\n +heap context\s+Read project context\s+heap task list\s+Find a task\s+heap status/,
       );
       expect(homePage).toMatch(
         /heap status\s+Review project and user settings\s+heap --help\s+Browse all commands$/,
@@ -209,23 +203,22 @@ it.skipIf(!python)(
 );
 
 it.skipIf(!python)(
-  "installs and removes only current bindings while preserving user text",
+  "installs and removes only current bindings while preserving linked Claude settings",
   async () => {
-    fs.writeFileSync(".bashrc", "echo hi", { mode: 0o600 });
+    fs.mkdirSync(".claude");
+    fs.writeFileSync("settings.json", JSON.stringify({ custom: 1 }));
+    const settings = ".claude/settings.json";
+    fs.symlinkSync("../settings.json", settings);
     expect(
-      await run(
-        "setup",
-        "--yes",
-        "--integrations",
-        "codex,opencode",
-        "--shell",
-        "bash",
-      ),
+      await run("setup", "--yes", "--integrations", "codex,claude,opencode"),
     ).toMatchObject({ success: true });
+    expect(fs.readlinkSync(settings)).toBe("../settings.json");
+    expect(JSON.parse(fs.readFileSync(settings, "utf8"))).toHaveProperty(
+      "hooks",
+    );
     vi.stubEnv("HEAP_INTEGRATION_DISABLE", "1");
     expect(await run("status")).toMatchObject({
       project: { mode: "unmanaged" },
-      shells: { bash: "installed" },
       platforms: expect.arrayContaining([
         expect.objectContaining({
           id: "codex",
@@ -240,10 +233,13 @@ it.skipIf(!python)(
     vi.stubEnv("COLUMNS", "80");
     expect(human("status")).toMatch(/Codex +– Missing +Found +! Disabled/);
     expect(human("doctor")).toContain("Codex (disabled)");
-    expect(
-      await run("setup", "--yes", "--integrations", "none", "--shell", "none"),
-    ).toMatchObject({ success: true });
-    expect(fs.readFileSync(".bashrc", "utf8")).toBe("echo hi");
+    expect(await run("setup", "--yes", "--integrations", "none")).toMatchObject(
+      { success: true },
+    );
+    expect(fs.readlinkSync(settings)).toBe("../settings.json");
+    expect(JSON.parse(fs.readFileSync(settings, "utf8"))).toEqual({
+      custom: 1,
+    });
     expect(fs.existsSync(".codex/hooks.json")).toBe(false);
   },
 );
@@ -255,24 +251,16 @@ it.skipIf(!python)(
     const plugin = ".config/opencode/plugins/heap-private.js";
     fs.writeFileSync(plugin, "external", { mode: 0o600 });
     expect(
-      await run(
-        "setup",
-        "--yes",
-        "--integrations",
-        "codex,opencode",
-        "--shell",
-        "bash",
-      ),
+      await run("setup", "--yes", "--integrations", "codex,opencode"),
     ).toMatchObject({ success: false });
     expect(fs.readFileSync(plugin, "utf8")).toBe("external");
     expect(fs.existsSync(".codex")).toBe(false);
-    expect(fs.existsSync(".bashrc")).toBe(false);
   },
 );
 
 it("requires affirmative non-interactive choices", async () => {
   expect(await run("setup", "--yes")).toMatchObject({ success: false });
-  expect(await run("setup", "--shell", "bash")).toMatchObject({
+  expect(await run("setup", "--integrations", "codex")).toMatchObject({
     success: false,
   });
   expect(fs.readdirSync(home)).toEqual([]);
@@ -289,12 +277,11 @@ it("keeps installation visible and refuses setup when system probes fail", async
     installation: { kind: "standalone" },
     dependencies: { python: null },
     project: { mode: "unknown" },
-    shells: { bash: "unknown" },
     platforms: expect.arrayContaining([
       expect.objectContaining({ id: "codex", integration: "unknown" }),
     ]),
   });
-  expect(await run("setup", "--shell", "bash", "--yes")).toMatchObject({
+  expect(await run("setup", "--integrations", "codex", "--yes")).toMatchObject({
     success: false,
   });
   expect(fs.readdirSync(home)).toEqual([]);
@@ -350,7 +337,7 @@ it.skipIf(!python)(
 );
 
 it.skipIf(!python)(
-  "refuses to remove another runtime's valid shell block",
+  "refuses to remove another runtime's Codex integration",
   async () => {
     const scripts = fileURLToPath(
       new URL("../../src/templates/trellis/scripts", import.meta.url),
@@ -358,15 +345,24 @@ it.skipIf(!python)(
     fs.cpSync(scripts, "other", { recursive: true });
     const child = subprocess.spawnSync(
       "/usr/bin/python3",
-      ["-ISB", "other/heap.py", "--distribution", "shell", "install", "bash"],
+      [
+        "-ISB",
+        "other/heap.py",
+        "--distribution",
+        "integration",
+        "install",
+        "codex",
+      ],
       { encoding: "utf8" },
     );
     expect(child.status, child.stderr).toBe(0);
-    const original = fs.readFileSync(".bashrc", "utf8");
-    expect(await run("setup", "--yes", "--shell", "none")).toMatchObject({
-      success: false,
-      error: expect.stringContaining("needs_update"),
-    });
-    expect(fs.readFileSync(".bashrc", "utf8")).toBe(original);
+    const original = fs.readFileSync(".codex/hooks.json", "utf8");
+    expect(await run("setup", "--yes", "--integrations", "none")).toMatchObject(
+      {
+        success: false,
+        error: expect.stringContaining("needs_update"),
+      },
+    );
+    expect(fs.readFileSync(".codex/hooks.json", "utf8")).toBe(original);
   },
 );

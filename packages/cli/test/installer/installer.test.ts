@@ -127,12 +127,12 @@ it("inspects without running host binaries or creating files, requires consent",
   expect(JSON.parse(invoke(["--json"]).stdout).success).toBe(false);
   cli(["--integrations", "omp"], false);
   cli(["--upgrade", "--rollback"], false);
-  expect(invoke([], "1\nnone\nnone\nn\n").status).toBe(1);
+  expect(invoke([], "1\nnone\nn\n").status).toBe(1);
   expect(fs.readdirSync(home)).toEqual([".claude"]);
 });
 
 it("accepts a menu selection and leaves hosts alone on repeated --yes", () => {
-  const r = invoke([], "1\nnone\nnone\ny\n");
+  const r = invoke([], "1\nnone\ny\n");
   expect(r.status, r.stderr).toBe(0);
   const before = fs.readlinkSync(path.join(prefix, "current"));
   cli([]);
@@ -141,12 +141,10 @@ it("accepts a menu selection and leaves hosts alone on repeated --yes", () => {
 });
 
 it("keeps runtime links relative and updates real hooks across switches", () => {
-  const rc = path.join(home, ".zshrc");
-  fs.writeFileSync(rc, "# custom", { mode: 0o600 });
   const config = path.join(home, ".codex/hooks.json");
   fs.mkdirSync(path.dirname(config), { mode: 0o700 });
   fs.writeFileSync(config, '{"custom":1}', { mode: 0o600 });
-  const first = cli(["--integrations", "auto", "--shell", "zsh"]);
+  const first = cli(["--integrations", "auto"]);
   expect(first.integrations).toEqual(["codex"]);
   expect(fs.existsSync(path.join(home, "executed"))).toBe(false);
   const knowledge = path.join(home, ".heap/notes");
@@ -155,9 +153,9 @@ it("keeps runtime links relative and updates real hooks across switches", () => 
   expect(fs.readlinkSync(path.join(current, "bin/heap"))).toBe("heap.js");
   const second = cli(["--upgrade"]);
   expect(second.current).not.toBe(first.current);
-  for (const file of [rc, config]) checkManaged(file, second.current);
+  checkManaged(config, second.current);
   expect(cli(["--rollback"]).current).toBe(first.current);
-  for (const file of [rc, config]) checkManaged(file, first.current);
+  checkManaged(config, first.current);
   fs.unlinkSync(path.join(bin, "heap"));
   cli(["--repair"]);
   expect(fs.realpathSync(path.join(bin, "heap"))).toBe(
@@ -166,47 +164,41 @@ it("keeps runtime links relative and updates real hooks across switches", () => 
   cli(["--manage", "--integrations", "none"]);
   expect(JSON.parse(fs.readFileSync(config, "utf8"))).toEqual({ custom: 1 });
   cli(["--uninstall"]);
-  expect(fs.readFileSync(rc, "utf8")).toBe("# custom");
   expect(fs.readFileSync(knowledge, "utf8")).toBe("keep");
   expect(fs.existsSync(prefix)).toBe(false);
 }, 30000);
 
-it("preserves linked shell and Claude settings across managed switches", () => {
+it("preserves linked Claude settings across managed switches", () => {
   const dots = path.join(home, "dotfiles");
   const claude = path.join(home, ".claude");
   for (const dir of [dots, claude]) {
     fs.mkdirSync(dir);
     fs.chmodSync(dir, 0o775);
   }
-  const rc = path.join(home, ".zshrc");
   const settings = path.join(claude, "settings.json");
-  fs.writeFileSync(path.join(dots, "zshrc"), "# custom");
   fs.writeFileSync(path.join(dots, "settings.json"), '{"custom":1}');
-  fs.symlinkSync("dotfiles/zshrc", rc);
   fs.symlinkSync("../dotfiles/settings.json", settings);
-  for (const file of [rc, settings]) fs.chmodSync(file, 0o664);
+  fs.chmodSync(settings, 0o664);
 
-  const first = cli(["--integrations", "claude", "--shell", "zsh"]);
+  const first = cli(["--integrations", "claude"]);
   const second = cli(["--upgrade"]);
-  for (const file of [rc, settings]) checkManaged(file, second.current);
+  checkManaged(settings, second.current);
   expect(cli(["--rollback"]).current).toBe(first.current);
-  for (const file of [rc, settings]) checkManaged(file, first.current);
+  checkManaged(settings, first.current);
   cli(["--uninstall"]);
-  expect(fs.readlinkSync(rc)).toBe("dotfiles/zshrc");
   expect(fs.readlinkSync(settings)).toBe("../dotfiles/settings.json");
-  expect(fs.readFileSync(rc, "utf8")).toBe("# custom");
   expect(JSON.parse(fs.readFileSync(settings, "utf8"))).toEqual({ custom: 1 });
-  for (const file of [rc, settings])
-    expect(fs.statSync(file).mode & 0o777).toBe(0o664);
+  expect(fs.statSync(settings).mode & 0o777).toBe(0o664);
 }, 30000);
 
-it.each(["missing", ".bashrc", "."])(
-  "rejects unsafe rc link to %s before installing hosts",
+it.each(["missing", "settings.json", "."])(
+  "rejects unsafe Claude settings link to %s before installing hosts",
   (link) => {
-    const rc = path.join(home, ".bashrc");
-    fs.symlinkSync(link, rc);
-    cli(["--integrations", "codex", "--shell", "bash"], false);
-    expect(fs.readlinkSync(rc)).toBe(link);
+    const settings = path.join(home, ".claude/settings.json");
+    fs.mkdirSync(path.dirname(settings));
+    fs.symlinkSync(link, settings);
+    cli(["--integrations", "codex,claude"], false);
+    expect(fs.readlinkSync(settings)).toBe(link);
     expect(fs.existsSync(path.join(home, ".codex"))).toBe(false);
   },
 );
@@ -229,8 +221,7 @@ it("refuses foreign links, unsafe ancestors, and unowned installations", () => {
 });
 
 it("restores the previous integration if a later update fails and preserves edited files", () => {
-  const initial = cli(["--integrations", "codex", "--shell", "bash"]);
-  const rc = path.join(home, ".bashrc");
+  const initial = cli(["--integrations", "codex"]);
   const config = path.join(home, ".codex/hooks.json");
   const original = fs.readFileSync(config, "utf8");
   fs.mkdirSync(path.join(home, ".claude"), { mode: 0o700 });
@@ -240,12 +231,11 @@ it("restores the previous integration if a later update fails and preserves edit
   cli(["--upgrade", "--integrations", "claude"], false);
   expect(cli(["--inspect"]).current).toBe(initial.current);
   expect(fs.readFileSync(config, "utf8")).toBe(original);
-  fs.writeFileSync(
-    rc,
-    fs.readFileSync(rc, "utf8").replace("__heap_refresh", "edited"),
-  );
+  const edited = original.replace("--distribution", "--edited");
+  expect(edited).not.toBe(original);
+  fs.writeFileSync(config, edited);
   cli(["--uninstall"], false);
-  expect(fs.readFileSync(rc, "utf8")).toContain("edited");
+  expect(fs.readFileSync(config, "utf8")).toBe(edited);
   expect(fs.existsSync(path.join(bin, "heap"))).toBe(true);
 }, 20000);
 
@@ -276,7 +266,7 @@ it("rejects installation media and replaceable directories, accepts a private gr
 });
 
 it("preselects supported tools only after detection, reports builds and approval guidance", () => {
-  const preview = invoke([], "1\n\n\nn\n");
+  const preview = invoke([], "1\n\nn\n");
   expect(preview.stdout).not.toContain("\x1b");
   expect(preview.stdout).not.toContain(fake);
   expect(preview.stdout).toContain("add codex");
@@ -291,7 +281,7 @@ it("preselects supported tools only after detection, reports builds and approval
   expect(status.platforms[0].integration).toBe("installed");
   const config = path.join(home, ".codex/hooks.json");
   const before = fs.statSync(config);
-  cli(["--manage", "--shell", "bash"]);
+  cli(["--manage", "--integrations", "codex,claude"]);
   expect(fs.statSync(config).ino).toBe(before.ino);
   const extra = path.join(prefix, "current", "unexpected");
   fs.writeFileSync(extra, "changed");
@@ -321,52 +311,16 @@ it("reports obsolete Python and missing Git without creating state", () => {
 it("serializes host changes across prefixes and rejects a second owner", () => {
   const lock = path.join(home, ".heap-installer-hosts.lock");
   fs.mkdirSync(lock);
-  cli(["--shell", "bash"], false);
-  expect(fs.existsSync(path.join(home, ".bashrc"))).toBe(false);
+  cli(["--integrations", "codex"], false);
+  expect(fs.existsSync(path.join(home, ".codex/hooks.json"))).toBe(false);
   fs.rmdirSync(lock);
-  cli(["--shell", "bash"]);
-  const prior = fs.readFileSync(path.join(home, ".bashrc"));
+  cli(["--integrations", "codex"]);
+  const prior = fs.readFileSync(path.join(home, ".codex/hooks.json"));
   prefix += "-other";
   bin += "-other";
-  cli(["--shell", "bash"], false);
-  expect(fs.readFileSync(path.join(home, ".bashrc"))).toEqual(prior);
+  cli(["--integrations", "codex"], false);
+  expect(fs.readFileSync(path.join(home, ".codex/hooks.json"))).toEqual(prior);
 });
-
-it.each([false, true])(
-  "preserves a new shell block with user suffix across failed uninstall and retry (linked %s)",
-  (linked) => {
-    cli(["--shell", "bash"]);
-    cli(["--shell", "zsh"]);
-    const rc = path.join(home, ".bashrc");
-    if (linked) {
-      fs.renameSync(rc, path.join(home, "bashrc"));
-      fs.symlinkSync("bashrc", rc);
-      fs.chmodSync(rc, 0o664);
-    }
-    fs.appendFileSync(rc, "# user suffix\n");
-    const before = fs.readFileSync(rc);
-    fs.chmodSync(bin, 0o500);
-    cli(["--uninstall"], false);
-    fs.chmodSync(bin, 0o700);
-    expect(fs.readFileSync(rc)).toEqual(before);
-    const failure = spawnSync(
-      process.execPath,
-      [entry, "--prefix", prefix, "--uninstall", "--yes", "--json"],
-      {
-        encoding: "utf8",
-        env: { HOME: home, PATH: "/usr/bin:/bin", ZDOTDIR: root },
-      },
-    );
-    expect(JSON.parse(failure.stdout).error).toContain("shell uninstall zsh");
-    expect(fs.readFileSync(rc)).toEqual(before);
-    cli(["--uninstall"]);
-    if (linked) {
-      expect(fs.readlinkSync(rc)).toBe("bashrc");
-      expect(fs.statSync(rc).mode & 0o777).toBe(0o664);
-    }
-    expect(fs.readFileSync(rc, "utf8")).toBe("# user suffix\n");
-  },
-);
 
 it.each([
   { columns: 72, term: "xterm", noColor: false, cancel: false },
@@ -489,9 +443,9 @@ it("shows the development link before actions and keeps it when installing along
   expect(status.conflict).toContain(link);
   expect(status.next_steps.join(" ")).toContain("--bin-dir");
   cli([], false);
-  expect(invoke([], "1\nreplace\nnone\nnone\ny\n").status).toBe(1);
+  expect(invoke([], "1\nreplace\nnone\ny\n").status).toBe(1);
   expect(fs.existsSync(prefix)).toBe(false);
-  const parallel = invoke([], "1\nchange\n~/tools\nnone\nnone\ny\n");
+  const parallel = invoke([], "1\nchange\n~/tools\nnone\ny\n");
   expect(parallel.status, parallel.stderr).toBe(0);
   expect(parallel.stdout).toContain(
     "Executable: ~/tools/heap\n    → ~/app dir/current/bin/heap",
@@ -508,13 +462,13 @@ it("requires explicit replacement and confirmation, leaves a restorable link", (
   fs.symlinkSync(target, link);
   cli([], false);
   const launcher = target + ".js";
-  expect(invoke([], "1\nreplace\nnone\nnone\ny\n").status).toBe(1);
+  expect(invoke([], "1\nreplace\nnone\ny\n").status).toBe(1);
   expect(fs.readlinkSync(link)).toBe(target);
   fs.copyFileSync(path.join(payload, "bin/heap.js"), launcher);
-  expect(invoke([], "1\nreplace\nnone\nnone\nn\n").status).toBe(1);
+  expect(invoke([], "1\nreplace\nnone\nn\n").status).toBe(1);
   expect(fs.readdirSync(bin)).toEqual(["heap"]);
   expect(fs.readlinkSync(link)).toBe(target);
-  const result = invoke([], "1\nreplace\nnone\nnone\ny\n");
+  const result = invoke([], "1\nreplace\nnone\ny\n");
   expect(result.status, result.stderr).toBe(0);
   expect(discoverInstallation(home, link).kind).toBe("managed");
   cli(["--uninstall"]);
@@ -531,19 +485,19 @@ it("protects ordinary files and links managed by another prefix", () => {
   const link = path.join(bin, "heap");
   fs.writeFileSync(link, "keep");
   expect(cli(["--inspect"]).installation.kind).toBe("foreign");
-  expect(invoke([], "1\nreplace\nnone\nnone\ny\n").status).toBe(1);
+  expect(invoke([], "1\nreplace\nnone\ny\n").status).toBe(1);
   expect(fs.readFileSync(link, "utf8")).toBe("keep");
   fs.unlinkSync(link);
   cli([]);
   const original = fs.readlinkSync(link);
   prefix += "-second";
   expect(cli(["--inspect"]).installation.kind).toBe("managed");
-  expect(invoke([], "1\nreplace\nnone\nnone\ny\n").status).toBe(1);
+  expect(invoke([], "1\nreplace\nnone\ny\n").status).toBe(1);
   expect(fs.readlinkSync(link)).toBe(original);
 });
 
 it("allows only intact active self-management with the recorded paths", () => {
-  const active = cli(["--shell", "zsh"]);
+  const active = cli(["--integrations", "claude"]);
   const dir = path.join(prefix, "versions", active.current);
   const manage = (action: string, dest = bin, reviewed?: string) =>
     spawnSync(
@@ -557,8 +511,8 @@ it("allows only intact active self-management with the recorded paths", () => {
         prefix,
         "--bin-dir",
         dest,
-        "--shell",
-        "bash",
+        "--integrations",
+        "codex",
       ],
       {
         encoding: "utf8",
@@ -571,16 +525,16 @@ it("allows only intact active self-management with the recorded paths", () => {
     );
   expect(manage("--manage", bin + "-other").status).toBe(1);
   expect(manage("--upgrade").status).toBe(1);
-  const zsh = path.join(home, ".zshrc");
-  const before = fs.readFileSync(zsh);
-  const stale = manage("--manage", bin, "add bash");
+  const settings = path.join(home, ".claude/settings.json");
+  const before = fs.readFileSync(settings);
+  const stale = manage("--manage", bin, "add codex");
   expect(stale.status).toBe(1);
   expect(JSON.parse(stale.stdout).error).toContain("Configuration changed");
-  expect(fs.readFileSync(zsh)).toEqual(before);
-  expect(fs.existsSync(path.join(home, ".bashrc"))).toBe(false);
-  const result = manage("--manage", bin, "add bash,remove zsh");
+  expect(fs.readFileSync(settings)).toEqual(before);
+  expect(fs.existsSync(path.join(home, ".codex/hooks.json"))).toBe(false);
+  const result = manage("--manage", bin, "add codex,remove claude");
   expect(result.status, result.stdout).toBe(0);
-  expect(JSON.parse(result.stdout).shells).toEqual(["bash"]);
+  expect(JSON.parse(result.stdout).integrations).toEqual(["codex"]);
   fs.writeFileSync(path.join(dir, "changed"), "");
   expect(manage("--manage").status).toBe(1);
 });
@@ -622,12 +576,7 @@ function development(hosts: string[]) {
   for (const id of hosts) {
     const result = spawnSync(
       process.execPath,
-      [
-        link,
-        ["bash", "zsh"].includes(id) ? "shell" : "integration",
-        "install",
-        id,
-      ],
+      [link, "integration", "install", id],
       { cwd: pkg, env, encoding: "utf8" },
     );
     expect(result.status, result.stderr).toBe(0);
@@ -644,33 +593,25 @@ it("transfers only confirmed development bindings and follows formal upgrade and
   const { checkout, current, link, target, pkg } = development([
     "codex",
     "opencode",
-    "bash",
-    "zsh",
   ]);
-  const args = [
-    "--takeover-dev",
-    "--integrations",
-    "codex,opencode",
-    "--shell",
-    "bash,zsh",
-  ];
+  const args = ["--takeover-dev", "--integrations", "codex,opencode"];
   cli([], false);
   cli(["--takeover-dev", "--upgrade"], false);
   expect(invoke([...args, "--json"]).status).toBe(1);
   expect(invoke(args, "n\n").status).toBe(1);
-  expect(cli(args.slice(0, 3), false).error).toContain("bash");
+  expect(
+    cli(["--takeover-dev", "--integrations", "codex"], false).error,
+  ).toContain("opencode");
   expect(fs.readlinkSync(link)).toBe(target);
   expect(fs.existsSync(prefix)).toBe(false);
   const first = cli(args);
-  expect(first.transfers).toEqual(["codex", "opencode", "bash", "zsh"]);
+  expect(first.transfers).toEqual(["codex", "opencode"]);
   expect(fs.readlinkSync(first.backup)).toBe(target);
   expect(fs.readlinkSync(current)).toBe(path.basename(pkg));
   const files = [
     ".codex/hooks.json",
     ".heap/integrations/codex.owner.json",
     ".config/opencode/plugins/heap-private.js",
-    ".bashrc",
-    ".zshrc",
   ].map((name) => path.join(home, name));
   const verify = (version: string) => {
     for (const file of files) checkManaged(file, version);
@@ -684,7 +625,7 @@ it("transfers only confirmed development bindings and follows formal upgrade and
   fs.renameSync(checkout, checkout + "-offline");
   verify(first.current);
   const next = cli(["--upgrade"]);
-  expect(next.shells).toEqual(["bash", "zsh"]);
+  expect(next.integrations).toEqual(["codex", "opencode"]);
   expect(next.current).not.toBe(first.current);
   verify(next.current);
   expect(cli(["--rollback"]).current).toBe(first.current);
@@ -747,19 +688,20 @@ it("rejects unselected, edited and foreign hooks and an indirect development lin
   expect(fs.existsSync(path.join(home, "executed"))).toBe(false);
 }, 15000);
 
-it.each(["codex", "bash"])(
+it.each(["codex", "opencode"])(
   "recovers a completed %s write even when the child exits with an error",
   (id) => {
-    const { link, target } = development(["codex", "bash"]);
+    const { link, target } = development(["codex", "opencode"]);
     const files = [
       ".codex/hooks.json",
       ".heap/integrations/codex.owner.json",
-      ".bashrc",
+      ".config/opencode/plugins/heap-private.js",
+      ".heap/integrations/opencode.owner.json",
     ].map((name) => path.join(home, name));
     const originals = files.map((file) => fs.readFileSync(file));
     fs.writeFileSync(path.join(home, "fail-after-" + id), "");
     const result = cli(
-      ["--takeover-dev", "--integrations", "codex", "--shell", "bash"],
+      ["--takeover-dev", "--integrations", "codex,opencode"],
       false,
     );
     expect(result.error).toContain("injected failure after write");
@@ -792,39 +734,5 @@ it("removes a new hook and receipt after a post-write failure", () => {
   expect(
     fs.existsSync(path.join(home, ".heap/integrations/codex.owner.json")),
   ).toBe(false);
-  expect(fs.existsSync(prefix)).toBe(false);
-});
-
-it.each(["bash", "zsh"])(
-  "restores disabled %s after a failed takeover write",
-  (shell) => {
-    const { link, target } = development([shell]);
-    const rc = path.join(home, "." + shell + "rc");
-    fs.appendFileSync(rc, "# user suffix\n");
-    const before = fs.readFileSync(rc);
-    fs.writeFileSync(path.join(home, "fail-after-" + shell), "");
-    const result = invoke(
-      ["--yes", "--json", "--takeover-dev", "--shell", shell],
-      "",
-      { HEAP_SHELL_DISABLE: "1" },
-    );
-    const report = JSON.parse(result.stdout);
-    expect(report.error).toContain("injected failure after write");
-    expect(report.warnings.join(" ")).not.toContain("Recovery failed");
-    expect(fs.readFileSync(rc)).toEqual(before);
-    expect(fs.readlinkSync(link)).toBe(target);
-    expect(fs.existsSync(prefix)).toBe(false);
-  },
-);
-
-it("removes a newly installed disabled shell after a failed write", () => {
-  fs.writeFileSync(path.join(home, "fail-after-bash"), "");
-  const result = invoke(["--yes", "--json", "--shell", "bash"], "", {
-    HEAP_SHELL_DISABLE: "1",
-  });
-  expect(JSON.parse(result.stdout).error).toContain(
-    "injected failure after write",
-  );
-  expect(fs.existsSync(path.join(home, ".bashrc"))).toBe(false);
   expect(fs.existsSync(prefix)).toBe(false);
 });

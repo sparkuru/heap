@@ -42,7 +42,7 @@ try:
             os.write(master, b"\x1b[D\x1b[Dc\x1b[C\x1b[3~")
         os.write(master, b"a" * 80 + b"x\x7f\r")
         until(b"Executable directory")
-        os.write(master, b"~/bin\rnone\rnone\r")
+        os.write(master, b"~/bin\rnone\r")
         until(b"Confirm changes?")
         os.write(master, b"\r")
         until(b"Add to PATH:")
