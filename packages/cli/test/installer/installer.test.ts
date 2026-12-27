@@ -56,7 +56,16 @@ import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 const scripts=fileURLToPath(new URL("../dist/templates/trellis/scripts/heap.py",import.meta.url));
 if(!scripts.startsWith(process.cwd()+"/"))process.exit(19);
-process.exit(spawnSync("python3",["-IS",scripts,"--distribution",...process.argv.slice(2)],{stdio:"inherit"}).status??1);
+import fs from "node:fs";
+const status = spawnSync("python3",["-IS",scripts,"--distribution",...process.argv.slice(2)],{stdio:"inherit"}).status??1;
+const fault = process.env.HOME + "/fail-after-" + process.argv[4];
+if (!status && process.argv[3] === "install" && fs.existsSync(fault)) {
+  if (fs.readFileSync(fault, "utf8") === "edit")
+    fs.appendFileSync(process.env.HOME + "/.codex/hooks.json", "// external edit");
+  console.error("injected failure after write");
+  process.exit(20);
+}
+process.exit(status);
 `,
     { mode: 0o755 },
   );
@@ -75,7 +84,7 @@ beforeEach(() => {
 });
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
-function invoke(args: string[], input = "") {
+function invoke(args: string[], input = "", env: NodeJS.ProcessEnv = {}) {
   return spawnSync(
     process.execPath,
     [entry, "--prefix", prefix, "--bin-dir", bin, ...args],
@@ -83,7 +92,7 @@ function invoke(args: string[], input = "") {
       encoding: "utf8",
       cwd: root,
       input,
-      env: { HOME: home, PATH: fake + ":/usr/bin:/bin" },
+      env: { ...env, HOME: home, PATH: fake + ":/usr/bin:/bin" },
     },
   );
 }
@@ -146,11 +155,9 @@ it("keeps runtime links relative and updates real hooks across switches", () => 
   expect(fs.readlinkSync(path.join(current, "bin/heap"))).toBe("heap.js");
   const second = cli(["--upgrade"]);
   expect(second.current).not.toBe(first.current);
-  for (const file of [rc, config])
-    expect(fs.readFileSync(file, "utf8")).toContain(second.current);
+  for (const file of [rc, config]) checkManaged(file, second.current);
   expect(cli(["--rollback"]).current).toBe(first.current);
-  for (const file of [rc, config])
-    expect(fs.readFileSync(file, "utf8")).toContain(first.current);
+  for (const file of [rc, config]) checkManaged(file, first.current);
   fs.unlinkSync(path.join(bin, "heap"));
   cli(["--repair"]);
   expect(fs.realpathSync(path.join(bin, "heap"))).toBe(
@@ -181,11 +188,9 @@ it("preserves linked shell and Claude settings across managed switches", () => {
 
   const first = cli(["--integrations", "claude", "--shell", "zsh"]);
   const second = cli(["--upgrade"]);
-  for (const file of [rc, settings])
-    expect(fs.readFileSync(file, "utf8")).toContain(second.current);
+  for (const file of [rc, settings]) checkManaged(file, second.current);
   expect(cli(["--rollback"]).current).toBe(first.current);
-  for (const file of [rc, settings])
-    expect(fs.readFileSync(file, "utf8")).toContain(first.current);
+  for (const file of [rc, settings]) checkManaged(file, first.current);
   cli(["--uninstall"]);
   expect(fs.readlinkSync(rc)).toBe("dotfiles/zshrc");
   expect(fs.readlinkSync(settings)).toBe("../dotfiles/settings.json");
@@ -578,4 +583,248 @@ it("allows only intact active self-management with the recorded paths", () => {
   expect(JSON.parse(result.stdout).shells).toEqual(["bash"]);
   fs.writeFileSync(path.join(dir, "changed"), "");
   expect(manage("--manage").status).toBe(1);
+});
+
+const script = "dist/templates/trellis/scripts/heap.py";
+
+function checkManaged(file: string, version: string) {
+  const stable = path.join(prefix, "current", script);
+  expect(fs.readFileSync(file, "utf8")).toContain(stable);
+  expect(fs.realpathSync(stable)).toBe(
+    path.join(prefix, "versions", version, script),
+  );
+}
+
+function development(hosts: string[]) {
+  bin = path.join(home, ".local/bin");
+  fs.mkdirSync(bin, { recursive: true });
+  const checkout = path.join(home, "checkout");
+  const dist = path.join(checkout, "debug/dist");
+  const name = "aaaaaaaaaaaa-abcdef";
+  const pkg = path.join(dist, name);
+  fs.cpSync(payload, pkg, { recursive: true, verbatimSymlinks: true });
+  fs.mkdirSync(path.join(pkg, "dist/cli"));
+  fs.writeFileSync(path.join(pkg, "dist/cli/index.js"), "");
+  fs.writeFileSync(path.join(pkg, "BUILD_ID"), "aaaaaaaaaaaa\n");
+  fs.writeFileSync(path.join(checkout, "debug/pack.mjs"), "");
+  fs.mkdirSync(path.join(checkout, "packages/cli"), { recursive: true });
+  fs.copyFileSync(
+    path.join(pkg, "package.json"),
+    path.join(checkout, "packages/cli/package.json"),
+  );
+  const env = { HOME: home, PATH: "/usr/bin:/bin" };
+  expect(spawnSync("git", ["init", "-q", checkout], { env }).status).toBe(0);
+  const current = path.join(dist, "current");
+  const link = path.join(bin, "heap");
+  const target = path.join(current, "bin/heap");
+  fs.symlinkSync(name, current);
+  fs.symlinkSync(target, link);
+  for (const id of hosts) {
+    const result = spawnSync(
+      process.execPath,
+      [
+        link,
+        ["bash", "zsh"].includes(id) ? "shell" : "integration",
+        "install",
+        id,
+      ],
+      { cwd: pkg, env, encoding: "utf8" },
+    );
+    expect(result.status, result.stderr).toBe(0);
+  }
+  // Any accidental execution during discovery or recovery would leave evidence.
+  fs.writeFileSync(
+    path.join(pkg, script),
+    "from pathlib import Path\n(Path.home() / 'executed').touch()\nraise SystemExit(1)\n",
+  );
+  return { checkout, current, link, target, pkg };
+}
+
+it("transfers only confirmed development bindings and follows formal upgrade and rollback offline", () => {
+  const { checkout, current, link, target, pkg } = development([
+    "codex",
+    "opencode",
+    "bash",
+    "zsh",
+  ]);
+  const args = [
+    "--takeover-dev",
+    "--integrations",
+    "codex,opencode",
+    "--shell",
+    "bash,zsh",
+  ];
+  cli([], false);
+  cli(["--takeover-dev", "--upgrade"], false);
+  expect(invoke([...args, "--json"]).status).toBe(1);
+  expect(invoke(args, "n\n").status).toBe(1);
+  expect(cli(args.slice(0, 3), false).error).toContain("bash");
+  expect(fs.readlinkSync(link)).toBe(target);
+  expect(fs.existsSync(prefix)).toBe(false);
+  const first = cli(args);
+  expect(first.transfers).toEqual(["codex", "opencode", "bash", "zsh"]);
+  expect(fs.readlinkSync(first.backup)).toBe(target);
+  expect(fs.readlinkSync(current)).toBe(path.basename(pkg));
+  const files = [
+    ".codex/hooks.json",
+    ".heap/integrations/codex.owner.json",
+    ".config/opencode/plugins/heap-private.js",
+    ".bashrc",
+    ".zshrc",
+  ].map((name) => path.join(home, name));
+  const verify = (version: string) => {
+    for (const file of files) checkManaged(file, version);
+    expect(fs.realpathSync(link)).toBe(
+      path.join(prefix, "versions", version, "bin/heap.js"),
+    );
+    expect(cli(["--inspect"]).platforms[0].integration).toBe("installed");
+  };
+  fs.unlinkSync(current);
+  fs.symlinkSync("cccccccccccc-abcdef", current);
+  fs.renameSync(checkout, checkout + "-offline");
+  verify(first.current);
+  const next = cli(["--upgrade"]);
+  expect(next.shells).toEqual(["bash", "zsh"]);
+  expect(next.current).not.toBe(first.current);
+  verify(next.current);
+  expect(cli(["--rollback"]).current).toBe(first.current);
+  verify(first.current);
+  expect(fs.existsSync(path.join(home, "executed"))).toBe(false);
+}, 30000);
+
+it("restores formatted development hooks byte for byte when a later integration fails", () => {
+  const { link, target } = development(["codex"]);
+  const files = [
+    ".codex/hooks.json",
+    ".heap/integrations/codex.owner.json",
+  ].map((name) => path.join(home, name));
+  const hooks = JSON.parse(fs.readFileSync(files[0], "utf8"));
+  const formatted = JSON.stringify(hooks, null, 2)
+    .replaceAll("/debug/", "\\/debug\\/")
+    .replace('"command":', '/* keep this comment */ "command":');
+  fs.writeFileSync(files[0], formatted + "\n");
+  fs.appendFileSync(files[1], "\n\n");
+  const originals = files.map((file) => fs.readFileSync(file));
+  fs.mkdirSync(path.join(home, ".claude"));
+  fs.writeFileSync(path.join(home, ".claude/settings.json"), "{invalid");
+  const result = cli(
+    ["--takeover-dev", "--integrations", "codex,claude"],
+    false,
+  );
+  expect(result.error).toContain("integration install claude");
+  expect(result.warnings.join(" ")).not.toContain("Recovery failed");
+  expect(files.map((file) => fs.readFileSync(file))).toEqual(originals);
+  expect(fs.readlinkSync(link)).toBe(target);
+  expect(fs.readdirSync(bin)).toEqual(["heap"]);
+  expect(fs.existsSync(prefix)).toBe(false);
+  expect(fs.existsSync(path.join(home, "executed"))).toBe(false);
+}, 15000);
+
+it("rejects unselected, edited and foreign hooks and an indirect development link", () => {
+  const { link, target, checkout } = development(["codex"]);
+  const config = path.join(home, ".codex/hooks.json");
+  const receipt = path.join(home, ".heap/integrations/codex.owner.json");
+  const args = ["--takeover-dev", "--integrations", "codex"];
+  expect(cli(["--takeover-dev"], false).error).toContain("codex");
+  const before = fs.readFileSync(config, "utf8");
+  fs.writeFileSync(config, "{}");
+  cli(args, false);
+  expect(fs.readFileSync(config, "utf8")).toBe("{}");
+  fs.writeFileSync(config, before);
+  for (const file of [receipt, config])
+    fs.writeFileSync(
+      file,
+      fs.readFileSync(file, "utf8").replaceAll(checkout, checkout + "-other"),
+    );
+  expect(cli(args, false).error).toContain("Foreign");
+  expect(fs.readlinkSync(link)).toBe(target);
+  fs.unlinkSync(link);
+  const alias = path.join(home, "alias");
+  fs.symlinkSync(target, alias);
+  fs.symlinkSync(alias, link);
+  expect(cli(args, false).error).toContain("verified development link");
+  expect(fs.existsSync(prefix)).toBe(false);
+  expect(fs.existsSync(path.join(home, "executed"))).toBe(false);
+}, 15000);
+
+it.each(["codex", "bash"])(
+  "recovers a completed %s write even when the child exits with an error",
+  (id) => {
+    const { link, target } = development(["codex", "bash"]);
+    const files = [
+      ".codex/hooks.json",
+      ".heap/integrations/codex.owner.json",
+      ".bashrc",
+    ].map((name) => path.join(home, name));
+    const originals = files.map((file) => fs.readFileSync(file));
+    fs.writeFileSync(path.join(home, "fail-after-" + id), "");
+    const result = cli(
+      ["--takeover-dev", "--integrations", "codex", "--shell", "bash"],
+      false,
+    );
+    expect(result.error).toContain("injected failure after write");
+    expect(files.map((file) => fs.readFileSync(file))).toEqual(originals);
+    expect(fs.readlinkSync(link)).toBe(target);
+    expect(fs.existsSync(prefix)).toBe(false);
+  },
+  15000,
+);
+
+it("keeps concurrent edits and recovery evidence after a failed child write", () => {
+  const { link, target } = development(["codex"]);
+  fs.writeFileSync(path.join(home, "fail-after-codex"), "edit");
+  const result = cli(["--takeover-dev", "--integrations", "codex"], false);
+  expect(result.error).toContain("injected failure after write");
+  expect(result.warnings.join(" ")).toContain("Retained for recovery");
+  expect(
+    fs.readFileSync(path.join(home, ".codex/hooks.json"), "utf8"),
+  ).toContain("// external edit");
+  expect(fs.readlinkSync(link)).toBe(target);
+  expect(fs.readdirSync(path.join(prefix, "versions"))).toHaveLength(1);
+});
+
+it("removes a new hook and receipt after a post-write failure", () => {
+  fs.writeFileSync(path.join(home, "fail-after-codex"), "");
+  expect(cli(["--integrations", "codex"], false).error).toContain(
+    "injected failure after write",
+  );
+  expect(fs.existsSync(path.join(home, ".codex/hooks.json"))).toBe(false);
+  expect(
+    fs.existsSync(path.join(home, ".heap/integrations/codex.owner.json")),
+  ).toBe(false);
+  expect(fs.existsSync(prefix)).toBe(false);
+});
+
+it.each(["bash", "zsh"])(
+  "restores disabled %s after a failed takeover write",
+  (shell) => {
+    const { link, target } = development([shell]);
+    const rc = path.join(home, "." + shell + "rc");
+    fs.appendFileSync(rc, "# user suffix\n");
+    const before = fs.readFileSync(rc);
+    fs.writeFileSync(path.join(home, "fail-after-" + shell), "");
+    const result = invoke(
+      ["--yes", "--json", "--takeover-dev", "--shell", shell],
+      "",
+      { HEAP_SHELL_DISABLE: "1" },
+    );
+    const report = JSON.parse(result.stdout);
+    expect(report.error).toContain("injected failure after write");
+    expect(report.warnings.join(" ")).not.toContain("Recovery failed");
+    expect(fs.readFileSync(rc)).toEqual(before);
+    expect(fs.readlinkSync(link)).toBe(target);
+    expect(fs.existsSync(prefix)).toBe(false);
+  },
+);
+
+it("removes a newly installed disabled shell after a failed write", () => {
+  fs.writeFileSync(path.join(home, "fail-after-bash"), "");
+  const result = invoke(["--yes", "--json", "--shell", "bash"], "", {
+    HEAP_SHELL_DISABLE: "1",
+  });
+  expect(JSON.parse(result.stdout).error).toContain(
+    "injected failure after write",
+  );
+  expect(fs.existsSync(path.join(home, ".bashrc"))).toBe(false);
+  expect(fs.existsSync(prefix)).toBe(false);
 });

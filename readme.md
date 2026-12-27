@@ -30,6 +30,11 @@ Run `heap context` to see the purpose of this project and the scope of the
 current checkout, even when there is no active task. For example, two copies
 of one project can share a purpose while only one is used to edit docs.
 
+For a short startup report, run `heap context --mode startup`. It includes
+the current task binding and applicable private instructions when available.
+Follow the source links for truncated rules. For implementation, check the
+selected workflow with `heap context --mode phase`.
+
 ```sh
 heap context list
 heap context add project --text "MyTerm is a terminal application."

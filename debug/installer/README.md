@@ -40,6 +40,36 @@ is offered only for eligible standalone links. Review the original target
 and backup path before confirming. Development and managed links are
 protected. Unattended installation never replaces an unrelated entry.
 
+## Switch from a development build
+
+Use `--takeover-dev` only for a first installation over your verified
+`debug/dist/current/bin/heap` link. Review the checkout, destination, build
+ID, selected bindings and link backup before confirming. For example, if
+your development copy manages Codex and Bash, run
+
+```sh
+./install.sh --takeover-dev --integrations codex --shell bash
+```
+
+If both Bash and Zsh are configured, select both with `--shell bash,zsh`.
+For example, run `./install.sh --takeover-dev --integrations codex --shell bash,zsh`.
+Subsequent upgrades and rollbacks retain both shells automatically.
+
+Add `--yes` for unattended confirmation. Without `--takeover-dev`, even
+`--yes` keeps the development link. Select every existing development
+binding. A missing selection, changed hook, foreign owner or older command
+pinned to one build stops the transfer. Review older bindings with the
+development CLI and explicitly update them to its stable path first.
+Choose a separate command directory for a parallel CLI-only installation.
+
+The installed CLI, hooks and shell hints follow `<prefix>/current` through
+upgrades and rollbacks. The installer leaves the checkout's `current` alone.
+Check host approvals again after switching. If installation fails, check
+any recovery warnings before retrying. To return to development after a
+successful switch, uninstall the managed copy, verify the original checkout,
+rename the reported link backup back to `heap` and configure the desired
+integrations again. The backup restores only the command link.
+
 ## Unattended examples
 
 Pick one installation command. The inspection command makes no changes.

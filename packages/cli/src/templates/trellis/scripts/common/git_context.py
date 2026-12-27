@@ -71,9 +71,11 @@ def main() -> None:
     parser.add_argument(
         "--mode",
         "-m",
-        choices=["default", "record", "packages", "phase"],
+        choices=["default", "startup", "record", "packages", "phase"],
         default="default",
-        help="Output mode: default (full context), record (for record-session), packages (package info only), phase (workflow step extraction)",
+        help="Output mode: default (full context), startup (brief text, --json keeps "
+             "the default schema), record (for record-session), packages (package "
+             "info only), phase (workflow step extraction)",
     )
     parser.add_argument(
         "--step",
@@ -93,7 +95,11 @@ def main() -> None:
     if args.task is not None and args.mode != "phase":
         parser.error("--task requires --mode phase")
 
-    if args.mode == "record":
+    if args.mode == "startup" and not args.json:
+        from .startup_context import render_startup
+
+        sys.stdout.buffer.write((render_startup() + "\n").encode("utf-8"))
+    elif args.mode == "record":
         if args.json:
             print(json.dumps(get_context_record_json(), indent=2, ensure_ascii=False))
         else:

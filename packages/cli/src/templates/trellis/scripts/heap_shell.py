@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import sys
 
+from heap_runtime import binding
 from common import project_identity
 from common.shell_integration import configure
 
@@ -22,7 +23,13 @@ def main(argv: list[str]) -> int:
     if not (sys.flags.isolated and sys.flags.no_site and os.getenv("HEAP_DISTRIBUTION") == "1"):
         raise ValueError("Use the installed Heap distribution")
     if args.action == "hint":
-        if os.getenv("HEAP_SHELL_DISABLE") != "1" and project_identity.probe(host="shell").status == "private":
+        if os.getenv("HEAP_SHELL_DISABLE") == "1":
+            return 0
+        try:
+            binding("hint")
+        except project_identity.ERRORS:
+            return 0
+        if project_identity.probe(host="shell").status == "private":
             print("[heap private]")
         return 0
     if args.target and args.shell:

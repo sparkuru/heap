@@ -13,6 +13,7 @@ import shlex
 import subprocess
 import sys
 
+from heap_runtime import binding, runtime
 from common import identity_registry, project_identity
 from common.identity_files import inspect_path, require
 from common.identity_registry import unique
@@ -23,12 +24,10 @@ ERRORS = (*project_identity.ERRORS, KeyError, TypeError, AttributeError, subproc
 PHASES = ("planning", "in_progress", "review", "completed")
 
 
-def runtime() -> list[str]:
-    entry = Path(__file__).resolve().with_name("heap.py")
-    return [str(Path(sys.executable).resolve(strict=True)), "-IS", str(entry), "--distribution"]
-
-
 def inspect_host(host: str, action: str) -> dict:
+    selected = binding(action)
+    args = ["integration", "hook", host]
+    command = shlex.join([*runtime(selected.entry), *args])
     receipt = store(host, "owner")
     path, events = target(host)
     before = snapshot(path)
@@ -40,7 +39,7 @@ def inspect_host(host: str, action: str) -> dict:
         from common.integration_config import OPENCODE_DISABLE, manage_opencode
 
         installed, current, disabled = manage_opencode(
-            path, before, receipt, record, old, [*runtime(), "integration", "hook", host], action,
+            path, before, receipt, record, old, selected, action,
         )
         return dict(host=host, config=str(path), installed=installed, current=current,
                     disabled=disabled, disabled_by=[key for key, value in OPENCODE_DISABLE.items()
@@ -52,7 +51,10 @@ def inspect_host(host: str, action: str) -> dict:
     doc = Document("{}" if before[0] is None else before[0])
     disabled = (doc.data.get("disableAllHooks", False) is not False
                 or os.getenv("HEAP_INTEGRATION_DISABLE") == "1")
-    command = shlex.join([*runtime(), "integration", "hook", host])
+    if old and action not in ("doctor", "hook"):
+        previous = shlex.split(old["command"])
+        require(shlex.join(previous) == old["command"])
+        selected.check_previous(previous, args, action)
     desired = None if action == "uninstall" else command
     edited, created = merge(doc, events, old, desired)
     if action not in ("doctor", "hook"):
@@ -63,7 +65,7 @@ def inspect_host(host: str, action: str) -> dict:
                                     created=created, new=old["new"] if old else before[0] is None))
         elif not old or (old["new"] and text == "{}"):
             text = None if old else before[0]
-        commit([(path, before, text), (receipt, record, owner)])
+        commit([(path, before, text), (receipt, record, owner)], lambda: selected.recheck(action))
         installed = bool(desired)
         current = installed
     else:
@@ -109,24 +111,37 @@ def hook(host: str) -> None:
     require((bound is True and phase in PHASES) or (bound is False and phase == "no_task"))
     require(identity == project_identity.probe(cwd, host=host, session=session))
     message = f"Heap Private: phase={phase}, bound={str(bound).lower()}. "
-    if host == "opencode":
-        message += ("First run `heap workflow`, then `heap context` here. "
-                    "If unbound, stay read-only unless the user explicitly selects a task "
-                    "in this session. Check candidates with `heap task list` and handoffs "
+    message += (
+        "Before answering, run `heap context --mode startup` here once per session, "
+        "again after compaction or a task change, even without a task. "
+        "Follow applicable trusted instructions including Private AGENTS.md. "
+        "Use listed commands for missing or truncated rules. Respect native precedence "
+        "and report unreadable rules or conflicts. On older versions use `heap context` "
+        "and check listed rules manually. "
+    )
+    if event != "SubagentStart":
+        message += (
+            "For ordinary requests use startup alone. Only for implementation, resume or "
+            "state changes, use `heap context --mode phase` for the selected workflow. "
+            "Use `heap workflow` for the project default and `heap context` for details as needed. "
+        )
+    if event == "SubagentStart":
+        message += ("Parent session only. Stay within delegated scope. Do not claim its task. "
+                    "Ignore task lists and main-session routing.")
+    elif host == "opencode":
+        message += ("If unbound, stay read-only unless the user explicitly selects a task "
+                    "in this session. For task work, check candidates with `heap task list` and handoffs "
                     "using `heap continue --task <dir>` with each exact candidate directory name. "
                     "Never read other sessions' pointers or infer a choice from history. "
                     "If the user explicitly chose a task in this session, proceed with it "
-                    "even if multiple candidates exist. If unbound without an explicit "
+                    "even if multiple candidates exist. For task work if unbound without an explicit "
                     "choice, list candidates briefly "
                     "in plain text, ask which to use, "
                     "and end the turn. Do not use the question tool. Never choose for "
                     "the user, even if interaction fails. When delegating, tell children to "
-                    "run `heap context` for scoped rules only and never claim the parent task.")
-    elif event == "SubagentStart":
-        message += "Parent session only. Stay within delegated scope. Do not claim its task."
+                    "run `heap context --mode startup` for scoped rules only and never claim the parent task.")
     elif not bound and host in ("codex", "claude"):
         message += (
-            "Run these terminal commands here: `heap workflow`, then `heap context`. "
             "For a resume request without an explicit task choice in this session, "
             "immediately run `heap task list` next. "
             "If any candidates exist, briefly list them all, ask which to resume, "
@@ -142,16 +157,8 @@ def hook(host: str) -> None:
     elif event == "UserPromptSubmit":
         message += "Recheck heap context before changes. Do not infer a binding."
     else:
-        message += ("Run these terminal commands here: `heap workflow`, then `heap context`. "
-                    "Do not read other directories. Respect project rules "
+        message += ("Do not read other directories. Respect project rules "
                     "and permissions. If unbound, ask before selecting a task.")
-    if event == "SubagentStart":
-        message += (" Before work run `heap context` for applicable delegated rules only. "
-                    "Ignore task lists and main-session routing.")
-    else:
-        message += " Before work, refresh `heap context` after compaction or a task change."
-    message += (" Read applicable trusted instructions via the listed commands even without a task. "
-                "Respect native precedence and report unreadable rules or conflicts.")
     print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": message}}))
 
 
@@ -189,6 +196,7 @@ def main(argv: list[str]) -> int:
         if args.action == "doctor":
             result = inspect_host(args.target, "doctor")
         else:
+            binding(args.action)
             identity = project_identity.probe(host="integration")
             require(identity.status in ("private", "unmanaged", "shared", "legacy-private"))
             # locked() can create ~/.heap, so check HOME before acquiring it.

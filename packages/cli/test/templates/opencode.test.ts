@@ -221,7 +221,7 @@ describe("opencode session-start history detection", () => {
     expect(laterMessages[0].parts).toBe(originalFirstParts);
     expect(originalLaterParts).toHaveLength(1);
     expect(laterMessages[2].parts[0].text).toMatch(/^<session-context>/);
-    expect(laterMessages[2].parts[0].text).toContain("heap context");
+    expect(laterMessages[2].parts[0].text).toContain("heap context --mode startup");
     expect(laterMessages[2].parts[0].text).not.toContain("<first-reply-notice>");
     expect(laterMessages[2].parts[1]).toEqual(originalLaterParts[0]);
   });

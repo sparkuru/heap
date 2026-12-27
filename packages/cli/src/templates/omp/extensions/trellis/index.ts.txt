@@ -253,9 +253,9 @@ function resolveActiveTaskStatus(
 // ---------------------------------------------------------------------------
 // The human context report may contain project text. Keep it out of persisted messages.
 const DELEGATED_CONTEXT_HINT =
-   "Before work, run `heap context` and read applicable trusted instructions for the delegated scope only. Respect native precedence. Report gaps or conflicts. Never claim or infer a task from the list.";
+   "Before work, run `heap context --mode startup` once and read applicable trusted instructions for the delegated scope only. Refresh after compaction or task changes. On older versions use `heap context`. Respect native precedence. Report gaps or conflicts. Never claim or infer a task from the list.";
 const PROJECT_CONTEXT_HINT =
-   "Before work, including after compaction or a task change, run `heap context` once even without a task. Read applicable trusted instructions via the listed commands. Respect native precedence, report unreadable rules or conflicts, and never infer a task from the list.";
+   "Before answering, run `heap context --mode startup` once per session, after compaction or a task change, even without a task. For ordinary questions use startup alone. Follow applicable trusted instructions and read missing or truncated rules via listed commands. On older versions use `heap context`. Load the selected workflow on demand for implementation, resume or state changes. Respect native precedence, report unreadable rules or conflicts, and never infer a task from the list.";
 
 // ---------------------------------------------------------------------------
 // Task context — prd.md, info.md, and jsonl-referenced spec/research files

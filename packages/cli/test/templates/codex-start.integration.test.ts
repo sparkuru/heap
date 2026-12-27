@@ -13,6 +13,8 @@ it("keeps Codex triage light and preserves custom workflow guidance", async () =
     await init({ yes: true, codex: true, user: "tester", emptySpec: true });
     const agents = fs.readFileSync(path.join(cwd, "AGENTS.md"), "utf8");
     expect(agents).toContain("Python 3.9+");
+    expect(agents).toContain("./.heap/bin/heap context --mode startup");
+    expect(agents).toContain("ordinary questions use startup alone");
     expect(agents).toContain(".heap\\bin\\heap.cmd --help");
     expect(agents).toContain("./.heap/bin/heap task current --source");
     expect(agents).toContain("./.heap/bin/heap task list");
@@ -26,6 +28,8 @@ it("keeps Codex triage light and preserves custom workflow guidance", async () =
     expect(skill).toContain("./.heap/bin/heap --help");
     expect(skill).toContain(".heap\\bin\\heap.cmd --help");
     expect(skill).toContain("--step <X.Y> --platform codex");
+    expect(skill).toContain("./.heap/bin/heap context --mode startup");
+    expect(skill).toContain("ordinary questions use startup alone");
     expect(Buffer.byteLength(skill)).toBeLessThan(2500);
     const python = process.platform === "win32" ? "python" : "python3";
     const prompt = (): string =>
@@ -35,6 +39,8 @@ it("keeps Codex triage light and preserves custom workflow guidance", async () =
         encoding: "utf8",
       });
     const first = prompt();
+    expect(first).toContain("compaction or task switch run `heap context --mode startup`");
+    expect(first).toContain("For Q&A use startup alone");
     expect(first).toContain("task-creation consent");
     expect(first).toContain("heap unattended next");
     expect(first).toContain("<codex-mode>auto:");

@@ -9,6 +9,7 @@ import inquirer from "inquirer";
 vi.mock("figlet", () => ({ default: { textSync: () => "TRELLIS" } }));
 vi.mock("inquirer", () => ({ default: { prompt: vi.fn() } }));
 
+import { legacyHeapAgents } from "../fixtures/agents.js";
 import { agentsMdContent } from "../../src/templates/markdown/index.js";
 import {
   COPILOT_INSTRUCTIONS_PATH,
@@ -137,10 +138,7 @@ describe("uninstall", () => {
   it("removes a pristine legacy Heap block beside team guidance", async () => {
     fs.mkdirSync(path.join(project, DIR_NAMES.WORKFLOW));
     const team = `${TRELLIS_BLOCK_START}\n# Trellis Instructions\n${TRELLIS_BLOCK_END}\r\n`;
-    const legacy = agentsMdContent
-      .replaceAll("HEAP:", "TRELLIS:")
-      .replaceAll("/heap:", "/trellis:");
-    writeProjectFile("AGENTS.md", team + legacy + "尾注");
+    writeProjectFile("AGENTS.md", team + legacyHeapAgents + "尾注");
     await uninstall({ yes: true });
     expect(fs.readFileSync(path.join(project, "AGENTS.md"), "utf8")).toBe(
       team + "\n尾注",

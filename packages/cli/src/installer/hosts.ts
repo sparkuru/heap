@@ -64,12 +64,21 @@ export function detect(home: string): Platform[] {
   });
 }
 
-export function run(root: string, args: string[]): string {
+export function run(
+  root: string,
+  args: string[],
+  env: NodeJS.ProcessEnv = {},
+): string {
   const result = spawnSync(
     process.execPath,
     [path.join(root, "bin/heap"), ...args],
     {
       cwd: root,
+      env: {
+        ...process.env,
+        ...env,
+        HEAP_MANAGED_PREFIX: path.dirname(path.dirname(root)),
+      },
       encoding: "utf8",
       timeout: 30000,
     },
@@ -98,7 +107,7 @@ function configTarget(file: string): string {
 
 // Track only the runtime's ownership receipt or signed shell block. User
 // settings outside that block may legitimately change between installs.
-function fingerprint(home: string, id: string): string | undefined {
+export function fingerprint(home: string, id: string): string | undefined {
   const shell = shells.includes(id);
   const entry = path.join(
     home,
@@ -121,6 +130,117 @@ function fingerprint(home: string, id: string): string | undefined {
   return createHash("sha256").update(data).digest("hex");
 }
 
+export function binding(
+  home: string,
+  id: string,
+): {
+  file: string;
+  target: string;
+  receipt?: string;
+} {
+  const config = detect(home).find((p) => p.id === id)?.config;
+  const file = config
+    ? path.join(
+        config,
+        id === "opencode"
+          ? "plugins/heap-private.js"
+          : id === "claude"
+            ? "settings.json"
+            : "hooks.json",
+      )
+    : path.join(home, "." + id + "rc");
+  const target = configTarget(file);
+  return {
+    file,
+    target,
+    receipt: config
+      ? path.join(home, ".heap/integrations/" + id + ".owner.json")
+      : undefined,
+  };
+}
+
+interface Snapshot {
+  data: Buffer;
+  identity: fs.BigIntStats;
+}
+
+function snapshot(file: string): Snapshot | undefined {
+  const identity = fs.lstatSync(file, { bigint: true, throwIfNoEntry: false });
+  if (!identity) return;
+  if (
+    !identity.isFile() ||
+    identity.nlink !== 1n ||
+    identity.size > 4194304n ||
+    fs.realpathSync(file) !== file
+  )
+    throw new Error("Unsafe configuration: " + file);
+  return { identity, data: fs.readFileSync(file) };
+}
+
+// Suspension affects hints, not ownership. Only the recovery probe ignores
+// the disable flag so doctor still rejects absent, stale or edited blocks.
+function verifyBinding(root: string, id: string): void {
+  if (shells.includes(id)) {
+    run(root, ["shell", "doctor", id], { HEAP_SHELL_DISABLE: undefined });
+  } else if (!JSON.parse(run(root, ["integration", "doctor", id])).current) {
+    throw new Error("Concurrent configuration edit: " + id);
+  }
+}
+
+// A child may fail after publishing. Its last observed output is not proof
+// that an intervening edit belongs to us. Check the generated command with
+// the trusted runtime and account for all user bytes before restoring.
+function verifyUpdate(
+  root: string,
+  id: string,
+  before: Buffer[],
+  after: Buffer[],
+): void {
+  verifyBinding(root, id);
+  const conflict = new Error("Concurrent configuration edit: " + id);
+  if (shells.includes(id)) {
+    const outside = (data: Buffer): string =>
+      data
+        .toString()
+        .replace(
+          /^# >>> heap shell [^\n]*\n[\s\S]*?^# <<< heap shell <<<\n/m,
+          "",
+        );
+    if (outside(before[0]) !== outside(after[0])) throw conflict;
+    return;
+  }
+
+  const old = JSON.parse(before[1].toString());
+  const next = JSON.parse(after[1].toString());
+  if (id === "opencode") {
+    old.sha256 = next.sha256;
+  } else {
+    // Match Document's JSONC tokens. Only verified command tokens may
+    // change, even if a formatter used different JSON escapes.
+    const tokens = /("(?:\\.|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/)/g;
+    const original = before[0].toString().split(tokens);
+    const written = after[0].toString().split(tokens);
+    if (original.length !== written.length) throw conflict;
+    let changes = 0;
+    for (const [i, value] of original.entries()) {
+      if (value === written[i]) continue;
+      if (
+        i % 2 === 0 ||
+        !value.startsWith('"') ||
+        !written[i].startsWith('"') ||
+        JSON.parse(value) !== old.command ||
+        JSON.parse(written[i]) !== next.command
+      )
+        throw conflict;
+      changes++;
+    }
+    if (changes !== (old.command === next.command ? 0 : old.events.length))
+      throw conflict;
+    old.command = next.command;
+  }
+  if (JSON.stringify(old) !== JSON.stringify(next)) throw conflict;
+}
+
 export function configure(
   home: string,
   root: string,
@@ -141,28 +261,12 @@ export function configure(
       return true;
     },
   );
-  const platforms = detect(home);
   const plans = changes.map((id) => {
-    const config = platforms.find((p) => p.id === id)?.config;
-    const file = config
-      ? path.join(
-          config,
-          id === "opencode"
-            ? "plugins/heap-private.js"
-            : id === "claude"
-              ? "settings.json"
-              : "hooks.json",
-        )
-      : path.join(home, "." + id + "rc");
-    const target = configTarget(file);
+    const { file, target, receipt } = binding(home, id);
     writable(path.dirname(target));
     if (stat(target))
       fs.accessSync(target, fs.constants.R_OK | fs.constants.W_OK);
-    if (config) {
-      const receipt = path.join(
-        home,
-        ".heap/integrations/" + id + ".owner.json",
-      );
+    if (receipt) {
       writable(path.dirname(receipt));
       const info = stat(receipt);
       if (info && (!info.isFile() || !(info.mode & 0o200)))
@@ -170,9 +274,9 @@ export function configure(
     }
     if (fingerprint(home, id) !== managed[id])
       throw new Error("Foreign or edited Heap configuration: " + id);
-    return { id, file, target };
+    return { id, file, target, receipt };
   });
-  for (const { id, file, target } of plans) {
+  for (const { id, file, target, receipt } of plans) {
     const shell = shells.includes(id);
     const group = shell ? "shell" : "integration";
     const keep = desired.includes(id);
@@ -183,36 +287,72 @@ export function configure(
     checkTarget();
     if (fingerprint(home, id) !== managed[id])
       throw new Error("Foreign or edited Heap configuration: " + id);
-    const original = shell && !keep ? fs.readFileSync(target) : undefined;
-    const output = run(root, [group, keep ? "install" : "uninstall", id]);
-    // Register recovery before checking the result. If the link moved,
-    // report failed recovery and retain the runtime instead of redirecting undo.
-    let remaining: { data: Buffer; identity: fs.BigIntStats } | undefined;
+    const files = [target, ...(receipt ? [receipt] : [])];
+    const before = files.map(snapshot);
+    let written: (Snapshot | undefined)[] | undefined;
+    // Register before launching the child. Even a timeout or nonzero exit
+    // can follow a successful atomic rename of the settings and receipt.
     undo.push(() => {
       checkTarget();
-      if (original && remaining) {
-        // A re-install would append the block after user text and change its
-        // origin marker. Restore the exact preimage only if still unchanged.
-        if (!fs.readFileSync(target).equals(remaining.data))
-          throw new Error("Concurrent configuration edit: " + file);
+      const after = written;
+      const conflict = new Error("Concurrent configuration edit: " + file);
+      if (!after) throw conflict;
+      const unchanged = (a?: Snapshot, b?: Snapshot): boolean =>
+        a ? !!b && a.data.equals(b.data) : !b;
+      if (files.some((name, i) => !unchanged(snapshot(name), after[i])))
+        throw conflict;
+      if (before.every((item, i) => unchanged(item, after[i]))) return;
+      if (keep && managed[id]) {
+        const bytes = (item?: Snapshot): Buffer => {
+          if (!item) throw conflict;
+          return item.data;
+        };
+        verifyUpdate(root, id, before.map(bytes), after.map(bytes));
+        for (const [i, name] of files.entries()) {
+          if (!unchanged(before[i], after[i]))
+            writeFileAtomic(name, bytes(before[i]), {
+              requireExisting: true,
+              expectedIdentity: after[i]?.identity,
+            });
+        }
+      } else if (!keep && shell && before[0] && after[0]) {
+        const original = before[0].data;
+        const remaining = original
+          .toString()
+          .replace(
+            /^# >>> heap shell ([^ ]+) [^\n]*\n[\s\S]*?^# <<< heap shell <<<\n/m,
+            "",
+          );
+        if (
+          after[0].data.toString() !== remaining &&
+          !(
+            original.includes("# >>> heap shell separator ") &&
+            remaining === after[0].data.toString() + "\n"
+          )
+        )
+          throw conflict;
         writeFileAtomic(target, original, {
           requireExisting: true,
-          expectedIdentity: remaining.identity,
+          expectedIdentity: after[0].identity,
         });
-      } else if (original && stat(target))
-        throw new Error("Concurrent configuration edit: " + file);
-      else if (!managed[id]) run(root, [group, "uninstall", id]);
-      else if (previous) run(previous, [group, "install", id]);
-      else throw new Error("Previous runtime unavailable for " + id);
+      } else if (!managed[id]) {
+        // Remove only a complete binding to this runtime. The runtime
+        // checks ownership again and preserves unrelated user settings.
+        verifyBinding(root, id);
+        run(root, [group, "uninstall", id]);
+      } else if (previous && !fingerprint(home, id)) {
+        run(previous, [group, "install", id]);
+      } else throw conflict;
       if (fingerprint(home, id) !== managed[id])
         throw new Error("Recovery fingerprint mismatch: " + id);
     });
-    checkTarget();
-    if (original && stat(target))
-      remaining = {
-        identity: fs.lstatSync(target, { bigint: true }),
-        data: fs.readFileSync(target),
-      };
+    let output: string;
+    try {
+      output = run(root, [group, keep ? "install" : "uninstall", id]);
+    } finally {
+      checkTarget();
+      written = files.map(snapshot);
+    }
     if (keep) {
       const hash = fingerprint(home, id);
       if (!hash) throw new Error("Missing ownership receipt: " + id);
@@ -264,7 +404,17 @@ export function inspectHosts(
           "doctor",
           id,
         ],
-        { cwd: root, encoding: "utf8", timeout: 10000 },
+        {
+          cwd: root,
+          encoding: "utf8",
+          timeout: 10000,
+          env: {
+            ...process.env,
+            HEAP_MANAGED_PREFIX: installed
+              ? path.dirname(path.dirname(root))
+              : undefined,
+          },
+        },
       );
       if (check.status !== 0) throw new Error("Cannot verify configuration");
       const status = JSON.parse(check.stdout);

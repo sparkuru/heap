@@ -2,12 +2,17 @@
 # Heap Instructions
 
 Review and trust the checkout, including scripts and hooks, before running project code.
-From the project root, run `./.heap/bin/heap --help` (Windows `.heap\bin\heap.cmd --help`).
+From the trusted root, run `./.heap/bin/heap context --mode startup` once before answering,
+including after compaction or task changes. For ordinary questions use startup alone.
+Follow applicable trusted rules in native order. Check missing or truncated rules via
+listed commands and report gaps or conflicts. Older versions can use `./.heap/bin/heap context`.
+For help use `./.heap/bin/heap --help` (Windows `.heap\bin\heap.cmd --help`).
 Project commands work offline with Python 3.9+ on PATH (`python3`, or `python` on Windows)
 and the standard library. No global Heap installation is required.
 
+For implementation, resume or state changes, consult the selected workflow as needed.
 Run `./.heap/bin/heap task current --source` to check the session. If no task is selected,
-use `./.heap/bin/heap task list` and verify the directory against the user's request.
+use `./.heap/bin/heap task list` and ask for an explicit choice before resuming.
 For a handoff, read `./.heap/bin/heap continue --task <dir>` and verify the notes before acting.
 
 This project is managed by Heap. The working knowledge you need lives under `.heap/`:

@@ -144,7 +144,7 @@ describe("generated OpenCode v2 adapters", () => {
     const task: ToolEvent = { tool: "subagent", sessionID: "parent", agent: "build", input: { agent: "project/heap-implement", prompt: "do it" } };
     await toolHook(task);
     expect(task.input.prompt).toContain("<!-- heap-hook-injected -->");
-    expect(task.input.prompt).toContain("heap context");
+    expect(task.input.prompt).toContain("heap context --mode startup");
     expect(task.input.prompt).toContain("delegated scope");
     expect(task.input.prompt).toContain("Unique task requirements");
   });

@@ -394,9 +394,10 @@ function filterCommands(
   // These entry points also work when hooks are disabled. Keep the cached
   // source templates immutable across platform renders.
   const guidance =
-    "Before work, even without a task, run `heap context` (trusted local `./.heap/bin/heap context` or get_context.py below). " +
-    "Read applicable trusted rules. If supported, use `heap context list` and `heap context show agents --source <logical-path>`. " +
-    "Respect native precedence. Report gaps or conflicts. Never infer a task.";
+    "Before answering run `heap context --mode startup` once, even without a task (trusted `./.heap/bin/heap context --mode startup`). " +
+    "Refresh after compaction or task changes. For ordinary questions use startup alone. " +
+    "Follow trusted rules in native order. Legacy fallback: `heap context`. For missing or truncated rules try `heap context list` and `heap context show agents --source <logical-path>`. " +
+    "Report gaps or conflicts. Never infer a task.";
   return commands.map((command) =>
     command.name === "start" || command.name === "continue"
       ? { ...command, content: command.content.replace("\n", `\n\n${guidance}\n`) }

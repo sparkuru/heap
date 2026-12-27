@@ -8,6 +8,16 @@ any file. Do not scan siblings or infer a task from a document.
 
 ## Commands
 
+- `heap context --mode startup` is the bounded text entry for a fresh
+  session, compaction or a task change. For ordinary questions use it
+  without fetching the whole workflow. Keep `--json` on the existing
+  session schema. Before implementation or state changes, consult the
+  selected workflow and task artifacts. Do not treat a task list as a
+  session binding.
+- Only validated private AGENTS sources may supply inline guidance in
+  the startup report. Preserve the native instruction order. Show source
+  labels and how to read truncated documents. Do not copy arbitrary
+  repository instructions into the host event.
 - `heap context` includes a bounded project and workspace summary and trusted
   instruction lookup commands. Keep the existing JSON, record, packages,
   phase and Private minimal protocols independent of this presentation.

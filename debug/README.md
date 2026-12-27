@@ -56,6 +56,12 @@ ln -sT "$PWD/debug/dist/current/bin/heap" "$HOME/.local/bin/heap"
 
 每次切换保留旧目录。若需回退，在 debug/dist 下选定已验证的旧目录，用临时软链接配合 `mv -Tf` 替换 current。清理历史包前，确认不再有进程或宿主配置引用它们。不要删除整个 debug/dist。
 
+### 已安装的开发版 Hook
+
+旧版 Hook 可能仍指向某次构建的具体目录。先用 `heap integration doctor codex` 检查。确认旧绑定属于这个开发仓库后，用 `heap integration update codex` 迁移一次，再检查 `current`。命令变化后在 Codex 的 `/hooks` 检查授权，新开会话验证。构建不会改写个人配置或替你批准 Hook。
+
+开发期的稳定入口跟随 `debug/dist/current`。正式安装接管后，入口和所选集成跟随安装前缀下的 `current`。此时仓库内继续运行 `pnpm build` 只更新开发包。正式版接管的选项及备份步骤见[安装说明](installer/README.md)。
+
 ## 已有项目如何升级
 
 先在业务项目根目录运行 `heap probe`，确认是 Shared、Private 还是未登记的项目。升级本机可执行文件不会自动改写项目。

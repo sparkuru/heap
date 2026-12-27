@@ -65,6 +65,7 @@ import {
   COPILOT_INSTRUCTIONS_PATH,
   getCopilotInstructions,
 } from "../../src/templates/copilot/index.js";
+import { legacyHeapAgents } from "../fixtures/agents.js";
 import { agentsMdContent } from "../../src/templates/markdown/index.js";
 import { configYamlTemplate } from "../../src/templates/trellis/index.js";
 import { execSync } from "node:child_process";
@@ -618,13 +619,10 @@ describe("init() integration", () => {
   });
 
   const teamBlock = "<!-- TRELLIS:START -->\nTeam rules\n<!-- TRELLIS:END -->";
-  const oldHeapBlock = agentsMdContent
-    .replaceAll("HEAP:", "TRELLIS:")
-    .replaceAll("/heap:", "/trellis:");
 
   it.each([
     ["current", agentsMdContent],
-    ["legacy", oldHeapBlock],
+    ["legacy", legacyHeapAgents],
     ["team", teamBlock],
     ["mixed", teamBlock + agentsMdContent],
     ["duplicate", agentsMdContent.repeat(2)],

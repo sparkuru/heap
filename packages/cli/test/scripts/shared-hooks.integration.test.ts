@@ -167,7 +167,7 @@ describeFn("Claude Code hook output", () => {
     const output = JSON.parse(result.stdout).hookSpecificOutput;
     expect(output.hookEventName).toBe("SessionStart");
     expect(output.additionalContext).toContain("<session-context>");
-    expect(output.additionalContext).toContain("heap context");
+    expect(output.additionalContext).toContain("heap context --mode startup");
     expect(output.additionalContext).not.toMatch(/PROJECT_SECRET|RULE_SECRET/);
   });
 });

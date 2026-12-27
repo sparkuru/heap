@@ -3,6 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { preflightFileAtomic, writeFileAtomic } from "../utils/atomic-write.js";
 import { discoverInstallation } from "./discovery.js";
+import { developmentBindings, script, type Bindings } from "./takeover.js";
 import { configure, run } from "./hosts.js";
 import {
   checkLink,
@@ -18,6 +19,7 @@ import {
 } from "./storage.js";
 
 interface Replacement {
+  development?: string;
   link: string;
   backup: string;
   inode: number;
@@ -27,6 +29,7 @@ interface Replacement {
 interface Location {
   conflict?: string;
   replacement?: Replacement;
+  bindings?: Bindings;
   payload: string;
   home: string;
   prefix: string;
@@ -112,10 +115,63 @@ export function destination(
   };
 }
 
-// Require a direct, user-owned link to a standalone distribution. Aliases
-// through current, other links or writable intermediate directories fail closed.
+// Accept exactly the link chain published by debug/pack.mjs. Read checkout
+// metadata only. Neither discovery nor recovery may invoke this package.
+function developmentSource(
+  loc: Location,
+  root: string,
+  build: string,
+  link: string,
+): string {
+  const dist = path.dirname(root);
+  const checkout = path.resolve(dist, "../..");
+  const current = path.join(dist, "current");
+  const version = path.basename(root);
+  const manifest = path.join(checkout, "packages/cli/package.json");
+  directory(path.dirname(manifest));
+  directory(path.dirname(path.join(root, script)));
+  directory(path.join(root, "dist/cli"));
+  const git = path.join(checkout, ".git");
+  if (
+    link !== path.join(current, "bin/heap") ||
+    contains(checkout, loc.prefix) ||
+    contains(checkout, loc.entry) ||
+    !/^[a-f0-9]{12,64}$/.test(build) ||
+    !version.startsWith(build + "-") ||
+    !/^[a-zA-Z0-9]{6}$/.test(version.slice(build.length + 1)) ||
+    fs.readlinkSync(current) !== version ||
+    !stat(path.join(git, "HEAD"))?.isFile() ||
+    !stat(manifest)?.isFile() ||
+    JSON.parse(fs.readFileSync(manifest, "utf8")).name !== "@sparkuru/heap"
+  )
+    throw new Error("Unverified development checkout");
+  for (const file of [
+    current,
+    path.join(root, "bin/heap"),
+    path.join(root, "bin/heap.js"),
+    path.join(root, script),
+    path.join(root, "BUILD_ID"),
+    path.join(root, "package.json"),
+    path.join(root, "dist/cli/index.js"),
+    path.join(checkout, "debug/pack.mjs"),
+  ]) {
+    const info = fs.lstatSync(file);
+    if (
+      info.uid !== process.geteuid?.() ||
+      info.nlink !== 1 ||
+      (!info.isSymbolicLink() && (!info.isFile() || info.mode & 2)) ||
+      (info.isSymbolicLink() &&
+        file !== current &&
+        file !== path.join(root, "bin/heap"))
+    )
+      throw new Error("Unsafe development file: " + file);
+  }
+  return version;
+}
+
 export function replacementFor(
   loc: Location,
+  takeover = false,
   backup = loc.entry + ".backup-" + randomUUID(),
 ): Replacement | undefined {
   try {
@@ -132,13 +188,14 @@ export function replacementFor(
     const root = source.root;
     if (
       !root ||
-      source.kind !== "standalone" ||
+      source.kind !== (takeover ? "development" : "standalone") ||
       !source.buildId ||
       contains(root, loc.entry) ||
       contains(root, loc.prefix) ||
-      !["bin/heap", "bin/heap.js"].some(
-        (name) => link === path.join(root, name),
-      ) ||
+      (!takeover &&
+        !["bin/heap", "bin/heap.js"].some(
+          (name) => link === path.join(root, name),
+        )) ||
       !stat(path.join(root, "dist/cli/index.js"))?.isFile() ||
       !stat(path.join(root, "bin/heap.js"))?.isFile() ||
       (link.endsWith("/heap") && fs.readlinkSync(link) !== "heap.js")
@@ -152,7 +209,10 @@ export function replacementFor(
       !known.equals(fs.readFileSync(launcher))
     )
       return;
-    return { link, backup, inode: info.ino, digest: digest(root) };
+    const development = takeover
+      ? developmentSource(loc, root, source.buildId, link)
+      : undefined;
+    return { development, link, backup, inode: info.ino, digest: digest(root) };
   } catch {
     return;
   }
@@ -243,7 +303,7 @@ function change(
       });
     }
     const root = path.join(versions, history[0].id);
-    const owned = old?.managed ?? {};
+    const owned = old?.managed ?? loc.bindings?.managed ?? {};
     const needsRuntime = !uninstall || Object.keys(owned).length > 0;
     if (!copy && needsRuntime && !intact(root, history[0]))
       throw new Error("Changed or missing Heap runtime. Use --repair.");
@@ -257,6 +317,25 @@ function change(
         : undefined;
     if (!uninstall) fs.mkdirSync(binDir, { recursive: true, mode: 0o755 });
     directory(binDir);
+    const replacement = loc.replacement;
+    function verifyReplacement(): void {
+      if (
+        replacement &&
+        JSON.stringify(
+          replacementFor(loc, !!replacement.development, replacement.backup),
+        ) !== JSON.stringify(replacement)
+      )
+        throw new Error("Heap link or package changed. Inspect again.");
+    }
+    checkLink(current, prior && "versions/" + prior.id);
+    if (replacement?.development) {
+      verifyReplacement();
+      if (
+        developmentBindings(home, replacement.link, desired).snapshot !==
+        loc.bindings?.snapshot
+      )
+        throw new Error("Heap bindings changed. Inspect again.");
+    }
     const managed = configure(
       home,
       root,
@@ -280,14 +359,10 @@ function change(
       prior && "versions/" + prior.id,
       uninstall ? undefined : "versions/" + history[0].id,
     );
-    const replacement = loc.replacement;
     if (replacement) {
-      if (
-        JSON.stringify(replacementFor(loc, replacement.backup)) !==
-        JSON.stringify(replacement)
-      )
-        throw new Error("Heap link or package changed. Inspect again.");
+      verifyReplacement();
       fs.symlinkSync(replacement.link, replacement.backup);
+      undo.push(() => setLink(replacement.backup, replacement.link, undefined));
       warnings.push(
         "Original Heap link saved at " +
           replacement.backup +
@@ -367,7 +442,9 @@ export function apply(
       preflightFileAtomic(loc.receipt);
     const hostLock = path.join(loc.home, ".heap-installer-hosts.lock");
     const touchesHosts =
-      desired.length > 0 || Object.keys(loc.old?.managed ?? {}).length > 0;
+      !!loc.bindings ||
+      desired.length > 0 ||
+      Object.keys(loc.old?.managed ?? {}).length > 0;
     if (touchesHosts) fs.mkdirSync(hostLock, { mode: 0o700 });
     try {
       return change(loc, action, desired, warnings);

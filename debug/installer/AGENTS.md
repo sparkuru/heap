@@ -38,6 +38,11 @@ requested destination. A developer's `debug/dist/current/bin/heap` link may
 already provide a working CLI. Keep it when the user only needs integrations.
 For a parallel installation, use a separate program directory and a free
 command directory. Never unlink an executable to get past a collision.
+
+If the user wants this release to take over the development command, use
+`--takeover-dev` with all existing development integrations and shell hints
+selected. Review the verified source, destination and backup with the user.
+Follow the switch instructions in README.md. Leave host approval to the user.
 Do not run a discovered executable until its provenance has been verified.
 
 ## Apply the user's choices

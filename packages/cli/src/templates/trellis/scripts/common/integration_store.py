@@ -143,13 +143,15 @@ def snapshot(path: Path, *, source: bool = False) -> tuple[str | None, FileState
 
 
 def replace(path: Path, before: tuple, text: str | None,
-            restore: FileState | None = None) -> FileState | None:
+            restore: FileState | None = None, check: Callable[[], None] | None = None) -> FileState | None:
     data = text.encode() if text is not None else None
     require(data is None or len(data) <= 4194304)
     actual = before[2].path
     directory = os.open(actual.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         def validate() -> None:
+            if check:
+                check()
             require(snapshot(path) == before)
             require(os.path.samestat(os.fstat(directory), actual.parent.stat()))
 
@@ -159,7 +161,7 @@ def replace(path: Path, before: tuple, text: str | None,
         os.close(directory)
 
 
-def commit(changes: list) -> None:
+def commit(changes: list, validate: Callable[[], None] | None = None) -> None:
     """Caller holds identity_registry.locked. Undo only bytes still matching our own write."""
     done = []
     made = []
@@ -175,8 +177,10 @@ def commit(changes: list) -> None:
                 if not inspect_path(parent):
                     parent.mkdir(mode=0o700)
                     made.append(parent)
-            written = replace(path, before, text)
+            written = replace(path, before, text, check=validate)
             done.append((path, (text, written, before[2]), before[0], before[1]))
+        if validate:
+            validate()
     except Exception:
         for change in reversed(done):
             replace(*change)

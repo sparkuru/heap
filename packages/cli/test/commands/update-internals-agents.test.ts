@@ -9,6 +9,7 @@ import {
   getCopilotInstructions,
 } from "../../src/templates/copilot/index.js";
 import { update } from "../../src/commands/update.js";
+import { legacyHeapAgents, previousHeapAgents } from "../fixtures/agents.js";
 import { agentsMdContent } from "../../src/templates/markdown/index.js";
 import {
   computeHash,
@@ -16,9 +17,6 @@ import {
   saveHashes,
 } from "../../src/utils/template-hash.js";
 
-const old = agentsMdContent
-  .replaceAll("HEAP:", "TRELLIS:")
-  .replaceAll("/heap:", "/trellis:");
 const team =
   "<!-- TRELLIS:START -->\n# Trellis Instructions\n<!-- TRELLIS:END -->\r\n";
 
@@ -69,7 +67,10 @@ describe("AGENTS.md ownership during update", () => {
     expect(fs.readFileSync(target, "utf8")).toBe(text);
   });
 
-  it("upgrades only the old Heap block and remains stable on re-entry", async () => {
+  it.each([
+    ["legacy", legacyHeapAgents],
+    ["pre-startup", previousHeapAgents],
+  ])("upgrades only the %s Heap block and remains stable on re-entry", async (_, old) => {
     saveHashes(cwd, { ...loadHashes(cwd), "AGENTS.md": computeHash(old) });
     fs.writeFileSync(file, team + old + "尾注  ");
     await update({ skipAll: true });
@@ -82,8 +83,10 @@ describe("AGENTS.md ownership during update", () => {
 
   it.each([
     team,
-    old.replace("Heap Instructions", "Custom"),
-    old + agentsMdContent,
+    legacyHeapAgents.replace("Heap Instructions", "Custom"),
+    legacyHeapAgents + agentsMdContent,
+    previousHeapAgents.replace("Heap Instructions", "Custom"),
+    agentsMdContent.replaceAll("HEAP:", "TRELLIS:").replaceAll("/heap:", "/trellis:"),
     "<!-- HEAP:START -->oops<!-- TRELLIS:END -->",
   ])("protects uncertain ownership under force (case %#)", async (text) => {
     fs.writeFileSync(file, text);

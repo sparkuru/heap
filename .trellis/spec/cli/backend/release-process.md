@@ -50,7 +50,33 @@ Distinguish the running package, PATH entry, requested link and project
 identity. Never run a discovered executable to identify it. Recognition
 does not confer ownership. Keep the development current link intact and
 offer a different bin directory when an entry belongs to another install.
+Only an explicit development takeover may replace the verified user link
+and transfer its selected bindings. Never change the checkout's own current
+link during takeover.
 Only manage an installed prefix through its verified receipt.
+
+### Stable runtime ownership
+
+Development builds publish through `debug/dist/current`. A managed installation
+publishes through `<prefix>/current`. Persist the verified owner's stable
+path for hooks and shell hints. Resolve a concrete version for internal calls
+within one event. Never use a command found on PATH as proof of ownership.
+
+| Case | Required result |
+| --- | --- |
+| Successful development build | The next CLI invocation and newly triggered integrations use the promoted package without rewriting host files. |
+| Failed packaging or smoke check | The existing link and integrations still work. |
+| Legacy binding from the same checkout | An explicit update can migrate it after ownership and content checks. Preserve unrelated entries. |
+| Conflicting, changed or unselected binding | Stop before transfer. Do not use a general confirmation to authorize takeover. |
+| Formal takeover or upgrade | Verify the selected bindings and receipt, preserve rollback evidence and switch to the installation's current version. |
+| Later development build | Never reclaim a managed executable or redirect a managed hook to the checkout. |
+
+Exercise a fresh installation and a takeover in separate temporary homes.
+After takeover, change the development target and make the checkout unavailable.
+Invoke the managed CLI and trigger a hook before testing upgrade and rollback.
+Compare build IDs, paths, receipts and host configuration. A version string
+alone cannot distinguish local builds. Recheck host approval after a command
+change. Do not edit host trust settings.
 
 Run `heap`, `heap status --json` and `heap doctor --json` in an unmanaged
 directory and in Shared and Private workspaces. Use the installed runtime

@@ -494,7 +494,7 @@ def main() -> None:
 
     output.write("""<session-context>
 heap compact SessionStart context. Use it to orient the session; load details on demand.
-Before work, including after compaction or a task change, run `heap context` once even without a task. Read applicable trusted instructions via the listed commands. Respect native precedence, report unreadable rules or conflicts, and never infer a task from the list.
+Before answering, run `heap context --mode startup` once per session, after compaction or a task change, even without a task. For ordinary questions use startup alone. Follow applicable trusted instructions and read missing or truncated rules via listed commands. On older versions use `heap context`. Load the selected workflow on demand for implementation, resume or state changes. Respect native precedence, report unreadable rules or conflicts, and never infer a task from the list.
 </session-context>
 
 """)

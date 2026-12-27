@@ -93,14 +93,19 @@ for (const [host, variable, file] of [
       });
       expect(result.status, result.stderr).toBe(0);
       expect(result.stdout).not.toContain("SECRET");
-      expect(result.stdout).toContain("heap context");
+      expect(result.stdout).toContain("heap context --mode startup");
+      expect(result.stdout).toContain("after compaction or a task change");
+      expect(result.stdout).toContain("Private AGENTS.md");
+      expect(result.stdout).toContain("missing or truncated rules");
+      expect(result.stdout).toContain("On older versions use `heap context`");
       expect(result.stdout).toContain("applicable trusted instructions");
       if (event === "SubagentStart") {
         expect(result.stdout).toContain("Do not claim its task");
         expect(result.stdout).not.toContain("heap task list");
+        expect(result.stdout).not.toContain("heap workflow");
       } else {
         expect(result.stdout).toMatch(
-          /heap workflow.*heap context.*heap task list/,
+          /heap context --mode startup.*ordinary requests use startup alone.*Only for implementation, resume or state changes.*heap workflow.*heap context.*heap task list/,
         );
         expect(result.stdout).toMatch(/candidates.*ask.*end the turn/i);
         expect(result.stdout).toMatch(
@@ -224,6 +229,7 @@ it("isolates the current session and excludes private task text", () => {
     ).stdout;
   const bound = event("native");
   expect(bound).toContain("bound=true");
+  expect(bound).toMatch(/heap context --mode startup.*startup alone.*heap workflow/);
   expect(bound).toContain("Recheck heap context before changes");
   expect(bound).not.toMatch(/SECRET|PRIVATE|heap task list/);
   expect(event("other")).toContain("bound=false");
@@ -435,7 +441,7 @@ it("uses OpenCode v2 request slots and native shell session pointers", () => {
     "export HEAP_CONTEXT_ID='opencode_ses_A'; heap task current",
   );
   expect(first.text).toMatch(
-    /bound=false.*heap workflow.*heap context.*candidate.*handoff/,
+    /bound=false.*heap context --mode startup.*ordinary requests use startup alone.*heap workflow.*heap context.*candidate.*handoff/,
   );
   expect(first.text).toContain("applicable trusted instructions");
   expect(first.text).toContain("never claim the parent task");

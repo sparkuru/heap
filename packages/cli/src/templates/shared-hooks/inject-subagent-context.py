@@ -653,7 +653,7 @@ def get_finish_context(repo_root: str, task_dir: str) -> str:
 
 
 DELEGATED_RULES = (
-    "Before work, run `heap context` and read applicable trusted instructions for the delegated scope only. "
+    "Before work, run `heap context --mode startup` once and read applicable trusted instructions for the delegated scope only. Refresh after compaction or task changes. On older versions use `heap context`. "
     "Respect native precedence. Report gaps or conflicts. Never claim or infer a task from the list."
 )
 

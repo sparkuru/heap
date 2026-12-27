@@ -21,14 +21,16 @@ import {
   showWarning,
 } from "./display.js";
 import { discoverInstallation, type Installation } from "./discovery.js";
+import { developmentBindings } from "./takeover.js";
 import { apply, destination, intact, replacementFor } from "./install.js";
 import { stat, integrations, shells } from "./storage.js";
 
 const help = `Heap offline installer
 install.sh [--inspect|--upgrade|--repair|--rollback|--manage|--uninstall]
   [--prefix PATH] [--bin-dir PATH] [--integrations auto|codex,claude,opencode|none]
-  [--shell bash|zsh|none] [--yes] [--json]
+  [--shell bash|zsh|bash,zsh|none] [--takeover-dev] [--yes] [--json]
 Use --yes to confirm non-interactively. Default: CLI only.
+--takeover-dev transfers a verified development link and selected bindings.
 --manage replaces only the specified integration or shell selection.
 Host approval and actual delivery require separate verification.`;
 const payload = fileURLToPath(new URL("../../", import.meta.url)).replace(
@@ -74,6 +76,7 @@ async function main(): Promise<void> {
       manage: flag,
       uninstall: flag,
       yes: flag,
+      "takeover-dev": flag,
       json: flag,
       help: { ...flag, short: "h" },
       prefix: option,
@@ -93,6 +96,9 @@ async function main(): Promise<void> {
   const selected = names.filter((name) => actions.includes(name));
   if (selected.length > 1) throw new Error("Select one action");
   let action: string = selected[0] ?? "install";
+  const takeover = values["takeover-dev"];
+  if (takeover && action !== "install")
+    throw new Error("--takeover-dev requires a new installation");
   const home = process.env.HOME;
   if (!home || !path.isAbsolute(home) || path.resolve(home) !== home)
     throw new Error("Set HOME to an absolute directory");
@@ -214,7 +220,7 @@ async function main(): Promise<void> {
     return answer.value.trim() || fallback;
   }
   try {
-    if (!selected.length && interactive) {
+    if (!selected.length && interactive && !takeover) {
       showActions(actions);
       const choice = await ask("Choose", "install");
       action = actions[Number(choice) - 1] ?? choice;
@@ -258,6 +264,17 @@ async function main(): Promise<void> {
         source.executable !== onPath.executable
       )
         showSource("Existing entry", source);
+      if (takeover) {
+        const candidate = replacementFor(loc, true);
+        if (!candidate)
+          throw new Error(
+            "--takeover-dev requires a verified development link",
+          );
+        loc.replacement = candidate;
+        report.backup = candidate.backup;
+        if (!json) showEntry("Development:", loc.entry, candidate.link);
+        break;
+      }
       if (!loc.conflict) break;
       const advice = loc.old
         ? "Keep the conflicting path. Restore the original managed links before --repair, or choose a new --prefix and --bin-dir."
@@ -491,11 +508,12 @@ async function main(): Promise<void> {
           console.log("  Or enter auto, none or keep.");
         } else {
           heading("Shell");
+          console.log("  Separate shells with commas:");
           console.log("  " + shells.join(", ") + ", none or keep");
         }
         raw = await ask(
           prompt,
-          !loc.old && group === integrations && recommended.length
+          !takeover && !loc.old && group === integrations && recommended.length
             ? recommended.join(",")
             : "keep",
         );
@@ -510,10 +528,7 @@ async function main(): Promise<void> {
                 .filter((p) => p.supported && p.executable)
                 .map((p) => p.id)
             : raw.split(",");
-      if (
-        ids.some((id) => !group.includes(id)) ||
-        (group === shells && ids.length > 1)
-      )
+      if (ids.some((id) => !group.includes(id)))
         throw new Error("Unsupported selection: " + raw);
       return [...new Set([...(action === "manage" ? [] : existing), ...ids])];
     };
@@ -521,9 +536,14 @@ async function main(): Promise<void> {
       ...(await choose(integrations, values.integrations, "Hosts")),
       ...(await choose(shells, values.shell, "Shell")),
     ];
+    if (loc.replacement?.development) {
+      loc.bindings = developmentBindings(home, loc.replacement.link, desired);
+      report.transfers = Object.keys(loc.bindings.managed);
+    }
     const after = action === "uninstall" ? [] : desired;
     const changes = [...new Set([...managed, ...after])].map((id) => {
       if (!after.includes(id)) return "remove " + id;
+      if (loc.bindings?.managed[id]) return "transfer " + id;
       if (!managed.includes(id)) return "add " + id;
       return (
         (["upgrade", "repair", "rollback"].includes(action)

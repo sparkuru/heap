@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 
+from heap_runtime import Binding, runtime
 from .identity_files import require
 from .identity_registry import unique
 from .integration_store import commit
@@ -104,8 +105,10 @@ def merge(doc: Document, events: list, old: dict | None, command: str | None) ->
         for event, index in positions.items():
             keys = ("hooks", event, index)
             if command:
-                _, start, end, _ = doc.locate(keys)
-                doc = Document(doc.source[:start] + json.dumps(block(command)) + doc.source[end:])
+                # The exact group shape was verified above. Preserve even
+                # comments and whitespace inside it when changing owners.
+                _, start, end, _ = doc.locate((*keys, "hooks", 0, "command"))
+                doc = Document(doc.source[:start] + json.dumps(command) + doc.source[end:])
             else:
                 doc = doc.remove(keys)
                 if event in created and not doc.data["hooks"][event]:
@@ -216,7 +219,9 @@ export default {
 
 
 def manage_opencode(path: Path, before: tuple, receipt: Path, record: tuple, old: dict | None,
-           command: list[str], action: str) -> tuple[bool, bool, bool]:
+           selected: Binding, action: str) -> tuple[bool, bool, bool]:
+    args = ["integration", "hook", "opencode"]
+    command = [*runtime(selected.entry), *args]
     source = PLUGIN.replace("__DISABLE__", json.dumps(OPENCODE_DISABLE))
     source = source.replace("__COMMAND__", json.dumps(command))
     disabled = any(os.getenv(key) == value for key, value in OPENCODE_DISABLE.items())
@@ -227,10 +232,15 @@ def manage_opencode(path: Path, before: tuple, receipt: Path, record: tuple, old
                 hashlib.sha256(before[0].encode()).hexdigest())
     if action in ("doctor", "hook"):
         return bool(old), before[0] == source, disabled
+    if old and not selected.installer:
+        marker = "const [python, ...args] = "
+        previous, _ = DECODER.raw_decode(before[0].partition(marker)[2])
+        require(isinstance(previous, list))
+        selected.check_previous(previous, args, action)
     if action == "uninstall":
-        commit([(path, before, None), (receipt, record, None)])
+        commit([(path, before, None), (receipt, record, None)], lambda: selected.recheck(action))
         return False, False, disabled
     owner = json.dumps(dict(path=str(path), events=["context", "execute.before"],
                             sha256=hashlib.sha256(source.encode()).hexdigest()))
-    commit([(path, before, source), (receipt, record, owner)])
+    commit([(path, before, source), (receipt, record, owner)], lambda: selected.recheck(action))
     return True, True, disabled

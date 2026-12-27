@@ -316,13 +316,13 @@ describe("omp templates", () => {
       expect(messages).toHaveLength(1);
       expect(messages[0]).toMatchObject({
         customType: "heap-session-context",
-        content: expect.stringContaining("heap context"),
+        content: expect.stringContaining("heap context --mode startup"),
       });
       expect(JSON.stringify(messages)).not.toContain("PROJECT_SECRET");
       if (agent) expect(JSON.stringify(messages)).toContain("delegated scope");
       await requireHandler("session_before_compact")({}, ctx);
       const recovered = await requireHandler("context")({ messages: [] }, ctx);
-      expect(JSON.stringify(recovered)).toContain("heap context");
+      expect(JSON.stringify(recovered)).toContain("heap context --mode startup");
       if (agent) expect(JSON.stringify(recovered)).toContain("delegated scope");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

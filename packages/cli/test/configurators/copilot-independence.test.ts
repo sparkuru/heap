@@ -34,11 +34,11 @@ import {
 // Retain only the existing identity and retired-platform wording normalization.
 const reviewedAgentHashes: Record<string, string> = {
   ".github/agents/heap-check.agent.md":
-    "dbd7368679b172b08491d108e6128281d249cb01a4ad444bdb9366b4a2bf9e74",
+    "db9b6eb8c7588bc026103536b52850a87b0880ec45efd096cd7d0e35b5a26d47",
   ".github/agents/heap-implement.agent.md":
-    "af093ba989ca08b5915c4c439e5f1b42423208538b9d24c5ca64d91e4279b10d",
+    "4ac1792cdb499482cc6646ba9fe77f7bfba7a59aa70db1c174c7eb6f37215715",
   ".github/agents/heap-research.agent.md":
-    "578519596da0241f8385bc0cd846c7792ceb737df1f5a6975f9c2e8993078879",
+    "f7c2f2836b5be12bc34af36530cea3acda50db74b87820e68f214cdbb04e9c84",
 };
 
 afterEach(() => resetResolvedPythonCommand());
@@ -54,6 +54,8 @@ describe("Copilot agent templates", () => {
       for (const [file, reviewedHash] of Object.entries(reviewedAgentHashes)) {
         const content = templates?.get(file);
         expect(content, file).toBeDefined();
+        expect(content).toContain("./.heap/bin/heap context --mode startup");
+        expect(content).toContain("delegated scope only");
         const relocationComparable = (content ?? "")
           .replaceAll(".heap/", ".trellis/")
           .replaceAll("heap-", "trellis-")

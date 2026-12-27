@@ -61,7 +61,7 @@ from typing import Optional
 # get the full SessionStart overview; this short reminder points the main session
 # at the start skill once and leaves the per-turn state block compact.
 CODEX_NO_TASK_BOOTSTRAP_NOTICE = """<heap-bootstrap>
-Read `heap-start` once per session if context is missing.
+Use `heap-start` for task work if needed.
 </heap-bootstrap>"""
 
 
@@ -455,8 +455,8 @@ def main() -> int:
         if task is None or task[3] in (None, "development"):
             parts.append(_codex_mode_banner(config, compact=task is None))
         parts.append(
-            "Before work, if new, compacted or switched, run `heap context` and read "
-            "applicable trusted rules. Respect native precedence. Never infer a task."
+            "On start, compaction or task switch run `heap context --mode startup`. "
+            "For Q&A use startup alone. Follow trusted rules and native precedence. Never infer a task."
         )
         parts.append(breadcrumb)
         breadcrumb = "\n\n".join(parts)

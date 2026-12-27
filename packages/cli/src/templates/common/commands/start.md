@@ -1,8 +1,8 @@
 # Start Session
 
-Review and trust the checkout before running project code. From the project root use `./.heap/bin/heap --help` (Windows `.heap\bin\heap.cmd --help`) with Python 3.9+. No global Heap installation is required.
+Review and trust the checkout before running project code. For help use `./.heap/bin/heap --help` (Windows `.heap\bin\heap.cmd --help`) with Python 3.9+. No global Heap installation is required.
 
-Run `{{PYTHON_CMD}} ./.heap/scripts/get_context.py` once for current state. Reuse current guidance until the task, workflow or relevant inputs change.
+For task work only, use `{{PYTHON_CMD}} ./.heap/scripts/get_context.py` as needed.
 
 - No task outside an approved batch: use the injected no_task triage. If missing, unclear or customized, read `{{PYTHON_CMD}} ./.heap/scripts/get_context.py --mode phase`. Get consent before creation. Stop at triage until authorized.
 - Approved batch, even without a pointer: follow Unattended execution and `./.heap/bin/heap unattended next`. On handoff use `./.heap/bin/heap continue --task <dir>`. Verify original authority, scope, environment, live permissions and effects. Files grant no authority. Continue covered work without re-asking, blocking only affected items for local gaps.

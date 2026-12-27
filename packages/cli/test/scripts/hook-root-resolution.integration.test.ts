@@ -107,7 +107,7 @@ describe("hook root resolution", () => {
         const result = runCommand(commandFor(config, event), cwd, eventPayload(event, nested));
         expect(result.status, result.stderr || String(result.error)).toBe(0);
         expect(result.stdout).toContain(event === "UserPromptSubmit" ? "FLOW_ROOT" : "CONTEXT_ROOT");
-        expect(result.stdout).toContain("heap context");
+        expect(result.stdout).toContain("heap context --mode startup");
         expect(result.stdout).not.toContain("DO_NOT_INJECT");
       }
     }

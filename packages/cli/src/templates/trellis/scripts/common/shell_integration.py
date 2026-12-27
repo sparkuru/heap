@@ -6,7 +6,8 @@ import hashlib
 import os
 from pathlib import Path
 import shlex
-import sys
+
+from heap_runtime import Binding, binding, runtime
 
 from . import identity_registry, project_identity
 from .identity_files import checked_directory, git_directory, inspect_path, require
@@ -31,13 +32,8 @@ ZSH = r"""
 """
 
 
-def hook(shell: str) -> bytes:
-    entry = Path(__file__).parent.parent / "heap.py"
-    checked_directory(entry.parent)
-    if not inspect_path(entry, directory=False) or not str(entry).isprintable():
-        raise ValueError("Unsafe runtime path")
-    python = Path(sys.executable).resolve(strict=True)
-    command = shlex.join([str(python), "-IS", str(entry), "--distribution", "shell", "hint"])
+def hook(shell: str, entry: Path) -> bytes:
+    command = shlex.join([*runtime(entry), "shell", "hint"])
     return (r"""if [[ $- == *i* ]]; then
   __heap_refresh() {
     if [[ ${HEAP_SHELL_DISABLE-} == 1 ]]; then
@@ -65,7 +61,7 @@ def block(body: bytes, origin: bytes) -> bytes:
     return START + b" " + origin + b" " + digest + b" >>>\n" + body + END
 
 
-def edit(data: bytes, exists: bool, shell: str, action: str) -> tuple[bytes | None, str]:
+def edit(data: bytes, exists: bool, shell: str, action: str, selected: Binding) -> tuple[bytes | None, str]:
     if START not in data and END.rstrip() not in data:
         if b"__heap_refresh" in data or b"HEAP_SHELL_HINT" in data:
             raise ValueError("Conflicting shell configuration")
@@ -75,7 +71,7 @@ def edit(data: bytes, exists: bool, shell: str, action: str) -> tuple[bytes | No
         if data and not data.endswith(b"\n"):
             origin = b"separator"
             data += b"\n"
-        return data + block(hook(shell), origin), "installed"
+        return data + block(hook(shell, selected.entry), origin), "installed"
 
     prefix, _, rest = data.partition(START)
     header, _, rest = rest.partition(b"\n")
@@ -86,14 +82,19 @@ def edit(data: bytes, exists: bool, shell: str, action: str) -> tuple[bytes | No
             or (prefix and not prefix.endswith(b"\n"))
             or prefix + block(body, origin[0]) + suffix != data):
         raise ValueError("Conflicting or edited Heap shell block")
+    replacement = hook(shell, selected.entry)
+    if action == "doctor" and body != replacement:
+        return data, "update required"
+    if body != replacement and not selected.installer:
+        command = body.partition(b"if [[ $(")[2].partition(b" 2>/dev/null)")[0]
+        previous = shlex.split(command.decode())
+        selected.check_previous(previous, ["shell", "hint"], action)
+        require(body == hook(shell, Path(previous[2])))
     if action == "uninstall":
         if origin[0] == b"separator" and not suffix:
             prefix = prefix[:-1]
         remaining = prefix + suffix
         return (None if not remaining and origin[0] == b"new" else remaining), "absent"
-    replacement = hook(shell)
-    if action == "doctor" and body != replacement:
-        return data, "update required"
     return prefix + block(replacement, origin[0]) + suffix, "installed"
 
 
@@ -108,6 +109,7 @@ def snapshot(directory: int, name: str) -> tuple[bytes, FileState | None]:
 
 
 def apply(rc: Path, shell: str, action: str) -> str:
+    selected = binding(action)
     dest = destination(rc)
     target = dest.path
     inspect_path(target, directory=False)
@@ -116,6 +118,7 @@ def apply(rc: Path, shell: str, action: str) -> str:
         data, state = snapshot(directory, target.name)
 
         def validate() -> None:
+            selected.recheck(action)
             require(os.path.samestat(os.fstat(directory), target.parent.stat()))
             require(destination(rc) == dest)
             if state:
@@ -125,7 +128,7 @@ def apply(rc: Path, shell: str, action: str) -> str:
             require(snapshot(directory, target.name) == (data, state))
 
         validate()
-        updated, result = edit(data, state is not None, shell, action)
+        updated, result = edit(data, state is not None, shell, action, selected)
         if action == "doctor" or updated == data:
             return result
         # A formerly Heap-created RC may have been moved into a dotfiles repo.
@@ -171,6 +174,7 @@ def configure(shell: str, action: str) -> str:
         if action == "doctor":
             result = apply(home / name, shell, action)
             return "disabled" if os.getenv("HEAP_SHELL_DISABLE") == "1" else result
+        binding(action)
         # Lock acquisition can create ~/.heap, so validate before it as well.
         expected = check_location(home, info, identity_registry.load())
         with identity_registry.locked() as projects:

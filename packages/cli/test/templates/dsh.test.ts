@@ -18,7 +18,7 @@ describe("dsh collectDshTemplates", () => {
     for (const name of ["start", "continue"]) {
       const skill = files.get(`.dsh/skills/heap-${name}/SKILL.md`);
       expect(skill).toContain("heap context show agents --source");
-      expect(skill).toContain("./.heap/bin/heap context");
+      expect(skill).toContain("./.heap/bin/heap context --mode startup");
     }
   });
 
