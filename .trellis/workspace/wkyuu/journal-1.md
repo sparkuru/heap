@@ -799,3 +799,25 @@ Delivered scoped guidance, 16 context types, private history, host discovery, op
 ### Status
 
 [OK] **Completed**
+
+
+## Session 30: 明确安装目录并提示重复文件名
+<!-- trellis-session: v=2 fp=1f8efa197b876c25 -->
+
+**Date**: 2026-12-27
+**Task**: 明确安装目录并提示重复文件名
+**Branch**: `heap/dir-input`
+
+### Summary
+
+交互安装允许更正或保留名为 heap 的目录。无人值守按原目录执行。安装器 65 项及三组实包验收通过。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ce658e5c` | feat(installer): confirm ambiguous heap directory names interactively |
+
+### Status
+
+[OK] **Completed**
