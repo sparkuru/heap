@@ -1,0 +1,3 @@
+{"file":".trellis/spec/cli/backend/quality-guidelines.md","reason":"CLI 行为与交互测试"}
+{"file":".trellis/spec/cli/backend/filesystem-safety.md","reason":"配置所有权和取消路径"}
+{"file":".trellis/spec/cli/backend/release-process.md","reason":"本地交付与 current 切换"}
