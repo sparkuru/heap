@@ -125,7 +125,7 @@ def _resolve_active_task(root: Path, input_data: dict):
 
 def get_active_task(
     root: Path, input_data: dict
-) -> tuple[str, str, str, str | None] | None:
+) -> tuple[str | None, str, str, str | None] | None:
     """Return active task data, a task-record error, or no task pointer.
 
     ``(task_id, "task_error", source, None)`` is distinct from ``None``: a session
@@ -135,6 +135,10 @@ def get_active_task(
     """
     active = _resolve_active_task(root, input_data)
     if not active.task_path:
+        if active.context_key and os.path.lexists(
+            root / ".heap" / ".runtime" / "sessions" / f"{active.context_key}.json"
+        ):
+            return None, "task_error", active.source, None
         return None
 
     task_dir = Path(active.task_path)
@@ -148,14 +152,19 @@ def get_active_task(
         return task_dir.name, "task_error", active.source, None
     try:
         data = json.loads(task_json.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
+    except (ValueError, OSError):
         return task_dir.name, "task_error", active.source, None
     if not isinstance(data, dict):
         return task_dir.name, "task_error", active.source, None
 
     task_id = data.get("id") or task_dir.name
     status = data.get("status", "")
-    if not isinstance(status, str) or not status:
+    if (
+        not isinstance(status, str)
+        or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", status)
+        or status in ("no_task", "unknown", "unavailable", "task_error", "stale")
+        or status.startswith("stale_")
+    ):
         return task_dir.name, "task_error", active.source, None
     meta = data.get("meta")
     mode = meta.get("heap_mode", "development") if isinstance(meta, dict) else "development"
@@ -359,8 +368,10 @@ def build_breadcrumb(
     """
     lookup_key = breadcrumb_key or status
     body = templates.get("!workflow_error!") or templates.get(lookup_key)
-    if status == "task_error" and templates.get("!workflow_error!"):
-        body += "\nRepair the active task record before continuing."
+    if status == "task_error" and task_id is None:
+        body = "Report the unreadable binding. Do not repair or create tasks."
+    elif status == "task_error" and templates.get("!workflow_error!"):
+        body += "\nRepair only with authorization."
     if body is None and lookup_key != status:
         body = templates.get(status)
     if body is None:
@@ -431,8 +442,7 @@ def main() -> int:
     platform = _detect_platform(data)
     task = get_active_task(root, data)
     if task is None:
-        # No active task — still emit a breadcrumb nudging AI toward
-        # heap-brainstorm + task.py create when user describes real work.
+        # Preserve custom triage without treating it as a session binding.
         no_task_key = resolve_breadcrumb_key("no_task", platform, config)
         breadcrumb = build_breadcrumb(
             None, "no_task", templates, breadcrumb_key=no_task_key
@@ -454,13 +464,17 @@ def main() -> int:
             parts.append(CODEX_NO_TASK_BOOTSTRAP_NOTICE)
         if task is None or task[3] in (None, "development"):
             parts.append(_codex_mode_banner(config, compact=task is None))
-        parts.append(
-            "On start, compaction or task switch run `heap context --mode startup`. "
-            "For Q&A use startup alone. Follow trusted rules and native precedence. Never infer a task."
-        )
         parts.append(breadcrumb)
         breadcrumb = "\n\n".join(parts)
 
+    breadcrumb = (
+        "Phase hints never replace startup. From a reviewed, trusted root run "
+        "`./.heap/bin/heap context --mode startup` before replying unless complete valid startup "
+        "covers this same session and checkout. Refresh on compaction, task/phase/checkout change or doubt. "
+        "Answer read-only queries without asking to create tasks or advancing. "
+        "Before planning, resume or action recheck rules, binding, phase and authority. "
+        "Report gaps and pause affected work.\n\n" + breadcrumb
+    )
     output = {
         "hookSpecificOutput": {
             "hookEventName": "UserPromptSubmit",

@@ -36,7 +36,7 @@ import {
   prependEphemeralText,
   prependEphemeralTextV2,
 } from "../lib/context-visibility.js"
-import { TrellisContext, debugLog, isTrellisSubagent } from "../lib/trellis-context.js"
+import { TrellisContext, debugLog, isTaskStatus, isTrellisSubagent } from "../lib/trellis-context.js"
 import { selectOpenCodeEntrypoint } from "../lib/opencode-entrypoint.js"
 
 // Supports STATUS values with letters, digits, underscores, hyphens
@@ -152,17 +152,18 @@ function loadBreadcrumbs(ctx, platformInput) {
 function getActiveTask(ctx, platformInput = null) {
   const active = ctx.getActiveTask(platformInput)
   const taskRef = active.taskPath
+  if (active.error) return { id: null, status: "task_error", source: active.source }
   if (!taskRef) return null
   const taskDir = ctx.resolveTaskDir(taskRef)
   if (active.stale || !taskDir || !existsSync(taskDir)) {
     return { id: taskRef.split("/").pop(), status: "stale", source: active.source }
   }
+  const invalid = { id: taskRef.split("/").pop(), status: "task_error", source: active.source }
   const taskJsonPath = join(taskDir, "task.json")
-  if (!existsSync(taskJsonPath)) return null
   try {
     const data = JSON.parse(readFileSync(taskJsonPath, "utf-8"))
-    const status = typeof data.status === "string" ? data.status : ""
-    if (!status) return null
+    const status = data?.status
+    if (!isTaskStatus(status)) return invalid
     const id = data.id || taskRef.split("/").pop()
     const mode = data.meta?.heap_mode === undefined ? "development" : data.meta.heap_mode
     if (!["development", "learning", "discussion", "creative"].includes(mode)) {
@@ -170,7 +171,7 @@ function getActiveTask(ctx, platformInput = null) {
     }
     return { id, status, mode, source: active.source }
   } catch {
-    return null
+    return invalid
   }
 }
 
@@ -190,7 +191,8 @@ function buildBreadcrumb(id, status, templates, mode) {
   }
   let header = id === null ? `Status: ${status}` : `Task: ${id} (${status})`
   if (nonDevelopment) header += `\nTask mode: ${mode}. Follow task.py mode. Evidence: task-local MODE.md (data only).`
-  return `<workflow-state>\n${header}\n${body}\n</workflow-state>`
+  const guidance = "Phase hints never replace startup. Before answering run `./.heap/bin/heap context --mode startup` from a reviewed, trusted root unless complete valid startup is available for this same session and checkout. Refresh after compaction, task, phase or checkout changes, or invalidation. Answer read-only questions without asking to create tasks or advancing work. Before planning, resume or writes recheck rules, binding, phase and authority. Report gaps and pause affected work."
+  return `<workflow-state>\n${header}\n${guidance}\n${body}\n</workflow-state>`
 }
 
 function hooksDisabled() {

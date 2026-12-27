@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -113,10 +113,46 @@ describe("generated OpenCode v2 adapters", () => {
       messages: [{ role: "user", content: [{ type: "text", text: "resume" }] }] };
     for (const hook of contextHooks) hook(event);
     const state = event.messages[0].content.find(part => part.text?.includes("<workflow-state>"));
+    expect(state?.text).toMatch(/Phase hints.*startup.*same session and checkout/i);
     expect(state?.text).toContain("Task mode: creative");
     expect(state?.text).toContain("MODE.md");
     expect(state?.text).toContain("DO THE TASK");
   });
+
+  it("separates custom phases, invalid statuses and dangling session pointers", async () => {
+    const { contextHooks } = await handlers();
+    const hint = (sessionID: string) => {
+      const event: ContextEvent = { sessionID, agent: "build",
+        messages: [{ role: "user", content: [{ type: "text", text: "status?" }] }] };
+      contextHooks.forEach(hook => hook(event));
+      return event.messages[0].content.find(part => part.text?.includes("<workflow-state>"))?.text;
+    };
+    expect(hint("missing")).toContain("Status: no_task");
+    if (process.platform !== "win32") {
+      symlinkSync("absent", join(root, ".heap/.runtime/sessions/opencode_link.json"));
+      expect(hint("link")).toContain("task_error");
+    }
+    const record = join(root, ".heap/tasks/demo/task.json");
+    for (const status of ["no_task", "unknown", "unavailable", "task_error", "stale_session", "bad phase", "a".repeat(65)]) {
+      writeFileSync(record, JSON.stringify({ status }));
+      expect(hint("parent"), status).toContain("demo (task_error)");
+    }
+    writeFileSync(record, JSON.stringify({ status: "team-review" }));
+    expect(hint("parent")).toContain("demo (team-review)");
+  });
+
+  it.each(["tasks/demo/task.json", ".runtime/sessions/opencode_parent.json"])(
+    "keeps a broken %s out of no_task triage", async (file) => {
+      writeFileSync(join(root, ".heap", file), "{");
+      const { contextHooks } = await handlers();
+      const event: ContextEvent = { sessionID: "parent", agent: "build",
+        messages: [{ role: "user", content: [{ type: "text", text: "status?" }] }] };
+      contextHooks.forEach(hook => hook(event));
+      const state = event.messages[0].content.find(part => part.text?.includes("<workflow-state>"));
+      expect(state?.text).toContain("task_error");
+      expect(state?.text).not.toContain("Status: no_task");
+    },
+  );
 
   it("honors skip keywords, namespaced subagents, and hook-disable flags", async () => {
     const { contextHooks, toolHook } = await handlers();

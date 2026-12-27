@@ -19,6 +19,10 @@ heap todo list
 
 Heap stores project rules, workflows, tasks and journals in `.heap/`.
 
+You can ask your agent about project progress or code without creating a task.
+Heap guides the agent to check project rules at startup and verify the current
+task and permissions before making changes.
+
 If your checkout already includes Heap, review its scripts and hooks, then run `./.heap/bin/heap task list` without initializing again.
 
 To keep your work outside the checkout, start with `heap init --private`. Run `heap probe` to locate your private workspace and back it up separately.

@@ -91,9 +91,44 @@ describeFn("Claude Code hook output", () => {
     const parsed = JSON.parse(stdout) as {
       hookSpecificOutput?: { additionalContext?: string };
     };
+    expect(parsed.hookSpecificOutput?.additionalContext).toMatch(
+      /Phase hints.*startup.*same session and checkout/i,
+    );
     expect(parsed.hookSpecificOutput?.additionalContext).toContain(
       "<workflow-state>",
     );
+  });
+
+  it("reports a broken session without suggesting creation or cleanup", () => {
+    const sessions = path.join(tmp, ".heap/.runtime/sessions");
+    fs.mkdirSync(sessions, { recursive: true });
+    const pointer = path.join(sessions, "claude_test-session.json");
+    fs.writeFileSync(pointer, "{");
+    for (const script of ["session-start.py", "inject-workflow-state.py"]) {
+      const { stdout } = runHook(tmp, script, "CLAUDE_PROJECT_DIR");
+      expect(stdout).toMatch(/task_error/i);
+      expect(stdout).not.toMatch(/Status: no_task|task.py finish/i);
+    }
+    expect(fs.readFileSync(pointer, "utf8")).toBe("{");
+  });
+
+  it("rejects pseudo-statuses without losing custom phases", () => {
+    const task = path.join(tmp, ".heap/tasks/demo");
+    const sessions = path.join(tmp, ".heap/.runtime/sessions");
+    fs.mkdirSync(task, { recursive: true });
+    fs.mkdirSync(sessions, { recursive: true });
+    fs.writeFileSync(path.join(sessions, "claude_test-session.json"),
+      JSON.stringify({ current_task: ".heap/tasks/demo" }));
+    const hint = (status: string) => {
+      fs.writeFileSync(path.join(task, "task.json"), JSON.stringify({ status }));
+      return runHook(tmp, "inject-workflow-state.py", "CLAUDE_PROJECT_DIR").stdout;
+    };
+    for (const status of ["no_task", "unknown", "unavailable", "task_error", "stale_session", "bad phase", "a".repeat(65)]) {
+      const result = hint(status);
+      expect(result, status).toContain("demo (task_error)");
+      expect(result).not.toContain("No active task");
+    }
+    expect(hint("team-review")).toContain("demo (team-review)");
   });
 
   it("routes learning to evidence review without the development flow", () => {
@@ -166,6 +201,8 @@ describeFn("Claude Code hook output", () => {
     expect(result.status, result.stderr).toBe(0);
     const output = JSON.parse(result.stdout).hookSpecificOutput;
     expect(output.hookEventName).toBe("SessionStart");
+    expect(output.additionalContext).toMatch(/read-only.*without asking/i);
+    expect(output.additionalContext).not.toContain("Simple conversation");
     expect(output.additionalContext).toContain("<session-context>");
     expect(output.additionalContext).toContain("heap context --mode startup");
     expect(output.additionalContext).not.toMatch(/PROJECT_SECRET|RULE_SECRET/);

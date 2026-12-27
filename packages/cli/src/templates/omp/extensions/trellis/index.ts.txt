@@ -212,16 +212,19 @@ function resolveActiveTaskStatus(
    if (!contextKey) return { status: "no_task", taskDir: null, taskTitle: null };
    const sessionFilePath = join(projectRoot, ".heap", ".runtime", "sessions", `${contextKey}.json`);
 
+   const invalid = { status: "task_error", taskDir: null, taskTitle: null };
    let sessionData: Record<string, unknown>;
    try {
+      const entry = lstatSync(sessionFilePath, { throwIfNoEntry: false });
+      if (!entry) return { status: "no_task", taskDir: null, taskTitle: null };
+      if (!entry.isFile()) return invalid;
       sessionData = JSON.parse(readFileSync(sessionFilePath, "utf-8"));
    } catch {
-      return { status: "no_task", taskDir: null, taskTitle: null };
+      return invalid;
    }
 
-   const currentTask = sessionData.current_task;
-   if (typeof currentTask !== "string" || !currentTask)
-      return { status: "no_task", taskDir: null, taskTitle: null };
+   const currentTask = sessionData?.current_task;
+   if (typeof currentTask !== "string" || !currentTask.trim()) return invalid;
 
    // Same jail the jsonl-referenced files already go through below. `task.py`
    // now refuses to store a ref that leaves the project, but a session file
@@ -232,19 +235,20 @@ function resolveActiveTaskStatus(
    try { taskRoots.push(realpathSync(join(projectRoot, ".heap"))); }
    catch { /* missing heap root */ }
    const taskDir = resolveProjectFile(projectRoot, currentTask, taskRoots);
-   if (!taskDir) return { status: "no_task", taskDir: null, taskTitle: null };
-   const taskJsonPath = join(taskDir, "task.json");
-   if (!existsSync(taskJsonPath)) return { status: "no_task", taskDir: null, taskTitle: null };
-
+   if (!taskDir) return invalid;
    let taskData: Record<string, unknown>;
    try {
-      taskData = JSON.parse(readFileSync(taskJsonPath, "utf-8"));
+      taskData = JSON.parse(readFileSync(join(taskDir, "task.json"), "utf-8"));
    } catch {
-      return { status: "no_task", taskDir: null, taskTitle: null };
+      return invalid;
    }
+   const status = taskData?.status;
+   if (typeof status !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(status) ||
+       ["no_task", "unknown", "unavailable", "task_error", "stale"].includes(status) ||
+       status.startsWith("stale_")) return invalid;
 
    return {
-      status: typeof taskData.status === "string" ? taskData.status : "planning",
+      status,
       taskDir,
       taskTitle: typeof taskData.title === "string" ? taskData.title : null,
    };
@@ -255,7 +259,7 @@ function resolveActiveTaskStatus(
 const DELEGATED_CONTEXT_HINT =
    "Before work, run `heap context --mode startup` once and read applicable trusted instructions for the delegated scope only. Refresh after compaction or task changes. On older versions use `heap context`. Respect native precedence. Report gaps or conflicts. Never claim or infer a task from the list.";
 const PROJECT_CONTEXT_HINT =
-   "Before answering, run `heap context --mode startup` once per session, after compaction or a task change, even without a task. For ordinary questions use startup alone. Follow applicable trusted instructions and read missing or truncated rules via listed commands. On older versions use `heap context`. Load the selected workflow on demand for implementation, resume or state changes. Respect native precedence, report unreadable rules or conflicts, and never infer a task from the list.";
+   "Phase hints never replace startup. Before answering run `./.heap/bin/heap context --mode startup` from a reviewed, trusted root unless complete valid startup is available for this same session and checkout. Refresh after compaction, task, phase or checkout changes, or invalidation. Answer read-only questions without asking to create tasks or advancing work. Before planning, resume or writes recheck rules, binding, phase and authority. Report gaps and pause affected work. Follow trusted rules in native order. Read missing or truncated rules via listed commands. Never infer a task or permission. Next steps apply only to authorized work.";
 
 // ---------------------------------------------------------------------------
 // Task context — prd.md, info.md, and jsonl-referenced spec/research files
@@ -811,13 +815,7 @@ class TurnContextCache {
       const { status, taskDir } = contextKey
          ? resolveActiveTaskStatus(projectRoot, contextKey)
          : { status: "no_task", taskDir: null };
-      let unresolvedTask = false;
-      if (contextKey && !taskDir) {
-         try {
-            const session = JSON.parse(readFileSync(join(projectRoot, ".heap", ".runtime", "sessions", `${contextKey}.json`), "utf-8")) as Record<string, unknown>;
-            unresolvedTask = typeof session.current_task === "string" && Boolean(session.current_task.trim());
-         } catch { /* no current task */ }
-      }
+      const unresolvedTask = status === "task_error" && !taskDir;
       const watched = [join(projectRoot, ".heap", "workflow.md")];
       if (taskDir) watched.push(join(taskDir, "task.json"), join(taskDir, "workflow.md"));
       const signature = watched.map((file) => {
@@ -837,7 +835,7 @@ class TurnContextCache {
       let workflowMd = "";
       let workflowError = "";
       try {
-         if (unresolvedTask) throw new Error("active task is missing or inaccessible");
+         if (unresolvedTask) throw new Error("session binding or active task is invalid or inaccessible");
          workflowMd = readTaskWorkflow(projectRoot, taskDir);
       }
       catch (error) { workflowError = `Cannot load task workflow: ${error instanceof Error ? error.message : String(error)}`; }

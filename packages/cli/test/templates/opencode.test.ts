@@ -1230,6 +1230,7 @@ describe("opencode messages.transform injection (issue #553)", () => {
     const messages = [latest];
     await hooks[MESSAGES_TRANSFORM_HOOK]({}, { messages });
     expect(messages[0].parts[0].text).toContain("<workflow-state>");
+    expect(messages[0].parts[0].text).toContain("context --mode startup");
     expect(messages[0].parts[0].synthetic).toBe(true);
     expect(messages[0].parts[1]).toEqual(original);
   });

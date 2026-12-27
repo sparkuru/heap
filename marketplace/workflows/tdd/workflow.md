@@ -6,7 +6,7 @@
 
 1. **Plan before code** — figure out what to do before you start
 2. **Specs injected, not remembered** — guidelines are injected via hook/skill, not recalled from memory
-3. **Persist everything** — research, decisions, and lessons all go to files; conversations get compacted, files don't
+3. **Persist authorized task work** — research, decisions, and lessons all go to files; conversations get compacted, files don't
 4. **Incremental development** — one task at a time
 5. **Capture learnings** — after each task, review and write new knowledge back to spec
 
@@ -16,7 +16,7 @@
 
 ### Developer Identity
 
-On first use, initialize your identity:
+When authorized to set up the project, initialize your identity:
 
 ```bash
 python3 ./.heap/scripts/init_developer.py <your-name>
@@ -74,7 +74,7 @@ python3 ./.heap/scripts/task.py create-pr [name] [--dry-run]
 
 > Run `python3 ./.heap/scripts/task.py --help` to see the authoritative, up-to-date list.
 
-**Current-task mechanism**: With session identity, `task.py create` sets the per-session pointer unless another unfinished task is already active; in that case it creates the task and keeps the existing pointer. `task.py start` resumes the same task, or requires `--switch` to replace a different unfinished task, then flips `task.json.status` from `planning` to `in_progress`. Only `completed` and `done` are treated as finished; unknown or unreadable status is protected. A missing task directory is stale and does not block activation. State is stored under `.heap/.runtime/sessions/`. Without a context key from hook input, `HEAP_CONTEXT_ID`, or a platform-native session environment variable, there is no active pointer; `start` warns and updates status in degraded mode. `task.py finish` deletes the current session file (status unchanged). `task.py archive <task>` writes `status=completed`, moves the directory to `archive/`, and deletes any runtime session files that still point at the archived task.
+**Current-task mechanism**: With session identity, `task.py create` sets the per-session pointer unless another unfinished task is already active; in that case it creates the task and keeps the existing pointer. `task.py start` resumes the same task, or requires `--switch` to replace a different unfinished task, then flips `task.json.status` from `planning` to `in_progress`. Only `completed` and `done` are treated as finished; unknown or unreadable status is protected. Report a stale pointer and pause affected work. State is stored under `.heap/.runtime/sessions/`. Without a context key from hook input, `HEAP_CONTEXT_ID`, or a platform-native session environment variable, binding is unknown. Pause before `start` because it can change status without binding. `task.py finish` deletes the current session file (status unchanged). `task.py archive <task>` writes `status=completed`, moves the directory to `archive/`, and deletes any runtime session files that still point at the archived task.
 
 ### Workspace System
 
@@ -152,8 +152,10 @@ Phase 3: Finish  → verify, update spec, commit, and wrap up
 
 ### Request Triage
 
-- Simple conversation or small task: ask only whether this turn should create a Heap task. If the user says no, skip Heap for this session.
-- Complex task: ask whether you may create a Heap task and enter planning. If the user says no, do not do broad inline implementation; explain, clarify scope, or suggest a smaller split.
+- Answer questions, discuss options and inspect progress or tasks without asking to create a task, writing files or advancing phases. Use startup and read supporting evidence on demand. No full workflow is needed. `no_task` describes only the session binding.
+- Before formal planning, resume, execution or state changes, even mid-turn, recheck trusted rules, session identity and binding, selected workflow, phase, artifacts and authority. Stay within delegation and approved batch scope. Reuse valid approvals. Ambiguous assent adds no permission.
+- For unbound resume without an explicit target, ask which task even with one candidate. Never infer from history. Report missing identity, stale pointers or conflicting rules and pause affected work without automatic repair.
+- For a new small change, ask only whether to create a Heap task. If declined, skip task creation for that change. For complex work, request creation and planning consent. If declined, explain or narrow scope without broad inline implementation.
 - User approval to create a task is not approval to start implementation. Planning still happens first.
 
 ### Planning Artifacts
@@ -175,10 +177,14 @@ Create new children with `task.py create "<title>" --slug <name> --parent <paren
 <!-- Per-turn breadcrumb: shown when there is no active task (before Phase 1) -->
 
 [workflow-state:no_task]
-No active task. First classify the current turn and ask for task-creation consent before creating any Heap task.
-Simple conversation / small task: ask only whether this turn should create a Heap task. If the user says no, skip Heap for this session.
-Complex task: ask the user if you can create a Heap task and enter the planning phase. If the user says no, explain, clarify scope, or suggest a smaller split.
+Read-only: answer without asking to create tasks or changing state.
+Resume: ask which task if unclear, even with one candidate. Verify any approved batch scope.
+Small change: ask only about creation. Complex work requires consent to create and plan.
 [/workflow-state:no_task]
+
+[workflow-state:task_error]
+Report the unreadable task record and pause affected work. Do not clear the pointer or create or activate another task. Repair the record only with explicit authorization. Preserve existing fields and artifacts. Never guess the status.
+[/workflow-state:task_error]
 
 ### Phase 1: Plan
 - 1.0 Create task `[required · once]` (only after task-creation consent)
@@ -191,7 +197,7 @@ Complex task: ask the user if you can create a Heap task and enter the planning 
 <!-- Per-turn breadcrumb: shown throughout Phase 1 (status='planning') -->
 
 [workflow-state:planning]
-Load `heap-brainstorm`; stay in planning.
+Answer questions without changes. For authorized planning, load `heap-brainstorm` and stay in planning.
 Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
 TDD planning gate: record observable behavior slices, the public interface under test, and mock boundaries before `task.py start`.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
@@ -205,7 +211,7 @@ Sub-agent mode: curate `implement.jsonl` and `check.jsonl` as spec/research mani
      into a sub-agent. -->
 
 [workflow-state:planning-inline]
-Load `heap-brainstorm`; stay in planning.
+Answer questions without changes. For authorized planning, load `heap-brainstorm` and stay in planning.
 Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
 TDD planning gate: record observable behavior slices, the public interface under test, and mock boundaries before `task.py start`.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
@@ -226,6 +232,7 @@ Inline mode: skip jsonl curation; Phase 2 reads artifacts/specs via `heap-before
 Sub-agent dispatch protocol applies to all built-in sub-agent platforms: every dispatch prompt starts with `Active task: <task path from task.py current>` before role-specific instructions. Codex uses native context injection with a pull fallback; Copilot uses a pull-based prelude.
 
 [workflow-state:in_progress]
+Answer questions without changes. Only the main session advances phases with authorization. Workers stay within their briefs.
 Flow: choose one behavior -> red test -> green implementation -> refactor while green -> `heap-check` -> `heap-update-spec` -> commit (Phase 3.4) -> `/heap:finish-work`.
 Main-session default: dispatch implement/check sub-agents. Sub-agent self-exemption: if already running as `heap-implement`, do NOT spawn another `heap-implement` or `heap-check`; if already running as `heap-check`, do NOT spawn another `heap-check` or `heap-implement`. Dispatch is main session only.
 Dispatch prompt starts with `Active task: <task path from task.py current>`. Read context: jsonl entries -> `prd.md` -> `design.md if present` -> `implement.md if present`.
@@ -237,6 +244,7 @@ Dispatch prompt starts with `Active task: <task path from task.py current>`. Rea
      instead of dispatching sub-agents. -->
 
 [workflow-state:in_progress-inline]
+Answer questions without changes. Only the main session advances phases with authorization. Workers stay within their briefs.
 Flow: `heap-before-dev` -> choose one behavior -> red test -> green implementation -> refactor while green -> `heap-check` -> validation -> `heap-update-spec` -> commit (Phase 3.4) -> `/heap:finish-work`.
 Do not dispatch implement/check sub-agents in inline mode.
 Read context: `prd.md` -> `design.md if present` -> `implement.md if present`, plus relevant spec/research loaded by skills.
@@ -245,7 +253,7 @@ Read context: `prd.md` -> `design.md if present` -> `implement.md if present`, p
 ### Phase 3: Finish
 - 3.2 Debug retrospective `[on demand]`
 - 3.3 Spec update `[required · once]`
-- 3.4 Commit changes `[required · once]`
+- 3.4 Commit changes `[when authorized · once]`
 - 3.5 Wrap-up reminder
 
 > Note: step 3.1 was folded into 2.2 (last-iteration full-scope check) and 3.4 (commit preamble). Numbering kept stable to avoid breaking external references.
@@ -259,12 +267,12 @@ Read context: `prd.md` -> `design.md if present` -> `implement.md if present`, p
      channel as the live blocks. -->
 
 [workflow-state:completed]
-Code committed. Run `/heap:finish-work`; if dirty, return to Phase 3.4 first.
+Verify actual commits and wrap-up permission before running `/heap:finish-work`.
 [/workflow-state:completed]
 
 ### Rules
 
-1. Identify which Phase you're in, then continue from the next step there
+1. For authorized task work, identify which Phase you're in, then continue from the next step there
 2. Run steps in order inside each Phase; `[required]` steps can't be skipped
 3. Phases can roll back (e.g., Execute reveals a prd defect → return to Plan to fix, then re-enter Execute)
 4. Steps tagged `[once]` are skipped if the output already exists; don't re-run
@@ -439,7 +447,7 @@ Skip this step. Context is loaded directly by the `heap-before-dev` skill in Pha
 
 #### 1.4 Activate task `[required · once]`
 
-After artifact review, flip the task status to `in_progress`:
+After artifact review and implementation approval, flip the task status to `in_progress`:
 
 ```bash
 python3 ./.heap/scripts/task.py start <task-dir>
@@ -541,15 +549,15 @@ The Codex sub-agent definition auto-handles the context load requirement:
 Spawn the check sub-agent:
 
 - **Agent type**: `heap-check`
-- **Task description**: Review all code changes against specs and task artifacts; fix any findings directly; ensure lint and type-check pass
-- **Dispatch prompt guard**: Tell the spawned agent it is already the `heap-check` sub-agent and must review/fix directly, not spawn another `heap-check` / `heap-implement`.
+- **Task description**: Review all code changes against specs and task artifacts; report findings and fix only within explicit edit authority. Verify lint and type-check
+- **Dispatch prompt guard**: Tell the spawned agent it is already the `heap-check` sub-agent and must review directly, not spawn another `heap-check` / `heap-implement`.
 
 The check agent's job:
 - Review code changes against specs
 - Review code changes against `prd.md`, `design.md` if present, and `implement.md` if present
 - Verify each completed behavior has a test that fails without the implementation and passes through a public interface
 - Verify mocks are limited to system boundaries and not internal implementation details
-- Auto-fix issues it finds
+- Respect read-only reviews and report findings outside the delegated scope
 - Run focused tests, lint, and typecheck to verify
 
 [/Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
@@ -564,13 +572,15 @@ Load the `heap-check` skill and verify the code per its guidance:
 - lint / type-check / tests
 - Cross-layer consistency (when changes span layers)
 
-If issues are found → fix → re-check, until green.
+Report findings. Fix and re-check only within authorized scope.
 
 [/codex-inline, DeepSeek Harness]
 
 **Final pass (before Phase 3.4 commit)**: the last 2.2 of a task must run full-scope, not just on the latest implement chunk. List all affected packages with `python3 ./.heap/scripts/get_context.py --mode packages`, then load each package's spec index Quality Check section. This catches cross-layer / multi-package issues a mid-iteration local 2.2 cannot.
 
 #### 2.3 Rollback `[on demand]`
+
+Verify authorization before changing artifacts, reverting owned edits or resuming execution. Preserve other contributors’ work.
 
 - `check` reveals a prd defect → return to Phase 1, fix `prd.md`, then redo 2.1
 - Implementation went wrong → revert the current behavior slice, redo 2.1 from the failing test
@@ -600,7 +610,7 @@ Load the `heap-update-spec` skill and review whether this task produced new know
 
 Update the docs under `.heap/spec/` accordingly. Even if the conclusion is "nothing to update", walk through the judgment.
 
-#### 3.4 Commit changes `[required · once]`
+#### 3.4 Commit changes `[when authorized · once]`
 
 **Spec-sync preamble**: before drafting commits, ask: did this task fix a bug or surface non-obvious knowledge that should land in `.heap/spec/` so future-you (or future-AI) doesn't repeat the mistake? If yes, return to Phase 3.3 first — spec writes belong in the same task's commit batch, not as a forgotten follow-up.
 
@@ -665,7 +675,7 @@ This section is for developers who want to modify the Heap workflow itself. All 
 ### Changing what a step means
 
 Edit the corresponding step's walkthrough body in the Phase 1 / 2 / 3 sections above. Critical invariants:
-- No active task must triage first and ask for task-creation consent before creating a Heap task.
+- Read-only requests need no task. Obtain consent before creating a Heap task.
 - Planning must distinguish lightweight PRD-only tasks from complex tasks that require `prd.md`, `design.md`, and `implement.md` before start.
 - Every required execution path must keep the Phase 3.4 commit reminder reachable before `/heap:finish-work`.
 
@@ -673,6 +683,7 @@ All tag blocks live in the `## Phase Index` section above, immediately after eac
 
 | Scope | Corresponding tag |
 |---|---|
+| Unreadable task record | `[workflow-state:task_error]` |
 | No active task (before Phase 1) | `[workflow-state:no_task]` (after the Phase Index ASCII art) |
 | All of Phase 1 (task created → ready for implementation) | `[workflow-state:planning]` (after Phase 1 summary) |
 | Codex inline Phase 1 | `[workflow-state:planning-inline]` |
@@ -696,7 +707,7 @@ your per-turn prompt text
 
 Constraints:
 - STATUS charset: `[A-Za-z0-9_-]+` (underscores and hyphens allowed, e.g. `in-review`, `blocked-by-team`)
-- A lifecycle hook must write `task.json.status` to your custom value, otherwise the tag is never read
+- Custom tags apply only when an authorized lifecycle transition produces that status. Never edit `task.json.status` to trigger a prompt.
 - Lifecycle hooks live in `.heap/config.yaml` under `hooks` and bind to one of `after_create / after_start / after_finish / after_archive`
 
 ### Adding a lifecycle hook

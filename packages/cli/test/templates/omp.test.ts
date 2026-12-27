@@ -93,6 +93,34 @@ async function runSessionStart(root: string, sessionId: string, env?: NodeJS.Pro
 }
 
 describe("omp templates", () => {
+  it("distinguishes invalid bindings from custom phases and missing pointers", async () => {
+    const { root, taskDir, sessionId } = makeOmpProject();
+    try {
+      fs.writeFileSync(path.join(root, ".heap/workflow.md"),
+        "[workflow-state:no_task]\nunbound guidance\n[/workflow-state:no_task]\n" +
+        "[workflow-state:team-review]\nreview guidance\n[/workflow-state:team-review]\n");
+      const before = captureOmpHandlers().get("before_agent_start");
+      if (!before) throw new Error("Missing before_agent_start");
+      const hint = async (id: string) => {
+        const result = await before({}, { cwd: root, sessionManager: { getSessionId: () => id } }) as { message: { content: string } };
+        return result.message.content;
+      };
+      expect(await hint("missing")).toContain("unbound guidance");
+      if (process.platform !== "win32") {
+        fs.symlinkSync("absent", path.join(root, ".heap/.runtime/sessions/omp_link.json"));
+        expect(await hint("link")).toContain("Cannot load task workflow");
+      }
+      for (const status of ["no_task", "unknown", "unavailable", "task_error", "stale_session", "bad phase", "a".repeat(65)]) {
+        fs.writeFileSync(path.join(taskDir, "task.json"), JSON.stringify({ status }));
+        expect(await hint(sessionId), status).toContain("Cannot load task workflow");
+      }
+      fs.writeFileSync(path.join(taskDir, "task.json"), JSON.stringify({ status: "team-review" }));
+      expect(await hint(sessionId)).toContain("review guidance");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("injects each session's task workflow and diagnoses a missing snapshot", async () => {
     const project = makeOmpProject();
     try {
@@ -117,8 +145,13 @@ describe("omp templates", () => {
       expect((await invoke("unknown")).message?.content).not.toContain("feature guidance");
       const noIdentity = await before({}, { cwd: project.root, sessionManager: {} }) as { message?: { content?: string } };
       expect(noIdentity.message?.content).toContain("project guidance");
+      expect(noIdentity.message?.content).toMatch(/Phase hints.*startup.*same session and checkout/i);
       expect(noIdentity.message?.content).not.toContain("feature guidance");
       const featureSession = path.join(project.root, ".heap", ".runtime", "sessions", "omp_feature.json");
+      fs.writeFileSync(featureSession, "{");
+      const broken = (await invoke("feature")).message?.content;
+      expect(broken).toContain("Cannot load task workflow");
+      expect(broken).not.toContain("project guidance");
       fs.writeFileSync(featureSession, JSON.stringify({ current_task: ".heap/tasks/bugfix" }));
       expect((await invoke("feature")).message?.content).toContain("bugfix guidance");
       fs.writeFileSync(featureSession, JSON.stringify({ current_task: ".heap/tasks/feature" }));

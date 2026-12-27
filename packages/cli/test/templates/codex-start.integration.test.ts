@@ -14,9 +14,10 @@ it("keeps Codex triage light and preserves custom workflow guidance", async () =
     const agents = fs.readFileSync(path.join(cwd, "AGENTS.md"), "utf8");
     expect(agents).toContain("Python 3.9+");
     expect(agents).toContain("./.heap/bin/heap context --mode startup");
-    expect(agents).toContain("ordinary questions use startup alone");
     expect(agents).toContain(".heap\\bin\\heap.cmd --help");
     expect(agents).toContain("./.heap/bin/heap task current --source");
+    expect(agents).toMatch(/Before acting.*startup binding.*pause/i);
+    expect(agents).toMatch(/task current --source.*only.*cannot verify/i);
     expect(agents).toContain("./.heap/bin/heap task list");
     if (process.platform !== "win32") {
       execFileSync("./.heap/bin/heap", ["task", "list"], { cwd });
@@ -29,7 +30,6 @@ it("keeps Codex triage light and preserves custom workflow guidance", async () =
     expect(skill).toContain(".heap\\bin\\heap.cmd --help");
     expect(skill).toContain("--step <X.Y> --platform codex");
     expect(skill).toContain("./.heap/bin/heap context --mode startup");
-    expect(skill).toContain("ordinary questions use startup alone");
     expect(Buffer.byteLength(skill)).toBeLessThan(2500);
     const python = process.platform === "win32" ? "python" : "python3";
     const prompt = (): string =>
@@ -39,8 +39,14 @@ it("keeps Codex triage light and preserves custom workflow guidance", async () =
         encoding: "utf8",
       });
     const first = prompt();
-    expect(first).toContain("compaction or task switch run `heap context --mode startup`");
-    expect(first).toContain("For Q&A use startup alone");
+    for (const entry of [agents, skill, first]) {
+      expect(entry).toContain("./.heap/bin/heap context --mode startup");
+      expect(entry).toMatch(/complete.*startup.*same session and checkout/i);
+      expect(entry).toMatch(/compaction.*task.*checkout/i);
+      expect(entry).toMatch(/read-only.*without asking/i);
+      expect(entry).toMatch(/recheck.*binding.*phase.*authority/i);
+    }
+    expect(first).not.toMatch(/simple conversation|skip heap for this session/i);
     expect(first).toContain("task-creation consent");
     expect(first).toContain("heap unattended next");
     expect(first).toContain("<codex-mode>auto:");
@@ -49,7 +55,10 @@ it("keeps Codex triage light and preserves custom workflow guidance", async () =
       path.join(cwd, ".heap/workflow.md"),
       "[workflow-state:no_task]\nCustom triage\n[/workflow-state:no_task]\n",
     );
-    expect(prompt()).toContain("Custom triage");
+    const custom = prompt();
+    expect(custom).toContain("Custom triage");
+    expect(custom).toContain("Phase hints");
+    expect(custom).toContain("context --mode startup");
     fs.writeFileSync(
       path.join(cwd, ".heap/config.yaml"),
       "codex:\n  dispatch_mode: inline\n",

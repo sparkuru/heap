@@ -1006,6 +1006,15 @@ Use `heap integration install|doctor|update|uninstall <host>` for codex, claude 
 ### Contract
 Host cwd and native session ID identify the copy and pointer. A confirmed Private hook returns minimal phase and binding data. A new session must check its own binding. Prompt guidance cannot enforce authorization. Caller-controlled text and other sessions' pointers must stay out of initial instructions.
 
+In a verified Private copy, only an absent pointer for a known session
+means `no_task`. A damaged pointer, missing task or phase outside the public
+allowlist yields `status=unavailable`, `phase=unknown`, `bound=false` in
+the minimal lookup. Check status before interpreting the boolean. Only after
+rechecking identity and integration ownership may the hook emit a fixed
+diagnostic directing the agent to `heap context --mode startup`. Never
+disclose task names, private rules or custom phase names in that diagnostic.
+The trusted full report can resolve a valid custom phase.
+
 ### Validation
 An unregistered project, conflict or HEAP_INTEGRATION_DISABLE=1 must produce no private context. A current installation can still report unknown approval. Verify the host's actual delivery. A shell with a different filesystem view can return unmanaged even after a successful hook.
 

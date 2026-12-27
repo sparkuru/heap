@@ -94,10 +94,21 @@ for (const [host, variable, file] of [
       expect(result.status, result.stderr).toBe(0);
       expect(result.stdout).not.toContain("SECRET");
       expect(result.stdout).toContain("heap context --mode startup");
-      expect(result.stdout).toContain("after compaction or a task change");
+      expect(Buffer.byteLength(result.stdout)).toBeLessThanOrEqual(2048);
+      expect(result.stdout).toMatch(/phase hint.*insufficient/i);
+      expect(result.stdout).toMatch(
+        /complete.*trusted.*same session and copy/i,
+      );
+      expect(result.stdout).toMatch(
+        /after compaction.*task.*phase.*copy.*conflict/i,
+      );
+      expect(result.stdout).toContain("pause dependent work");
       expect(result.stdout).toContain("Private AGENTS.md");
       expect(result.stdout).toContain("missing or truncated rules");
-      expect(result.stdout).toContain("On older versions use `heap context`");
+      expect(result.stdout).toContain(
+        "On older versions use `heap context` for diagnostics",
+      );
+      expect(result.stdout).not.toContain("may mask a stale pointer");
       expect(result.stdout).toContain("applicable trusted instructions");
       if (event === "SubagentStart") {
         expect(result.stdout).toContain("Do not claim its task");
@@ -105,14 +116,14 @@ for (const [host, variable, file] of [
         expect(result.stdout).not.toContain("heap workflow");
       } else {
         expect(result.stdout).toMatch(
-          /heap context --mode startup.*ordinary requests use startup alone.*Only for implementation, resume or state changes.*heap workflow.*heap context.*heap task list/,
+          /heap context --mode startup.*Q&A.*read-only.*without asking.*task.*recheck.*planning.*resume.*writes.*heap workflow.*heap context.*heap task list/,
         );
         expect(result.stdout).toMatch(/candidates.*ask.*end the turn/i);
         expect(result.stdout).toMatch(
           /explicit selection.*heap continue --task.*heap task start/,
         );
         expect(result.stdout).toMatch(/new task.*no prior handoff/i);
-        expect(result.stdout).toContain("ordinary requests");
+        expect(result.stdout).toContain("heap context --mode phase");
         expect(result.stdout).toMatch(
           /\.heap.*private storage.*other sessions/,
         );
@@ -213,6 +224,51 @@ it("rejects foreign directories and disabled hooks without state or code executi
   expect(fs.readdirSync(cwd)).toEqual([]);
 });
 
+it("reports only a fixed startup fallback for unverifiable Private bindings", () => {
+  heap("init-private", "tester");
+  heap("integration", "install", "codex");
+  const { state_root } = JSON.parse(heap("probe"));
+  const pointer = path.join(state_root, "sessions", "codex_native.json");
+  fs.mkdirSync(path.dirname(pointer), { recursive: true, mode: 0o700 });
+  const event = (hook_event_name: string) =>
+    run(
+      ["integration", "hook", "codex"],
+      JSON.stringify({
+        cwd,
+        session_id: "native",
+        hook_event_name,
+        prompt: "SECRET",
+      }),
+    );
+  let diagnostic: string | undefined;
+  for (const content of ["{SECRET", '{"current_task":".heap/tasks/SECRET"}']) {
+    fs.writeFileSync(pointer, content, { mode: 0o600 });
+    for (const name of ["SessionStart", "UserPromptSubmit", "SubagentStart"]) {
+      const result = event(name);
+      expect([result.status, result.stderr]).toEqual([0, ""]);
+      expect(result.stdout).toContain("heap context --mode startup");
+      const output = JSON.parse(result.stdout).hookSpecificOutput;
+      diagnostic ??= output.additionalContext;
+      expect(output).toEqual({
+        hookEventName: name,
+        additionalContext: diagnostic,
+      });
+      expect(diagnostic).toMatch(
+        /unknown.*pause dependent work.*delegated scope/i,
+      );
+      expect(result.stdout).not.toMatch(
+        /SECRET|native|no_task|heap task|heap continue|select|candidate/,
+      );
+      expect(result.stdout).not.toContain(home);
+      expect(Buffer.byteLength(result.stdout)).toBeLessThan(512);
+    }
+    expect(fs.readFileSync(pointer, "utf8")).toBe(content);
+  }
+  expect(event("Unsupported").stdout).toBe("");
+  env.HEAP_INTEGRATION_DISABLE = "1";
+  expect(event("SessionStart").stdout).toBe("");
+}, 15000);
+
 it("isolates the current session and excludes private task text", () => {
   heap("init-private", "tester");
   heap("integration", "install", "codex");
@@ -229,8 +285,10 @@ it("isolates the current session and excludes private task text", () => {
     ).stdout;
   const bound = event("native");
   expect(bound).toContain("bound=true");
-  expect(bound).toMatch(/heap context --mode startup.*startup alone.*heap workflow/);
-  expect(bound).toContain("Recheck heap context before changes");
+  expect(bound).toMatch(
+    /heap context --mode startup.*Q&A.*read-only.*heap workflow/,
+  );
+  expect(bound).toMatch(/recheck.*binding.*phase.*authorization/i);
   expect(bound).not.toMatch(/SECRET|PRIVATE|heap task list/);
   expect(event("other")).toContain("bound=false");
 }, 15000);
@@ -441,10 +499,14 @@ it("uses OpenCode v2 request slots and native shell session pointers", () => {
     "export HEAP_CONTEXT_ID='opencode_ses_A'; heap task current",
   );
   expect(first.text).toMatch(
-    /bound=false.*heap context --mode startup.*ordinary requests use startup alone.*heap workflow.*heap context.*candidate.*handoff/,
+    /bound=false.*heap context --mode startup.*Q&A.*read-only.*heap workflow.*heap context.*candidate.*handoff/,
   );
   expect(first.text).toContain("applicable trusted instructions");
   expect(first.text).toContain("never claim the parent task");
+  expect(first.text).toContain(
+    "Selection alone grants no implementation approval",
+  );
+  expect(Buffer.byteLength(first.text)).toBeLessThanOrEqual(2048);
   shell(first.command.replace("current", 'start "$2" --allow-empty-context'));
   expect(turn("ses_A").text).toContain("bound=true");
   expect(shell(first.command).trim()).toBe(task);

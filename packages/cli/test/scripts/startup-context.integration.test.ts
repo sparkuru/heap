@@ -72,7 +72,13 @@ it("uses only this Shared session and skips task lists and workflow bodies", () 
   put(root, "docs/AGENTS.md", "docs rule");
   put(root, ".heap/context/MEMORY.md", "private memory");
   const unbound = startup();
-  expect(unbound).toContain("bound=false phase=no_task");
+  expect(unbound).toContain("bound=unknown phase=unknown");
+  expect(unbound).toContain("no session identity");
+  expect(unbound).toMatch(
+    /unknown.*task_error.*pause binding-dependent actions/i,
+  );
+  expect(unbound).toMatch(/explicitly authorized.*degraded CLI/i);
+  expect(unbound).not.toContain("phase=no_task");
   expect(unbound).toContain("`./.heap/bin/heap workflow`");
   expect(unbound).not.toContain("`heap workflow`");
   expect(unbound).toContain("`./.heap/bin/heap context --mode phase`");
@@ -84,7 +90,9 @@ it("uses only this Shared session and skips task lists and workflow bodies", () 
   );
   const local = (session: string): string =>
     run(session, "-B", path.join(scripts, "get_context.py"), "-m", "startup");
-  expect(local("child")).not.toContain("feature");
+  const child = local("child");
+  expect(child).toContain("bound=false phase=no_task");
+  expect(child).not.toContain("feature");
   expect(local("main")).toContain(
     "bound=true phase=in_progress source=session task=.heap/tasks/feature",
   );
@@ -96,6 +104,116 @@ it("uses only this Shared session and skips task lists and workflow bodies", () 
   const stale = local("main");
   expect(stale).toContain("phase=task_error");
   expect(stale).toContain("`./.heap/bin/heap task current --source`");
+});
+
+it.each(["Shared", "Private"])(
+  "keeps %s queries read-only and diagnoses damaged session records",
+  (mode) => {
+    put(root, "AGENTS.md", "checkout rule");
+    const project = mode === "Private" ? register() : undefined;
+    put(
+      project?.knowledge_root ?? path.join(root, ".heap"),
+      "workflow.md",
+      "workflow body",
+    );
+    const state = project?.state_root ?? path.join(root, ".heap/.runtime");
+    const read = (): string =>
+      run(
+        "main",
+        "-IS",
+        path.join(scripts, "heap.py"),
+        "--distribution",
+        "context",
+        "--mode",
+        "startup",
+      );
+    const pointer = "sessions/main.json";
+    const text = read();
+    expect(text).toContain("bound=false phase=no_task");
+    expect(text).toMatch(/no_task.*binding only.*progress/i);
+    expect(text).toMatch(/Q&A.*read-only.*without asking.*task.*phase/i);
+    expect(text).toMatch(
+      /before.*planning.*resume.*writes.*recheck.*rules.*binding.*phase.*authorization/i,
+    );
+    expect(text).toMatch(
+      /fresh strict startup.*just obtained for this action/i,
+    );
+    expect(text.match(/context --mode startup/g)).toHaveLength(1);
+    expect(text).toMatch(/task current --source` is supplementary only/i);
+    expect(text).toMatch(/compaction.*task.*phase.*copy.*conflict/i);
+    expect(text).toContain("even for one candidate");
+    expect(text).toContain("never claim a task");
+    expect(fs.existsSync(path.join(state, pointer))).toBe(false);
+    for (const raw of [
+      "{}",
+      '{"current_task":null}',
+      "{",
+      '{"current_task":".heap/tasks/gone"}',
+    ]) {
+      put(state, pointer, raw);
+      const broken = read();
+      expect(broken).toContain("phase=task_error");
+      expect(broken).not.toContain("bound=false");
+      expect(broken).toMatch(
+        /unknown.*task_error.*pause binding-dependent actions/i,
+      );
+      expect(broken).toMatch(/task current --source` is supplementary only/i);
+      expect(fs.readFileSync(path.join(state, pointer), "utf8")).toBe(raw);
+    }
+  },
+);
+
+it("rejects pseudo-states and keeps custom phases confined to full startup", () => {
+  const { knowledge_root, state_root } = register();
+  put(
+    state_root,
+    "sessions/codex_main.json",
+    '{"current_task":".heap/tasks/live"}',
+  );
+  const read = (): string =>
+    run(
+      "codex_main",
+      "-IS",
+      path.join(scripts, "heap.py"),
+      "--distribution",
+      "context",
+      "--mode",
+      "startup",
+    );
+  const minimal = (): unknown =>
+    JSON.parse(
+      heap(
+        "context",
+        "--minimal",
+        "--json",
+        "--host",
+        "codex",
+        "--session",
+        "main",
+      ),
+    );
+  for (const status of [
+    "no_task",
+    "task_error",
+    "unknown",
+    "unavailable",
+    "stale_session",
+    "stale_other",
+    "custom-review",
+    "review",
+  ]) {
+    put(knowledge_root, "tasks/live/task.json", JSON.stringify({ status }));
+    expect(read()).toContain(
+      status === "custom-review" || status === "review"
+        ? `bound=true phase=${status}`
+        : "bound=unknown phase=task_error",
+    );
+    expect(minimal()).toEqual(
+      status === "review"
+        ? { status: "private", phase: status, bound: true }
+        : { status: "unavailable", phase: "unknown", bound: false },
+    );
+  }
 });
 
 it("includes verified legacy rules with provenance and keeps JSON and minimal free of bodies", () => {
@@ -179,6 +297,7 @@ it("bounds competing UTF-8 sources while retaining each exact retrieval command"
     put(base, "PROJECT.md", long);
   const text = startup();
   expect(Buffer.byteLength(text)).toBeLessThanOrEqual(6144);
+  expect(text).toMatch(/missing.*truncated.*conflict.*pause dependent/i);
   expect(text).toContain("Legacy 文🌍");
   expect(text).toContain("Modern");
   expect(text).not.toMatch(/[�\u202e]/);

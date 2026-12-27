@@ -327,7 +327,7 @@ Which breadcrumbs actually fire in normal flow:
 | Status | Reachability | Notes |
 |--------|--------------|-------|
 | `no_task` | ✅ reachable | Pseudo-status; emitted when `resolve_active_task()` returns no pointer. |
-| `task_error` | ✅ reachable | Pseudo-status; emitted when a session task pointer resolves to a directory whose `task.json` cannot be read or has no usable `status`. |
+| `task_error` | ✅ reachable | Pseudo-status for an invalid binding, unreadable task record or unusable status. Report the gap and pause affected work. Repairs require authorization. |
 | `planning` | ✅ reachable | After `cmd_create` (which now auto-sets the session pointer when available) and before `cmd_start`. `planning-inline` is the Codex inline-mode breadcrumb body for the same task status. |
 | `in_progress` | ✅ reachable | After `cmd_start`, until `cmd_archive`. `in_progress-inline` is the Codex inline-mode breadcrumb body for the same task status. |
 | `completed` | ❌ DEAD in normal flow | `cmd_archive` writes `status="completed"` and immediately moves the task dir to `archive/`. The session-pointer cleanup in `clear_task_from_sessions` runs before the move, so the resolver loses the pointer in the same call. The block body in workflow.md is preserved for a future status-transition redesign (e.g. an explicit `in_progress → completed` command) but no current code path produces it. |
@@ -335,8 +335,11 @@ Which breadcrumbs actually fire in normal flow:
 
 **Test invariant** (`test/regression.test.ts`): workflow-state blocks must
 preserve the runtime gates that cannot be recovered from model memory:
-`no_task` triages and asks for task-creation consent; planning distinguishes
-lightweight PRD-only tasks from complex tasks requiring `prd.md`, `design.md`,
+`no_task` allows ordinary Q&A and read-only inspection without a task prompt
+and requires consent before creating a task. A phase hint alone cannot
+replace the [startup checks](project-context.md#questions-and-transitions-to-action).
+Planning distinguishes lightweight PRD-only tasks from complex tasks requiring
+`prd.md`, `design.md`,
 and `implement.md`; in-progress keeps the commit step reachable before
 `/trellis:finish-work`. See:
 

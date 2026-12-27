@@ -9,11 +9,9 @@ any file. Do not scan siblings or infer a task from a document.
 ## Commands
 
 - `heap context --mode startup` is the bounded text entry for a fresh
-  session, compaction or a task change. For ordinary questions use it
-  without fetching the whole workflow. Keep `--json` on the existing
-  session schema. Before implementation or state changes, consult the
-  selected workflow and task artifacts. Do not treat a task list as a
-  session binding.
+  session. Refresh after compaction, a task or checkout switch, or signs of
+  stale state. Keep `--json` on the existing session schema. Use the reviewed
+  local launcher in Shared projects and the trusted installed CLI in Private.
 - Only validated private AGENTS sources may supply inline guidance in
   the startup report. Preserve the native instruction order. Show source
   labels and how to read truncated documents. Do not copy arbitrary
@@ -29,6 +27,23 @@ any file. Do not scan siblings or infer a task from a document.
 - `heap context remember --task YYYY-MM/name --target MEMORY --text TEXT`
   also accepts DECISIONS. Require a completed archive and explicit confirmation.
   Keep archive commits separate from changes to the target document.
+
+## Questions and transitions to action
+
+Require a current startup result before answering. Reuse it only within the
+same session and working copy while its binding, phase and instruction
+sources remain applicable. A configured hook, a phase hint, a pasted report
+or a task list cannot establish this. Read missing or truncated rules from
+their verified sources. Report unavailable context and pause work that
+depends on it. Never assume a failed lookup means there are no restrictions.
+
+For ordinary questions and read-only inspection, consult relevant evidence
+without proposing a task or loading the full workflow by default. Asking
+about a task does not select or resume it. Before moving from analysis to
+action, even within one turn, verify the current binding, applicable rules,
+selected workflow, task artifacts and authorization. A brief acknowledgement
+cannot authorize an unspecified change. Respect existing approval within
+its scope. Preserve the explicit task choice requirement for unbound resume.
 
 ## Data and ownership
 

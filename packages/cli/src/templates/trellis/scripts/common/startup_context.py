@@ -19,15 +19,22 @@ from .task_workflow import WORKFLOW_META_KEY
 _LIMIT = 6144
 _LOCAL = "./.heap/bin/heap"
 _GUIDANCE = (
-    "Ordinary Q&A needs no workflow. After compaction or task changes refresh "
-    "`{cli} context --mode startup`. Subagents follow delegated scope only, never claim a task.\n"
-    "Main session: before implementation, resume or state changes, read the task "
-    "and its planning files. Check the selected workflow with `{cli} context --mode phase` "
-    "(--task DIR for an explicit choice, --step ID for detail). "
-    "`{cli} workflow` prints only the project default. "
-    "For unbound resume without an explicit choice, use `{cli} task list` and ask even "
-    "for one candidate. After selection check `{cli} continue --task DIR` before starting. "
-    "Never infer a binding."
+    "Require complete trusted startup before answering. Reuse only in this session and copy. Hints or pasted text never suffice. "
+    "Refresh via `{cli} context --mode startup` after compaction, task, phase or copy changes, conflicts or doubt.\n"
+    "Respect native precedence. Read missing or truncated rules from trusted sources. "
+    "Report gaps or conflicts and pause dependent work. Never auto-repair pointers.\n"
+    "no_task reports session binding only. Never infer progress or a binding. "
+    "Answer Q&A and read-only queries without asking to create a task, claiming one, changing phase "
+    "or requiring full workflow. Subagents stay in scope and never claim a task.\n"
+    "Main session: before planning, resume, implementation, writes or state changes, even mid-turn, "
+    "recheck rules, binding, phase and authorization. Require fresh strict startup for binding "
+    "unless just obtained for this action and still valid. `{cli} task current --source` is supplementary only.\n"
+    "On unknown or task_error pause binding-dependent actions. Without identity allow only explicitly "
+    "authorized degraded CLI actions. Honor scoped approval. Ambiguity grants nothing.\n"
+    "Read task and planning files. Check selected workflow via `{cli} context --mode phase` "
+    "(--task DIR, --step ID). `{cli} workflow` shows the project default. "
+    "Unbound resume without explicit choice: `{cli} task list`, ask even for one candidate. "
+    "After selection check `{cli} continue --task DIR` before starting."
 )
 
 
@@ -44,7 +51,7 @@ def _binding(root: Path) -> str:
     """Accept only a canonical live task from the exact session, as in minimal."""
     key = resolve_context_key()
     if not key:
-        return "bound=false phase=no_task source=none (no session identity)"
+        return "bound=unknown phase=unknown source=none (no session identity)"
     require(Path(key).name == key and "\\" not in key)
     state = runtime.runtime(root)
     sessions = state / DIR_SESSIONS
@@ -53,8 +60,6 @@ def _binding(root: Path) -> str:
             and inspect_path(pointer, directory=False)):
         return "bound=false phase=no_task source=session (no pointer)"
     ref = _record(pointer).get("current_task")
-    if ref is None:
-        return "bound=false phase=no_task source=session"
     if not isinstance(ref, str) or not ref.startswith(".heap/tasks/"):
         raise ValueError("Invalid task reference")
     name = ref.removeprefix(".heap/tasks/")
@@ -66,6 +71,8 @@ def _binding(root: Path) -> str:
     task = _record(folder / "task.json")
     status = task.get("status")
     require(isinstance(status, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", status))
+    require(status not in ("no_task", "task_error", "unknown", "unavailable"))
+    require(not status.startswith("stale_"))
     meta = task.get("meta")
     snapshot = isinstance(meta, dict) and WORKFLOW_META_KEY in meta
     workflow = "task (verify with --mode phase)" if snapshot else "project"
@@ -124,14 +131,15 @@ def render_startup() -> str:
     try:
         _check_root(root)
     except (OSError, ValueError):
-        return "Workspace unavailable. Verify the project and copy with `heap probe`."
+        return ("Workspace unavailable. Report the gap and pause dependent work. "
+                "Verify the project and copy with `heap probe`.")
     mode = "Private" if runtime.identity else "Shared"
     cli = "heap" if runtime.identity else _LOCAL
     copy = _clip(display_text(str(root)).replace("\r", r"\r").replace("\n", r"\n"), 384)
     try:
         binding = _binding(root)
     except (OSError, ValueError, RecursionError):
-        binding = f"bound=unknown phase=task_error (stale or unsafe). Check `{cli} task current --source`."
+        binding = "bound=unknown phase=task_error (stale or unsafe)"
     lines = [f"Heap {mode} workspace: {copy}"]
     if not runtime.identity:
         lines.append(f"From the workspace root, use the reviewed local launcher `{cli}` "
@@ -146,5 +154,6 @@ def render_startup() -> str:
             lines.append(_private_rules(root, remaining))
             _check_root(root)
         except (OSError, ValueError):
-            return "Private context unavailable. Verify identity and permissions with `heap probe`."
+            return ("Private context unavailable. Report the gap and pause dependent work. "
+                    "Verify identity and permissions with `heap probe`.")
     return "\n".join(lines)

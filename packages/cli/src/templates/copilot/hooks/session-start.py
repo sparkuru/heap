@@ -226,33 +226,46 @@ def _resolve_task_dir(trellis_dir: Path, task_ref: str) -> Path:
     return trellis_dir / "tasks" / path_obj
 
 
+def _read_task_record(task_dir: Path) -> dict | None:
+    """Keep the compact summary and task guidance consistent with startup."""
+    path = task_dir / "task.json"
+    try:
+        if not path.is_file():
+            return None
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+    status = data.get("status") if isinstance(data, dict) else None
+    if not isinstance(status, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", status):
+        return None
+    if status in ("no_task", "task_error", "unknown", "unavailable") or status.startswith("stale_"):
+        return None
+    return data
+
+
 def _get_task_status(trellis_dir: Path, hook_input: dict) -> str:
     active = _resolve_active_task(trellis_dir, hook_input)
     if not active.task_path:
-        return (
-            "Status: NO ACTIVE TASK\n"
-            "Next: Classify the current turn and ask for task-creation consent "
-            "before creating any heap task."
-        )
+        if active.context_key and os.path.lexists(
+            trellis_dir / ".runtime" / "sessions" / f"{active.context_key}.json"
+        ):
+            return "Status: TASK_ERROR. Report the unreadable binding and pause affected work."
+        return "No task resolved. Verify session identity before task work."
 
     task_ref = active.task_path
     task_dir = _resolve_task_dir(trellis_dir, task_ref)
     if active.stale or not task_dir.is_dir():
         return (
             f"Status: STALE POINTER\nTask: {task_ref}\n"
-            "Next: Task directory not found. Run: python3 ./.heap/scripts/task.py finish"
+            "Report the stale pointer. Do not clear it automatically."
         )
 
-    task_json_path = task_dir / "task.json"
-    task_data: dict = {}
-    if task_json_path.is_file():
-        try:
-            task_data = json.loads(task_json_path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, PermissionError):
-            pass  # Optional task metadata; fall back to generic status.
-
+    task_data = _read_task_record(task_dir)
+    if task_data is None:
+        return "Status: TASK_ERROR. Report the invalid record and pause affected work."
+    task_status = task_data["status"]
     task_title = task_data.get("title", task_ref)
-    task_status = task_data.get("status", "unknown")
 
     if task_status == "completed":
         return (
@@ -270,7 +283,7 @@ def _get_task_status(trellis_dir: Path, hook_input: dict) -> str:
     ]
     present_line = ", ".join(present) if present else "none"
 
-    if not has_prd:
+    if task_status == "planning" and not has_prd:
         return (
             f"Status: PLANNING\nTask: {task_title}\nPresent: {present_line}\n"
             "Next: Load heap-brainstorm and write prd.md. Stay in planning."
@@ -383,18 +396,11 @@ def _build_compact_current_state(
     active = _resolve_active_task(trellis_dir, hook_input)
     if active.task_path:
         task_dir = _resolve_task_dir(trellis_dir, active.task_path)
-        status = "unknown"
-        task_json = task_dir / "task.json"
-        if task_json.is_file():
-            try:
-                data = json.loads(task_json.read_text(encoding="utf-8"))
-                if isinstance(data, dict):
-                    status = str(data.get("status") or "unknown")
-            except (json.JSONDecodeError, OSError):
-                pass  # Optional task metadata; fall back to generic status.
+        data = _read_task_record(task_dir)
+        status = data["status"] if data is not None else "task_error"
         lines.append(f"Current task: {_repo_relative(repo_root, task_dir)}; status={status}.")
     else:
-        lines.append("Current task: none.")
+        lines.append("Current task: unresolved or unbound.")
 
     if get_tasks_dir and iter_active_tasks:
         try:
@@ -493,7 +499,7 @@ def main() -> None:
 
     output.write("""<session-context>
 heap compact SessionStart context. Use it to orient the session; load details on demand.
-Before answering, run `heap context --mode startup` once per session, after compaction or a task change, even without a task. For ordinary questions use startup alone. Follow applicable trusted instructions and read missing or truncated rules via listed commands. On older versions use `heap context`. Load the selected workflow on demand for implementation, resume or state changes. Respect native precedence, report unreadable rules or conflicts, and never infer a task from the list.
+Phase hints never replace startup. Before answering run `./.heap/bin/heap context --mode startup` from a reviewed, trusted root unless complete valid startup is available for this same session and checkout. Refresh after compaction, task, phase or checkout changes, or invalidation. Answer read-only questions without asking to create tasks or advancing work. Before planning, resume or writes recheck rules, binding, phase and authority. Report gaps and pause affected work. Follow trusted rules in native order. Read missing or truncated rules via listed commands. Never infer a task or permission. Next steps apply only to authorized work.
 </session-context>
 
 """)

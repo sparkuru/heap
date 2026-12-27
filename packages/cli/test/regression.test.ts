@@ -6061,7 +6061,8 @@ describe("regression: current-task path normalization", () => {
     };
     const context = parsed.hookSpecificOutput.additionalContext;
     expect(context).toContain("Task: issue-106 (task_error)");
-    expect(context).toContain("Repair the active task record before continuing.");
+    expect(context).toContain("Cannot read task record");
+    expect(context).toContain("Repair only with authorization.");
     expect(context).not.toContain("Status: no_task");
   });
 
@@ -6105,7 +6106,8 @@ describe("regression: current-task path normalization", () => {
     };
     const context = parsed.hookSpecificOutput.additionalContext;
     expect(context).toContain("Task: issue-106 (task_error)");
-    expect(context).toContain("Repair the active task record before continuing.");
+    expect(context).toContain("Cannot read task record");
+    expect(context).toContain("Repair only with authorization.");
     expect(context).not.toContain("Status: no_task");
   });
 

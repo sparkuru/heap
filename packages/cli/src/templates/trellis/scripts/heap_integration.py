@@ -106,47 +106,61 @@ def hook(host: str) -> None:
         timeout=5, check=True,
     )
     status = json.loads(result.stdout, object_pairs_hook=unique)
+    require(identity == project_identity.probe(cwd, host=host, session=session))
+    message = _hook_message(host, event, status)
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": message}}))
+
+
+def _hook_message(host: str, event: str, status: dict) -> str:
+    require(isinstance(status, dict) and status.keys() == {"status", "phase", "bound"})
     phase, bound = status["phase"], status["bound"]
+    # Minimal deliberately withholds custom phases as well as unsafe records.
+    if status["status"] == "unavailable" and phase == "unknown" and bound is False:
+        return (
+            "Heap Private: session binding unknown. Run `heap context --mode startup` "
+            "via the verified CLI before answering. Report unresolved gaps and pause dependent work "
+            "until verified. Subagents stay within delegated scope and never claim the parent task."
+        )
     require(status["status"] == "private")
     require((bound is True and phase in PHASES) or (bound is False and phase == "no_task"))
-    require(identity == project_identity.probe(cwd, host=host, session=session))
     message = f"Heap Private: phase={phase}, bound={str(bound).lower()}. "
     message += (
-        "Before answering, run `heap context --mode startup` here once per session, "
-        "again after compaction or a task change, even without a task. "
-        "Follow applicable trusted instructions including Private AGENTS.md. "
-        "Use listed commands for missing or truncated rules. Respect native precedence "
-        "and report unreadable rules or conflicts. On older versions use `heap context` "
-        "and check listed rules manually. "
+        "This phase hint is insufficient. Before answering, run "
+        "`heap context --mode startup` via the verified CLI unless a complete, current trusted result "
+        "covers the same session and copy. Refresh after compaction, task, phase or copy changes, "
+        "source conflicts or doubt. Follow applicable trusted instructions including Private AGENTS.md "
+        "in native precedence. Use verified sources for missing or truncated rules. "
+        "Report gaps or conflicts and pause dependent work. On older versions use `heap context` "
+        "for diagnostics and check listed rules manually. "
     )
     if event != "SubagentStart":
         message += (
-            "For ordinary requests use startup alone. Only for implementation, resume or "
-            "state changes, use `heap context --mode phase` for the selected workflow. "
+            "Answer Q&A and read-only queries without asking to create a task, claiming one or "
+            "changing phase. Even within one turn, recheck rules, session binding, phase and "
+            "authorization before planning, resume, implementation, writes or state changes. "
+            "Read applicable task files and `heap context --mode phase` for the selected workflow. "
             "Use `heap workflow` for the project default and `heap context` for details as needed. "
         )
     if event == "SubagentStart":
         message += ("Parent session only. Stay within delegated scope. Do not claim its task. "
                     "Ignore task lists and main-session routing.")
     elif host == "opencode":
-        message += ("If unbound, stay read-only unless the user explicitly selects a task "
-                    "in this session. For task work, check candidates with `heap task list` and handoffs "
-                    "using `heap continue --task <dir>` with each exact candidate directory name. "
-                    "Never read other sessions' pointers or infer a choice from history. "
-                    "If the user explicitly chose a task in this session, proceed with it "
-                    "even if multiple candidates exist. For task work if unbound without an explicit "
-                    "choice, list candidates briefly "
-                    "in plain text, ask which to use, "
-                    "and end the turn. Do not use the question tool. Never choose for "
-                    "the user, even if interaction fails. When delegating, tell children to "
-                    "run `heap context --mode startup` for scoped rules only and never claim the parent task.")
+        message += (
+            "If startup confirms no binding, stay read-only until explicit selection in this session. "
+            "For unbound resume without a choice, list candidates with `heap task list`, "
+            "ask in plain text even for one candidate and end the turn. Do not use the question tool. "
+            "Never read other sessions' pointers or infer a choice from history or failed interaction. "
+            "After selection check the handoff with `heap continue --task <dir>` using the exact directory. "
+            "Selection alone grants no implementation approval. When delegating, tell children to "
+            "run `heap context --mode startup` for scoped rules only and never claim the parent task."
+        )
     elif not bound and host in ("codex", "claude"):
         message += (
-            "For a resume request without an explicit task choice in this session, "
-            "immediately run `heap task list` next. "
+            "For resume without an explicit task choice this session, run `heap task list` "
+            "only after startup confirms no binding. "
             "If any candidates exist, briefly list them all, ask which to resume, "
             "and end the turn even for one candidate. Never infer a binding. "
-            "If none, ask what to resume. Answer ordinary requests normally. "
+            "If none, ask what to resume. "
             "Only after explicit selection, check for a handoff with "
             "`heap continue --task <dir>` before `heap task start <dir>`. "
             "Verify any existing handoff. A new task needs no prior handoff. "
@@ -159,7 +173,7 @@ def hook(host: str) -> None:
     else:
         message += ("Do not read other directories. Respect project rules "
                     "and permissions. If unbound, ask before selecting a task.")
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": message}}))
+    return message
 
 
 def check_destination(directory: Path, projects: dict, root: Path) -> None:

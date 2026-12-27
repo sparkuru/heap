@@ -93,39 +93,39 @@ def minimal(args: list[str]) -> int:
     options = parser.parse_args(args)
     project = probe()
     result = dict(status=project.status, bound=False, phase="no_task")
-    if project.status == "private" and options.host and options.session:
+    if project.status == "private":
         private.bind(project)
         host = "claude" if options.host == "claude-code" else options.host
         key = resolve_context_key({"session_id": options.session}, host,
                                   allow_environment_context=False)
-        if key:
-            try:
-                phase = session_phase(project, key)
-                if phase in ("planning", "in_progress", "review", "completed"):
-                    result.update(bound=True, phase=phase)
-            except (ValueError, OSError, RecursionError):
-                result["status"] = "unavailable"
+        try:
+            require(host.strip() and key)
+            phase = session_phase(project, key)
+            if phase is not None:
+                result.update(bound=True, phase=phase)
+        except (ValueError, OSError, RecursionError):
+            result.update(status="unavailable", phase="unknown")
     print(json.dumps(result))
     return 0
 
 
 def session_phase(project, key: str) -> str | None:
-    """Inspect only the requested native pointer and its live task."""
+    """Return None only for an absent pointer. Reject unverifiable bindings."""
+    from common.startup_context import _record
+
+    require(Path(key).name == key and "\\" not in key)
     sessions = project.state_root / "sessions"
     pointer = sessions / (key + ".json")
     if not inspect_path(sessions) or not inspect_path(pointer, directory=False):
         return None
-    context = json.loads(pointer.read_bytes())
-    ref = context.get("current_task") if isinstance(context, dict) else None
-    if not isinstance(ref, str) or not ref.startswith(".heap/tasks/"):
-        return None
+    ref = _record(pointer).get("current_task")
+    require(isinstance(ref, str) and ref.startswith(".heap/tasks/"))
     tasks = project.knowledge_root / "tasks"
     name = ref.removeprefix(".heap/tasks/")
-    if not name or Path(name).name != name or name in (".", "..", "archive"):
-        return None
+    require(name and Path(name).name == name and name not in (".", "..", "archive")
+            and name.isprintable() and "\\" not in name)
     folder = tasks / name
-    path = folder / "task.json"
-    if not (inspect_path(tasks) and inspect_path(folder) and inspect_path(path, directory=False)):
-        return None
-    data = json.loads(path.read_bytes())
-    return data.get("status") if isinstance(data, dict) else None
+    require(inspect_path(tasks) and inspect_path(folder))
+    phase = _record(folder / "task.json").get("status")
+    require(phase in ("planning", "in_progress", "review", "completed"))
+    return phase

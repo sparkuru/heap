@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "fs"
 import { join } from "path"
 import { execFileSync } from "child_process"
 import { platform } from "os"
-import { debugLog } from "./trellis-context.js"
+import { debugLog, isTaskStatus } from "./trellis-context.js"
 
 const PYTHON_CMD = platform() === "win32" ? "python" : "python3"
 
@@ -42,19 +42,13 @@ function hasCuratedJsonlEntry(jsonlPath) {
 function getTaskStatus(ctx, platformInput = null) {
   const active = ctx.getActiveTask(platformInput)
   const taskRef = active.taskPath
-  if (!taskRef) {
-    return (
-      "Status: NO ACTIVE TASK\n" +
-      "Next-Action: Classify the current turn before creating any heap task. " +
-      "Simple conversation / small task asks only whether this turn should create a heap task. " +
-      "Complex task asks whether task creation and planning are allowed."
-    )
-  }
+  if (active.error) return `Status: TASK_ERROR. ${active.error}`
+  if (!taskRef) return "No task resolved. Verify session identity before task work."
 
   const taskDir = ctx.resolveTaskDir(taskRef)
 
   if (active.stale || !taskDir || !existsSync(taskDir)) {
-    return `Status: STALE POINTER\nTask: ${taskRef}\nNext-Action: Task directory not found. Run: python3 ./.heap/scripts/task.py finish`
+    return `Status: STALE POINTER\nTask: ${taskRef}\nNext-Action: Report the stale pointer. Do not clear it automatically.`
   }
 
   let taskData = {}
@@ -67,8 +61,9 @@ function getTaskStatus(ctx, platformInput = null) {
     }
   }
 
+  if (!isTaskStatus(taskData?.status)) return "Status: TASK_ERROR. Report the invalid record and pause affected work."
   const taskTitle = taskData.title || taskRef
-  const taskStatus = taskData.status || "unknown"
+  const taskStatus = taskData.status
 
   if (taskStatus === "completed") {
     return `Status: COMPLETED\nTask: ${taskTitle}\nNext-Action: Run /heap:finish-work. If the working tree is dirty, return to Phase 3.4 first.`
@@ -317,14 +312,14 @@ function buildCompactCurrentState(ctx, platformInput, specIndexPaths) {
     if (taskDir) {
       try {
         const data = JSON.parse(readFileSync(join(taskDir, "task.json"), "utf-8"))
-        status = data.status || "unknown"
+        status = isTaskStatus(data?.status) ? data.status : "task_error"
       } catch {
         // Ignore parse errors
       }
     }
     lines.push(`Current task: ${active.taskPath}; status=${status}.`)
   } else {
-    lines.push("Current task: none.")
+    lines.push("Current task: unresolved or unbound.")
   }
 
   const tasksDir = join(directory, ".heap", "tasks")
@@ -377,7 +372,7 @@ export function buildSessionContext(ctx, platformInput = null) {
 
   parts.push(`<session-context>
 heap compact SessionStart context. Use it to orient the session; load details on demand.
-Before answering, run \`heap context --mode startup\` once per session, after compaction or a task change, even without a task. For ordinary questions use startup alone. Follow applicable trusted instructions and read missing or truncated rules via listed commands. On older versions use \`heap context\`. Load the selected workflow on demand for implementation, resume or state changes. Respect native precedence, report unreadable rules or conflicts, and never infer a task from the list.
+Phase hints never replace startup. Before answering run \`./.heap/bin/heap context --mode startup\` from a reviewed, trusted root unless complete valid startup is available for this same session and checkout. Refresh after compaction, task, phase or checkout changes, or invalidation. Answer read-only questions without asking to create tasks or advancing work. Before planning, resume or writes recheck rules, binding, phase and authority. Report gaps and pause affected work. Follow trusted rules in native order. Read missing or truncated rules via listed commands. Never infer a task or permission. Next steps apply only to authorized work.
 </session-context>`)
   parts.push(FIRST_REPLY_NOTICE)
 

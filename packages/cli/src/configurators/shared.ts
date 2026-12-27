@@ -394,10 +394,12 @@ function filterCommands(
   // These entry points also work when hooks are disabled. Keep the cached
   // source templates immutable across platform renders.
   const guidance =
-    "Before answering run `heap context --mode startup` once, even without a task (trusted `./.heap/bin/heap context --mode startup`). " +
-    "Refresh after compaction or task changes. For ordinary questions use startup alone. " +
-    "Follow trusted rules in native order. Legacy fallback: `heap context`. For missing or truncated rules try `heap context list` and `heap context show agents --source <logical-path>`. " +
-    "Report gaps or conflicts. Never infer a task.";
+    "Phase hints never replace startup. " +
+    "Before answering run `./.heap/bin/heap context --mode startup` from a reviewed, trusted root unless complete valid startup is available for this same session and checkout. " +
+    "Refresh after compaction, task, phase or checkout changes, or invalidation. " +
+    "Answer read-only questions without asking to create tasks or advancing work. " +
+    "Before planning, resume or writes recheck rules, binding, phase and authority. " +
+    "Report gaps and pause affected work. Respect native precedence. For missing or truncated rules use `heap context list` and `heap context show agents --source <logical-path>`. Never infer a task.";
   return commands.map((command) =>
     command.name === "start" || command.name === "continue"
       ? { ...command, content: command.content.replace("\n", `\n\n${guidance}\n`) }

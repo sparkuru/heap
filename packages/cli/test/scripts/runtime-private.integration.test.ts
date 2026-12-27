@@ -126,6 +126,71 @@ it("keeps business Git unchanged and scopes private history and native sessions"
   expect(snapshot()).toEqual(before);
 }, 20000);
 
+it("distinguishes unavailable private bindings from absent pointers without disclosing records", async () => {
+  await init({ private: true, user: "tester" });
+  const { knowledge_root: knowledge, state_root: state } = JSON.parse(
+    heap("probe"),
+  );
+  const task = heap("task", "create", "secret", "--description", "private");
+  heap("task", "start", task, "--allow-empty-context");
+  const pointer = path.join(state, "sessions", "codex_native.json");
+  const original = fs.readFileSync(pointer, "utf8");
+  const ref = JSON.parse(original).current_task;
+  const record = path.join(knowledge, "tasks", path.basename(ref), "task.json");
+  const unavailable = () => {
+    const result = run(
+      "context",
+      "--minimal",
+      "--json",
+      "--host",
+      "codex",
+      "--session",
+      "native",
+    );
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toEqual({
+      status: "unavailable",
+      phase: "unknown",
+      bound: false,
+    });
+  };
+  for (const content of [
+    "{secret",
+    "[]",
+    "{}",
+    '{"current_task":null}',
+    '{"current_task":".heap/tasks/../secret"}',
+    '{"current_task":".heap/tasks/missing"}',
+    `{"current_task":null,"current_task":${JSON.stringify(ref)}}`,
+  ]) {
+    fs.writeFileSync(pointer, content);
+    unavailable();
+    expect(fs.readFileSync(pointer, "utf8")).toBe(content);
+  }
+  fs.writeFileSync(pointer, original);
+  for (const content of [
+    "{secret",
+    "{}",
+    '{"status":"secret"}',
+    '{"status":"no_task"}',
+    '{"status":"secret","status":"planning"}',
+  ]) {
+    fs.writeFileSync(record, content);
+    unavailable();
+    expect(fs.readFileSync(record, "utf8")).toBe(content);
+  }
+  fs.unlinkSync(record);
+  unavailable();
+  expect(fs.readFileSync(pointer, "utf8")).toBe(original);
+  fs.unlinkSync(pointer);
+  expect(minimal("native")).toEqual({
+    status: "private",
+    phase: "no_task",
+    bound: false,
+  });
+}, 15000);
+
 it("keeps unknown directories read-only and rejects links and pending history failures", async () => {
   fs.writeFileSync(path.join(cwd, "sitecustomize.py"), "raise SystemExit(77)");
   expect(minimal("new").status).toBe("unmanaged");

@@ -6,7 +6,7 @@
 
 1. **Plan before code** — figure out what to do before you start
 2. **Check the current specs** — read relevant guidelines in `.heap/spec/` directly if hooks or skills have not supplied them
-3. **Persist everything** — research, decisions, and lessons all go to files; conversations get compacted, files don't
+3. **Persist authorized task work** — research, decisions, and lessons all go to files; conversations get compacted, files don't
 4. **Incremental development** — one task at a time
 5. **Capture learnings** — after each task, review and write new knowledge back to spec
 
@@ -38,7 +38,7 @@ Only on explicit request, use `./.heap/bin/heap todo add "text"` for a self-cont
 
 ### Developer Identity
 
-On first use, initialize your identity:
+When authorized to set up the project, initialize your identity:
 
 ```bash
 python3 ./.heap/scripts/init_developer.py <your-name>
@@ -178,8 +178,10 @@ Phase 3: Finish  → verify, update spec, commit, and wrap up
 
 ### Request Triage
 
-- Simple conversation or small task: ask only whether this turn should create a Heap task. If the user says no, skip Heap for this session.
-- Complex task: ask whether you may create a Heap task and enter planning. If the user says no, do not do broad inline implementation; explain, clarify scope, or suggest a smaller split.
+- Answer questions, discuss options and inspect progress or tasks without asking to create a task, writing files or advancing phases. Use startup and read supporting evidence on demand. No full workflow is needed. `no_task` describes only the session binding.
+- Before formal planning, resume, execution or state changes, even mid-turn, recheck trusted rules, session identity and binding, selected workflow, phase, artifacts and authority. Stay within delegation and approved batch scope. Reuse valid approvals. Ambiguous assent adds no permission.
+- For unbound resume without an explicit target, ask which task even with one candidate. Never infer from history. Report missing identity, stale pointers or conflicting rules and pause affected work without automatic repair.
+- For a new small change, ask only whether to create a Heap task. If declined, skip task creation for that change. For complex work, request creation and planning consent. If declined, explain or narrow scope without broad inline implementation.
 - User approval to create a task is not approval to start implementation. Planning still happens first.
 
 ### Unattended batches
@@ -218,17 +220,16 @@ Create new children with `task.py create "<title>" --slug <name> --parent <paren
 <!-- Per-turn breadcrumb: shown when there is no active task (before Phase 1) -->
 
 [workflow-state:no_task]
-Approved batch only: verify scope and follow **Unattended execution** (`./.heap/bin/heap unattended next`).
-No active task. First classify the current turn and ask for task-creation consent before creating any Heap task.
-Simple conversation / small task: ask only whether this turn should create a Heap task. If the user says no, skip Heap for this session.
-Complex task: ask the user if you can create a Heap task and enter the planning phase. If the user says no, explain, clarify scope, or suggest a smaller split.
+Read-only: answer without asking to create tasks.
+Resume: ask if unclear, even with one candidate. Approved batch: verify scope, run `./.heap/bin/heap unattended next`.
+Small change: ask only about creation. Complex: get task-creation consent and plan.
 [/workflow-state:no_task]
 
 <!-- Per-turn breadcrumb: shown when the active task record cannot be read. -->
 
 [workflow-state:task_error]
 The active task record could not be read. Do not create or activate another task.
-Inspect the task directory named above and repair its task.json. It must be a valid JSON object with a non-empty status.
+Report the error and pause affected work. Only with explicit authorization repair its task.json. It must be a valid JSON object with a non-empty status.
 Preserve existing task fields and artifacts. If the correct status cannot be determined safely, ask the user before reconstructing the record.
 [/workflow-state:task_error]
 
@@ -331,7 +332,7 @@ Check actual commits and wrap-up permission before running `/heap:finish-work`; 
 
 ### Rules
 
-1. Identify which Phase you're in, then continue from the next step there
+1. For authorized task work, identify which Phase you're in, then continue from the next step there
 2. Run steps in order inside each Phase; `[required]` steps can't be skipped
 3. Phases can roll back (e.g., Execute reveals a prd defect → return to Plan to fix, then re-enter Execute)
 4. Steps tagged `[once]` are skipped if the output already exists; don't re-run
@@ -823,7 +824,7 @@ This section is for developers who want to modify the Heap workflow itself. All 
 ### Changing what a step means
 
 Edit the corresponding step's walkthrough body in the Phase 1 / 2 / 3 sections above. Critical invariants:
-- No active task must triage first and ask for task-creation consent before creating a Heap task.
+- Read-only requests need no task. Obtain consent before creating a Heap task.
 - Planning must distinguish lightweight PRD-only tasks from complex tasks that require `prd.md`, `design.md`, and `implement.md` before start.
 - Every required execution path must keep the Phase 3.4 commit reminder reachable before `/heap:finish-work`.
 

@@ -312,10 +312,17 @@ describe("trellis template constants", () => {
     }
   });
 
-  it("workflow.md ships a task_error breadcrumb that repairs the existing task", () => {
+  it("keeps read-only turns separate from small changes and resume", () => {
+    const triage = workflowStateBreadcrumb("no_task");
+    expect(triage).toMatch(/read-only.*without asking/i);
+    expect(triage).toMatch(/small change.*ask/i);
+    expect(triage).toMatch(/resume.*even with one/i);
+  });
+
+  it("workflow.md requires permission before task repair", () => {
     const taskError = workflowStateBreadcrumb("task_error");
     expect(taskError).toContain("Do not create or activate another task");
-    expect(taskError).toContain("repair its task.json");
+    expect(taskError).toContain("Only with explicit authorization");
     expect(taskError).toContain("valid JSON object with a non-empty status");
   });
 

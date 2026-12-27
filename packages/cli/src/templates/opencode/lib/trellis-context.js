@@ -319,6 +319,12 @@ function materializeArtifact(basePath, filePath, headerLabel, reason, limits, bu
   return budgetedBlock(budget, headerLabel, filePath, content, reason, size)
 }
 
+export function isTaskStatus(status) {
+  return typeof status === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(status) &&
+    !["no_task", "unknown", "unavailable", "task_error", "stale"].includes(status) &&
+    !status.startsWith("stale_")
+}
+
 /**
  * heap Context Manager
  */
@@ -367,7 +373,10 @@ export class TrellisContext {
   readContext(contextKey) {
     try {
       const contextPath = join(this.directory, ".heap", ".runtime", "sessions", `${contextKey}.json`)
-      if (!existsSync(contextPath)) return null
+      // Only a missing directory entry means there is no binding.
+      const entry = lstatSync(contextPath, { throwIfNoEntry: false })
+      if (!entry) return undefined
+      if (!entry.isFile()) return null
       return JSON.parse(readFileSync(contextPath, "utf-8"))
     } catch {
       return null
@@ -379,7 +388,10 @@ export class TrellisContext {
     const contextKey = this.getContextKey(platformInput)
     if (contextKey) {
       const context = this.readContext(contextKey)
-      const taskRef = this.normalizeTaskRef(context?.current_task || "")
+      const taskRef = typeof context?.current_task === "string" ? this.normalizeTaskRef(context.current_task) : ""
+      if (!taskRef && context !== undefined) {
+        return { taskPath: null, source: "session", stale: false, error: "Unreadable session binding" }
+      }
       if (taskRef) {
         const taskDir = this.resolveTaskDir(taskRef)
         return {
@@ -488,6 +500,7 @@ export class TrellisContext {
   /** Read the exact session's task workflow, or the project default for an unbound task. */
   readWorkflow(platformInput = null) {
     const active = this.getActiveTask(platformInput)
+    if (active.error) throw new Error(active.error)
     let file = join(this.directory, ".heap", "workflow.md")
     let bound = false
     if (active.taskPath) {

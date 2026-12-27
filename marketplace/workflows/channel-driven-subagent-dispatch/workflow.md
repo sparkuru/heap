@@ -9,7 +9,7 @@
 3. **Implementation and checking run in channel workers** — use `heap channel spawn` for implement/check workers by default instead of host-native sub-agents.
 4. **Pass context explicitly** — worker context order is `jsonl entries -> prd.md -> design.md -> implement.md`.
 5. **Keep results auditable** — use `heap channel messages --raw` for worker events; pretty output is an operator dashboard and may truncate progress.
-6. **Persist decisions** — requirements, research, plans, and review conclusions belong in task files.
+6. **Persist authorized task decisions** — requirements, research, plans, and review conclusions belong in task files.
 
 ---
 
@@ -17,7 +17,7 @@
 
 ### Developer Identity
 
-Initialize your identity on first use:
+When authorized to set up the project, initialize your identity:
 
 ```bash
 python3 ./.heap/scripts/init_developer.py <your-name>
@@ -47,7 +47,7 @@ python3 ./.heap/scripts/task.py archive <name>
 python3 ./.heap/scripts/task.py validate <name>
 ```
 
-With a session identity, creation keeps any different unfinished active task; starting another requires `--switch`. Without identity, start updates the task status in degraded mode without writing a session pointer.
+With a session identity, creation keeps any different unfinished active task; starting another requires `--switch`. Without identity, binding is unknown. Pause before `start` because it can change status without binding.
 
 ### Channel System
 
@@ -79,8 +79,10 @@ Phase 3: Finish  -> verify, update spec, commit, and wrap up
 
 ### Request Triage
 
-- Simple conversation or small task: ask only whether this turn should create a Heap task. If the user says no, skip Heap for this session.
-- Complex task: ask whether you may create a Heap task and enter planning. If the user says no, do not do broad inline implementation.
+- Answer questions, discuss options and inspect progress or tasks without asking to create a task, writing files or advancing phases. Use startup and read supporting evidence on demand. No full workflow is needed. `no_task` describes only the session binding.
+- Before formal planning, resume, execution or state changes, even mid-turn, recheck trusted rules, session identity and binding, selected workflow, phase, artifacts and authority. Stay within delegation and approved batch scope. Reuse valid approvals. Ambiguous assent adds no permission.
+- For unbound resume without an explicit target, ask which task even with one candidate. Never infer from history. Report missing identity, stale pointers or conflicting rules and pause affected work without automatic repair.
+- For a new small change, ask only whether to create a Heap task. If declined, skip task creation for that change. For complex work, request creation and planning consent. If declined, explain or narrow scope without broad inline implementation.
 - User approval to create a task is not approval to start implementation. Implementation waits until artifacts are reviewed and `task.py start` has run.
 
 ### Planning Artifacts
@@ -97,10 +99,14 @@ Lightweight tasks may be PRD-only. Complex tasks must have `prd.md`, `design.md`
 Use a parent task when one request contains several independently verifiable deliverables. Child tasks own deliverables that can be planned, implemented, checked, and archived independently. Parent/child structure is not a dependency system; dependencies must be written in the child `prd.md` / `implement.md`.
 
 [workflow-state:no_task]
-No active task. First classify the current turn and ask for task-creation consent before creating any Heap task.
-Simple conversation / small task: ask only whether this turn should create a Heap task. If the user says no, skip Heap for this session.
-Complex task: ask the user if you can create a Heap task and enter the planning phase. If the user says no, explain, clarify scope, or suggest a smaller split.
+Read-only: answer without asking to create tasks or changing state.
+Resume: ask which task if unclear, even with one candidate. Verify any approved batch scope.
+Small change: ask only about creation. Complex work requires consent to create and plan.
 [/workflow-state:no_task]
+
+[workflow-state:task_error]
+Report the unreadable task record and pause affected work. Do not clear the pointer or create or activate another task. Repair the record only with explicit authorization. Preserve existing fields and artifacts. Never guess the status.
+[/workflow-state:task_error]
 
 ### Phase 1: Plan
 
@@ -112,14 +118,14 @@ Complex task: ask the user if you can create a Heap task and enter the planning 
 - 1.5 Completion criteria
 
 [workflow-state:planning]
-Load `heap-brainstorm`; stay in planning.
+Answer questions without changes. For authorized planning, load `heap-brainstorm` and stay in planning.
 Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
 Channel-worker mode: curate `implement.jsonl` and `check.jsonl` as spec/research manifests before start.
 [/workflow-state:planning]
 
 [workflow-state:planning-inline]
-Load `heap-brainstorm`; stay in planning.
+Answer questions without changes. For authorized planning, load `heap-brainstorm` and stay in planning.
 Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
 Inline mode: skip jsonl curation; Phase 2 reads artifacts/specs via `heap-before-dev`.
@@ -134,12 +140,14 @@ Inline mode: skip jsonl curation; Phase 2 reads artifacts/specs via `heap-before
 Channel-driven sub-agent dispatch is the default execution model for this workflow. The main session uses `heap channel create`, `heap channel spawn`, `heap channel send`, and `heap channel wait` to coordinate workers. Fall back to native host sub-agents only when the user explicitly asks for native dispatch or a host-only capability is required.
 
 [workflow-state:in_progress]
+Answer questions without changes. Only the main session advances phases with authorization. Workers stay within their briefs.
 Flow: channel-driven `implement` worker -> channel-driven `check` worker -> `heap-update-spec` -> commit (Phase 3.4) -> `/heap:finish-work`.
 Main-session default: use `heap channel spawn` with `.heap/agents/implement.md` and `.heap/agents/check.md`; do not use native Claude Task / Codex sub_agent unless explicitly requested or host-only tools require it.
 Worker context order: jsonl entries -> `prd.md` -> `design.md if present` -> `implement.md if present`. Use stable worker handles such as `implement`, `check`, `check-cx`, `check-cc`; read results with `heap channel messages --raw` when precision matters.
 [/workflow-state:in_progress]
 
 [workflow-state:in_progress-inline]
+Answer questions without changes. Only the main session advances phases with authorization. Workers stay within their briefs.
 Flow: `heap-before-dev` -> edit -> channel-driven `check` worker -> validation -> `heap-update-spec` -> commit (Phase 3.4) -> `/heap:finish-work`.
 Inline implementation is allowed only when the user asked for it or the change is too small to justify a worker. After editing, prefer `heap channel spawn --agent check` for independent review.
 Read context before editing: `prd.md` -> `design.md if present` -> `implement.md if present`, plus relevant spec/research loaded by skills.
@@ -149,20 +157,20 @@ Read context before editing: `prd.md` -> `design.md if present` -> `implement.md
 
 - 3.2 Debug retrospective `[on demand]`
 - 3.3 Spec update `[required · once]`
-- 3.4 Commit changes `[required · once]`
+- 3.4 Commit changes `[when authorized · once]`
 - 3.5 Wrap-up reminder
 
 > Note: step 3.1 was folded into 2.2 (last-iteration full-scope check) and 3.4 (commit preamble). Numbering kept stable to avoid breaking external references.
 
 [workflow-state:completed]
-Code committed. Run `/heap:finish-work`; if dirty, return to Phase 3.4 first.
+Verify actual commits and wrap-up permission before running `/heap:finish-work`.
 [/workflow-state:completed]
 
 ---
 
 ## Rules
 
-1. Identify the current Phase, then continue from the next step in that Phase.
+1. For authorized task work, identify the current Phase, then continue from the next step in that Phase.
 2. Run steps in order inside each Phase; `[required]` steps cannot be skipped.
 3. Phase 2 uses channel workers by default. Do not implement large changes directly in the main session unless the user asked for inline work or the task is small enough.
 4. Worker briefs must state the active task, goal, editable scope, validation commands, and forbidden actions.
@@ -231,7 +239,7 @@ Do not put code files in jsonl. Workers read code during execution.
 
 #### 1.4 Activate task `[required · once]`
 
-After artifact review, start the task:
+After artifact review and implementation approval, start the task:
 
 ```bash
 python3 ./.heap/scripts/task.py start <task-dir>
@@ -328,17 +336,19 @@ heap channel send cr-<topic> --as main --to check-cx --text-file /tmp/check-brie
 heap channel wait cr-<topic> --as main --kind done --from check-cc,check-cx --all --timeout 30m
 ```
 
-Check workers should directly fix clear issues. The main session reads raw events and makes the final judgment.
+Check workers may fix issues only within explicit edit authority in their brief. Report all other findings without edits. The main session reads raw events and makes the final judgment.
 
 [/Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
 
 [codex-inline, DeepSeek Harness]
 
-Load `heap-check` or use a channel-driven check worker. If issues are found, fix and re-check until green.
+Load `heap-check` or use a channel-driven check worker. Report findings. Fix and re-check only within authorized scope.
 
 [/codex-inline, DeepSeek Harness]
 
 #### 2.3 Rollback `[on demand]`
+
+Verify authorization before changing artifacts, reverting owned edits or resuming execution. Preserve other contributors’ work.
 
 - If check finds a PRD defect -> return to Phase 1, fix artifacts, then execute again.
 - If an implement worker goes off-track -> narrow the brief, redispatch, or revert that work.
@@ -358,11 +368,11 @@ If the same class of issue recurred, load `heap-break-loop` and record root caus
 
 Load `heap-update-spec` and decide whether new patterns, pitfalls, or technical decisions should be written back to `.heap/spec/`.
 
-#### 3.4 Commit changes `[required · once]`
+#### 3.4 Commit changes `[when authorized · once]`
 
 **Spec-sync preamble**: before drafting commits, ask: did this task fix a bug or surface non-obvious knowledge that should land in `.heap/spec/` so future-you (or future-AI) doesn't repeat the mistake? If yes, return to Phase 3.3 first — spec writes belong in the same task's commit batch, not as a forgotten follow-up.
 
-The main session commits work changes. Before committing, separate AI-edited files from unknown dirty files.
+The main session commits only with explicit permission for the proposed changes. Before committing, separate AI-edited files from unknown dirty files.
 
 ```bash
 git status --porcelain
@@ -399,4 +409,4 @@ Add:
 [/workflow-state:my-status]
 ```
 
-A lifecycle hook or script must write `task.json.status` to that value, otherwise the block is never read.
+Custom tags apply only when an authorized lifecycle transition produces that status. Never edit `task.json.status` to trigger a prompt.
