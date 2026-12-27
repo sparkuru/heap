@@ -1,7 +1,6 @@
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 import { closeSync, existsSync, fstatSync, lstatSync, openSync, readFileSync, realpathSync, statSync, readSync } from "node:fs";
 import { join, dirname, basename, isAbsolute, relative, resolve } from "node:path";
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { isUtf8 } from "node:buffer";
 
@@ -252,33 +251,11 @@ function resolveActiveTaskStatus(
 }
 
 // ---------------------------------------------------------------------------
-// Session context — spawns get_context.py default mode (same as Claude hook)
-// ---------------------------------------------------------------------------
-
-const SESSION_CONTEXT_TIMEOUT_MS = 5000;
-
-function buildSessionContext(projectRoot: string, contextKey: string | null): string {
-   const script = join(projectRoot, ".heap", "scripts", "get_context.py");
-   if (!existsSync(script)) return "";
-
-   try {
-      const result = spawnSync("python3", [script], {
-         cwd: projectRoot,
-         encoding: "utf-8",
-         env: contextKey
-            ? { ...process.env, HEAP_CONTEXT_ID: contextKey }
-            : process.env,
-         timeout: SESSION_CONTEXT_TIMEOUT_MS,
-         windowsHide: true,
-      });
-      if (result.status !== 0 || !result.stdout?.trim()) {
-         return "";
-      }
-      return `<session-context>\n${result.stdout.trim()}\n</session-context>`;
-   } catch {
-      return "";
-   }
-}
+// The human context report may contain project text. Keep it out of persisted messages.
+const DELEGATED_CONTEXT_HINT =
+   "Before work, run `heap context` and read applicable trusted instructions for the delegated scope only. Respect native precedence. Report gaps or conflicts. Never claim or infer a task from the list.";
+const PROJECT_CONTEXT_HINT =
+   "Before work, including after compaction or a task change, run `heap context` once even without a task. Read applicable trusted instructions via the listed commands. Respect native precedence, report unreadable rules or conflicts, and never infer a task from the list.";
 
 // ---------------------------------------------------------------------------
 // Task context — prd.md, info.md, and jsonl-referenced spec/research files
@@ -776,7 +753,7 @@ function shouldSkipWorkflowState(
 // ---------------------------------------------------------------------------
 
 const SESSION_OVERVIEW_TEXT =
-   "heap workflow system active. Use skills and agents as directed by the workflow state.";
+   "heap workflow system active. Use skills and agents as directed by the workflow state. " + PROJECT_CONTEXT_HINT;
 
 function readTaskWorkflow(projectRoot: string, taskDir: string | null): string {
    let file = join(projectRoot, ".heap", "workflow.md");
@@ -813,6 +790,8 @@ function readTaskWorkflow(projectRoot: string, taskDir: string | null): string {
 }
 
 class TurnContextCache {
+   constructor(private readonly overview: string) {}
+
    private key: string | null = null;
    private timestamp = 0;
    private workflowMsg = "";
@@ -878,7 +857,7 @@ class TurnContextCache {
       // When skip keyword is present, skip workflow state injection this turn
       this.workflowMsg = this.skipThisTurn
          ? ""
-         : `<workflow-state>\n${workflowBody}\n</workflow-state>\n\n<session-overview>\n${SESSION_OVERVIEW_TEXT}\n</session-overview>`;
+         : `<workflow-state>\n${workflowBody}\n</workflow-state>\n\n<session-overview>\n${this.overview}\n</session-overview>`;
 
       this.key = cacheKey;
       this.timestamp = now;
@@ -945,9 +924,9 @@ interface TaskContextCache {
 
 export default function(pi: ExtensionAPI): void {
    let projectRoot: string | null = null;
-   const turnCache = new TurnContextCache();
    const agentType = detectAgentType();
    const isSubAgent = agentType !== null;
+   const turnCache = new TurnContextCache(isSubAgent ? DELEGATED_CONTEXT_HINT : SESSION_OVERVIEW_TEXT);
    let taskContextCache: TaskContextCache | null = null;
 
    // Tracks compaction boundaries — context handler skips scanning when no
@@ -977,46 +956,29 @@ export default function(pi: ExtensionAPI): void {
 
       if (!projectRoot) return;
 
-      if (isSubAgent) {
-         // Sub-agent: inject precise task context once
-         const { taskDir } = resolveActiveTaskStatus(projectRoot, contextKey);
-         if (taskDir) {
-            const taskContext = getTaskContext(taskDir, projectRoot);
-            if (taskContext) {
-               await pi.sendMessage({
-                  customType: "heap-task-context",
-                  content: taskContext,
-                  display: false,
-               });
-            }
-         }
-      } else {
-         // Main session: inject session context (global map) + task context
-         const sessionContext = buildSessionContext(projectRoot, contextKey);
-         if (sessionContext) {
+      await pi.sendMessage({
+         customType: "heap-session-context",
+         content: isSubAgent
+            ? DELEGATED_CONTEXT_HINT
+            : `<session-context>\n${PROJECT_CONTEXT_HINT}\n</session-context>`,
+         display: false,
+      });
+
+      const { taskDir } = contextKey || isSubAgent
+         ? resolveActiveTaskStatus(projectRoot, contextKey)
+         : { taskDir: null };
+      if (taskDir) {
+         const taskContext = getTaskContext(taskDir, projectRoot);
+         if (taskContext) {
             await pi.sendMessage({
-               customType: "heap-session-context",
-               content: sessionContext,
+               customType: "heap-task-context",
+               content: taskContext,
                display: false,
             });
          }
-
-         const { taskDir } = contextKey
-            ? resolveActiveTaskStatus(projectRoot, contextKey)
-            : { taskDir: null };
-         if (taskDir) {
-            const taskContext = getTaskContext(taskDir, projectRoot);
-            if (taskContext) {
-               await pi.sendMessage({
-                  customType: "heap-task-context",
-                  content: taskContext,
-                  display: false,
-               });
-            }
-         }
-
-         ctx.ui.notify("heap workflow system available", "info");
       }
+
+      if (!isSubAgent) ctx.ui.notify("heap workflow system available", "info");
    });
 
    pi.on("session_before_compact", async () => {

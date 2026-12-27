@@ -15,6 +15,11 @@ describe("dsh collectDshTemplates", () => {
     const start = files.get(".dsh/skills/heap-start/SKILL.md");
     expect(start).toContain("--platform dsh");
     expect(start).toContain("name: heap-start");
+    for (const name of ["start", "continue"]) {
+      const skill = files.get(`.dsh/skills/heap-${name}/SKILL.md`);
+      expect(skill).toContain("heap context show agents --source");
+      expect(skill).toContain("./.heap/bin/heap context");
+    }
   });
 
   it("renders CMD_REF as bare heap-<name> skill references in entry skills", () => {

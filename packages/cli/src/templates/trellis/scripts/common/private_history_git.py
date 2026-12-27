@@ -9,11 +9,15 @@ import stat
 import subprocess
 from tempfile import TemporaryDirectory
 
+from .context_files import CONTEXT_PATHS as CONTEXT_PATHS
 from .identity_files import inspect_path, require
 
 DIRECTORIES = ("spec", "tasks", "workspace", "todo")
 LEGACY_ROOTS = ("workflow.md", *DIRECTORIES)
-ROOTS = (*LEGACY_ROOTS, "mainline.md", "config.yaml", "workflows")
+BASE_ROOTS = (*LEGACY_ROOTS, "mainline.md", "config.yaml", "workflows")
+# Only exact file paths are selectable. Never recurse through context/ or
+# extend legacy migration and implicit initial commits with project documents.
+ROOTS = (*BASE_ROOTS, *CONTEXT_PATHS)
 KNOWLEDGE_DIRS = (*DIRECTORIES, "workflows")
 CONFIG = b"[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tfilemode = false\n"
 
@@ -21,8 +25,10 @@ CONFIG = b"[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tfilemode = f
 def managed(name: str) -> bool:
     if not isinstance(name, str):
         return False
+    if name in CONTEXT_PATHS:
+        return True
     parts = name.split("/")
-    return (parts[0] in ROOTS and (parts[0] in KNOWLEDGE_DIRS or len(parts) == 1)
+    return (parts[0] in BASE_ROOTS and (parts[0] in KNOWLEDGE_DIRS or len(parts) == 1)
             and not re.search(r'[\\:\x00-\x1f]', name)
             and all(part and not part.startswith(".") and not part.endswith((" ", "."))
                     and not Path(part).is_reserved() for part in parts))
@@ -55,7 +61,8 @@ def files(root: Path, paths: list[str]) -> dict[str, bytes]:
         parent = root
         for part in name.split("/")[:-1]:
             parent /= part
-            inspect_path(parent)
+            if inspect_path(parent) and name in CONTEXT_PATHS:
+                require(not any(os.path.lexists(parent / marker) for marker in (".git", ".heap")))
         visit(path)
     return result
 

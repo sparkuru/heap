@@ -1716,6 +1716,7 @@ def cmd_archive(args: argparse.Namespace) -> int:
         # Run hooks with the archived path
         archived_json = archive_dest / FILE_TASK_JSON
         run_task_hooks("after_archive", archived_json, repo_root)
+        print("Optional: record a conclusion with heap context remember --help", file=sys.stderr)
         return 0
 
     return 1

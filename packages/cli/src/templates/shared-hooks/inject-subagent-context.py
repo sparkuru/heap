@@ -652,12 +652,20 @@ def get_finish_context(repo_root: str, task_dir: str) -> str:
 
 
 
+DELEGATED_RULES = (
+    "Before work, run `heap context` and read applicable trusted instructions for the delegated scope only. "
+    "Respect native precedence. Report gaps or conflicts. Never claim or infer a task from the list."
+)
+
+
 def build_implement_prompt(original_prompt: str, context: str) -> str:
     """Build complete prompt for Implement"""
     return f"""<!-- heap-hook-injected -->
 # Implement Agent Task
 
 You are the Implement Agent in the Multi-Agent Pipeline.
+
+{DELEGATED_RULES}
 
 ## Your Context
 
@@ -694,6 +702,8 @@ def build_check_prompt(original_prompt: str, context: str) -> str:
 
 You are the Check Agent in the Multi-Agent Pipeline (code and cross-layer checker).
 
+{DELEGATED_RULES}
+
 ## Your Context
 
 All check specs and dev specs you need:
@@ -728,6 +738,8 @@ def build_finish_prompt(original_prompt: str, context: str) -> str:
 # Finish Agent Task
 
 You are performing the final check before creating a PR.
+
+{DELEGATED_RULES}
 
 ## Your Context
 
@@ -822,6 +834,8 @@ def build_research_prompt(original_prompt: str, context: str) -> str:
     return f"""# Research Agent Task
 
 You are the Research Agent in the Multi-Agent Pipeline (search researcher).
+
+{DELEGATED_RULES}
 
 ## Core Principle
 
@@ -920,6 +934,8 @@ def build_codex_subagent_context(
 You are the dispatched `{subagent_type}` role for this task. Perform that role
 directly; do not follow main-session dispatch or wait instructions, and do not
 spawn another heap subagent.
+
+{DELEGATED_RULES}
 
 Active task: {task_dir}
 

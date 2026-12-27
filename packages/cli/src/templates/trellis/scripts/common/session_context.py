@@ -24,6 +24,7 @@ from pathlib import Path
 
 from .active_task import resolve_context_key
 from .config import get_git_packages
+from .context_summary import render_context_summary
 from .git import run_git, worktree_problem
 from .packages_context import get_packages_section
 from .tasks import iter_active_tasks, load_task, get_all_statuses, children_progress
@@ -561,6 +562,8 @@ def get_context_text(repo_root: Path | None = None) -> str:
     lines.append("========================================")
     lines.append("SESSION CONTEXT")
     lines.append("========================================")
+    lines.append("")
+    lines.append(render_context_summary(repo_root))
     lines.append("")
 
     developer = get_developer(repo_root)

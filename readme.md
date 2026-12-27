@@ -24,6 +24,58 @@ To keep your work outside the checkout, start with `heap init --private`. Run `h
 
 For an existing Trellis project, read the [migration guide](MIGRATION.md) first.
 
+## Project context
+
+Run `heap context` to see the purpose of this project and the scope of the
+current checkout, even when there is no active task. For example, two copies
+of one project can share a purpose while only one is used to edit docs.
+
+```sh
+heap context list
+heap context add project --text "MyTerm is a terminal application."
+heap context add workspace --text "Maintain English docs only. Preserve sparse checkout."
+heap context show workspace
+heap context doctor
+```
+
+Use `add` for a missing document and `heap context edit project` to revise
+an existing Heap document. When sources differ, review each one using its
+logical path, for example `heap context show agents --source AGENTS.md`.
+Repository files are read-only through this interface. Native host rules
+still apply. A file listed by Heap does not prove that a host read it.
+
+Shared project documents live in `.heap/context/`. Private project documents
+live in the external knowledge directory under `context/`. An existing
+private `knowledge/AGENTS.md` stays in place. Use `heap history status` and
+`heap history diff` to review private changes, then commit specific paths,
+for example `heap history commit context/PROJECT.md -m "Record project purpose"`.
+Back up the knowledge directory before the first such commit. Older versions
+may reject history containing the new paths.
+
+Workspace guidance stays in the current copy's runtime state and is excluded
+from project history. Keep personal notes out of Shared project files.
+Review all context documents before converting Private knowledge to Shared.
+Conversion requires `--yes` and an explicit `--export-context PATH` for
+each listed document. Resolve duplicate private AGENTS files first.
+
+The catalog recognizes PROJECT, WORKSPACE, AGENTS, DESIGN, ARCHITECTURE,
+REQUIREMENTS, SPEC, PLAN, TASKS, SECURITY, TESTING, CONTRIBUTING, DECISIONS,
+MEMORY, GLOSSARY and ROADMAP. Use uppercase filenames with a `.md` extension.
+For SPEC, PLAN and TASKS, `show` defaults to a live index. Pass
+`--source` with a listed file path to read an existing document instead.
+
+After archiving a task, choose a conclusion to keep and review it before
+appending it to MEMORY or DECISIONS. For example, replace the task name
+below with one from your archive.
+
+```sh
+heap context remember --task 12-27-docs --target DECISIONS --text "Use screenshots from the target release."
+```
+
+Use a trusted `VISUAL` or `EDITOR` for interactive editing. Avoid putting
+sensitive information in command arguments or shell history. Before a
+Shared uninstall, back up and move user context outside `.heap/`.
+
 ## features
 
 ```markdown

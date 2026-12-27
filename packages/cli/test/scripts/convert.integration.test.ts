@@ -386,3 +386,48 @@ it("keeps journal ownership through update without claiming identical user files
   success("convert", "--to", "private");
   expect(fs.existsSync(file(name))).toBe(false);
 });
+
+it("requires exact context approval and keeps legacy guidance off the business root", async () => {
+  await init({ private: true, yes: true });
+  const project = success("probe");
+  const knowledge = project.knowledge_root;
+  const legacy = path.join(knowledge, "AGENTS.md");
+  const modern = path.join(knowledge, "context/AGENTS.md");
+  fs.mkdirSync(path.dirname(modern));
+  fs.writeFileSync(legacy, "private rules");
+  fs.writeFileSync(modern, "different rules");
+  fs.writeFileSync(path.join(knowledge, "context/PROJECT.md"), "purpose");
+  fs.writeFileSync(file("AGENTS.md"), "upstream");
+  const args = ["--to", "shared", "--yes"];
+  expect(refused(...args)).toContain("conflict");
+  fs.unlinkSync(modern);
+  expect(refused(...args)).toContain("--export-context AGENTS.md");
+  args.push("--export-context", "AGENTS.md");
+  expect(refused(...args)).toContain("--export-context context/PROJECT.md");
+  expect(success("probe")).toEqual(project);
+  expect(fs.existsSync(file(".heap"))).toBe(false);
+  args.push("--export-context", "context/PROJECT.md");
+  success("convert", ...args);
+  expect(read("AGENTS.md")).toBe("upstream");
+  expect(read(".heap/context/AGENTS.md")).toBe("private rules");
+  expect(read(".heap/context/PROJECT.md")).toBe("purpose");
+  success("convert", "--rollback");
+  expect(success("probe")).toEqual(project);
+  expect(fs.readFileSync(legacy, "utf8")).toBe("private rules");
+});
+
+it("imports shared project context without granting future export consent", async () => {
+  await init({ yes: true, codex: true });
+  fs.mkdirSync(file(".heap/context"));
+  fs.writeFileSync(file(".heap/context/DESIGN.md"), "design");
+  success("convert", "--to", "private");
+  const knowledge = success("probe").knowledge_root;
+  expect(
+    execFileSync("git", ["-C", knowledge, "show", "HEAD:context/DESIGN.md"], {
+      encoding: "utf8",
+    }),
+  ).toBe("design");
+  expect(refused("--to", "shared", "--yes")).toContain("context/DESIGN.md");
+  success("convert", "--rollback", "--yes");
+  expect(read(".heap/context/DESIGN.md")).toBe("design");
+});

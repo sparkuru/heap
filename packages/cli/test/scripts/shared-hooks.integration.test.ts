@@ -144,18 +144,30 @@ describeFn("Claude Code hook output", () => {
     );
   });
 
-  it("session-start.py emits JSON context", () => {
-    const { stdout, status } = runHook(
-      tmp,
-      "session-start.py",
-      "CLAUDE_PROJECT_DIR",
-    );
-    expect(status).toBe(0);
-    const parsed = JSON.parse(stdout) as {
-      hookSpecificOutput?: { additionalContext?: string };
-    };
-    expect(parsed.hookSpecificOutput?.additionalContext).toContain(
-      "<session-context>",
-    );
+  it.each([
+    ["session-start.py", "startup"],
+    ["session-start.py", "compact"],
+    ["../copilot/hooks/session-start.py", "resume"],
+    ["../codex/hooks/session-start.py", "compact"],
+  ])("offers discovery without embedding project text in %s (%s)", (script, source) => {
+    fs.mkdirSync(path.join(tmp, ".heap/context"));
+    fs.writeFileSync(path.join(tmp, ".heap/context/PROJECT.md"), "PROJECT_SECRET");
+    fs.writeFileSync(path.join(tmp, "AGENTS.md"), "RULE_SECRET");
+    const result = spawnSync("python3", [path.join(SHARED_HOOKS, script)], {
+      cwd: tmp,
+      encoding: "utf8",
+      input: JSON.stringify({
+        hook_event_name: "SessionStart",
+        cwd: tmp,
+        source,
+        session_id: "unbound",
+      }),
+    });
+    expect(result.status, result.stderr).toBe(0);
+    const output = JSON.parse(result.stdout).hookSpecificOutput;
+    expect(output.hookEventName).toBe("SessionStart");
+    expect(output.additionalContext).toContain("<session-context>");
+    expect(output.additionalContext).toContain("heap context");
+    expect(output.additionalContext).not.toMatch(/PROJECT_SECRET|RULE_SECRET/);
   });
 });

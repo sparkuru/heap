@@ -18,7 +18,7 @@ const groups = new Map([
   ["private-convert", "Convert a legacy private project"],
   ["integration", "Manage user-level host integrations"],
   ["shell", "Manage shell integration"],
-  ["context", "Read project and session context"],
+  ["context", "Read session context and manage project notes"],
   ["developer", "Initialize a developer identity"],
   ["session", "Record a session"],
   ["journal", "Record a session"],
@@ -175,6 +175,12 @@ export function probePrivateInit(cwd: string): {
     }
   }
   throw new Error("Cannot initialize External Private here. Check heap probe.");
+}
+
+export function addInitialContext(cwd: string, kind: string, text: string): void {
+  // Keep flag-like input (including --minimal) out of runtime dispatch.
+  const args = text.startsWith("-") ? [`--text=${text}`] : ["--text", text];
+  setupRuntime(cwd, ["context", "add", kind, ...args]);
 }
 
 export function installUserIntegration(cwd: string, host: string): string {

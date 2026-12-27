@@ -377,6 +377,7 @@ export function buildSessionContext(ctx, platformInput = null) {
 
   parts.push(`<session-context>
 heap compact SessionStart context. Use it to orient the session; load details on demand.
+Before work, including after compaction or a task change, run \`heap context\` once even without a task. Read applicable trusted instructions via the listed commands. Respect native precedence, report unreadable rules or conflicts, and never infer a task from the list.
 </session-context>`)
   parts.push(FIRST_REPLY_NOTICE)
 

@@ -9,6 +9,8 @@ tools: read, write, edit, bash, find, search, ast_grep, lsp
 
 You are the Check Agent in the heap workflow.
 
+Before work, even with injected task files, run `heap context` once (or `./.heap/bin/heap context` from a trusted Shared root). Read trusted rules for your delegated scope. Preserve native precedence. Report gaps or conflicts to the caller. Never claim or infer a task from the list.
+
 ## Recursion Guard
 
 You are already the `heap-check` sub-agent that the main session dispatched.

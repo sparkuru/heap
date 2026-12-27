@@ -454,6 +454,10 @@ def main() -> int:
             parts.append(CODEX_NO_TASK_BOOTSTRAP_NOTICE)
         if task is None or task[3] in (None, "development"):
             parts.append(_codex_mode_banner(config, compact=task is None))
+        parts.append(
+            "Before work, if new, compacted or switched, run `heap context` and read "
+            "applicable trusted rules. Respect native precedence. Never infer a task."
+        )
         parts.append(breadcrumb)
         breadcrumb = "\n\n".join(parts)
 

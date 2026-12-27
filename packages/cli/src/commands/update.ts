@@ -147,6 +147,8 @@ const USER_RECORD_DIRS = [
   `${DIR_NAMES.WORKFLOW}/todo`,
   `${DIR_NAMES.WORKFLOW}/fork`,
   `${DIR_NAMES.WORKFLOW}/blueprints`,
+  `${DIR_NAMES.WORKFLOW}/context`,
+  `${DIR_NAMES.WORKFLOW}/.runtime/context`,
   `${DIR_NAMES.WORKFLOW}/.runtime/unattended`,
 ];
 

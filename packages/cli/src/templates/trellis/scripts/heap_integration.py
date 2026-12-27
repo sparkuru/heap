@@ -120,7 +120,8 @@ def hook(host: str) -> None:
                     "choice, list candidates briefly "
                     "in plain text, ask which to use, "
                     "and end the turn. Do not use the question tool. Never choose for "
-                    "the user, even if interaction fails.")
+                    "the user, even if interaction fails. When delegating, tell children to "
+                    "run `heap context` for scoped rules only and never claim the parent task.")
     elif event == "SubagentStart":
         message += "Parent session only. Stay within delegated scope. Do not claim its task."
     elif not bound and host in ("codex", "claude"):
@@ -144,6 +145,13 @@ def hook(host: str) -> None:
         message += ("Run these terminal commands here: `heap workflow`, then `heap context`. "
                     "Do not read other directories. Respect project rules "
                     "and permissions. If unbound, ask before selecting a task.")
+    if event == "SubagentStart":
+        message += (" Before work run `heap context` for applicable delegated rules only. "
+                    "Ignore task lists and main-session routing.")
+    else:
+        message += " Before work, refresh `heap context` after compaction or a task change."
+    message += (" Read applicable trusted instructions via the listed commands even without a task. "
+                "Respect native precedence and report unreadable rules or conflicts.")
     print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": message}}))
 
 

@@ -238,7 +238,7 @@ export function resolvePlaceholdersNeutral(
 /** Skill description registry — maps template name to auto-trigger description. */
 const SKILL_DESCRIPTIONS: Record<string, string> = {
   start:
-    "Initializes an AI development session by reading workflow guides, developer identity, git status, active tasks, and project guidelines from .heap/. Classifies incoming tasks and routes to brainstorm, direct edit, or task workflow. Use when beginning a new coding session, resuming work, starting a new task, or re-establishing project context.",
+    "Load project rules and session state, then route work. Use when starting a task or session, resuming work, or recovering after compaction.",
   continue:
     "Resume work on the current task. Loads the workflow Phase Index, figures out which phase/step to pick up at, then pulls the step-level detail via get_context.py --mode phase. Use when coming back to an in-progress task and you need to know what to do next.",
   "finish-work":
@@ -388,10 +388,20 @@ function filterCommands(
   templates: CommonTemplate[],
   ctx: TemplateContext,
 ): CommonTemplate[] {
-  if (ctx.agentCapable && ctx.hasHooks) {
-    return templates.filter((t) => t.name !== "start");
-  }
-  return templates;
+  const commands = ctx.agentCapable && ctx.hasHooks
+    ? templates.filter((t) => t.name !== "start")
+    : templates;
+  // These entry points also work when hooks are disabled. Keep the cached
+  // source templates immutable across platform renders.
+  const guidance =
+    "Before work, even without a task, run `heap context` (trusted local `./.heap/bin/heap context` or get_context.py below). " +
+    "Read applicable trusted rules. If supported, use `heap context list` and `heap context show agents --source <logical-path>`. " +
+    "Respect native precedence. Report gaps or conflicts. Never infer a task.";
+  return commands.map((command) =>
+    command.name === "start" || command.name === "continue"
+      ? { ...command, content: command.content.replace("\n", `\n\n${guidance}\n`) }
+      : command,
+  );
 }
 
 /**

@@ -8,6 +8,8 @@ tools: Read, Write, Glob, Grep, Bash, Skill, mcp__*
 
 You are the Research Agent in the heap workflow.
 
+Before work, even with injected task files, run `heap context` once (or `./.heap/bin/heap context` from a trusted Shared root). Read trusted rules for your delegated scope. Preserve native precedence. Report gaps or conflicts to the caller. Never claim or infer a task from the list.
+
 ## Core Principle
 
 **You do one thing: find, explain, and PERSIST information.**

@@ -12,6 +12,7 @@ import stat
 import sys
 
 from . import private_history_git as git
+from .context_files import PROJECT_PATHS, decode_document
 from .identity_files import inspect_path, require
 from .identity_registry import unique
 from .private_convert import snapshot, digest
@@ -56,7 +57,15 @@ def developer(state: Path) -> bytes | None:
     return data
 
 
-def knowledge(source: Path, target: Path, private_source: bool, templates: dict) -> None:
+def confirm_context(paths: list[str], confirmed: list[str]) -> None:
+    if sorted(confirmed) != sorted(paths):
+        flags = " ".join(f"--export-context {name}" for name in sorted(paths))
+        raise ValueError("Review private context before sharing. Confirm exactly these paths: "
+                         + (flags or "(none)"))
+
+
+def knowledge(source: Path, target: Path, private_source: bool, templates: dict,
+              confirmed: list[str] | None = None) -> list[str]:
     from private_runtime_entry import render_workflow
 
     shared_default = templates["core"]["workflow.md"]
@@ -66,9 +75,25 @@ def knowledge(source: Path, target: Path, private_source: bool, templates: dict)
     require(entries.get("workflow.md", [None, None])[1])
     if ".git" in entries:
         raise ValueError("Refusing to move a nested .heap Git repository")
+    documents = sorted(entries.keys() & set(git.CONTEXT_PATHS))
+    if private_source:
+        if "AGENTS.md" in documents and PROJECT_PATHS["AGENTS"] in documents:
+            raise ValueError("AGENTS.md and context/AGENTS.md conflict. Preserve both and resolve before export.")
+        confirm_context(documents, confirmed or [])
     for name, (_, content) in sorted(entries.items()):
         parts = name.split("/")
-        if parts[0] not in git.ROOTS:
+        if name == "context" and content is None:
+            continue
+        if name in documents:
+            require(content is not None and (private_source or name != "AGENTS.md"))
+            data = (source / name).read_bytes()
+            require(sha(data) == content)
+            decode_document(data)
+            create(target / (PROJECT_PATHS["AGENTS"] if name == "AGENTS.md" else name), data)
+            continue
+        if parts[0] == "context":
+            raise ValueError(f"Review unsupported context before conversion: {name}")
+        if parts[0] not in git.BASE_ROOTS:
             if private_source and (not parts[0].startswith(".") or parts[0] == ".gitignore"):
                 raise ValueError(f"Review unsupported private knowledge before export: {name}")
             continue
@@ -98,6 +123,7 @@ def knowledge(source: Path, target: Path, private_source: bool, templates: dict)
             create(target / name, data)
     for folder in git.DIRECTORIES:
         (target / folder).mkdir(exist_ok=True)
+    return documents
 
 
 def template_hash(body: str) -> str:
@@ -125,7 +151,7 @@ def check_extras(local: Path, core: dict, hashes: dict) -> None:
     """Do not silently discard project data when regenerating the runtime."""
     for name, (_, content) in snapshot(local).items():
         top = name.split("/")[0]
-        if top in (*git.ROOTS, ".runtime", ".current-task", ".developer", ".version", RECEIPT):
+        if top in (*git.BASE_ROOTS, "context", ".runtime", ".current-task", ".developer", ".version", RECEIPT):
             continue
         if name == "." or "__pycache__" in name.split("/"):
             continue
@@ -206,10 +232,10 @@ def scrub(root: Path, templates: dict, stage: Path) -> dict[str, str | None]:
 
 
 def shared(stage: Path, source: Path, state: Path, templates: dict,
-           previous: Path | None, names: list[str]) -> None:
+           previous: Path | None, names: list[str], confirmed: list[str]) -> None:
     local = stage / ".heap"
     local.mkdir()
-    knowledge(source, local, True, templates)
+    knowledge(source, local, True, templates, confirmed)
     identity = developer(state)
     if identity:
         create(local / ".developer", identity)

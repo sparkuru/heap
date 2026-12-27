@@ -290,13 +290,43 @@ describe("omp templates", () => {
     expect(params).toEqual({ path: "README.md" });
   });
 
-  it("extension template contains session context injection markers", () => {
-    const extension = getExtensionTemplate();
-    // R1: Session start rich injection via get_context.py
-    expect(extension).toContain("buildSessionContext");
-    expect(extension).toContain("heap-session-context");
-    expect(extension).toContain("get_context.py");
-    expect(extension).toContain("session-context");
+  it.each(["", "heap-implement"])("keeps project text out of startup and compaction (%s)", async (agent) => {
+    const { root } = makeOmpProject();
+    try {
+      const scripts = path.join(root, ".heap/scripts");
+      fs.mkdirSync(scripts);
+      fs.writeFileSync(path.join(scripts, "get_context.py"), 'print("PROJECT_SECRET")');
+      const messages: unknown[] = [];
+      const handlers = new Map<string, OmpEventHandler>();
+      loadOmpExtension({ PI_BLOCKED_AGENT: agent })({
+        on: (event, handler) => handlers.set(event, handler),
+        sendMessage: async (message) => { messages.push(message); },
+      });
+      const ctx = {
+        cwd: root,
+        sessionManager: { getSessionId: () => "unbound" },
+        ui: { notify: () => undefined },
+      };
+      const requireHandler = (event: string): OmpEventHandler => {
+        const handler = handlers.get(event);
+        if (!handler) throw new Error(`OMP extension did not register ${event}`);
+        return handler;
+      };
+      await requireHandler("session_start")({}, ctx);
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toMatchObject({
+        customType: "heap-session-context",
+        content: expect.stringContaining("heap context"),
+      });
+      expect(JSON.stringify(messages)).not.toContain("PROJECT_SECRET");
+      if (agent) expect(JSON.stringify(messages)).toContain("delegated scope");
+      await requireHandler("session_before_compact")({}, ctx);
+      const recovered = await requireHandler("context")({ messages: [] }, ctx);
+      expect(JSON.stringify(recovered)).toContain("heap context");
+      if (agent) expect(JSON.stringify(recovered)).toContain("delegated scope");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("extension template contains sub-agent precision injection markers", () => {

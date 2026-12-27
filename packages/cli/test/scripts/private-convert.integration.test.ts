@@ -54,6 +54,9 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
 
 it("isolates knowledge, retains the original and refuses rollback over edits", () => {
+  fs.mkdirSync(path.join(local, "context"));
+  fs.writeFileSync(path.join(local, "context/PROJECT.md"), "old project");
+  fs.writeFileSync(path.join(local, "AGENTS.md"), "old instructions");
   const before = git(root, "ls-files", "-s");
   const { backup, project_id } = success();
   const knowledge = path.join(home, ".heap/projects", project_id, "knowledge");
@@ -79,6 +82,12 @@ it("isolates knowledge, retains the original and refuses rollback over edits", (
   expect(success("--rollback").status).toBe("legacy-private");
   expect(fs.readFileSync(path.join(local, "tasks/one/prd.md"), "utf8")).toBe(
     "版本",
+  );
+  expect(fs.readFileSync(path.join(local, "AGENTS.md"), "utf8")).toBe(
+    "old instructions",
+  );
+  expect(fs.readFileSync(path.join(local, "context/PROJECT.md"), "utf8")).toBe(
+    "old project",
   );
   expect(fs.existsSync(backup)).toBe(true);
   expect(git(root, "ls-files", "-s")).toBe(before);

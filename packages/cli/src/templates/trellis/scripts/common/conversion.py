@@ -64,7 +64,7 @@ def checked(base: Path, name: str) -> Path:
 
 
 def prepare(root: Path, project: Identity, tx: Path, templates: dict,
-            previous: Path | None, old: dict) -> dict:
+            previous: Path | None, old: dict, confirmed: list[str]) -> dict:
     before, after = tx / "before", tx / "after"
     before.mkdir()
     after.mkdir()
@@ -83,11 +83,13 @@ def prepare(root: Path, project: Identity, tx: Path, templates: dict,
         assert project.knowledge_root
         require(not inspect_path(project.knowledge_root.parent))
         knowledge, state = history.roots(project)
-        files.knowledge(local, knowledge, False, templates)
+        documents = files.knowledge(local, knowledge, False, templates)
         developer = files.developer(local)
         if developer:
             files.create(state / ".developer", developer)
-        history.initialize(project)
+        if documents:
+            print("Older Heap versions may reject context history. Keep the Shared backup.", file=sys.stderr)
+        history.queue(project, [*git.BASE_ROOTS, *documents], "Initialize private knowledge", True)
         target = "private"
     else:
         require(original is None and not project.relocated)
@@ -112,7 +114,7 @@ def prepare(root: Path, project: Identity, tx: Path, templates: dict,
             inputs["AGENTS.md"] = None
             names.append("AGENTS.md")
         protect(root, [".heap", *names], attributes_hash)
-        files.shared(after, project.knowledge_root, project.state_root, templates, restore, names)
+        files.shared(after, project.knowledge_root, project.state_root, templates, restore, names, confirmed)
         require(initial == guard(project))
         target = "shared"
     changes = {name: [files.fingerprint(checked(root, name)),
@@ -122,7 +124,7 @@ def prepare(root: Path, project: Identity, tx: Path, templates: dict,
     assert project.knowledge_root and project.state_root
     return dict(owner=[project.project_id, project.copy_id], changes=changes,
                 knowledge_id=fingerprint(project.knowledge_root),
-                target=target, private_hash=guard(project), attributes_hash=attributes_hash,
+                target=target, exported_context=confirmed, private_hash=guard(project), attributes_hash=attributes_hash,
                 state_hash=files.fingerprint(project.state_root))
 
 
@@ -236,7 +238,7 @@ def transaction(root: Path, projects: dict, templates: dict, options: argparse.N
         tx = base / str(uuid4())
         tx.mkdir()
         plan = prepare(root, project, tx, templates,
-                       previous if current.get("phase") == "applied" else None, old)
+                       previous if current.get("phase") == "applied" else None, old, options.export_context)
         plan["boundary"] = boundary
         plan["previous"] = current if current.get("phase") == "applied" else None
         save(tx / "plan", plan)
@@ -245,6 +247,8 @@ def transaction(root: Path, projects: dict, templates: dict, options: argparse.N
     rollback = options.rollback or current["phase"] == "reverting"
     if rollback:
         require(current["phase"] in ("applying", "applied", "reverting"))
+    if plan["target"] == "shared" and not rollback:
+        files.confirm_context(plan.get("exported_context", []), options.export_context)
     if (plan["target"] == "shared") != rollback and not options.yes:
         raise ValueError("Shared writes private knowledge, config, tasks, journals and developer identity "
                          "into this checkout. Review for secrets before sharing. Confirm with --yes.")
@@ -280,10 +284,16 @@ def main(args: list[str]) -> int:
     parser.add_argument("--to", choices=("private", "shared"))
     parser.add_argument("-y", "--yes", action="store_true",
                         help="confirm writing private knowledge and identity into the checkout")
+    parser.add_argument("--export-context", action="append", default=[], metavar="PATH",
+                        help="approve one private knowledge path for Shared .heap/context/ "
+                             "(repeat for each document, including legacy AGENTS.md)")
     recovery = parser.add_mutually_exclusive_group()
     recovery.add_argument("--resume", action="store_true", help="finish an interrupted conversion or rollback")
     recovery.add_argument("--rollback", action="store_true", help="undo the latest conversion if unchanged")
     options = parser.parse_args(args)
+    if options.export_context and (options.rollback or options.to == "private"
+                                   or not (options.resume or options.to == "shared")):
+        parser.error("--export-context requires conversion to shared")
     if not (options.to or options.resume or options.rollback):
         parser.error("specify --to private|shared, --resume or --rollback")
     if options.to == "shared" and not options.rollback and not options.yes:

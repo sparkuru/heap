@@ -24,7 +24,7 @@ MODULES = ("todo", "handoff", "continue", "fork", "blueprint", "unattended")
 HELP = """Usage: heap <command> [arguments]
 
   task                 Manage project tasks
-  context              Read session context (--json, --mode)
+  context              Read session context (--json, --mode) or manage project documents
   session, journal     Record a session with --title
   developer NAME       Initialize local developer identity
   workflow             Print .heap/workflow.md
@@ -236,7 +236,10 @@ def main(argv: list[str]) -> int:
         if group == "context" and "--minimal" in args:
             from private_runtime_entry import minimal
             return minimal(args)
-        if args in (["--help"], ["-h"]):
+        if args in (["--help"], ["-h"]) or (
+            group == "context" and len(args) == 2 and args[1] in HELP_FLAGS
+            and not args[0].startswith("-")
+        ):
             return dispatch(group, args)
         if project.status == "private":
             if group == "workflow" and not args:
@@ -257,7 +260,11 @@ def main(argv: list[str]) -> int:
                 if not project.knowledge_root.is_dir() or not project.state_root.is_dir():
                     raise ValueError("Run heap init --private to initialize this copy")
                 os.chdir(root)
-                return dispatch(group, args)
+                if group != "context" or args[:1] not in (["add"], ["edit"], ["remember"]):
+                    return dispatch(group, args)
+            # Never hold the registry across an editor or confirmation prompt.
+            # These commands reacquire checked_write before publishing.
+            return dispatch(group, args)
         if project.status not in ("shared", "legacy-private"):
             raise ValueError(f"No .heap project found ({project.status}). Check heap probe.")
         check_distribution_version(root)

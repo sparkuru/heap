@@ -98,6 +98,7 @@ describe("hook root resolution", () => {
   it("runs both Codex hooks from the install root and nested Git directories", () => {
     const root = path.join(tmp, "project");
     const config = setupProject(root, "ROOT");
+    fs.writeFileSync(path.join(root, "AGENTS.md"), "DO_NOT_INJECT");
     const nested = path.join(root, "packages", "nested repo", "src");
     fs.mkdirSync(nested, { recursive: true });
     execFileSync("git", ["init", "-q"], { cwd: path.dirname(nested), stdio: "ignore" });
@@ -106,6 +107,8 @@ describe("hook root resolution", () => {
         const result = runCommand(commandFor(config, event), cwd, eventPayload(event, nested));
         expect(result.status, result.stderr || String(result.error)).toBe(0);
         expect(result.stdout).toContain(event === "UserPromptSubmit" ? "FLOW_ROOT" : "CONTEXT_ROOT");
+        expect(result.stdout).toContain("heap context");
+        expect(result.stdout).not.toContain("DO_NOT_INJECT");
       }
     }
     const other = runCommand(commandFor(config, "SubagentStart"), nested, eventPayload("SubagentStart", nested, "other-session"));

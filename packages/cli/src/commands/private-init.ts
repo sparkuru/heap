@@ -1,5 +1,6 @@
 import path from "node:path";
 import inquirer from "inquirer";
+import { promptInitialContext, saveInitialContext } from "./init-context.js";
 import { installUserIntegration } from "../cli/runtime.js";
 import { getInitToolChoices } from "../configurators/index.js";
 import {
@@ -335,6 +336,7 @@ export async function preparePrivateInit(
     }
   }
   const assets = await resolvePrivateAssets(options, interactive);
+  const drafts = interactive ? await promptInitialContext("Private") : [];
   return {
     user,
     assets,
@@ -342,6 +344,7 @@ export async function preparePrivateInit(
       if (human) showProject(root, output, first, assets);
       else console.log(output);
       finishHosts(cwd, hosts, install, human);
+      saveInitialContext(cwd, "Private", drafts);
       if (human)
         showSuggestions([
           { command: "heap context", description: "Read the project context" },

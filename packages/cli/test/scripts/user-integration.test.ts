@@ -66,6 +66,7 @@ for (const [host, variable, file] of [
     });
     expect(fs.readFileSync(config, "utf8")).toBe(installed);
     expect(fs.statSync(config).mode & 0o777).toBe(0o664);
+    fs.writeFileSync(path.join(cwd, "AGENTS.md"), "SECRET");
     const hooks = JSON.parse(installed).hooks;
     for (const [event, source] of [
       ["SessionStart", "startup"],
@@ -92,6 +93,8 @@ for (const [host, variable, file] of [
       });
       expect(result.status, result.stderr).toBe(0);
       expect(result.stdout).not.toContain("SECRET");
+      expect(result.stdout).toContain("heap context");
+      expect(result.stdout).toContain("applicable trusted instructions");
       if (event === "SubagentStart") {
         expect(result.stdout).toContain("Do not claim its task");
         expect(result.stdout).not.toContain("heap task list");
@@ -434,6 +437,8 @@ it("uses OpenCode v2 request slots and native shell session pointers", () => {
   expect(first.text).toMatch(
     /bound=false.*heap workflow.*heap context.*candidate.*handoff/,
   );
+  expect(first.text).toContain("applicable trusted instructions");
+  expect(first.text).toContain("never claim the parent task");
   shell(first.command.replace("current", 'start "$2" --allow-empty-context'));
   expect(turn("ses_A").text).toContain("bound=true");
   expect(shell(first.command).trim()).toBe(task);

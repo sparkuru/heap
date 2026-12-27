@@ -186,3 +186,83 @@ it("serializes independent commits without running filters or hooks", async () =
   for (const name of names)
     expect(git(knowledge, "show", `HEAD:${name}`)).toBe(name);
 });
+
+it("reviews and restores private instructions independently of project context", () => {
+  git(cwd, "init", "-q");
+  fs.writeFileSync(path.join(cwd, "AGENTS.md"), "upstream");
+  git(cwd, "add", "AGENTS.md");
+  const business = () =>
+    ["AGENTS.md", ".git/index", ".git/info/exclude"].map((name) =>
+      fs.readFileSync(path.join(cwd, name)),
+    );
+  const before = business();
+  init();
+  fs.mkdirSync(path.join(knowledge, "context"));
+  const legacy = path.join(knowledge, "AGENTS.md");
+  const project = path.join(knowledge, "context/PROJECT.md");
+  fs.writeFileSync(legacy, "private instructions");
+  fs.writeFileSync(project, "purpose");
+  fs.writeFileSync(path.join(knowledge, "context/WORKSPACE.md"), "local");
+  fs.writeFileSync(path.join(knowledge, "context/random.md"), "unrelated");
+  expect(run(0, "status").trim()).toBe("?? AGENTS.md\n?? context/PROJECT.md");
+  expect(run(0, "diff")).toContain("+private instructions");
+  run(0, "commit", "-m", "legacy", "AGENTS.md");
+  expect(run(0, "status").trim()).toBe("?? context/PROJECT.md");
+  fs.writeFileSync(legacy, "edited");
+  expect(run(0, "diff")).toContain("+edited");
+  run(0, "commit", "-m", "both", "AGENTS.md", "context/PROJECT.md");
+  fs.writeFileSync(legacy, "dirty");
+  run(1, "restore", "HEAD~1", "AGENTS.md", "--apply");
+  expect(fs.readFileSync(legacy, "utf8")).toBe("dirty");
+  fs.writeFileSync(legacy, "edited");
+  run(0, "restore", "HEAD~1", "AGENTS.md", "--apply");
+  expect(git(knowledge, "show", "HEAD:AGENTS.md")).toBe("private instructions");
+  expect(git(knowledge, "show", "HEAD:context/PROJECT.md")).toBe("purpose");
+  expect(business()).toEqual(before);
+});
+
+it("rejects context aliases, links and special files before queuing history", () => {
+  init();
+  for (const name of [
+    "context",
+    "context/WORKSPACE.md",
+    "context/project.md",
+    "context/OTHER.md",
+    "context//PROJECT.md",
+    "context/../AGENTS.md",
+    "context/old/PROJECT.md",
+    "AGENTS.md/child",
+  ]) {
+    run(1, "commit", "-m", "invalid", name);
+  }
+  const dir = path.join(knowledge, "context");
+  fs.symlinkSync(cwd, dir);
+  run(1, "status");
+  fs.unlinkSync(dir);
+  fs.mkdirSync(dir);
+  const target = path.join(dir, "PROJECT.md");
+  fs.symlinkSync(path.join(cwd, "missing"), target);
+  run(1, "commit", "-m", "linked", "context/PROJECT.md");
+  fs.unlinkSync(target);
+  execFileSync("mkfifo", [target]);
+  run(1, "status");
+  fs.unlinkSync(target);
+  expect(run(0, "status")).toBe("");
+});
+
+it("rechecks pending context bytes on retry", () => {
+  init();
+  const lock = path.join(knowledge, ".git/index.lock");
+  const name = "context/MEMORY.md";
+  const file = path.join(knowledge, name);
+  fs.mkdirSync(path.dirname(file));
+  fs.writeFileSync(file, "approved");
+  fs.writeFileSync(lock, "");
+  run(1, "commit", "-m", "remember", name);
+  fs.unlinkSync(lock);
+  fs.writeFileSync(file, "intervening");
+  expect(run(1, "retry")).toContain("Pending paths changed");
+  fs.writeFileSync(file, "approved");
+  run(0, "retry");
+  expect(git(knowledge, "show", "HEAD:" + name)).toBe("approved");
+});

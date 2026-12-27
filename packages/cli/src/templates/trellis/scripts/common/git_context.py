@@ -47,10 +47,19 @@ _run_git_command = run_git
 def main() -> None:
     """CLI entry point."""
     import argparse
+    import sys
+
+    if len(sys.argv) > 1 and not sys.argv[1].startswith("-"):
+        from .context_cli import run
+
+        # get_context.py also calls main() directly without sys.exit().
+        raise SystemExit(run(sys.argv[1:]))
 
     parser = argparse.ArgumentParser(
         description="Get Session Context for AI Agent",
-        epilog="Use heap context --mode phase --task DIR for a task workflow or "
+        epilog="Documents: heap context list, show, add, edit, doctor, remember. "
+               "Use heap context COMMAND --help for details. "
+               "Use heap context --mode phase --task DIR for a task workflow or "
                "heap context --mode packages for specs. See heap session --help to record work.",
     )
     parser.add_argument(

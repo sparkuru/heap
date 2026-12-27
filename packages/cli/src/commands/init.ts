@@ -6,9 +6,10 @@ import { execFileSync, execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
-import chalk from "chalk";
+import { Chalk } from "chalk";
 import figlet from "figlet";
 import inquirer from "inquirer";
+import { promptInitialContext, saveInitialContext } from "./init-context.js";
 import {
   buildMonorepoConfigAppend,
   createWorkflowStructure,
@@ -91,6 +92,9 @@ import { setupProxy, maskProxyUrl } from "../utils/proxy.js";
 import { toPosix } from "../utils/posix.js";
 import { updateHashes } from "../utils/template-hash.js";
 import { preflightFileAtomic, writeFileAtomic } from "../utils/atomic-write.js";
+
+// Keep NO_COLOR local to init without changing Chalk's shared instance.
+const chalk = new Chalk(process.env.NO_COLOR === undefined ? undefined : { level: 0 });
 
 const MIN_PYTHON_MAJOR = 3;
 const MIN_PYTHON_MINOR = 9;
@@ -1149,6 +1153,12 @@ export async function init(options: InitOptions): Promise<void> {
     console.log(chalk.blue("👤 Developer:"), chalk.gray(developerName));
   }
 
+  const contextDrafts =
+    isFirstInit && !options.private && writeMode === "ask" &&
+    !options.yes && process.stdin.isTTY && process.stdout.isTTY
+      ? await promptInitialContext("Shared")
+      : [];
+
   // Detect project type (silent - no output)
   const detectedType = detectProjectType(cwd);
 
@@ -2137,6 +2147,7 @@ export async function init(options: InitOptions): Promise<void> {
     }
   }
   saveFrontendGuide?.();
+  saveInitialContext(cwd, "Shared", contextDrafts);
 }
 
 /**

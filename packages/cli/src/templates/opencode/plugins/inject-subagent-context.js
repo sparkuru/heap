@@ -251,12 +251,16 @@ authorize an output location; do not write files until the destination is resolv
 /**
  * Build enhanced prompt with context
  */
+const delegatedRules = "Before work, run `heap context` and read applicable trusted instructions for the delegated scope only. Respect native precedence. Report gaps or conflicts. Never claim or infer a task from the list."
+
 function buildPrompt(agentType, originalPrompt, context, isFinish = false) {
   const templates = {
     implement: `<!-- heap-hook-injected -->
 # Implement Agent Task
 
 You are the Implement Agent in the Multi-Agent Pipeline.
+
+${delegatedRules}
 
 ## Your Context
 
@@ -287,6 +291,8 @@ ${originalPrompt}
 # Finish Agent Task
 
 You are performing the final check before creating a PR.
+
+${delegatedRules}
 
 ## Your Context
 
@@ -324,6 +330,8 @@ ${originalPrompt}
 
 You are the Check Agent in the Multi-Agent Pipeline.
 
+${delegatedRules}
+
 ## Your Context
 
 ${context}
@@ -352,6 +360,8 @@ ${originalPrompt}
 # Research Agent Task
 
 You are the Research Agent in the Multi-Agent Pipeline.
+
+${delegatedRules}
 
 ## Core Principle
 

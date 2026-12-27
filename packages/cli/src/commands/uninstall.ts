@@ -95,6 +95,30 @@ function planGuidanceChange(
   return { name, path: file, original, content };
 }
 
+/** Context can be committed or ignored. Neither Git nor a dirty override authorizes removal. */
+function assertNoContextData(frameworkDir: string): void {
+  for (const parent of ["", ".runtime"]) {
+    const base = path.join(frameworkDir, parent);
+    const dir = path.join(base, "context");
+    if (parent) {
+      const runtime = fs.lstatSync(base, { throwIfNoEntry: false });
+      if (!runtime) continue;
+      if (!runtime.isDirectory()) {
+        throw new Error(
+          "Cannot safely inspect .heap/.runtime for workspace context.",
+        );
+      }
+    }
+    const stat = fs.lstatSync(dir, { throwIfNoEntry: false });
+    if (stat && (!stat.isDirectory() || fs.readdirSync(dir).length > 0)) {
+      const scope = path.posix.join(DIR_NAMES.WORKFLOW, parent, "context");
+      throw new Error(
+        `Cannot uninstall while ${scope} contains user data or is unsafe to inspect. Back up and move it outside ${DIR_NAMES.WORKFLOW} before retrying.`,
+      );
+    }
+  }
+}
+
 /** List uncommitted user-authored framework data before removing the directory. */
 export function collectUncommittedTrellisData(cwd: string): string[] {
   const w = DIR_NAMES.WORKFLOW;
@@ -109,7 +133,7 @@ export function collectUncommittedTrellisData(cwd: string): string[] {
     (dir) => fs.lstatSync(path.join(cwd, dir), { throwIfNoEntry: false }),
   );
   const risks: string[] = [];
-  // Only batch checkpoints are durable user data under .runtime.
+  // Workspace context has a separate, unconditional removal guard.
   const runtime = path.join(cwd, w, ".runtime");
   try {
     if (
@@ -253,6 +277,7 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
   ) {
     throw new Error("Project identity changed. Check heap probe.");
   }
+  assertNoContextData(frameworkDir);
   const edits = (["agents", "copilot"] as const)
     .map((kind) => planGuidanceChange(cwd, kind))
     .filter((edit): edit is GuidanceChange => edit !== null);
@@ -327,6 +352,7 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
       `${DIR_NAMES.WORKFLOW} changed while uninstall was being prepared; no files were removed.`,
     );
   }
+  assertNoContextData(frameworkDir);
   // Check every mixed file before publishing the first edit.
   const prepared = edits.map((edit) => {
     if (
@@ -350,6 +376,7 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
       expectedAccessFingerprint: snapshot.fingerprint,
     });
   }
+  assertNoContextData(frameworkDir);
   fs.rmSync(frameworkDir, { recursive: true, force: true });
   console.log(
     chalk.green(

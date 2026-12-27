@@ -28,16 +28,17 @@ import {
   setResolvedPythonCommand,
 } from "../../src/configurators/shared.js";
 
-// Reviewed python3-rendered baseline including testing policy and result fields
-// for check and implement. Research keeps its original relocation baseline.
+// All three reviewed python3-rendered agents add the same Before work paragraph
+// with the trusted Shared launcher. Check and implement retain their testing
+// policy and result fields.
 // Retain only the existing identity and retired-platform wording normalization.
 const reviewedAgentHashes: Record<string, string> = {
   ".github/agents/heap-check.agent.md":
-    "fea596f53d337651fab3689d5f7344cc3021415995a3763ce0a5b20a653b7359",
+    "dbd7368679b172b08491d108e6128281d249cb01a4ad444bdb9366b4a2bf9e74",
   ".github/agents/heap-implement.agent.md":
-    "f68fd948d622adae9bbaf2606c2c5d0449e4ed33ab4d15b4b12ae645371f9276",
+    "af093ba989ca08b5915c4c439e5f1b42423208538b9d24c5ca64d91e4279b10d",
   ".github/agents/heap-research.agent.md":
-    "ee7c2bf9d285689e2d05b74aee123bdf5d6ae851d78b5c9d4c7760e639c2bd65",
+    "578519596da0241f8385bc0cd846c7792ceb737df1f5a6975f9c2e8993078879",
 };
 
 afterEach(() => resetResolvedPythonCommand());

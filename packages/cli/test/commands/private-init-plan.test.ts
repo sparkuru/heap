@@ -54,6 +54,7 @@ beforeEach(() => {
     "fetch",
     vi.fn().mockRejectedValue(new Error("Unexpected network access")),
   );
+  prompt.mockResolvedValue({ kinds: [] });
   status = "unmanaged";
   knowledge = path.join(home, "knowledge");
   failure = "";
@@ -399,3 +400,75 @@ it.each([true, false])(
     expect(prompt).not.toHaveBeenCalled();
   },
 );
+
+const offline = {
+  coreOnly: true,
+  user: "alice",
+  emptySpec: true,
+  workflow: "native",
+};
+
+it("offers optional notes only on the first Shared init and skips blank text", async () => {
+  tty(true, true);
+  prompt
+    .mockResolvedValueOnce({ kinds: ["PROJECT", "WORKSPACE", "DESIGN"] })
+    .mockResolvedValueOnce({ text: "团队目标" })
+    .mockResolvedValueOnce({ text: "  " })
+    .mockResolvedValueOnce({ text: "--minimal" });
+  await init(offline);
+  const menu = prompt.mock.calls[0][0][0];
+  expect(menu.default).toEqual([]);
+  expect(JSON.stringify(menu.choices)).toMatch(
+    /Project purpose.*Workspace purpose/,
+  );
+  expect(JSON.stringify(menu.choices)).not.toContain("AGENTS");
+  expect(calls.filter(([group]) => group === "context")).toEqual([
+    ["context", "add", "PROJECT", "--text", "团队目标"],
+    ["context", "add", "DESIGN", "--text=--minimal"],
+  ]);
+  prompt.mockClear();
+  await init(offline);
+  expect(prompt).not.toHaveBeenCalled();
+});
+
+it.each([true, false])(
+  "cancels all drafts before init (private %s)",
+  async (external) => {
+    tty(true, true);
+    prompt
+      .mockResolvedValueOnce({ kinds: ["PROJECT", "WORKSPACE"] })
+      .mockResolvedValueOnce({ text: "first draft" })
+      .mockRejectedValueOnce(new Error("cancel"));
+    await expect(init({ ...offline, private: external })).rejects.toThrow(
+      "cancel",
+    );
+    const dispatched = spawn.mock.calls
+      .map(([, args]) => args as string[])
+      .filter((args) => args.includes("--distribution"))
+      .map((args) => args.slice(args.indexOf("--distribution") + 1));
+    expect(dispatched).toEqual(external ? [probe] : [["init-check"]]);
+    expect(fs.readdirSync(cwd)).toEqual([]);
+  },
+);
+
+it("reports partial Private success and stops at the first refused addition", async () => {
+  tty(true, true);
+  failure = "WORKSPACE";
+  prompt
+    .mockResolvedValueOnce({ kinds: ["PROJECT", "WORKSPACE", "TESTING"] })
+    .mockResolvedValueOnce({ text: "private goal" })
+    .mockResolvedValueOnce({ text: "docs only" })
+    .mockResolvedValueOnce({ text: "test command" });
+  await expect(init({ ...offline, private: true })).rejects.toThrow(
+    /Private initialization succeeded[\s\S]*runtime failure[\s\S]*Not attempted: TESTING[\s\S]*heap context doctor[\s\S]*heap context add WORKSPACE/,
+  );
+  expect(calls).toEqual([
+    probe,
+    plan,
+    ["context", "add", "PROJECT", "--text", "private goal"],
+    ["context", "add", "WORKSPACE", "--text", "docs only"],
+  ]);
+  expect(transcript()).toContain("Added PROJECT");
+  expect(transcript() + input).not.toContain("private goal");
+  expect(fs.readdirSync(cwd)).toEqual([]);
+});

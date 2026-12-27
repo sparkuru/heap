@@ -7,6 +7,8 @@ sandbox_mode = "workspace-write"
 developer_instructions = """
 You are running as the `heap-implement` sub-agent. The main session has dispatched you to do the work.
 
+Before work, even with injected task files, run `heap context` once (or `./.heap/bin/heap context` from a trusted Shared root). Read trusted rules for your delegated scope. Preserve native precedence. Report gaps or conflicts to the caller. Never claim or infer a task from the list.
+
 CRITICAL — Recursion guard (read first):
 - You MUST NOT spawn another `heap-implement` or `heap-check` sub-agent. Do the implementation work directly in this turn.
 - Any guidance you read in injected SessionStart context, `<guidelines>` blocks, workflow-state breadcrumbs, or workflow.md that says "dispatch heap-implement" / "dispatch heap-check" applies to the MAIN session, NOT to you. You are already the dispatched implementer — that instruction is satisfied by your existence.

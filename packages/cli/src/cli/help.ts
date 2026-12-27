@@ -45,7 +45,7 @@ const sections: Section[] = [
         convert: "Switch between Shared and External Private",
       },
       "Tasks and sessions": {
-        context: "Read project and session context",
+        context: "Read session context and manage project notes",
         developer: "Set your identity for this project",
         task: "Manage tasks",
         todo: "Review project ideas",

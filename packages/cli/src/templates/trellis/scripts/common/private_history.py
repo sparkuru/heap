@@ -7,8 +7,9 @@ import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
+from .context_files import CONTEXT_PATHS
 from .identity_files import inspect_path, require
-from .private_history_git import ROOTS, business_head, execute, files, managed, repository
+from .private_history_git import BASE_ROOTS, business_head, execute, files, managed, repository
 from .project_identity import Identity
 
 
@@ -77,7 +78,7 @@ def publish(root: Path, state: Path, record: dict, pending: Path) -> None:
         require(all(managed(name) and selected(name, paths) for name in changes))
         previous = record["before"]
         require(isinstance(previous, dict))
-    elif "target" in record and head != record["base"]:
+    elif "base" in record and head != record["base"]:
         raise ValueError("Private HEAD changed during retry")
     elif not changes and head:
         pending.unlink()
@@ -142,6 +143,10 @@ def queue(identity: Identity, paths: list[str], message: str, initial: bool) -> 
             raise ValueError("Missing business root")
         record = dict(paths=paths, snapshot=snapshot, initial=initial,
                       message=f"{message.strip()}\n\nBusiness-HEAD: {business_head(identity.business_root)}\n")
+        if not initial and any(name in CONTEXT_PATHS for name in paths):
+            # Pin HEAD even if an index lock interrupts us before commit-tree.
+            repository(root)
+            record["base"] = execute(root, ["rev-parse", "--verify", "HEAD"]).decode().strip()
         atomic(pending, json.dumps(record).encode())
         publish(root, state, record, pending)
     except (OSError, ValueError, RuntimeError, TypeError, KeyError, AttributeError) as exc:
@@ -149,7 +154,7 @@ def queue(identity: Identity, paths: list[str], message: str, initial: bool) -> 
 
 
 def initialize(identity: Identity) -> None:
-    queue(identity, list(ROOTS), "Initialize private knowledge", True)
+    queue(identity, list(BASE_ROOTS), "Initialize private knowledge", True)
 
 
 def commit_managed(identity: Identity, paths: list[str], message: str) -> None:
