@@ -689,3 +689,25 @@ External Private 仅解绑当前副本，Shared 保留本地卸载流程，Unman
 ### Status
 
 [OK] **Completed**
+
+
+## Session 25: Heap CLI private setup and terminal guidance
+<!-- trellis-session: v=2 fp=74e5132d78a103a3 -->
+
+**Date**: 2026-12-27
+**Task**: Heap CLI private setup and terminal guidance
+**Branch**: `heap/cli-ux-polish`
+
+### Summary
+
+Improved private initialization, context-sensitive suggestions, hook checks and managed setup confirmation. Verified isolated PTYs, full CLI regression and local build 7bc12723a1c8.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7bc12723` | feat(cli): guide private setup and explain terminal suggestions |
+
+### Status
+
+[OK] **Completed**
