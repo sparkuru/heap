@@ -1,0 +1,3 @@
+{"file":".trellis/spec/cli/backend/commands-migrate.md","reason":"迁移的原版基线、冲突和恢复契约"}
+{"file":".trellis/spec/cli/backend/filesystem-safety.md","reason":"跨目录写入、路径归属、原子替换与元数据保护"}
+{"file":".trellis/spec/cli/unit-test/conventions.md","reason":"隔离真实 Git、宿主环境与失败用例"}
