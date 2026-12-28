@@ -843,3 +843,26 @@ Delivered scoped guidance, 16 context types, private history, host discovery, op
 ### Status
 
 [OK] **Completed**
+
+
+## Session 32: Heap Pack 与前端工作流示例
+<!-- trellis-session: v=2 fp=3a0044e083581c37 -->
+
+**Date**: 2026-12-28
+**Task**: Heap Pack 与前端工作流示例
+**Branch**: `feature/heap-frontend-pack`
+
+### Summary
+
+移除旧目录的默认发现，内置三种工作流，支持授权安装隔离依赖和本地包。完成 Shared、Private、真实 Codex、浏览器交互及本机打包验收。详见 12-27-heap-frontend-pack/acceptance.md。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `f8cdb706` | feat(marketplace): bundle workflows and require explicit registry sources |
+| `267d4ad7` | feat(pack): add consent-based installs and frontend design workflow |
+
+### Status
+
+[OK] **Completed**

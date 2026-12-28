@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 31
-- **Last Active**: 2026-12-27
+- **Total Sessions**: 32
+- **Last Active**: 2026-12-28
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~845 | Active |
+| `journal-1.md` | ~868 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 32 | 2026-12-28 | Heap Pack 与前端工作流示例 | `f8cdb706`, `267d4ad7` | `feature/heap-frontend-pack` |
 | 31 | 2026-12-27 | 普通问答与行动前核验 | `8321f1ec` | `heap/qa-context` |
 | 30 | 2026-12-27 | 明确安装目录并提示重复文件名 | `ce658e5c` | `heap/dir-input` |
 | 29 | 2026-12-27 | 自定义安装目录和全局卸载 | `a44cd861` | `heap/user-executable` |
