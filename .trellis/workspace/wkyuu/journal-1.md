@@ -910,3 +910,25 @@ Delivered scoped guidance, 16 context types, private history, host discovery, op
 ### Status
 
 [OK] **Completed**
+
+
+## Session 35: 完善 Shared 迁移后的 Git、宿主与项目文档衔接
+<!-- trellis-session: v=2 fp=3ef1af00e73a1632 -->
+
+**Date**: 2026-12-28
+**Task**: 完善 Shared 迁移后的 Git、宿主与项目文档衔接
+**Branch**: `fix/migrate-continuity`
+
+### Summary
+
+将 Git 可见性、宿主改名和现行路径修复纳入可恢复迁移。验证旧事务、冲突保护、Private 隔离和真实会话发现。授权项目重迁后保持原索引且无任务绑定，历史问题仅报告。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `96d7f711` | fix(migrate): preserve Git visibility, host entry points and current links across rollback |
+
+### Status
+
+[OK] **Completed**
