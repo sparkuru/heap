@@ -8,10 +8,10 @@ The migration command accepts Trellis 0.6.17 and the pre-rename Heap fork with a
   recognized old markers and platform files, even if the CLI still prints
   0.6.17. Review any files reported as modified, missing or unverified.
 - **Original Trellis with a .trellis directory**. Use the explicit migration
-  below only if you intend to convert the shared project. Finish verification
-  and decide about rollback before running `heap update` to refresh platform
-  names. Updates change files covered by the migration backup and can block
-  automatic rollback.
+  below to convert a shared project. It includes recognized agent skills, profiles and hooks
+  and project references. Check the result before running any later
+  `heap update`. Updates can change files covered by the migration backup
+  and block automatic rollback.
 - **External Private alongside Trellis**. Keep the team's markers and platform
   files unchanged. Use the installed CLI. If a user integration points to a
   previous build, check `heap integration doctor <host>` and use
@@ -34,7 +34,9 @@ heap migrate
 
 The command records recovery data under `~/.heap/migrations/` before changing the project. Keep that directory private. Run recovery as the same user from the same project location.
 
-Review any reported custom files and check paths in local hooks, CI, project-specific workflows and third-party integrations. New commands use `heap` and the project root is `.heap/`. Existing environment variables and configuration keys remain valid. Global channels and ablation backups retain their original paths. Historical notes may still mention the old layout.
+For Shared projects the same transaction covers recognized host files, current local links and project Git rules. Heap uses the installation receipt to identify managed files. Check any reported customizations and conflicting destinations before relying on a host. Check local hooks, CI and third-party integrations separately. Historical notes may still mention the old layout.
+
+Verify the project from its root with `./.heap/bin/heap context --mode startup` and `./.heap/bin/heap task list`. Open a fresh agent session and check that its skills and hooks agree on the Heap paths. Existing environment variables and configuration keys remain valid. Global channels and ablation backups retain their original paths.
 
 ### Read the exit status first
 

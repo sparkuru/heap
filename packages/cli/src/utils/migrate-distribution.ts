@@ -186,10 +186,16 @@ export function reportDistribution(
     console.log("Private project. Distribution check skipped.");
     return false;
   }
-  if (!Array.isArray(baseline))
+  const attention = new Map<string, number>();
+  const note = (label: string, count = 1): void => {
+    if (count > 0) attention.set(label, (attention.get(label) ?? 0) + count);
+  };
+  if (!Array.isArray(baseline)) {
     console.warn(
       "Git index baseline unknown. Previously tracked paths cannot be verified.",
     );
+    note("unknown Git baseline");
+  }
   const tracked = new Set(Array.isArray(baseline) ? baseline : []);
   const templates = localTemplates();
   const runtime = new Set<string>();
@@ -214,6 +220,7 @@ export function reportDistribution(
   const overrides = gitOverrides();
   const index = overrides.length ? undefined : stagedFiles(root);
   const invalid = index ? runtimeProblems(index, runtime) : new Set<string>();
+  if (invalid.size) note("Git index entries", invalid.size);
   const pending = [...targets.keys()].filter(
     (name) => !index?.has(name) && !invalid.has(name),
   );
@@ -222,12 +229,14 @@ export function reportDistribution(
     : pending.length
       ? git(root, ["check-ignore", "-z", "--stdin"], pending.join("\0") + "\0")
       : new Set<string>();
-  if (!ignored)
+  if (!ignored) {
     console.warn(
       overrides.length
         ? `Git distribution unknown. Unset Git environment overrides (${overrides.join(", ")}) in a clean process and rerun heap migrate.`
         : "Git distribution unknown. Check repository access and ignore rules, then rerun heap migrate.",
     );
+    note("unconfirmed Git distribution");
+  }
   let blocked = invalid.size > 0;
   let visible = 0;
   const groups = new Map<string, { count: number; examples: string[] }>();
@@ -286,6 +295,7 @@ export function reportDistribution(
       console.warn(
         `${key} files: ${count}. Manual review required. Keep personal journals local unless explicitly approved for sharing.`,
       );
+      note("workspace files to review", count);
       continue;
     }
     const labels = examples.map((name) => JSON.stringify(name)).join(", ");
@@ -297,8 +307,15 @@ export function reportDistribution(
       console.warn(
         summary + " Review and restore missing files from a trusted backup.",
       );
+      note("missing files", count);
       continue;
     }
+    note(
+      key === "Ignored optional"
+        ? "ignored optional files"
+        : "ignored delivery files",
+      count,
+    );
     const paths = examples
       .map((name) => "'" + name.replaceAll("'", "'\\''") + "'")
       .join(" ");
@@ -308,6 +325,16 @@ export function reportDistribution(
         (paths ? "\ngit check-ignore -v -- " + paths : ""),
     );
   }
+  if (attention.size)
+    console.warn(
+      `Needs attention: ${[...attention]
+        .map(([label, count]) => `${label} (${count})`)
+        .join(", ")}. ${
+        blocked
+          ? "Distribution is blocked; resolve these items and rerun heap migrate."
+          : "Review these items before sharing."
+      }`,
+    );
   if (visible)
     console.log(
       `${visible} visible untracked files. Review intended changes before sharing.`,

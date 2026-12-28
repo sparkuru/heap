@@ -21,6 +21,7 @@ import {
   HEAP_BLOCK_END,
   TRELLIS_BLOCK_START,
   TRELLIS_BLOCK_END,
+  findHeapBlock,
 } from "./managed-paths.js";
 import { computeHash, isValidPackageSpecRoot } from "./template-hash.js";
 
@@ -78,6 +79,25 @@ const blocks = new Map([
     [COPILOT_INSTRUCTIONS_BLOCK_START, COPILOT_INSTRUCTIONS_BLOCK_END],
   ],
 ]);
+
+// Exact original Trellis 0.6.17 AGENTS block digests, without and with one LF.
+// Pre-rename Heap legacy blocks are recognized by managed-paths' findHeapBlock.
+const legacyTrellisAgentsHashes = new Set([
+  "c1f511b1cfc1902f2147da159f09cc51f380b0c9e341cdb3ac5dea5233f3e307",
+  "6cacfe99748b435d0660c2463c697bc323d53798aecf3492283ca8eac1b29682",
+]);
+
+function exactLegacyBlock(name: string, span: string, text: string): boolean {
+  const kind = name === COPILOT_INSTRUCTIONS_PATH ? "copilot" : "agents";
+  const existing = findHeapBlock(text, kind);
+  if (typeof existing === "object" && existing.legacy) return true;
+  if (name !== "AGENTS.md") return false;
+  const normalized = span.replaceAll("\r\n", "\n");
+  return (
+    legacyTrellisAgentsHashes.has(computeHash(normalized)) ||
+    legacyTrellisAgentsHashes.has(computeHash(normalized + "\n"))
+  );
+}
 
 export function safeName(name: string): boolean {
   return (
@@ -326,7 +346,8 @@ export function planMigration(
         computeHash(old) !== hashes[name] &&
         ![old.slice(a, b), old.slice(a, b) + "\n"].some(
           (v) => computeHash(v) === hashes[name],
-        )
+        ) &&
+        !(hasLegacy && exactLegacyBlock(name, old.slice(a, b), old))
       ) {
         console.warn("Preserved customized block, review " + name);
         continue;
