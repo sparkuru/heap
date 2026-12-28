@@ -1,5 +1,9 @@
 import { recordOnExit, runDebug } from "./debug.js";
-import { isRuntimeCommand, registerRuntimeCommands, runRuntime } from "./runtime.js";
+import {
+  isRuntimeCommand,
+  registerRuntimeCommands,
+  runRuntime,
+} from "./runtime.js";
 import { registerEnvironment, showHome } from "./environment.js";
 import { uninstallGlobal } from "./environment-setup.js";
 import { handleRootHelp, isHelpFlag, scopeLabel } from "./help.js";
@@ -56,7 +60,11 @@ function checkForUpdates(cwd: string): void {
         `\n⚠️  Your CLI (${cliVersion}) is older than project (${projectVersion})`,
       ),
     );
-    console.log(chalk.gray(`   Update your CLI manually to match or exceed the project version.\n`));
+    console.log(
+      chalk.gray(
+        `   Update your CLI manually to match or exceed the project version.\n`,
+      ),
+    );
   }
 }
 
@@ -75,9 +83,7 @@ program
   .name("heap")
   // Leave options after the command name to that command (e.g. fork init --version).
   .enablePositionalOptions()
-  .description(
-    "AI-assisted development workflow framework for coding agents",
-  )
+  .description("AI-assisted development workflow framework for coding agents")
   .version(VERSION, "-v, --version", "output the version number");
 
 program
@@ -95,7 +101,10 @@ program
     (value: string, previous?: string) =>
       previous === undefined ? value : `${previous},${value}`,
   )
-  .option("--private", "Store knowledge and Git history under ~/.heap (no host changes by default)")
+  .option(
+    "--private",
+    "Store knowledge and Git history under ~/.heap (no host changes by default)",
+  )
   .option(
     "--install-integrations",
     "With External Private, install user-level integrations for explicit --codex, --claude or --opencode flags. Host approval is separate. Undo with heap integration uninstall <host>",
@@ -116,7 +125,7 @@ program
   .option("--no-monorepo", "Skip monorepo detection")
   .option(
     "-t, --template <name>",
-    "Use a remote spec template (e.g., electron-fullstack)",
+    "Use a remote spec template (requires --registry or a configured registry)",
   )
   .option("--empty-spec", "Initialize without generic spec files")
   .option(
@@ -153,11 +162,25 @@ program
 
 program
   .command("update")
-  .description("Show project changes and ask before applying (default No). Scripts must pass --yes or a conflict option.")
-  .option("-y, --yes", "Apply without prompting. Keep modified files and skip modified migrations unless overridden by a conflict option.")
-  .option("-f, --force", "Apply without prompting and overwrite modified files, including migrations")
-  .option("-s, --skip-all", "Apply without prompting and skip modified files and migrations")
-  .option("-n, --create-new", "Apply with .new copies for modified files. Add --yes to skip modified migration prompts.")
+  .description(
+    "Show project changes and ask before applying (default No). Scripts must pass --yes or a conflict option.",
+  )
+  .option(
+    "-y, --yes",
+    "Apply without prompting. Keep modified files and skip modified migrations unless overridden by a conflict option.",
+  )
+  .option(
+    "-f, --force",
+    "Apply without prompting and overwrite modified files, including migrations",
+  )
+  .option(
+    "-s, --skip-all",
+    "Apply without prompting and skip modified files and migrations",
+  )
+  .option(
+    "-n, --create-new",
+    "Apply with .new copies for modified files. Add --yes to skip modified migration prompts.",
+  )
   .option("--allow-downgrade", "Allow downgrading to an older version")
   .option("--migrate", "Apply pending file migrations (renames/deletions)")
   .action(async (options: Record<string, unknown>) => {
@@ -207,38 +230,53 @@ program
   .description(
     `By default, detect the mode at the project root. External Private detaches only this copy and keeps knowledge, history, state and other copies. Shared and legacy Private remove ${DIR_NAMES.WORKFLOW}/ and managed guidance blocks. Keep platform files, integrations and the CLI. Unmanaged directories need no changes.`,
   )
-  .option("--global", "Remove the running managed CLI and its managed integrations. Keep projects and user data.")
+  .option(
+    "--global",
+    "Remove the running managed CLI and its managed integrations. Keep projects and user data.",
+  )
   .option("--json", "Output JSON (requires --global and --yes)")
-  .option("-y, --yes", "Apply the displayed changes without prompting (default No, required for scripts)")
-  .action(async (options: { global?: boolean; yes?: boolean; json?: boolean }) => {
-    try {
-      if (options.global) return uninstallGlobal(options);
-      if (options.json) throw new Error("--json requires --global.");
-      await uninstall({ yes: options.yes });
-    } catch (error) {
-      if (options.json) {
-        process.exitCode = 1;
-        console.log(JSON.stringify({
-          success: false,
-          error: error instanceof Error ? error.message : String(error),
-        }));
-        return;
+  .option(
+    "-y, --yes",
+    "Apply the displayed changes without prompting (default No, required for scripts)",
+  )
+  .action(
+    async (options: { global?: boolean; yes?: boolean; json?: boolean }) => {
+      try {
+        if (options.global) return uninstallGlobal(options);
+        if (options.json) throw new Error("--json requires --global.");
+        await uninstall({ yes: options.yes });
+      } catch (error) {
+        if (options.json) {
+          process.exitCode = 1;
+          console.log(
+            JSON.stringify({
+              success: false,
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
+          return;
+        }
+        console.error(
+          chalk.red("Error:"),
+          error instanceof Error ? error.message : error,
+        );
+        if (process.env.DEBUG || process.env.TRELLIS_DEBUG) {
+          console.error(error instanceof Error ? error.stack : error);
+        }
+        process.exit(1);
       }
-      console.error(
-        chalk.red("Error:"),
-        error instanceof Error ? error.message : error,
-      );
-      if (process.env.DEBUG || process.env.TRELLIS_DEBUG) {
-        console.error(error instanceof Error ? error.stack : error);
-      }
-      process.exit(1);
-    }
-  });
+    },
+  );
 
 program
   .command("migrate")
-  .description("Migrate a Trellis 0.6.17 project to .heap with a private backup")
-  .option("--rollback", "Restore the previous layout after migration or interruption")
+  .description(
+    "Migrate a Trellis 0.6.17 project to .heap with a private backup",
+  )
+  .option(
+    "--rollback",
+    "Restore the previous layout after migration or interruption",
+  )
   .action((options: { rollback?: boolean }) => {
     try {
       migrate(options);
@@ -253,7 +291,10 @@ program
   .description(
     "Temporarily remove all project heap surfaces with an external recovery transaction",
   )
-  .option("-y, --yes", "Apply the displayed changes without prompting (default No, required for scripts)")
+  .option(
+    "-y, --yes",
+    "Apply the displayed changes without prompting (default No, required for scripts)",
+  )
   .action(async (options: Record<string, unknown>) => {
     try {
       await ablate({
@@ -274,7 +315,10 @@ program
 program
   .command("restore")
   .description("Restore the exact project state saved by `heap ablate`")
-  .option("-y, --yes", "Apply the displayed changes without prompting (default No, required for scripts)")
+  .option(
+    "-y, --yes",
+    "Apply the displayed changes without prompting (default No, required for scripts)",
+  )
   .action(async (options: Record<string, unknown>) => {
     try {
       await restore({
@@ -335,9 +379,18 @@ program
     "Custom marketplace source (e.g., gh:myorg/myrepo/marketplace)",
   )
   .option("--list", "List available workflow templates and exit")
-  .option("--offline", "With --list, show only bundled workflows without contacting the marketplace")
-  .option("--save-as <name>", "Save a reusable workflow for task creation without switching the project workflow")
-  .option("-f, --force", "Overwrite a modified project workflow or existing saved definition")
+  .option(
+    "--offline",
+    "With --list, show only bundled workflows without contacting the marketplace",
+  )
+  .option(
+    "--save-as <name>",
+    "Save a reusable workflow for task creation without switching the project workflow",
+  )
+  .option(
+    "-f, --force",
+    "Overwrite a modified project workflow or existing saved definition",
+  )
   .option(
     "-n, --create-new",
     "Write .heap/workflow.md.new instead of replacing the active workflow",
@@ -345,7 +398,10 @@ program
   .action(async (options: Record<string, unknown>) => {
     try {
       // Keep the Shared template picker and all explicit operations intact.
-      if (argv.length === 1 && !fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW))) {
+      if (
+        argv.length === 1 &&
+        !fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW))
+      ) {
         process.exitCode = runRuntime("workflow", []);
         return;
       }
@@ -417,7 +473,9 @@ program
 
 program
   .command("debug")
-  .description("Print local diagnostics as JSON (HEAP_DEBUG=1 records recent commands)")
+  .description(
+    "Print local diagnostics as JSON (HEAP_DEBUG=1 records recent commands)",
+  )
   .option("--clear", "Delete recorded command events")
   .action(runDebug);
 
@@ -431,7 +489,16 @@ if (!argv.length) {
 } else if (!handleRootHelp(program, argv)) {
   // Do not read project metadata for environment, help or machine output.
   if (
-    !["status", "doctor", "setup", "debug", "migrate", "help", "-v", "--version"].includes(argv[0]) &&
+    ![
+      "status",
+      "doctor",
+      "setup",
+      "debug",
+      "migrate",
+      "help",
+      "-v",
+      "--version",
+    ].includes(argv[0]) &&
     !(argv[0] === "uninstall" && argv.includes("--global")) &&
     !isRuntimeCommand(argv[0]) &&
     !argv.some((arg) => isHelpFlag(arg) || arg === "help" || arg === "--json")

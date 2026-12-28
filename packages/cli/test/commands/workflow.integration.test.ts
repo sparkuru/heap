@@ -38,7 +38,7 @@ import { update } from "../../src/commands/update.js";
 import { runWorkflowCommand, WorkflowCommandError } from "../../src/commands/workflow.js";
 import { PATHS } from "../../src/constants/paths.js";
 import { loadHashes } from "../../src/utils/template-hash.js";
-import { workflowMdTemplate } from "../../src/templates/trellis/index.js";
+import { tddWorkflowTemplate, workflowMdTemplate } from "../../src/templates/trellis/index.js";
 import { replacePythonCommandLiterals } from "../../src/configurators/shared.js";
 
 // eslint-disable-next-line @typescript-eslint/no-empty-function
@@ -102,21 +102,25 @@ describe("heap workflow integration", () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it("skips marketplace lookup only for an offline listing", async () => {
-    stubMarketplaceFetch();
+  it("lists bundled workflows offline without marketplace lookup", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
     fs.mkdirSync(path.join(tmpDir, ".heap"));
     await runWorkflowCommand({ list: true, offline: true });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(console.log).toHaveBeenCalledWith(expect.stringContaining("native"));
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining("tdd"));
+    expect(console.log).toHaveBeenCalledWith(
+      expect.stringContaining("channel-driven-subagent-dispatch"),
+    );
 
     await expect(runWorkflowCommand({ offline: true })).rejects.toThrow(
       "--offline requires --list",
     );
-    expect(fetch).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
 
     await runWorkflowCommand({ list: true });
-    expect(fetch).toHaveBeenCalled();
-    expect(console.log).toHaveBeenCalledWith(expect.stringContaining("tdd"));
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("init --workflow native keeps workflow.md hash-tracked", async () => {
@@ -133,7 +137,6 @@ describe("heap workflow integration", () => {
   });
 
   it("saves a reusable marketplace workflow without changing the project workflow or receipt", async () => {
-    stubMarketplaceFetch();
     await init({ yes: true });
     const projectWorkflow = path.join(tmpDir, PATHS.WORKFLOW_GUIDE_FILE);
     const before = fs.readFileSync(projectWorkflow, "utf-8");
@@ -142,11 +145,15 @@ describe("heap workflow integration", () => {
     await runWorkflowCommand({ template: "tdd", saveAs: "test-driven" });
 
     const definition = path.join(tmpDir, ".heap/workflows/test-driven.md");
-    expect(fs.readFileSync(definition, "utf-8")).toBe(TDD_CONTENT);
+    expect(fs.readFileSync(definition, "utf-8")).toBe(
+      replacePythonCommandLiterals(tddWorkflowTemplate),
+    );
     expect(fs.readFileSync(projectWorkflow, "utf-8")).toBe(before);
     expect(loadHashes(tmpDir)).toEqual(hashes);
     await expect(runWorkflowCommand({ template: "native", saveAs: "test-driven" })).rejects.toThrow(/already exists/i);
-    expect(fs.readFileSync(definition, "utf-8")).toBe(TDD_CONTENT);
+    expect(fs.readFileSync(definition, "utf-8")).toBe(
+      replacePythonCommandLiterals(tddWorkflowTemplate),
+    );
     await runWorkflowCommand({ template: "native", saveAs: "test-driven", force: true });
     expect(fs.readFileSync(definition, "utf-8")).toBe(replacePythonCommandLiterals(workflowMdTemplate));
     expect(fs.readFileSync(projectWorkflow, "utf-8")).toBe(before);
@@ -189,13 +196,12 @@ describe("heap workflow integration", () => {
     expect(fs.readFileSync(outside, "utf-8")).toBe("keep outside\n");
   });
 
-  it("init --workflow tdd writes marketplace content and removes the hash entry", async () => {
-    stubMarketplaceFetch();
+  it("init --workflow tdd writes bundled content and removes the hash entry", async () => {
     await init({ yes: true, workflow: "tdd" } as Record<string, unknown>);
 
     const wfPath = path.join(tmpDir, PATHS.WORKFLOW_GUIDE_FILE);
     const written = fs.readFileSync(wfPath, "utf-8");
-    expect(written).toBe(replacePythonCommandLiterals(TDD_CONTENT));
+    expect(written).toBe(replacePythonCommandLiterals(tddWorkflowTemplate));
 
     const hashes = loadHashes(tmpDir);
     expect(hashes[PATHS.WORKFLOW_GUIDE_FILE]).toBeUndefined();
@@ -284,7 +290,6 @@ describe("heap workflow integration", () => {
   });
 
   it("create-new does not require receipt preflight", async () => {
-    stubMarketplaceFetch();
     await init({ yes: true });
     const wfPath = path.join(tmpDir, PATHS.WORKFLOW_GUIDE_FILE);
     const before = fs.readFileSync(wfPath, "utf-8");
@@ -292,7 +297,9 @@ describe("heap workflow integration", () => {
 
     await expect(runWorkflowCommand({ template: "tdd", createNew: true })).resolves.toBeUndefined();
     expect(fs.readFileSync(wfPath, "utf-8")).toBe(before);
-    expect(fs.readFileSync(wfPath + ".new", "utf-8")).toContain("TDD Workflow");
+    expect(fs.readFileSync(wfPath + ".new", "utf-8")).toBe(
+      replacePythonCommandLiterals(tddWorkflowTemplate),
+    );
   });
 
   it("an interactive skip does not require receipt preflight", async () => {
@@ -313,8 +320,7 @@ describe("heap workflow integration", () => {
     }
   });
 
-  it("heap workflow --template tdd writes marketplace content and removes the hash", async () => {
-    stubMarketplaceFetch();
+  it("heap workflow --template tdd writes bundled content and removes the hash", async () => {
     await init({ yes: true });
     expect(loadHashes(tmpDir)[PATHS.WORKFLOW_GUIDE_FILE]).toBeTruthy();
 
@@ -322,7 +328,7 @@ describe("heap workflow integration", () => {
 
     const wfPath = path.join(tmpDir, PATHS.WORKFLOW_GUIDE_FILE);
     expect(fs.readFileSync(wfPath, "utf-8")).toBe(
-      replacePythonCommandLiterals(TDD_CONTENT),
+      replacePythonCommandLiterals(tddWorkflowTemplate),
     );
     expect(loadHashes(tmpDir)[PATHS.WORKFLOW_GUIDE_FILE]).toBeUndefined();
   });
@@ -383,7 +389,6 @@ describe("heap workflow integration", () => {
   });
 
   it("--create-new writes .new file and never touches workflow.md or hash", async () => {
-    stubMarketplaceFetch();
     await init({ yes: true });
 
     const wfPath = path.join(tmpDir, PATHS.WORKFLOW_GUIDE_FILE);
@@ -395,7 +400,7 @@ describe("heap workflow integration", () => {
     const newPath = `${wfPath}.new`;
     expect(fs.existsSync(newPath)).toBe(true);
     expect(fs.readFileSync(newPath, "utf-8")).toBe(
-      replacePythonCommandLiterals(TDD_CONTENT),
+      replacePythonCommandLiterals(tddWorkflowTemplate),
     );
     // Active workflow file and hash must both be untouched.
     expect(fs.readFileSync(wfPath, "utf-8")).toBe(originalContent);

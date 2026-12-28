@@ -17,10 +17,13 @@ import os from "node:os";
 import path from "node:path";
 
 import { assertSourcePath } from "./remote-template-installer.js";
-import { workflowMdTemplate } from "../templates/trellis/index.js";
+import {
+  channelDrivenSubagentDispatchWorkflowTemplate,
+  tddWorkflowTemplate,
+  workflowMdTemplate,
+} from "../templates/trellis/index.js";
 import {
   TIMEOUTS,
-  TEMPLATE_INDEX_URL,
   RegistryBackendError,
   parseRegistrySource,
   probeRegistryIndex,
@@ -74,7 +77,7 @@ export interface WorkflowTemplateListing {
 export interface WorkflowResolveOptions {
   /**
    * Optional marketplace source (giget-style or HTTPS URL).
-   * Omitted = use the default marketplace via TEMPLATE_INDEX_URL.
+   * Omitted = resolve from bundled workflows only (no network).
    */
   source?: string;
 }
@@ -86,26 +89,79 @@ export class WorkflowResolveError extends Error {
   }
 }
 
-/**
- * Bundled native workflow entry — virtual, resolved without network access.
- */
-function nativeListingEntry(): WorkflowTemplateListing {
-  return {
+interface BundledWorkflow {
+  id: string;
+  name: string;
+  description: string;
+  path: string;
+  content: string;
+}
+
+const BUNDLED_WORKFLOWS: readonly BundledWorkflow[] = [
+  {
     id: NATIVE_WORKFLOW_ID,
-    type: "workflow",
-    name: "Native heap Workflow",
+    name: "Native Heap Workflow",
     description:
-      "Default heap Plan / Execute / Finish workflow bundled with the CLI",
+      "Default Heap Plan / Execute / Finish workflow bundled with the CLI",
     path: "bundled:trellis/workflow.md",
+    content: workflowMdTemplate,
+  },
+  {
+    id: "tdd",
+    name: "TDD Workflow",
+    description:
+      "Heap workflow variant that drives Phase 2 with one red / green / refactor behavior slice at a time",
+    path: "bundled:workflows/tdd.md",
+    content: tddWorkflowTemplate,
+  },
+  {
+    id: "channel-driven-subagent-dispatch",
+    name: "Channel-Driven Sub-Agent Dispatch",
+    description:
+      "Heap workflow variant where the main session coordinates implement/check workers through heap channel",
+    path: "bundled:workflows/channel-driven-subagent-dispatch.md",
+    content: channelDrivenSubagentDispatchWorkflowTemplate,
+  },
+];
+
+function bundledListingEntries(): WorkflowTemplateListing[] {
+  return BUNDLED_WORKFLOWS.map((workflow) => ({
+    id: workflow.id,
+    type: "workflow" as const,
+    name: workflow.name,
+    description: workflow.description,
+    path: workflow.path,
+    source: "bundled" as const,
+  }));
+}
+
+function findBundledWorkflow(id: string): ResolvedWorkflowTemplate | undefined {
+  const workflow = BUNDLED_WORKFLOWS.find((item) => item.id === id);
+  if (!workflow) return undefined;
+  return {
+    id: workflow.id,
+    type: "workflow",
+    name: workflow.name,
+    description: workflow.description,
+    path: workflow.path,
+    content: workflow.content,
     source: "bundled",
   };
 }
 
+/**
+ * Bundled native workflow entry — virtual, resolved without network access.
+ */
+function nativeListingEntry(): WorkflowTemplateListing {
+  return bundledListingEntries()[0];
+}
+
 function nativeResolvedEntry(): ResolvedWorkflowTemplate {
-  return {
-    ...nativeListingEntry(),
-    content: workflowMdTemplate,
-  };
+  const entry = findBundledWorkflow(NATIVE_WORKFLOW_ID);
+  if (!entry) {
+    throw new WorkflowResolveError("Bundled native workflow is missing.");
+  }
+  return entry;
 }
 
 function parseSourceOrThrow(source: string): RegistrySource {
@@ -153,14 +209,11 @@ async function fetchWorkflowEntries(
 }
 
 /**
- * List available workflow templates from the default marketplace (or a
- * user-supplied source). The bundled native entry is always included first.
+ * List available workflow templates.
  *
- * Returns metadata only — no content is fetched. Use `resolveWorkflowTemplate`
- * to fetch the actual workflow.md bytes for a chosen id.
- *
- * Network errors are surfaced as `errorMessage`. The native entry is still
- * returned so callers can fall back to it offline.
+ * No source: returns bundled workflows only (offline, no network).
+ * Explicit source: probes that source's index and returns bundled native plus
+ * workflow entries from the source.
  */
 export async function listWorkflowTemplates(
   options: WorkflowResolveOptions = {},
@@ -168,14 +221,13 @@ export async function listWorkflowTemplates(
   templates: WorkflowTemplateListing[];
   errorMessage?: string;
 }> {
-  const result: WorkflowTemplateListing[] = [nativeListingEntry()];
-
-  let registry: RegistrySource | undefined;
-  let indexUrl = TEMPLATE_INDEX_URL;
-  if (options.source) {
-    registry = parseSourceOrThrow(options.source);
-    indexUrl = `${registry.rawBaseUrl}/index.json`;
+  if (!options.source) {
+    return { templates: bundledListingEntries() };
   }
+
+  const result: WorkflowTemplateListing[] = [nativeListingEntry()];
+  const registry = parseSourceOrThrow(options.source);
+  const indexUrl = `${registry.rawBaseUrl}/index.json`;
 
   const fetched = await fetchWorkflowEntries(registry, indexUrl);
   if (fetched.errorMessage) {
@@ -201,26 +253,30 @@ export async function listWorkflowTemplates(
 /**
  * Resolve a workflow id to its content.
  *
- * - `native` → bundled `workflowMdTemplate` (offline, never errors).
- * - other id → fetch index via `template-fetcher`, find the matching
- *   `type: "workflow"` entry, then fetch its single file content.
- *
- * Errors are workflow-specific (do NOT reuse "spec template not found" copy).
+ * No source: resolves from bundled workflows only (offline).
+ * Explicit source: native is bundled; other ids are resolved from the source.
  */
 export async function resolveWorkflowTemplate(
   id: string,
   options: WorkflowResolveOptions = {},
 ): Promise<ResolvedWorkflowTemplate> {
+  const bundled = findBundledWorkflow(id);
+  if (!options.source) {
+    if (bundled) return bundled;
+    const available = BUNDLED_WORKFLOWS.map((workflow) => workflow.id).join(
+      ", ",
+    );
+    throw new WorkflowResolveError(
+      `Workflow template "${id}" was not found in bundled workflows. Available bundled workflows: ${available}. Use --workflow-source <source> to resolve a workflow from an explicit custom source.`,
+    );
+  }
+
   if (id === NATIVE_WORKFLOW_ID) {
     return nativeResolvedEntry();
   }
 
-  let registry: RegistrySource | undefined;
-  let indexUrl = TEMPLATE_INDEX_URL;
-  if (options.source) {
-    registry = parseSourceOrThrow(options.source);
-    indexUrl = `${registry.rawBaseUrl}/index.json`;
-  }
+  const registry = parseSourceOrThrow(options.source);
+  const indexUrl = `${registry.rawBaseUrl}/index.json`;
 
   const fetched = await fetchWorkflowEntries(registry, indexUrl);
   if (fetched.errorMessage) {
@@ -241,7 +297,7 @@ export async function resolveWorkflowTemplate(
         ? ` Available workflow templates: ${available.join(", ")}`
         : "";
     throw new WorkflowResolveError(
-      `Workflow template "${id}" not found in marketplace index.${hint}`,
+      `Workflow template "${id}" not found in marketplace index.${hint} Use --workflow-source <source> to point at a custom workflow source.`,
     );
   }
   if (!entry.path?.endsWith(".md")) {
@@ -270,14 +326,16 @@ async function fetchWorkflowFile(
   backend: RegistryBackend | undefined,
 ): Promise<string> {
   validateWorkflowPath(relativePath);
-  const useGit = registry?.preferGit ?? backend === "git";
-  if (registry && useGit) {
+  if (!registry) {
+    throw new WorkflowResolveError(
+      "Workflow template source is required for remote workflow download.",
+    );
+  }
+  const useGit = registry.preferGit || backend === "git";
+  if (useGit) {
     return fetchWorkflowFileGit(registry, relativePath);
   }
-  const rawBase = registry
-    ? registry.rawBaseUrl
-    : TEMPLATE_INDEX_URL.replace(/\/index\.json$/, "");
-  return fetchWorkflowFileHttp(rawBase, relativePath);
+  return fetchWorkflowFileHttp(registry.rawBaseUrl, relativePath);
 }
 
 async function fetchWorkflowFileHttp(
@@ -341,7 +399,13 @@ async function fetchWorkflowFileGit(
         registry.gitUrl,
         dir,
       ]);
-      await runRegistryGit(dir, ["fetch", "--depth", "1", "origin", registry.ref]);
+      await runRegistryGit(dir, [
+        "fetch",
+        "--depth",
+        "1",
+        "origin",
+        registry.ref,
+      ]);
       await runRegistryGit(dir, ["checkout", "--detach", "FETCH_HEAD"]);
     } catch (err) {
       throw new RegistryBackendError(
@@ -376,7 +440,9 @@ async function fetchWorkflowFileGit(
       );
     }
     const bytes = await fs.promises.readFile(candidatePath);
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+      bytes,
+    );
   } catch (err) {
     if (err instanceof WorkflowResolveError) throw err;
     if (err instanceof RegistryBackendError) {

@@ -111,7 +111,7 @@ describe("external private assets", () => {
     await expect(resolvePrivateAssets({}, true)).rejects.toThrow("cancel");
     expect(request).not.toHaveBeenCalled();
   });
-  it("resolves explicit marketplace Spec and custom Workflow", async () => {
+  it("resolves explicit registry Spec and custom Workflow", async () => {
     fixture();
     request
       .mockResolvedValueOnce(index(entry))
@@ -120,6 +120,7 @@ describe("external private assets", () => {
     expect(
       await resolvePrivateAssets(
         {
+          registry,
           template: "web",
           append: true,
           workflow: "review",
@@ -131,13 +132,14 @@ describe("external private assets", () => {
     expect(prompt).not.toHaveBeenCalled();
     expect(fs.readdirSync(tmp)).toEqual(["registry"]);
   });
-  it("browses custom Spec and marketplace Workflow only after selection", async () => {
+  it("browses custom Spec and custom Workflow only after selection", async () => {
     fixture();
     for (const answer of [
       { choice: "custom" },
       { source: registry },
       { choice: "web" },
-      { choice: "marketplace" },
+      { choice: "custom" },
+      { source: registry },
       { choice: "review" },
     ])
       prompt.mockResolvedValueOnce(answer);
@@ -152,9 +154,6 @@ describe("external private assets", () => {
     });
     expect(prompt.mock.invocationCallOrder[1]).toBeLessThan(
       request.mock.invocationCallOrder[0],
-    );
-    expect(prompt.mock.invocationCallOrder[3]).toBeLessThan(
-      request.mock.invocationCallOrder[1],
     );
   });
   it("uses direct registry only for missing index without an explicit template", async () => {
@@ -190,10 +189,10 @@ describe("external private assets", () => {
       .mockResolvedValueOnce(index(workflow))
       .mockResolvedValueOnce(new Response(null, { status: 503 }));
     await expect(
-      resolvePrivateAssets({ template: "web" }, false),
+      resolvePrivateAssets({ registry, template: "web" }, false),
     ).rejects.toThrow("Unsafe");
     await expect(
-      resolvePrivateAssets({ template: "web" }, false),
+      resolvePrivateAssets({ registry, template: "web" }, false),
     ).rejects.toThrow("web");
     await expect(resolvePrivateAssets({ registry }, false)).rejects.toThrow(
       "503",
@@ -201,10 +200,16 @@ describe("external private assets", () => {
   });
 });
 
+it("resolves bundled workflow offline without validating internal bundled path", async () => {
+  const result = await resolvePrivateAssets({ workflow: "tdd" }, false);
+  expect(result.workflow).toContain("# Development Workflow");
+  expect(request).not.toHaveBeenCalled();
+});
+
 it("rejects escaping workflow files", async () => {
   request.mockResolvedValueOnce(index({ ...workflow, path: "../review.md" }));
   await expect(
-    resolvePrivateAssets({ workflow: "review" }, false),
+    resolvePrivateAssets({ workflow: "review", workflowSource: "gh:example/private" }, false),
   ).rejects.toThrow("marketplace root");
   expect(request).toHaveBeenCalledTimes(1);
 });

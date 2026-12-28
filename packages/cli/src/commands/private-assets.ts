@@ -10,7 +10,6 @@ import {
   getInstallPath,
   parseRegistrySource,
   probeRegistryIndex,
-  TEMPLATE_INDEX_URL,
   type RegistrySource,
   type SpecTemplate,
 } from "../utils/template-fetcher.js";
@@ -132,7 +131,12 @@ async function selectSpec(
 ): Promise<PrivateAssets> {
   if (options.emptySpec) return { spec: {} };
   let registry = options.registry ? registryFor(options.registry) : undefined;
-  let id = options.template?.trim();
+  const id = options.template?.trim();
+  if (id && !registry) {
+    throw new Error(
+      `Template "${id}" requires an explicit registry source. Use --registry <source> --template ${id} to download it.`,
+    );
+  }
   if (!registry && !id) {
     if (!interactive) {
       if (options.append)
@@ -154,7 +158,6 @@ async function selectSpec(
                 value: "empty",
               },
             ]),
-        { name: "Browse marketplace templates (online)", value: "marketplace" },
         { name: "Fetch from your own registry (online)", value: "custom" },
       ],
     );
@@ -162,37 +165,41 @@ async function selectSpec(
     if (mode === "empty") return { spec: {} };
     if (mode === "custom") registry = registryFor(await customSource());
   }
+
+  if (!registry) {
+    // No implicit upstream. Without an explicit source there is nothing to fetch.
+    return {};
+  }
+
   const probe = await probeRegistryIndex(
-    registry ? `${registry.rawBaseUrl}/index.json` : TEMPLATE_INDEX_URL,
+    `${registry.rawBaseUrl}/index.json`,
     registry,
   );
   if (probe.error) throw probe.error;
   if (probe.isNotFound) {
-    if (!registry || id)
+    if (id)
       throw new Error(
         "No index.json found for --template. Direct registry download requires --registry without --template.",
       );
     return { spec: await stageSpec(registry) };
   }
   const templates = probe.templates.filter((t) => t.type === "spec");
-  if (!id) {
+  let selectedId = id;
+  if (!selectedId) {
     if (!interactive)
       throw new Error("Indexed registry requires --template <id>.");
-    id = await choose(
+    selectedId = await choose(
       "Which guidelines should Heap download?",
       templates.map((t) => ({ name: t.name, value: t.id })),
     );
   }
-  const matching = templates.filter((t) => t.id === id);
+  const matching = templates.filter((t) => t.id === selectedId);
   if (matching.length !== 1)
-    throw new Error(`Unknown or ambiguous Spec template: ${id}`);
+    throw new Error(`Unknown or ambiguous Spec template: ${selectedId}`);
   const template = matching[0];
   checkedPath(template.path);
   return {
-    spec: await stageSpec(
-      registry ?? registryFor("gh:mindfold-ai/marketplace"),
-      template,
-    ),
+    spec: await stageSpec(registry, template),
   };
 }
 
@@ -204,16 +211,22 @@ async function selectWorkflow(
   let source = options.workflowSource;
   if (!id && !source) {
     if (!interactive) return {};
+    const bundled = (await listWorkflowTemplates()).templates;
     const mode = await choose("How should Heap guide each task (Workflow)?", [
-      {
-        name: "Default (offline) — plan, implement, verify and wrap up",
-        value: "native",
-      },
-      { name: "Browse marketplace templates (online)", value: "marketplace" },
+      ...bundled.map((t) => ({
+        name:
+          t.id === NATIVE_WORKFLOW_ID
+            ? "Default (offline) — plan, implement, verify and wrap up"
+            : `${t.name} (offline)`,
+        value: t.id,
+      })),
       { name: "Fetch from your own registry (online)", value: "custom" },
     ]);
-    if (mode === "native") return {};
-    if (mode === "custom") source = await customSource();
+    if (mode === "custom") {
+      source = await customSource();
+    } else {
+      id = mode;
+    }
   }
   if (id === NATIVE_WORKFLOW_ID) return {};
   if (source) registryFor(source);
@@ -227,8 +240,14 @@ async function selectWorkflow(
         .map((t) => ({ name: t.name, value: t.id })),
     );
   }
-  const workflow = await resolveWorkflowTemplate(id, { source });
-  checkedPath(workflow.path);
+  if (!id) throw new Error("Workflow template is required.");
+  const workflow = await resolveWorkflowTemplate(
+    id,
+    source ? { source } : undefined,
+  );
+  if (workflow.source !== "bundled") {
+    checkedPath(workflow.path);
+  }
   if (!workflow.content.trim() || workflow.content.includes("\0"))
     throw new Error("Invalid or empty Workflow.");
   return { workflow: workflow.content };
@@ -246,7 +265,7 @@ export async function resolvePrivateAssets(
     "--workflow": options.workflow,
     "--workflow-source": options.workflowSource,
   })) {
-    if (value !== undefined && !value.trim())
+    if (value !== undefined && !String(value).trim())
       throw new Error(`${flag} requires a non-empty value.`);
   }
   if (

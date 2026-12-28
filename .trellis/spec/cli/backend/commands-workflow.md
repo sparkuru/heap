@@ -27,7 +27,13 @@ CLI signatures:
 
 Heap supports `heap workflow --list --offline` for bundled templates only.
 This path must skip registry access entirely. Reject `--offline` without
-`--list`. Keep the ordinary list behavior available.
+`--list`. With no source, both list modes and selection resolve native, tdd
+and channel-driven-subagent-dispatch from the installed CLI without a
+network request. Unknown IDs require an explicit source. With an explicit
+source, preserve native and list and resolve the supplied non-native entries,
+including a custom tdd. Do not fall back to an implicit remote registry.
+The same explicit-source requirement governs remote Spec templates in
+Shared, Private and monorepo init. User-selected saved sources remain valid.
 
 ```text
 trellis workflow
@@ -150,7 +156,7 @@ Native source-of-truth contract:
 | Marketplace index fetch fails | List can still show bundled native with warning; resolve fails with workflow-specific error |
 | Workflow entry path is missing, not `.md`, absolute, or contains `..` | Fail with workflow-specific error |
 | `init --workflow missing-id` | Reject; do not print and return success |
-| `init --workflow tdd` | Write marketplace content and remove `.trellis/workflow.md` hash |
+| `init --workflow tdd` | Write bundled TDD content and remove `.trellis/workflow.md` hash |
 | `trellis update` after switching to non-native | Treat workflow as modified/user-managed; never silently restore native |
 
 ### 5. Good/Base/Bad Cases
@@ -169,17 +175,17 @@ Native source-of-truth contract:
 Unit tests:
 
 - `resolveWorkflowTemplate("native")` returns bundled content without fetch.
-- Marketplace workflow resolution fetches `index.json` and one markdown file.
+- Explicit marketplace workflow resolution fetches `index.json` and one markdown file.
 - Missing id errors mention workflow templates, not spec templates.
 - Invalid / escaping workflow paths fail before fetch or file read.
 
 Integration tests:
 
 - `init --workflow native` keeps `.trellis/workflow.md` hash-tracked.
-- `init --workflow tdd` writes marketplace content and removes the hash.
+- `init --workflow tdd` writes bundled TDD content and removes the hash.
 - `init --workflow-source <source> --workflow custom-id` writes custom content.
 - `init --workflow missing-id` rejects.
-- `trellis workflow --template tdd` writes marketplace content and removes the
+- `trellis workflow --template tdd` writes bundled TDD content and removes the
   hash.
 - Explicit `--template` with modified workflow fails even when `stdin.isTTY` is
   true.

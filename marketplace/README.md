@@ -1,25 +1,35 @@
-# Trellis Marketplace
+# Heap Workflow Marketplace
 
-Downloadable templates for Claude Code users.
+Workflow templates shipped with this repository.
 
 ## Structure
 
-```
+```text
 marketplace/
-├── skills/      # Claude Skills (.claude/skills/)
-├── commands/    # Slash Commands (.claude/commands/)
-├── agents/      # Sub-agent definitions (.claude/agents/)
-└── specs/       # Spec templates (.trellis/spec/)
+├── index.json
+└── workflows/   # Workflow templates (.heap/workflow.md variants)
 ```
+
+## Contents
+
+- `native` — default Heap workflow.
+- `tdd` — TDD-oriented workflow variant.
+- `channel-driven-subagent-dispatch` — channel-driven sub-agent dispatch workflow.
 
 ## Usage
 
-### Install via npx skills
+Heap bundles these workflows locally. No upstream marketplace access is required to list or select the bundled workflows.
+
+For a custom workflow source, pass an explicit source:
 
 ```bash
-npx skills add mindfold-ai/Trellis/marketplace
+heap workflow --list --marketplace gh:your-org/your-repo/path
+heap workflow --template <id> --marketplace gh:your-org/your-repo/path
+heap init --workflow <id> --workflow-source gh:your-org/your-repo/path
 ```
 
-### Manual Installation
+Custom spec registries remain explicit:
 
-Copy the desired template to your project's corresponding directory.
+```bash
+heap init --registry gh:your-org/your-repo/specs --template <id>
+```

@@ -37,7 +37,10 @@ vi.mock("giget", async () => {
   return {
     downloadTemplate: vi.fn(
       async (source: string, options: { dir: string }) => {
-        for (const [relativePath, content] of registryDownload.filesBySource.get(source) ?? registryDownload.files) {
+        const key = registryDownload.filesBySource.has(source)
+          ? source
+          : source.replace(/#.*$/, "");
+        for (const [relativePath, content] of registryDownload.filesBySource.get(key) ?? registryDownload.files) {
           const targetPath = path.join(options.dir, relativePath);
           fs.mkdirSync(path.dirname(targetPath), { recursive: true });
           fs.writeFileSync(targetPath, content, "utf-8");
@@ -992,10 +995,13 @@ describe("init() integration", () => {
     // `template` skips the re-init fast path; write mode remains interactive
     // ("ask"), where a later overwrite prompt could otherwise replace files
     // before the linked config is rejected.
+    const index = JSON.stringify({ version: 1, templates: [{ id: "blank", type: "spec", name: "Blank", path: "specs/blank" }] });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(index), json: () => Promise.resolve(JSON.parse(index)) }));
     await expect(init({
       codex: true,
       user: "alice",
       monorepo: true,
+      registry: "gh:example/specs",
       template: "blank",
     })).rejects.toThrow(kind === "hardlink" ? /hard.?link/i : /symlink/i);
     expect(projectSnapshot()).toBe(before);
@@ -1566,6 +1572,10 @@ describe("init() integration", () => {
       throw new Error(`Unexpected prompt: ${question.name}`);
     }) as never);
 
+    const rootSentinel = ".heap/spec/root-sentinel.md";
+    fs.mkdirSync(path.dirname(path.join(tmpDir, rootSentinel)), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, rootSentinel), "# keep root\n");
+
     await init({
       monorepo: true,
       codex: true,
@@ -1578,7 +1588,9 @@ describe("init() integration", () => {
     expect(hashes[existing]).toBe(computeHash("# old template\n"));
     expect(fs.readFileSync(path.join(tmpDir, existing), "utf-8")).toBe("# local spec\n");
     expect(hashes[".heap/spec/web/index.md"]).toBe(computeHash("# downloaded spec\n"));
-    expect(hashes[".heap/spec/index.md"]).toBe(computeHash("# downloaded spec\n"));
+    expect(fs.readFileSync(path.join(tmpDir, rootSentinel), "utf-8")).toBe("# keep root\n");
+    expect(hashes).not.toHaveProperty(rootSentinel);
+    expect(hashes[".heap/spec/index.md"]).not.toBe(computeHash("# downloaded spec\n"));
   });
 
   it("#620 monorepo template append snapshots specs before per-package downloads", async () => {
@@ -1629,7 +1641,8 @@ describe("init() integration", () => {
     expect(hashes[".heap/spec/api/index.md"]).toBe(
       computeHash("# remote spec\n"),
     );
-    expect(hashes[".heap/spec/index.md"]).toBe(computeHash("# remote spec\n"));
+    expect(hashes[".heap/spec/index.md"]).not.toBe(computeHash("# remote spec\n"));
+    expect(hashes).not.toHaveProperty(".heap/spec/new.md");
   });
 
   it("tracks per-package remote specs without a top-level registry download", async () => {
@@ -1648,7 +1661,7 @@ describe("init() integration", () => {
       json: () => Promise.resolve(JSON.parse(index)),
     }));
 
-    await init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example" });
+    await init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gh:mindfold-ai/marketplace", template: "example" });
 
     const hashes = loadHashes(tmpDir);
     for (const pkg of ["web", "api"]) {
@@ -1665,6 +1678,8 @@ describe("init() integration", () => {
       { rel: "packages/web", name: "@app/web" },
       { rel: "packages/api", name: "@app/api" },
     ]);
+    registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/specs/web#main", new Map([["index.md", "# web source\n"]]));
+    registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/specs/api#main", new Map([["index.md", "# api source\n"]]));
     registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/specs/web", new Map([["index.md", "# web source\n"]]));
     registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/specs/api", new Map([["index.md", "# api source\n"]]));
     const index = JSON.stringify({ version: 1, templates: [
@@ -1677,6 +1692,7 @@ describe("init() integration", () => {
       const question = (Array.isArray(questions) ? questions[0] : questions) as { name?: string; message?: string };
       if (question.name === "specMode") return Promise.resolve({ specMode: "packages" });
       if (question.name === "specSource") return Promise.resolve({ specSource: "remote" });
+      if (question.name === "registrySource") return Promise.resolve({ registrySource: "gh:mindfold-ai/marketplace" });
       if (question.name === "templateId") return Promise.resolve({ templateId: question.message?.includes("web") ? "web-spec" : "api-spec" });
       throw new Error(`Unexpected prompt: ${question.name}`);
     }) as never);
@@ -1710,9 +1726,9 @@ describe("init() integration", () => {
     fs.writeFileSync(path.join(dir, "index.md"), "# user spec\n");
     registryDownload.files.set("remote.md", "# should not appear\n");
     const index = JSON.stringify({ version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(JSON.parse(index)) }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(index), json: () => Promise.resolve(JSON.parse(index)) }));
 
-    await init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example" });
+    await init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gh:mindfold-ai/marketplace", template: "example" });
 
     expect(loadHashes(tmpDir)).not.toHaveProperty(".heap/spec/web/index.md");
     expect(fs.existsSync(path.join(dir, "remote.md"))).toBe(false);
@@ -1731,7 +1747,7 @@ describe("init() integration", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
 
-    await expect(init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example", append: true })).rejects.toThrow(/symlinked package spec/);
+    await expect(init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gh:mindfold-ai/marketplace", template: "example", append: true })).rejects.toThrow(/symlinked package spec/);
     expect(fetch).not.toHaveBeenCalled();
     expect(fs.readFileSync(path.join(outside, "user.md"), "utf-8")).toBe("# preserve\n");
     expect(fs.readdirSync(outside)).toEqual(["user.md"]);
@@ -1746,9 +1762,9 @@ describe("init() integration", () => {
     fs.writeFileSync(path.join(outside, "user.md"), "# preserve\n");
     fs.symlinkSync(outside, path.join(spec, "web"), "dir");
     const index = { version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] };
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(index) }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(JSON.stringify(index)), json: () => Promise.resolve(index) }));
 
-    await init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example" });
+    await init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gh:mindfold-ai/marketplace", template: "example" });
 
     expect(fs.readdirSync(outside)).toEqual(["user.md"]);
     expect(fs.readFileSync(path.join(outside, "user.md"), "utf-8")).toBe("# preserve\n");
@@ -1765,9 +1781,9 @@ describe("init() integration", () => {
     fs.symlinkSync(outside, path.join(spec, "nested"), "dir");
     registryDownload.files.set("nested/escaped.md", "remote");
     const index = { version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] };
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(index) }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(JSON.stringify(index)), json: () => Promise.resolve(index) }));
 
-    await expect(init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example", append: true })).rejects.toThrow(/symlink/i);
+    await expect(init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gh:mindfold-ai/marketplace", template: "example", append: true })).rejects.toThrow(/symlink/i);
 
     expect(fs.readdirSync(outside)).toEqual([]);
     expect(loadHashes(tmpDir)).toEqual(before);
@@ -1784,9 +1800,9 @@ describe("init() integration", () => {
     fs.symlinkSync(outside, guides, "dir");
     registryDownload.files.set("remote.md", "remote");
     const index = { version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] };
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(index) }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(JSON.stringify(index)), json: () => Promise.resolve(index) }));
 
-    await expect(init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example", append: true })).rejects.toThrow(/symlink/i);
+    await expect(init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gh:mindfold-ai/marketplace", template: "example", append: true })).rejects.toThrow(/symlink/i);
 
     expect(fs.readdirSync(outside)).toEqual([]);
     expect(loadHashes(tmpDir)).toEqual(before);
@@ -1817,9 +1833,9 @@ describe("init() integration", () => {
     registryDownload.files.set("linked.md", "must not be written");
     registryDownload.files.set("new.md", "remote addition");
     const index = { version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] };
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(index) }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(JSON.stringify(index)), json: () => Promise.resolve(index) }));
 
-    await init({ yes: true, codex: true, user: "alice", template: "example", append: true });
+    await init({ yes: true, codex: true, user: "alice", registry: "gh:mindfold-ai/marketplace", template: "example", append: true });
 
     expect(fs.readdirSync(outside)).toEqual([]);
     expect(fs.lstatSync(path.join(spec, "linked.md")).isSymbolicLink()).toBe(true);
@@ -1836,14 +1852,20 @@ describe("init() integration", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(JSON.stringify(index)), json: () => Promise.resolve(index) }));
     const realOpen = fs.promises.open.bind(fs.promises);
     const blockedFile = path.join(tmpDir, ".heap/spec/web/b.md");
-    vi.spyOn(fs.promises, "open").mockImplementation(async (file, flags, mode) => {
+    const openSpy = vi.spyOn(fs.promises, "open").mockImplementation(async (file, flags, mode) => {
       if (String(file) === blockedFile && flags === "wx") throw new Error("injected copy failure");
       return realOpen(file, flags, mode);
     });
 
     await init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gitlab:local/registry/marketplace", template: "example", append: true });
+    openSpy.mockRestore();
 
     expect(fs.readFileSync(path.join(tmpDir, ".heap/spec/web/a.md"), "utf-8")).toBe("package partial");
+    expect(loadHashes(tmpDir)).not.toHaveProperty(".heap/spec/web/a.md");
+
+    // Later top-level direct download should not adopt the partial per-package file.
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 404, ok: false }));
+    await init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gitlab:local/registry/spec", append: true });
     expect(loadHashes(tmpDir)).not.toHaveProperty(".heap/spec/web/a.md");
     expect(loadHashes(tmpDir)[".heap/spec/a.md"]).toBe(computeHash("package partial"));
   });
@@ -1855,9 +1877,9 @@ describe("init() integration", () => {
     fs.mkdirSync(outside);
     fs.symlinkSync(outside, path.join(workflow, "spec"), "dir");
     const index = { version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] };
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(index) }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(JSON.stringify(index)), json: () => Promise.resolve(index) }));
 
-    await init({ yes: true, codex: true, user: "alice", template: "example" });
+    await init({ yes: true, codex: true, user: "alice", registry: "gh:mindfold-ai/marketplace", template: "example" });
 
     expect(fs.readdirSync(outside)).toEqual([]);
     expect(loadHashes(tmpDir)).not.toHaveProperty(".heap/spec/backend/index.md");
@@ -1877,18 +1899,18 @@ describe("init() integration", () => {
     const index = JSON.stringify({ version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(index), json: () => Promise.resolve(JSON.parse(index)) }));
 
-    await init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example", append: true });
+    await init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gh:mindfold-ai/marketplace", template: "example", append: true });
     let hashes = loadHashes(tmpDir);
     expect(hashes[existing]).toBe(computeHash("# previous baseline\n"));
     expect(hashes).not.toHaveProperty(userOnly);
     expect(hashes[added]).toBe(computeHash("# new remote\n"));
     fs.writeFileSync(path.join(tmpDir, added), "# later edit\n");
-    await init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example" });
+    await init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gh:mindfold-ai/marketplace", template: "example" });
     hashes = loadHashes(tmpDir);
     expect(hashes[added]).toBe(computeHash("# new remote\n"));
     expect(fs.readFileSync(path.join(tmpDir, added), "utf-8")).toBe("# later edit\n");
     registryDownload.files.set("later.md", "# later addition\n");
-    await init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example", append: true });
+    await init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gh:mindfold-ai/marketplace", template: "example", append: true });
     hashes = loadHashes(tmpDir);
     expect(hashes[added]).toBe(computeHash("# new remote\n"));
     expect(hashes[".heap/spec/web/later.md"]).toBe(computeHash("# later addition\n"));
@@ -1901,10 +1923,11 @@ describe("init() integration", () => {
     fs.writeFileSync(path.join(tmpDir, unrelated), "# user only\n");
     fs.writeFileSync(path.join(tmpDir, ".heap/spec/web/index.md"), "# old user edit\n");
     registryDownload.files.set("index.md", "# explicitly replaced\n");
+    registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/backend#main", new Map([["index.md", "# explicitly replaced\n"]]));
     const index = JSON.stringify({ version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(JSON.parse(index)) }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(index), json: () => Promise.resolve(JSON.parse(index)) }));
 
-    await init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example", overwrite: true });
+    await init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gh:mindfold-ai/marketplace", template: "example", overwrite: true });
 
     expect(loadHashes(tmpDir)[".heap/spec/web/index.md"]).toBe(computeHash("# explicitly replaced\n"));
     expect(loadHashes(tmpDir)).not.toHaveProperty(unrelated);
@@ -1916,18 +1939,21 @@ describe("init() integration", () => {
       { rel: "packages/a", name: "@a/shared" },
       { rel: "packages/b", name: "@b/shared" },
     ]);
+    registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/specs/first#main", new Map([["old.md", "# first\n"]]));
+    registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/specs/second#main", new Map([["new.md", "# second\n"]]));
     registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/specs/first", new Map([["old.md", "# first\n"]]));
     registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/specs/second", new Map([["new.md", "# second\n"]]));
     const index = { version: 1, templates: [
       { id: "first", type: "spec", name: "First", path: "specs/first" },
       { id: "second", type: "spec", name: "Second", path: "specs/second" },
     ] };
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(index) }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(JSON.stringify(index)), json: () => Promise.resolve(index) }));
     const inquirer = (await import("inquirer")).default;
     vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
       const question = (Array.isArray(questions) ? questions[0] : questions) as { name?: string; message?: string };
       if (question.name === "specMode") return Promise.resolve({ specMode: "packages" });
       if (question.name === "specSource") return Promise.resolve({ specSource: "remote" });
+      if (question.name === "registrySource") return Promise.resolve({ registrySource: "gh:mindfold-ai/marketplace" });
       if (question.name === "templateId") return Promise.resolve({ templateId: question.message?.includes("@a/") ? "first" : "second" });
       throw new Error(`Unexpected prompt: ${question.name}`);
     }) as never);
@@ -1945,10 +1971,11 @@ describe("init() integration", () => {
       { rel: "packages/b", name: "web" },
     ]);
     registryDownload.files.set("index.md", "# remote\n");
+    registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/backend#main", new Map([["index.md", "# remote\n"]]));
     const index = { version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] };
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(index) }));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(JSON.stringify(index)), json: () => Promise.resolve(index) }));
 
-    await init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example", overwrite: true });
+    await init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gh:mindfold-ai/marketplace", template: "example", overwrite: true });
 
     expect(loadHashes(tmpDir)[".heap/spec/Web/index.md"]).toBe(computeHash("# remote\n"));
     expect(loadHashes(tmpDir)[".heap/spec/web/index.md"]).toBe(computeHash("# remote\n"));
@@ -1965,7 +1992,7 @@ describe("init() integration", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
 
-    await expect(init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example", overwrite: true })).rejects.toThrow(/Invalid packageSpecRoots/);
+    await expect(init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gh:mindfold-ai/marketplace", template: "example", overwrite: true })).rejects.toThrow(/Invalid packageSpecRoots/);
     expect(fetch).not.toHaveBeenCalled();
     expect(fs.readFileSync(file, "utf-8")).toBe("# preserved\n");
   });
@@ -1979,7 +2006,7 @@ describe("init() integration", () => {
       text: () => Promise.resolve(index),
       json: () => Promise.resolve(JSON.parse(index)),
     })));
-    await init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example" });
+    await init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gh:mindfold-ai/marketplace", template: "example" });
     const config = path.join(tmpDir, ".heap/config.yaml");
     fs.appendFileSync(config, "\nregistry:\n  spec:\n    source: gitlab:local/registry/marketplace\n    template: example\n");
     registryDownload.files.clear();
@@ -2007,10 +2034,12 @@ describe("init() integration", () => {
     registryDownload.files.set("index.md", "# package source\n");
     const index = JSON.stringify({ version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] });
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(index), json: () => Promise.resolve(JSON.parse(index)) }));
-    await init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example" });
+    await init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gh:mindfold-ai/marketplace", template: "example" });
     registryDownload.files.set("index.md", "# global replacement\n");
 
-    await init({ yes: true, codex: true, user: "alice", monorepo: true, template: "example", registry: "gitlab:local/registry/marketplace", overwrite: true });
+    // Direct registry (no index.json) = explicit top-level overwrite.
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 404, ok: false }));
+    await init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gitlab:local/registry/spec", overwrite: true });
 
     const receipt = JSON.parse(fs.readFileSync(path.join(tmpDir, ".heap/.template-hashes.json"), "utf-8")) as { packageSpecRoots?: string[] };
     expect(receipt.packageSpecRoots).toBeUndefined();

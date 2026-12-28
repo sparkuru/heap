@@ -261,10 +261,14 @@ export async function runWorkflowCommand(
 
   if (options.saveAs !== undefined) {
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(options.saveAs)) {
-      throw new WorkflowCommandError("--save-as requires a name using letters, digits, underscores, or hyphens (1–64 characters).");
+      throw new WorkflowCommandError(
+        "--save-as requires a name using letters, digits, underscores, or hyphens (1–64 characters).",
+      );
     }
     if (options.list || options.createNew) {
-      throw new WorkflowCommandError("--save-as cannot be combined with --list or --create-new.");
+      throw new WorkflowCommandError(
+        "--save-as cannot be combined with --list or --create-new.",
+      );
     }
   }
 
@@ -275,7 +279,8 @@ export async function runWorkflowCommand(
   // List mode — print and exit.
   if (options.list) {
     if (options.offline) {
-      printListing([await resolveWorkflowTemplate(NATIVE_WORKFLOW_ID)]);
+      const { templates } = await listWorkflowTemplates();
+      printListing(templates);
       return;
     }
     const { templates, errorMessage } = await listWorkflowTemplates({
@@ -323,7 +328,12 @@ export async function runWorkflowCommand(
   }
 
   if (options.saveAs !== undefined) {
-    await saveWorkflowDefinition(cwd, options.saveAs, template, Boolean(options.force));
+    await saveWorkflowDefinition(
+      cwd,
+      options.saveAs,
+      template,
+      Boolean(options.force),
+    );
   } else {
     await writeWorkflow(cwd, template, options);
   }
@@ -347,12 +357,18 @@ async function saveWorkflowDefinition(
   await createSafeTemplateDirectory(trellisDir, directory);
   await assertSafeTemplateFile(trellisDir, destination);
   if (!force && fs.existsSync(destination)) {
-    throw new WorkflowCommandError(`Workflow definition already exists: ${path.relative(cwd, destination)}. Use --force to replace it.`);
+    throw new WorkflowCommandError(
+      `Workflow definition already exists: ${path.relative(cwd, destination)}. Use --force to replace it.`,
+    );
   }
   writeFileAtomic(destination, replacePythonCommandLiterals(template.content), {
     requireMissing: !force,
   });
-  console.log(chalk.green(`  ✓ Saved reusable workflow ${path.relative(cwd, destination)}`));
+  console.log(
+    chalk.green(
+      `  ✓ Saved reusable workflow ${path.relative(cwd, destination)}`,
+    ),
+  );
 }
 
 function warnAboutMissingAgents(cwd: string, workflowContent: string): void {

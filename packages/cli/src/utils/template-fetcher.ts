@@ -1,8 +1,8 @@
 /**
  * Remote template fetcher for heap CLI
  *
- * Fetches spec templates from the official marketplace:
- * https://github.com/mindfold-ai/marketplace
+ * Fetches spec templates from an explicit registry/marketplace source.
+ * No implicit upstream source is contacted.
  */
 
 import fs from "node:fs";
@@ -24,11 +24,6 @@ export type { TemplateStrategy } from "./remote-template-installer.js";
 // =============================================================================
 // Constants
 // =============================================================================
-
-export const TEMPLATE_INDEX_URL =
-  "https://raw.githubusercontent.com/mindfold-ai/marketplace/main/index.json";
-
-const TEMPLATE_REPO = "gh:mindfold-ai/marketplace";
 
 /** Map template type to installation path */
 const INSTALL_PATHS: Record<string, string> = {
@@ -117,9 +112,27 @@ export interface RegistrySource {
 }
 
 export type TemplateDownloadResult =
-  | { success: false; message: string; unsafe?: boolean; skipped?: never; writtenFiles?: never }
-  | { success: true; message: string; skipped: true; unsafe?: never; writtenFiles?: never }
-  | { success: true; message: string; skipped?: false; unsafe?: never; writtenFiles: string[] };
+  | {
+      success: false;
+      message: string;
+      unsafe?: boolean;
+      skipped?: never;
+      writtenFiles?: never;
+    }
+  | {
+      success: true;
+      message: string;
+      skipped: true;
+      unsafe?: never;
+      writtenFiles?: never;
+    }
+  | {
+      success: true;
+      message: string;
+      skipped?: false;
+      unsafe?: never;
+      writtenFiles: string[];
+    };
 
 // =============================================================================
 // Registry Source Parsing
@@ -430,8 +443,9 @@ function withTimeout<T>(
 export async function fetchTemplateIndex(
   indexUrl?: string,
 ): Promise<SpecTemplate[]> {
+  if (!indexUrl) return [];
   try {
-    const url = indexUrl ?? TEMPLATE_INDEX_URL;
+    const url = indexUrl;
     const res = await fetch(url, {
       signal: AbortSignal.timeout(TIMEOUTS.INDEX_FETCH_MS),
     });
@@ -778,7 +792,12 @@ async function cloneRegistryRef(
         registry.gitUrl,
         dir,
       ]);
-      await runRegistryGit(dir, ["config", "--local", "core.autocrlf", "false"]);
+      await runRegistryGit(dir, [
+        "config",
+        "--local",
+        "core.autocrlf",
+        "false",
+      ]);
     } catch (error) {
       throw classifyGitError(error, "clone", registry);
     }
@@ -921,13 +940,14 @@ export function getInstallPath(cwd: string, templateType: string): string {
 /**
  * Download a template with the specified strategy
  *
- * @param templatePath - Path in the docs repo (e.g., "marketplace/specs/electron-fullstack")
+ * @param templatePath - Path within the template source (e.g., "specs/my-template")
  *                       OR a full giget source (e.g., "gh:myorg/myrepo/my-spec")
  * @param destDir - Destination directory
  * @param strategy - How to handle existing directory: skip, overwrite, or append
  * @param repoSource - Optional giget repo source override. When set, templatePath is
- *                     treated as relative to this repo. When not set, uses TEMPLATE_REPO.
- *                     Pass null to use templatePath as a full giget source directly.
+ *                     treated as relative to this repo. When omitted, templatePath must be
+ *                     a full giget source (e.g. gh:org/repo/path). Pass null to use templatePath
+ *                     as a full giget source directly.
  * @returns true if template was downloaded, false if skipped
  */
 export async function downloadWithStrategy(
@@ -936,7 +956,8 @@ export async function downloadWithStrategy(
   strategy: TemplateStrategy,
   repoSource?: string | null,
 ): Promise<boolean> {
-  return (await downloadAndInstall(templatePath, destDir, strategy, repoSource)).installed;
+  return (await downloadAndInstall(templatePath, destDir, strategy, repoSource))
+    .installed;
 }
 
 async function downloadAndInstall(
@@ -946,20 +967,36 @@ async function downloadAndInstall(
   repoSource?: string | null,
   trustedRoot?: string,
 ): Promise<TemplateInstallation> {
-  if (strategy === "skip" && await pathEntryExists(destDir)) {
+  if (strategy === "skip" && (await pathEntryExists(destDir))) {
     return { installed: false, writtenFiles: [] };
   }
-  const gigetSource = repoSource === null
-    ? templatePath
-    : `${repoSource ?? TEMPLATE_REPO}/${templatePath}`;
-  const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "trellis-template-"));
+  const gigetSource =
+    repoSource === null
+      ? templatePath
+      : repoSource
+        ? `${repoSource}/${templatePath}`
+        : /^[a-z][a-z0-9+.-]*:/i.test(templatePath)
+          ? templatePath
+          : (() => {
+              throw new Error(
+                "Template download requires an explicit registry source (use a full source like gh:org/repo/path or pass a registry source).",
+              );
+            })();
+  const tempDir = await fs.promises.mkdtemp(
+    path.join(os.tmpdir(), "trellis-template-"),
+  );
   try {
     await withTimeout(
       downloadTemplate(gigetSource, { dir: tempDir }),
       TIMEOUTS.DOWNLOAD_MS,
       "Template download",
     );
-    return await installTemplateDirectory(tempDir, destDir, strategy, trustedRoot);
+    return await installTemplateDirectory(
+      tempDir,
+      destDir,
+      strategy,
+      trustedRoot,
+    );
   } finally {
     // giget cannot be aborted; cleanup is best-effort on success or timeout.
     try {
@@ -991,9 +1028,15 @@ async function downloadGitRegistryPath(
         `Template path "${relativePath.length > 0 ? relativePath : "."}" was not found in ${registry.gitUrl}#${registry.ref}.`,
       );
     }
-    return await installTemplateDirectory(sourceRoot, destDir, strategy, trustedRoot, {
-      omitRootGit: sourceRoot === checkout.dir,
-    });
+    return await installTemplateDirectory(
+      sourceRoot,
+      destDir,
+      strategy,
+      trustedRoot,
+      {
+        omitRootGit: sourceRoot === checkout.dir,
+      },
+    );
   } finally {
     await checkout.cleanup();
   }
@@ -1008,9 +1051,15 @@ async function downloadGitRegistryDirect(
   const checkout = await cloneRegistryRef(registry);
   try {
     const sourceRoot = await getGitRegistryRoot(checkout.dir, registry);
-    return await installTemplateDirectory(sourceRoot, destDir, strategy, trustedRoot, {
-      omitRootGit: sourceRoot === checkout.dir,
-    });
+    return await installTemplateDirectory(
+      sourceRoot,
+      destDir,
+      strategy,
+      trustedRoot,
+      {
+        omitRootGit: sourceRoot === checkout.dir,
+      },
+    );
   } finally {
     await checkout.cleanup();
   }
@@ -1031,7 +1080,7 @@ function resolveRegistryBackend(
  * @param strategy - How to handle existing directory
  * @param template - Optional pre-fetched SpecTemplate to avoid double-fetch
  * @param registry - Optional registry source (parsed). When set, uses the registry's
- *                   repo as the giget source instead of the default TEMPLATE_REPO.
+ *                   repo as the giget source for the download.
  * @returns Object with success status and message
  */
 export async function downloadTemplateById(
@@ -1043,44 +1092,52 @@ export async function downloadTemplateById(
   destDirOverride?: string,
   registryBackend?: RegistryBackend,
 ): Promise<TemplateDownloadResult> {
+  if (!registry) {
+    return {
+      success: false,
+      message: `Template "${templateId}" requires an explicit registry source. Use --registry <source> --template ${templateId} to download it.`,
+    };
+  }
   // Use pre-fetched template or find from index
   let resolved = template;
   let backend = registryBackend;
   if (!resolved) {
-    const indexUrl = registry ? `${registry.rawBaseUrl}/index.json` : undefined;
-    if (registry && indexUrl) {
-      // Use probe to distinguish "template not in index" from "registry unreachable"
-      const probeResult = await probeRegistryIndex(indexUrl, registry);
-      backend = probeResult.backend;
-      if (probeResult.error) {
-        return {
-          success: false,
-          message: probeResult.error.message,
-        };
-      }
-      if (probeResult.templates.length === 0 && !probeResult.isNotFound) {
-        return {
-          success: false,
-          message:
-            "Could not reach registry. Check your network connection and try again.",
-        };
-      }
-      if (probeResult.isNotFound) {
-        return {
-          success: false,
-          message:
-            "Registry has no index.json. Remove --template to use direct download mode.",
-        };
-      }
-      resolved = probeResult.templates.find((t) => t.id === templateId);
-    } else {
-      resolved = (await findTemplate(templateId, indexUrl)) ?? undefined;
+    if (!registry) {
+      return {
+        success: false,
+        message: `Template "${templateId}" requires an explicit registry source. Use --registry <source> --template ${templateId} to download it.`,
+      };
     }
+    const indexUrl = `${registry.rawBaseUrl}/index.json`;
+    // Use probe to distinguish "template not in index" from "registry unreachable"
+    const probeResult = await probeRegistryIndex(indexUrl, registry);
+    backend = probeResult.backend;
+    if (probeResult.error) {
+      return {
+        success: false,
+        message: probeResult.error.message,
+      };
+    }
+    if (probeResult.templates.length === 0 && !probeResult.isNotFound) {
+      return {
+        success: false,
+        message:
+          "Could not reach registry. Check your network connection and try again.",
+      };
+    }
+    if (probeResult.isNotFound) {
+      return {
+        success: false,
+        message:
+          "Registry has no index.json. Remove --template to use direct download mode.",
+      };
+    }
+    resolved = probeResult.templates.find((t) => t.id === templateId);
   }
   if (!resolved) {
     return {
       success: false,
-      message: `Template "${templateId}" not found`,
+      message: `Template "${templateId}" not found in the specified registry. Check the template id or use an explicit --registry source.`,
     };
   }
 
@@ -1096,7 +1153,7 @@ export async function downloadTemplateById(
   const destDir = destDirOverride ?? getInstallPath(cwd, resolved.type);
 
   // Check if directory exists for skip strategy
-  if (strategy === "skip" && await pathEntryExists(destDir)) {
+  if (strategy === "skip" && (await pathEntryExists(destDir))) {
     return {
       success: true,
       skipped: true,
@@ -1126,15 +1183,27 @@ export async function downloadTemplateById(
         );
       }
     } else {
-      installation = await downloadAndInstall(resolved.path, destDir, strategy, undefined, trustedRoot);
+      installation = await downloadAndInstall(
+        resolved.path,
+        destDir,
+        strategy,
+        undefined,
+        trustedRoot,
+      );
     }
     if (!installation.installed) {
-      return { success: true, skipped: true, message: `Skipped: ${destDir} already exists` };
+      return {
+        success: true,
+        skipped: true,
+        message: `Skipped: ${destDir} already exists`,
+      };
     }
     return {
       success: true,
       message: `Downloaded template "${templateId}" to ${destDir}`,
-      writtenFiles: installation.writtenFiles.map((file) => path.join(destDir, file)),
+      writtenFiles: installation.writtenFiles.map((file) =>
+        path.join(destDir, file),
+      ),
     };
   } catch (error) {
     const errorMessage =
@@ -1188,7 +1257,7 @@ export async function downloadRegistryDirect(
 ): Promise<TemplateDownloadResult> {
   const destDir = destDirOverride ?? getInstallPath(cwd, "spec");
 
-  if (strategy === "skip" && await pathEntryExists(destDir)) {
+  if (strategy === "skip" && (await pathEntryExists(destDir))) {
     return {
       success: true,
       skipped: true,
@@ -1200,7 +1269,12 @@ export async function downloadRegistryDirect(
     let installation: TemplateInstallation;
     const trustedRoot = path.join(cwd, ".heap");
     if (resolveRegistryBackend(registry, registryBackend) === "git") {
-      installation = await downloadGitRegistryDirect(registry, destDir, strategy, trustedRoot);
+      installation = await downloadGitRegistryDirect(
+        registry,
+        destDir,
+        strategy,
+        trustedRoot,
+      );
     } else {
       installation = await withGigetHost(registry.host, () =>
         downloadAndInstall(
@@ -1213,12 +1287,18 @@ export async function downloadRegistryDirect(
       );
     }
     if (!installation.installed) {
-      return { success: true, skipped: true, message: `Skipped: ${destDir} already exists` };
+      return {
+        success: true,
+        skipped: true,
+        message: `Skipped: ${destDir} already exists`,
+      };
     }
     return {
       success: true,
       message: `Downloaded spec from ${registry.gigetSource} to ${destDir}`,
-      writtenFiles: installation.writtenFiles.map((file) => path.join(destDir, file)),
+      writtenFiles: installation.writtenFiles.map((file) =>
+        path.join(destDir, file),
+      ),
     };
   } catch (error) {
     const errorMessage =
