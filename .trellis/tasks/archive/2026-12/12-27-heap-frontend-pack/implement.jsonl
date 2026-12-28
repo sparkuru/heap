@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/cli/backend/workflow-state-contract.md", "reason": "遵循workflow-state-contract 的约束与来源边界"}
+{"file": ".trellis/spec/cli/backend/release-process.md", "reason": "遵循release-process 的约束与来源边界"}
+{"file": ".trellis/tasks/12-27-heap-frontend-pack/research/sources.md", "reason": "遵循sources 的约束与来源边界"}

@@ -1,0 +1,30 @@
+{
+  "id": "heap-frontend-pack",
+  "name": "heap-frontend-pack",
+  "title": "Heap Pack 与首个 Frontend Design Pack",
+  "description": "规划可复用的功能包机制与官方前端案例，验证从初始化到浏览器验收的使用体验",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-27",
+  "completedAt": "2026-12-28",
+  "branch": "feature/heap-frontend-pack",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "12-27-heap-pack-loader",
+    "12-27-frontend-design-example",
+    "12-27-heap-marketplace-cleanup"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}
