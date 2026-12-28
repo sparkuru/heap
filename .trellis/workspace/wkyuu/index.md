@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 33
+- **Total Sessions**: 34
 - **Last Active**: 2026-12-28
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~890 | Active |
+| `journal-1.md` | ~912 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 34 | 2026-12-28 | 统一 Shared 收尾提交授权 | `7a725583` | `fix/finish-permissions` |
 | 33 | 2026-12-28 | 修复 Trellis 0.6.17 迁移与回滚 | `99b9de69` | `fix/migrate-baseline` |
 | 32 | 2026-12-28 | Heap Pack 与前端工作流示例 | `f8cdb706`, `267d4ad7` | `feature/heap-frontend-pack` |
 | 31 | 2026-12-27 | 普通问答与行动前核验 | `8321f1ec` | `heap/qa-context` |

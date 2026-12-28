@@ -888,3 +888,25 @@ Delivered scoped guidance, 16 context types, private history, host discovery, op
 ### Status
 
 [OK] **Completed**
+
+
+## Session 34: 统一 Shared 收尾提交授权
+<!-- trellis-session: v=2 fp=624ea37c8982d6f4 -->
+
+**Date**: 2026-12-28
+**Task**: 统一 Shared 收尾提交授权
+**Branch**: `fix/finish-permissions`
+
+### Summary
+
+同步三套工作流及宿主指引，实测交互式提交与归档、配置关闭和 Private 隔离。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7a725583` | fix(workflow): honor scoped commit and archive authorization in Shared projects |
+
+### Status
+
+[OK] **Completed**
