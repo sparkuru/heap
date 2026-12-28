@@ -866,3 +866,25 @@ Delivered scoped guidance, 16 context types, private history, host discovery, op
 ### Status
 
 [OK] **Completed**
+
+
+## Session 33: 修复 Trellis 0.6.17 迁移与回滚
+<!-- trellis-session: v=2 fp=e0aef104e2eb8668 -->
+
+**Date**: 2026-12-28
+**Task**: 修复 Trellis 0.6.17 迁移与回滚
+**Branch**: `fix/migrate-baseline`
+
+### Summary
+
+固定原版脚本基线，验证真实项目迁移、重复执行、冲突保护和完整恢复。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `99b9de69` | fix(migrate): classify runtime additions against Trellis 0.6.17 |
+
+### Status
+
+[OK] **Completed**
