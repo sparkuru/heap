@@ -452,7 +452,7 @@ export function migrate({
   const root = fs.realpathSync(process.cwd());
   layout(root);
   const key = projectKey(root);
-  const base = path.join(os.homedir(), ".heap-migrations");
+  const base = path.join(os.homedir(), ".heap", "migrations");
   const dir = path.join(base, key);
   if (
     !path.isAbsolute(base) ||

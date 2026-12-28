@@ -34,7 +34,7 @@ describe.skipIf(process.platform !== "linux")("migration distribution", () => {
     temp = fs.mkdtempSync(path.join(os.tmpdir(), "distribution-"));
     root = path.join(temp, "project");
     fs.mkdirSync(root);
-    state = path.join(temp, ".heap-migrations", projectKey(root));
+    state = path.join(temp, ".heap", "migrations", projectKey(root));
     vi.spyOn(process, "cwd").mockReturnValue(root);
     vi.spyOn(os, "homedir").mockReturnValue(temp);
     vi.spyOn(console, "warn").mockImplementation((...args) => {

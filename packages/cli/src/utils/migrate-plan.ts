@@ -26,32 +26,50 @@ import { computeHash, isValidPackageSpecRoot } from "./template-hash.js";
 
 export const receipt = ".trellis/.template-hashes.json";
 
-// Recovery also uses this list to validate creations without a backup.
-const p11Scripts = new Set([
-  ".trellis/scripts/common/conversion.py",
-  ".trellis/scripts/common/conversion_files.py",
-  ".trellis/scripts/common/identity_files.py",
-  ".trellis/scripts/common/identity_registry.py",
-  ".trellis/scripts/common/integration_config.py",
-  ".trellis/scripts/common/integration_store.py",
-  ".trellis/scripts/common/private_convert.py",
-  ".trellis/scripts/common/private_history.py",
-  ".trellis/scripts/common/private_history_git.py",
-  ".trellis/scripts/common/private_init_plan.py",
-  ".trellis/scripts/common/private_init_transaction.py",
-  ".trellis/scripts/common/private_runtime.py",
-  ".trellis/scripts/common/project_identity.py",
-  ".trellis/scripts/private_runtime_entry.py",
+// Managed script paths shipped by Trellis 0.6.17 (from a package-initialized
+// project's .trellis/.template-hashes.json). Used to classify managed runtime
+// files added after 0.6.17 so migration can add them without a preimage.
+const TRELLIS_0617_MANAGED_SCRIPTS = new Set([
+  ".trellis/scripts/__init__.py",
+  ".trellis/scripts/add_session.py",
+  ".trellis/scripts/common/__init__.py",
+  ".trellis/scripts/common/active_task.py",
+  ".trellis/scripts/common/cli_adapter.py",
+  ".trellis/scripts/common/config.py",
+  ".trellis/scripts/common/developer.py",
+  ".trellis/scripts/common/git.py",
+  ".trellis/scripts/common/git_context.py",
+  ".trellis/scripts/common/io.py",
+  ".trellis/scripts/common/log.py",
+  ".trellis/scripts/common/packages_context.py",
+  ".trellis/scripts/common/paths.py",
+  ".trellis/scripts/common/safe_commit.py",
+  ".trellis/scripts/common/session_context.py",
+  ".trellis/scripts/common/task_context.py",
+  ".trellis/scripts/common/task_queue.py",
+  ".trellis/scripts/common/task_store.py",
+  ".trellis/scripts/common/task_utils.py",
+  ".trellis/scripts/common/tasks.py",
+  ".trellis/scripts/common/trellis_config.py",
+  ".trellis/scripts/common/types.py",
+  ".trellis/scripts/common/workflow_phase.py",
+  ".trellis/scripts/get_context.py",
+  ".trellis/scripts/get_developer.py",
+  ".trellis/scripts/hooks/linear_sync.py",
+  ".trellis/scripts/init_developer.py",
+  ".trellis/scripts/task.py",
 ]);
 
-export function runtimeAddition(name: string): boolean {
+function managedRuntimePath(name: string): boolean {
   return (
-    p11Scripts.has(name) ||
     name === ".trellis/.gitattributes" ||
-    /^\.trellis\/(?:scripts\/(?:common\/task_workflow\.py|heap\w*\.py|runtime\.json)|bin\/heap(?:\.cmd)?)$/.test(
-      name,
-    )
+    name.startsWith(".trellis/scripts/") ||
+    name.startsWith(".trellis/bin/")
   );
+}
+
+export function runtimeAddition(name: string): boolean {
+  return managedRuntimePath(name) && !TRELLIS_0617_MANAGED_SCRIPTS.has(name);
 }
 const blocks = new Map([
   ["AGENTS.md", [HEAP_BLOCK_START, HEAP_BLOCK_END]],

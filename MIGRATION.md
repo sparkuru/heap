@@ -32,7 +32,7 @@ For a personal workspace alongside a team's existing Trellis checkout, see [Exte
 heap migrate
 ```
 
-The command records recovery data under `~/.heap-migrations/` before changing the project. Keep that directory private. Run recovery as the same user from the same project location.
+The command records recovery data under `~/.heap/migrations/` before changing the project. Keep that directory private. Run recovery as the same user from the same project location.
 
 Review any reported custom files and check paths in local hooks, CI, project-specific workflows and third-party integrations. New commands use `heap` and the project root is `.heap/`. Existing environment variables and configuration keys remain valid. Global channels and ablation backups retain their original paths. Historical notes may still mention the old layout.
 

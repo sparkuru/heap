@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -15,6 +16,37 @@ vi.mock("node:child_process", async (importOriginal) => {
 });
 
 describe.skipIf(process.platform !== "linux")("explicit migration", () => {
+  // Trellis 0.6.17 managed scripts (independent baseline sample from package init).
+  const TRELLIS_0617_SCRIPTS = new Set([
+    ".trellis/scripts/__init__.py",
+    ".trellis/scripts/add_session.py",
+    ".trellis/scripts/common/__init__.py",
+    ".trellis/scripts/common/active_task.py",
+    ".trellis/scripts/common/cli_adapter.py",
+    ".trellis/scripts/common/config.py",
+    ".trellis/scripts/common/developer.py",
+    ".trellis/scripts/common/git.py",
+    ".trellis/scripts/common/git_context.py",
+    ".trellis/scripts/common/io.py",
+    ".trellis/scripts/common/log.py",
+    ".trellis/scripts/common/packages_context.py",
+    ".trellis/scripts/common/paths.py",
+    ".trellis/scripts/common/safe_commit.py",
+    ".trellis/scripts/common/session_context.py",
+    ".trellis/scripts/common/task_context.py",
+    ".trellis/scripts/common/task_queue.py",
+    ".trellis/scripts/common/task_store.py",
+    ".trellis/scripts/common/task_utils.py",
+    ".trellis/scripts/common/tasks.py",
+    ".trellis/scripts/common/trellis_config.py",
+    ".trellis/scripts/common/types.py",
+    ".trellis/scripts/common/workflow_phase.py",
+    ".trellis/scripts/get_context.py",
+    ".trellis/scripts/get_developer.py",
+    ".trellis/scripts/hooks/linear_sync.py",
+    ".trellis/scripts/init_developer.py",
+    ".trellis/scripts/task.py",
+  ]);
   let tmp: string, root: string, state: string;
   const file = (name: string): string => path.join(root, name);
   const put = (name: string, text: string): void => {
@@ -33,11 +65,12 @@ describe.skipIf(process.platform !== "linux")("explicit migration", () => {
     vi.spyOn(os, "homedir").mockReturnValue(tmp);
     vi.stubEnv("TRELLIS_ABLATION_STATE_ROOT", path.join(tmp, "ablations"));
     put(".trellis/.version", "0.6.17");
-    state = path.join(tmp, ".heap-migrations", projectKey(root));
+    state = path.join(tmp, ".heap", "migrations", projectKey(root));
     const hashes: Record<string, string> = {};
     for (const [name, text] of localTemplates()) {
+      if (name.startsWith(".trellis/scripts/") && !TRELLIS_0617_SCRIPTS.has(name))
+        continue;
       if (!name.startsWith(".trellis/scripts/") && name !== hook) continue;
-      if (name.endsWith("/task_workflow.py")) continue;
       const old =
         name === task || name === hook ? "raise Exception('legacy')" : text;
       put(name, old);
@@ -139,7 +172,7 @@ describe.skipIf(process.platform !== "linux")("explicit migration", () => {
     const metadata = JSON.parse(read(receipt));
     for (const script of scripts) {
       const name = ".trellis/scripts/" + script;
-      fs.unlinkSync(file(name));
+      fs.rmSync(file(name), { force: true });
       Reflect.deleteProperty(metadata.hashes, name);
     }
     put(receipt, JSON.stringify(metadata));
@@ -323,7 +356,10 @@ describe.skipIf(process.platform !== "linux")("explicit migration", () => {
       fs.renameSync(file(".codex"), path.join(tmp, "other"));
       fs.symlinkSync(path.join(tmp, "other"), file(".codex"));
     }
-    if (kind === "state link") fs.symlinkSync(root, path.dirname(state));
+    if (kind === "state link") {
+      fs.mkdirSync(path.join(tmp, ".heap"), { recursive: true });
+      fs.symlinkSync(root, path.dirname(state));
+    }
     if (kind === "ablation")
       fs.mkdirSync(path.join(tmp, "ablations", projectKey(root)), {
         recursive: true,
@@ -332,4 +368,76 @@ describe.skipIf(process.platform !== "linux")("explicit migration", () => {
     expect(() => migrate()).toThrow(kind === "script" ? /task\.py/ : undefined);
     expect(fingerprintPath(root)).toEqual(before);
   });
+
+  it("adds the six context modules missing from an original 0.6.17 project", () => {
+    const before = fingerprintPath(root);
+    const modules = [
+      "common/context_catalog.py",
+      "common/context_cli.py",
+      "common/context_files.py",
+      "common/context_memory.py",
+      "common/context_summary.py",
+      "common/startup_context.py",
+    ];
+    for (const mod of modules) {
+      expect(fs.existsSync(file(".trellis/scripts/" + mod))).toBe(false);
+    }
+    migrate();
+    migrate();
+    const templates = localTemplates();
+    const { hashes } = JSON.parse(read(".heap/.template-hashes.json"));
+    for (const mod of modules) {
+      const name = ".heap/scripts/" + mod;
+      const content = read(name);
+      expect(content).toBe(templates.get(".trellis/scripts/" + mod));
+      expect(hashes[name]).toBe(computeHash(content));
+    }
+    migrate({ rollback: true });
+    expect(fingerprintPath(root)).toEqual(before);
+  });
+
+  it("rejects a missing original 0.6.17 required script", () => {
+    fs.unlinkSync(file(".trellis/scripts/common/paths.py"));
+    expect(() => migrate()).toThrow(
+      "Missing managed file .trellis/scripts/common/paths.py",
+    );
+  });
+
+  it("rejects an untracked same-name script", () => {
+    const metadata = JSON.parse(read(receipt));
+    Reflect.deleteProperty(metadata.hashes, ".trellis/scripts/common/paths.py");
+    put(receipt, JSON.stringify(metadata));
+    expect(() => migrate()).toThrow(
+      "Untracked script .trellis/scripts/common/paths.py",
+    );
+  });
+
+  it("rejects rollback when a receipted script is missing", () => {
+    migrate();
+    fs.unlinkSync(file(".heap/scripts/task.py"));
+    expect(() => migrate({ rollback: true })).toThrow(/Migration conflict/);
+  }, 20000);
+
+  it("rejects a recovery entry that adds a non-runtime file without a preimage", () => {
+    migrate();
+    const saved = fingerprintPath(root);
+    const name = fs.readdirSync(state).find((f) => f.startsWith("applied."));
+    if (!name) throw new Error("missing transaction");
+    const txPath = path.join(state, name);
+    const tx = JSON.parse(fs.readFileSync(txPath, "utf8"));
+    tx.changes.push({
+      name: "AGENTS.md",
+      after: "0".repeat(64),
+      createdAccess: "1".repeat(64),
+    });
+    const raw = JSON.stringify(tx);
+    const digest = createHash("sha256").update(raw).digest("hex");
+    const bad = path.join(state, "applied." + digest + ".json");
+    fs.rmSync(txPath);
+    fs.writeFileSync(bad, raw, { mode: 0o600 });
+    expect(() => migrate({ rollback: true })).toThrow(
+      /Invalid recovery entry AGENTS.md/,
+    );
+    expect(fingerprintPath(root)).toEqual(saved);
+  }, 20000);
 });
