@@ -54,7 +54,7 @@ beforeEach(() => {
     "fetch",
     vi.fn().mockRejectedValue(new Error("Unexpected network access")),
   );
-  prompt.mockResolvedValue({ kinds: [] });
+  prompt.mockResolvedValue({ kinds: [], source: "__skip__" });
   status = "unmanaged";
   knowledge = path.join(home, "knowledge");
   failure = "";
@@ -164,7 +164,9 @@ it("requires a separate interactive opt-in and initializes first", async () => {
   prompt
     .mockResolvedValueOnce({ user: "alice" })
     .mockResolvedValueOnce({ hosts: ["claude"] })
-    .mockResolvedValueOnce({ install: true });
+    .mockResolvedValueOnce({ install: true })
+    .mockResolvedValueOnce({ kinds: [] })
+    .mockResolvedValueOnce({ source: "__skip__" });
   await init({ private: true, emptySpec: true, workflow: "native" });
   expect(calls).toEqual([probe, plan, ["integration", "install", "claude"]]);
   expect(JSON.parse(input)).toEqual({ version: 1, user: "alice", spec: {} });
@@ -195,7 +197,9 @@ it("labels Codex without project writes and offers only later installation after
   tty(true, true);
   prompt
     .mockResolvedValueOnce({ hosts: ["codex"] })
-    .mockResolvedValueOnce({ install: false });
+    .mockResolvedValueOnce({ install: false })
+    .mockResolvedValueOnce({ kinds: [] })
+    .mockResolvedValueOnce({ source: "__skip__" });
   await init({
     private: true,
     user: "alice",
@@ -308,6 +312,9 @@ it("keeps control characters in private paths out of narrow terminal output", as
   vi.mocked(process.cwd).mockReturnValue(cwd);
   fs.mkdirSync(cwd);
   receipt = "Private knowledge: /tmp/store\u202eprivate";
+  prompt
+    .mockResolvedValueOnce({ kinds: [] })
+    .mockResolvedValueOnce({ source: "__skip__" });
   await init({
     private: true,
     user: "alice",
@@ -330,7 +337,9 @@ it("explains offline choices and skipping integrations without printing the plan
   prompt
     .mockResolvedValueOnce({ hosts: [] })
     .mockResolvedValueOnce({ choice: "builtin" })
-    .mockResolvedValueOnce({ choice: "native" });
+    .mockResolvedValueOnce({ choice: "native" })
+    .mockResolvedValueOnce({ kinds: [] })
+    .mockResolvedValueOnce({ source: "__skip__" });
   await init({ private: true, user: "alice" });
   const menus = JSON.stringify(prompt.mock.calls);
   expect(menus).toContain("templates to fill in (offline)");
@@ -370,7 +379,9 @@ it("reports disabled hooks and preserves the earlier undo command on partial fai
   tty(true, true);
   prompt
     .mockResolvedValueOnce({ hosts: ["codex", "claude", "opencode"] })
-    .mockResolvedValueOnce({ install: true });
+    .mockResolvedValueOnce({ install: true })
+    .mockResolvedValueOnce({ kinds: [] })
+    .mockResolvedValueOnce({ source: "__skip__" });
   integration = JSON.stringify({
     host: "codex",
     installed: true,
@@ -411,12 +422,13 @@ const offline = {
 it("offers optional notes only on the first Shared init and skips blank text", async () => {
   tty(true, true);
   prompt
+    .mockResolvedValueOnce({ source: "__skip__" })
     .mockResolvedValueOnce({ kinds: ["PROJECT", "WORKSPACE", "DESIGN"] })
     .mockResolvedValueOnce({ text: "团队目标" })
     .mockResolvedValueOnce({ text: "  " })
     .mockResolvedValueOnce({ text: "--minimal" });
   await init(offline);
-  const menu = prompt.mock.calls[0][0][0];
+  const menu = prompt.mock.calls[1][0][0];
   expect(menu.default).toEqual([]);
   expect(JSON.stringify(menu.choices)).toMatch(
     /Project purpose.*Workspace purpose/,
@@ -435,10 +447,20 @@ it.each([true, false])(
   "cancels all drafts before init (private %s)",
   async (external) => {
     tty(true, true);
-    prompt
-      .mockResolvedValueOnce({ kinds: ["PROJECT", "WORKSPACE"] })
-      .mockResolvedValueOnce({ text: "first draft" })
-      .mockRejectedValueOnce(new Error("cancel"));
+    if (external) {
+      // Private: drafts prompt happens inside preparePrivateInit before pack prompt.
+      prompt
+        .mockResolvedValueOnce({ kinds: ["PROJECT", "WORKSPACE"] })
+        .mockResolvedValueOnce({ text: "first draft" })
+        .mockRejectedValueOnce(new Error("cancel"));
+    } else {
+      // Shared: pack prompt comes first, then draft prompts.
+      prompt
+        .mockResolvedValueOnce({ source: "__skip__" })
+        .mockResolvedValueOnce({ kinds: ["PROJECT", "WORKSPACE"] })
+        .mockResolvedValueOnce({ text: "first draft" })
+        .mockRejectedValueOnce(new Error("cancel"));
+    }
     await expect(init({ ...offline, private: external })).rejects.toThrow(
       "cancel",
     );
@@ -458,7 +480,8 @@ it("reports partial Private success and stops at the first refused addition", as
     .mockResolvedValueOnce({ kinds: ["PROJECT", "WORKSPACE", "TESTING"] })
     .mockResolvedValueOnce({ text: "private goal" })
     .mockResolvedValueOnce({ text: "docs only" })
-    .mockResolvedValueOnce({ text: "test command" });
+    .mockResolvedValueOnce({ text: "test command" })
+    .mockResolvedValueOnce({ source: "__skip__" });
   await expect(init({ ...offline, private: true })).rejects.toThrow(
     /Private initialization succeeded[\s\S]*runtime failure[\s\S]*Not attempted: TESTING[\s\S]*heap context doctor[\s\S]*heap context add WORKSPACE/,
   );

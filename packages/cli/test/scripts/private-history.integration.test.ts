@@ -266,3 +266,48 @@ it("rechecks pending context bytes on retry", () => {
   run(0, "retry");
   expect(git(knowledge, "show", "HEAD:" + name)).toBe("approved");
 });
+
+it("tracks private pack manifests and markdown docs but not arbitrary pack files", () => {
+  init();
+  const pack = path.join(knowledge, "packs/demo-pack");
+  fs.mkdirSync(path.join(pack, "docs"), { recursive: true });
+  fs.mkdirSync(path.join(pack, "bin"), { recursive: true });
+  fs.writeFileSync(
+    path.join(pack, "pack.yaml"),
+    "schema: 1\nid: demo-pack\nversion: 1.0.0\ndescription: demo\nworkflow: workflow.md\n",
+  );
+  fs.writeFileSync(path.join(pack, "workflow.md"), "# Demo\n");
+  fs.writeFileSync(path.join(pack, "docs/guide.md"), "guide\n");
+  fs.writeFileSync(path.join(pack, "notes.txt"), "ignore me");
+  fs.writeFileSync(path.join(pack, "config.yaml"), "host: secret");
+  fs.writeFileSync(path.join(pack, "bin/tool"), "binary");
+  fs.writeFileSync(path.join(knowledge, "packs/random.bin"), "nope");
+
+  const status = run(0, "status");
+  expect(status).toContain("?? packs/demo-pack/docs/guide.md");
+  expect(status).toContain("?? packs/demo-pack/pack.yaml");
+  expect(status).toContain("?? packs/demo-pack/workflow.md");
+  expect(status).not.toContain("notes.txt");
+  expect(status).not.toContain("config.yaml");
+  expect(status).not.toContain("bin/tool");
+  expect(status).not.toContain("random.bin");
+
+  const diff = run(0, "diff");
+  expect(diff).toContain("b/packs/demo-pack/workflow.md");
+  expect(diff).not.toContain("notes.txt");
+  expect(diff).not.toContain("random.bin");
+
+  run(1, "commit", "-m", "bad", "packs/random.bin");
+
+  run(0, "commit", "-m", "add pack", "packs/demo-pack");
+  expect(run(0, "status")).toBe("");
+  expect(git(knowledge, "show", "HEAD:packs/demo-pack/pack.yaml")).toContain("id: demo-pack");
+  expect(git(knowledge, "show", "HEAD:packs/demo-pack/workflow.md")).toBe("# Demo");
+  expect(git(knowledge, "show", "HEAD:packs/demo-pack/docs/guide.md")).toBe("guide");
+  expect(git(knowledge, "ls-files")).not.toContain("notes.txt");
+  expect(git(knowledge, "ls-files")).not.toContain("bin/tool");
+  expect(git(knowledge, "ls-files")).not.toContain("random.bin");
+
+  fs.writeFileSync(path.join(pack, "workflow.md"), "# Demo v2\n");
+  expect(run(0, "status")).toContain(" M packs/demo-pack/workflow.md");
+});

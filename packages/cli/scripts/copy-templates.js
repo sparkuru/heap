@@ -19,7 +19,7 @@
  * for this repository.
  */
 
-import { cpSync, readdirSync, statSync, mkdirSync } from "node:fs";
+import { cpSync, readdirSync, lstatSync, mkdirSync } from "node:fs";
 import { join, extname } from "node:path";
 
 const EXCLUDED_TEMPLATE_ENTRIES = new Set(["__pycache__", ".DS_Store"]);
@@ -51,11 +51,14 @@ function copyDir(src, dest) {
 
     const srcPath = join(src, entry);
     const destPath = join(dest, entry);
-    const stat = statSync(srcPath);
+    const stat = lstatSync(srcPath);
 
+    if (stat.isSymbolicLink()) {
+      continue;
+    }
     if (stat.isDirectory()) {
       copyDir(srcPath, destPath);
-    } else {
+    } else if (stat.isFile()) {
       cpSync(srcPath, destPath);
     }
   }
@@ -68,5 +71,22 @@ console.log("Copied src/templates/ to dist/templates/");
 // Copy src/migrations/manifests to dist/migrations/manifests
 copyDir("src/migrations/manifests", "dist/migrations/manifests");
 console.log("Copied src/migrations/manifests/ to dist/migrations/manifests/");
+
+// Copy official pack catalog when present (marketplace/packs/<id> -> dist/packs/catalog/<id>).
+const packsSource = "../../marketplace/packs";
+const packsDest = "dist/packs/catalog";
+try {
+  const stat = lstatSync(packsSource);
+  if (stat.isDirectory() && !stat.isSymbolicLink()) {
+    copyDir(packsSource, packsDest);
+    console.log("Copied marketplace/packs/ to dist/packs/catalog/");
+  }
+} catch (error) {
+  if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") {
+    // No official catalog content yet.
+  } else {
+    throw error;
+  }
+}
 
 console.log("Template copy complete.");

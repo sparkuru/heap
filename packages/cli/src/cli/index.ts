@@ -14,6 +14,7 @@ import { Command } from "commander";
 import { migrate } from "../commands/migrate.js";
 import { frontendToolsHelp } from "../commands/frontend-tools.js";
 import { init } from "../commands/init.js";
+import { registerPackCommands } from "../commands/pack.js";
 import { update } from "../commands/update.js";
 import { upgrade } from "../commands/upgrade.js";
 import { uninstall } from "../commands/uninstall.js";
@@ -100,6 +101,14 @@ program
     frontendToolsHelp,
     (value: string, previous?: string) =>
       previous === undefined ? value : `${previous},${value}`,
+  )
+  .option(
+    "--pack <source>",
+    "Apply an optional pack (official id or local directory path like ./my-pack)",
+  )
+  .option(
+    "--install-deps",
+    "With --pack, explicitly authorize installing declared isolated pack dependencies (non-interactive). Does not authorize host/global config changes.",
   )
   .option(
     "--private",
@@ -479,6 +488,7 @@ program
   .option("--clear", "Delete recorded command events")
   .action(runDebug);
 
+registerPackCommands(program);
 registerRuntimeCommands(program, argv);
 registerChannelCommand(program);
 

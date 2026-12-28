@@ -15,23 +15,56 @@ from .identity_files import inspect_path, require
 DIRECTORIES = ("spec", "tasks", "workspace", "todo")
 LEGACY_ROOTS = ("workflow.md", *DIRECTORIES)
 BASE_ROOTS = (*LEGACY_ROOTS, "mainline.md", "config.yaml", "workflows")
+PACK_ROOT = "packs"
+PACK_MANIFEST = "pack.yaml"
 # Only exact file paths are selectable. Never recurse through context/ or
 # extend legacy migration and implicit initial commits with project documents.
-ROOTS = (*BASE_ROOTS, *CONTEXT_PATHS)
-KNOWLEDGE_DIRS = (*DIRECTORIES, "workflows")
+ROOTS = (*BASE_ROOTS, *CONTEXT_PATHS, PACK_ROOT)
+KNOWLEDGE_DIRS = (*DIRECTORIES, "workflows", PACK_ROOT)
 CONFIG = b"[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tfilemode = false\n"
 
 
+def _safe_path_parts(name: str) -> list[str] | None:
+    if not isinstance(name, str) or re.search(r'[\\:\x00-\x1f]', name):
+        return None
+    parts = name.split("/")
+    if not all(part and not part.startswith(".") and not part.endswith((" ", "."))
+               and not Path(part).is_reserved() for part in parts):
+        return None
+    return parts
+
+
+def _managed_pack_file(parts: list[str]) -> bool:
+    if len(parts) < 3 or parts[0] != PACK_ROOT:
+        return False
+    leaf = parts[-1]
+    if leaf == PACK_MANIFEST:
+        return len(parts) == 3
+    return leaf.lower().endswith(".md")
+
+
+def _pack_descendable(name: str) -> bool:
+    # Allow walking safe intermediate directories under packs/ so nested pack
+    # docs are discoverable. files() still inspects every entry and only
+    # collects managed pack files.
+    parts = _safe_path_parts(name)
+    return parts is not None and len(parts) >= 2 and parts[0] == PACK_ROOT
+
+
 def managed(name: str) -> bool:
-    if not isinstance(name, str):
+    parts = _safe_path_parts(name)
+    if parts is None:
         return False
     if name in CONTEXT_PATHS:
         return True
-    parts = name.split("/")
-    return (parts[0] in BASE_ROOTS and (parts[0] in KNOWLEDGE_DIRS or len(parts) == 1)
-            and not re.search(r'[\\:\x00-\x1f]', name)
-            and all(part and not part.startswith(".") and not part.endswith((" ", "."))
-                    and not Path(part).is_reserved() for part in parts))
+    if parts[0] == PACK_ROOT:
+        if len(parts) == 1:
+            return True
+        if len(parts) == 2:
+            # Pack id directory (selectable). files() refuses files at this level.
+            return True
+        return _managed_pack_file(parts)
+    return parts[0] in BASE_ROOTS and (parts[0] in KNOWLEDGE_DIRS or len(parts) == 1)
 
 
 def files(root: Path, paths: list[str]) -> dict[str, bytes]:
@@ -43,20 +76,35 @@ def files(root: Path, paths: list[str]) -> dict[str, bytes]:
             info = path.lstat()
         except FileNotFoundError:
             return
+        is_dir = stat.S_ISDIR(info.st_mode)
         if not managed(name):
+            if is_dir and _pack_descendable(name):
+                require(inspect_path(path))
+                for child in path.iterdir():
+                    visit(child)
+                return
             require(path.name.lower() != ".git")
-            inspect_path(path, directory=stat.S_ISDIR(info.st_mode))
+            inspect_path(path, directory=is_dir)
             return
-        if stat.S_ISDIR(info.st_mode):
+        if is_dir:
             require((name not in ROOTS or name in KNOWLEDGE_DIRS) and inspect_path(path))
             for child in path.iterdir():
                 visit(child)
         else:
             require(name not in KNOWLEDGE_DIRS and inspect_path(path, directory=False))
+            name_parts = name.split("/")
+            if name_parts[0] == PACK_ROOT and not _managed_pack_file(name_parts):
+                # Never track files at pack id level; only pack.yaml and markdown docs.
+                return
             result[name] = path.read_bytes()
 
     for name in paths:
-        require(managed(name))
+        parts = _safe_path_parts(name)
+        selectable = managed(name)
+        if parts is not None and len(parts) == 2 and parts[0] == PACK_ROOT:
+            # Only pack id directories are selectable; files at this level are not pack docs.
+            selectable = inspect_path(root / name) is not None
+        require(selectable)
         path = root / name
         parent = root
         for part in name.split("/")[:-1]:

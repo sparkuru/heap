@@ -42,6 +42,7 @@ import { codexAgentReceiptOverrides } from "../configurators/codex.js";
 import { AI_TOOLS, type CliFlag } from "../types/ai-tools.js";
 import { DIR_NAMES, FILE_NAMES, PATHS } from "../constants/paths.js";
 import { prepareFrontendGuide } from "./frontend-tools.js";
+import { prepareInitPack } from "./pack.js";
 import { preparePrivateInit } from "./private-init.js";
 import { inspectProject } from "./project-stage.js";
 import { VERSION } from "../constants/version.js";
@@ -804,6 +805,8 @@ async function maybePromptStatuslineOptIn(
 export interface InitOptions {
   installIntegrations?: boolean;
   frontendTools?: string;
+  pack?: string;
+  installDeps?: boolean;
   private?: boolean;
   claude?: boolean;
   opencode?: boolean;
@@ -1045,7 +1048,15 @@ export async function init(options: InitOptions): Promise<void> {
           ...project.issues,
         );
     }
+    const packInteractive = Boolean(
+      process.stdin.isTTY && process.stdout.isTTY && !options.yes,
+    );
+    const publishPack =
+      options.pack || (first && packInteractive && !options.frontendTools)
+        ? await prepareInitPack(options, packInteractive)
+        : undefined;
     const output = initializeRuntime(cwd, true, user, plan);
+    if (publishPack) await publishPack();
     finish(cwd, root, output);
     return;
   }
@@ -1054,6 +1065,14 @@ export async function init(options: InitOptions): Promise<void> {
       "--install-integrations requires External Private (--private).",
     );
   }
+  const isFirstInit = !fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW));
+  const packInteractive = Boolean(
+    process.stdin.isTTY && process.stdout.isTTY && !options.yes,
+  );
+  const publishPack =
+    options.pack || (isFirstInit && packInteractive && !options.frontendTools)
+      ? await prepareInitPack(options, packInteractive)
+      : undefined;
   initializeRuntime(cwd, false);
   const saveFrontendGuide = prepareFrontendGuide(cwd, options.frontendTools);
   const workflow = options.workflow?.trim();
@@ -1070,7 +1089,6 @@ export async function init(options: InitOptions): Promise<void> {
     ...options,
     private: legacy,
   };
-  const isFirstInit = !fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW));
   // Captured here (before createWorkflowStructure + init_developer run) so
   // the three-branch dispatch at the bottom can tell "fresh clone joiner"
   // (.heap/ exists, .developer missing) apart from "creator first init".
@@ -1167,6 +1185,7 @@ export async function init(options: InitOptions): Promise<void> {
       // Git checkouts can omit the empty tasks directory.
       fs.mkdirSync(tasksDir, { recursive: true });
       saveFrontendGuide?.();
+      if (publishPack) await publishPack();
       return;
     }
     // reinitDone === false means user chose "full re-initialize" → fall through
@@ -2378,6 +2397,7 @@ export async function init(options: InitOptions): Promise<void> {
     }
   }
   saveFrontendGuide?.();
+  if (publishPack) await publishPack();
   saveInitialContext(cwd, "Shared", contextDrafts);
 }
 

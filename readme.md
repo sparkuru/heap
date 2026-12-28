@@ -66,6 +66,9 @@ Heap
 ├── Workflows
 │   ├── `heap context --mode phase`        Show the selected workflow phases
 │   ├── `heap workflow --save-as <name>`   Save a reusable workflow
+│   ├── `heap init --pack frontend-design`  Set up a project with a pack (`--install-deps` for deps)
+│   ├── `heap pack add ./my-pack`          Install a local pack or official id
+│   ├── `heap pack status`                 Show installed packs and capability readiness
 │   ├── `heap task mode`                   Show the mode and completion criteria
 │   ├── `heap task testing`                Show test policy and the last result
 │   ├── `heap unattended next`             Show the next approved step

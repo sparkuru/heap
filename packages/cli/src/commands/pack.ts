@@ -1,0 +1,928 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Chalk } from "chalk";
+import type { Command } from "commander";
+import inquirer from "inquirer";
+import { probePackLocation, resolvePackTarget } from "../cli/runtime.js";
+import {
+  capabilityIds,
+  describeCapability,
+  installCapability,
+  probeCapability,
+  type ProbeResult,
+} from "../packs/capabilities.js";
+import { getCacheRoot } from "../packs/capability-common.js";
+import {
+  installedPacks,
+  officialPacks,
+  readPack,
+  savePack,
+  type PackContent,
+  type PackManifest,
+} from "../packs/store.js";
+
+const chalk = new Chalk(
+  process.env.NO_COLOR === undefined ? undefined : { level: 0 },
+);
+
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+type PackOrigin = "local" | "official";
+
+interface ResolvedPackSource {
+  sourceDir: string;
+  origin: PackOrigin;
+  displaySource: string;
+}
+
+interface CapabilityPlan {
+  id: string;
+  version: string;
+  source: string;
+  target: string;
+  probe: ProbeResult;
+}
+
+interface PackPlan {
+  pack: PackContent;
+  sourceDir: string;
+  sourceFingerprint: string;
+  origin: PackOrigin;
+  displaySource: string;
+  knowledgeRoot: string;
+  businessRoot: string;
+  projectStatus: "shared" | "private" | "unmanaged";
+  approvedScope: "shared" | "private";
+  privateExternal: boolean;
+  installed?: PackManifest;
+  capabilities: CapabilityPlan[];
+}
+
+type ActionChoice = "install-recommended" | "configure-only" | "cancel";
+
+function err(message: string): never {
+  throw new Error(message);
+}
+
+function sanitizeTerminal(value: string): string {
+  // Strip C0/C1 controls; terminal output should not contain raw control chars.
+  // eslint-disable-next-line no-control-regex -- intentional terminal control-char stripping
+  return value.replace(/[\u0000-\u001f\u007f-\u009f]/g, "?");
+}
+
+function shortReason(message: string, max = 160): string {
+  const clean = sanitizeTerminal(message).replace(/\s+/g, " ").trim();
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+}
+
+function assertKnownCapabilities(manifest: PackManifest): void {
+  const unknown = manifest.capabilities.filter(
+    (id) => !(capabilityIds as readonly string[]).includes(id),
+  );
+  if (unknown.length > 0) {
+    err(
+      `Pack declares unknown capability id(s): ${unknown.map(sanitizeTerminal).join(", ")}. ` +
+        `Known audited capabilities: ${(capabilityIds as readonly string[]).join(", ")}`,
+    );
+  }
+}
+
+function isExistingDirectory(target: string): boolean {
+  const stat = fs.lstatSync(target, { throwIfNoEntry: false });
+  return !!stat && stat.isDirectory() && !stat.isSymbolicLink();
+}
+
+function isSafeDirectory(target: string): boolean {
+  const stat = fs.lstatSync(target, { throwIfNoEntry: false });
+  return !!stat && !stat.isSymbolicLink() && stat.isDirectory();
+}
+
+function isPathLikeSource(source: string): boolean {
+  return (
+    source === "." ||
+    source === ".." ||
+    source.startsWith(`.${path.sep}`) ||
+    source.startsWith(`..${path.sep}`) ||
+    source.startsWith("./") ||
+    source.startsWith("../") ||
+    path.isAbsolute(source) ||
+    source.includes("/") ||
+    source.includes(path.sep)
+  );
+}
+
+function officialCatalogCandidates(): string[] {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const distCatalog = path.join(here, "../packs/catalog");
+  const devCatalog = path.resolve(here, "../../../../marketplace/packs");
+  if (isSafeDirectory(distCatalog)) return [distCatalog];
+  // Dev-only fallback: allow source marketplace/packs only when this command
+  // is running from the source tree (packages/cli/src/commands) and dist catalog is absent.
+  const inSrcTree = path.basename(path.dirname(here)) === "src";
+  if (inSrcTree && isSafeDirectory(devCatalog)) return [devCatalog];
+  return [];
+}
+
+function resolveOfficialPackDir(id: string): string | undefined {
+  if (!SAFE_ID.test(id) || id === "." || id === "..") return undefined;
+  for (const candidate of officialCatalogCandidates()) {
+    const packDir = path.join(candidate, id);
+    const manifest = path.join(packDir, "pack.yaml");
+    const manifestStat = fs.lstatSync(manifest, { throwIfNoEntry: false });
+    if (
+      manifestStat &&
+      !manifestStat.isSymbolicLink() &&
+      manifestStat.isFile()
+    ) {
+      return packDir;
+    }
+  }
+  return undefined;
+}
+
+export function resolvePackSource(
+  source: string,
+  cwd: string,
+): ResolvedPackSource {
+  const trimmed = source.trim();
+  if (!trimmed) err("Pack source is required.");
+
+  if (isPathLikeSource(trimmed)) {
+    const asPath = path.isAbsolute(trimmed)
+      ? trimmed
+      : path.resolve(cwd, trimmed);
+    if (!isExistingDirectory(asPath)) {
+      err(`Pack source directory not found: ${asPath}`);
+    }
+    return { sourceDir: asPath, origin: "local", displaySource: asPath };
+  }
+
+  // Bare IDs are official-only. Never load a same-named cwd directory implicitly.
+  const officialDir = resolveOfficialPackDir(trimmed);
+  if (officialDir) {
+    return {
+      sourceDir: officialDir,
+      origin: "official",
+      displaySource: `official:${trimmed}`,
+    };
+  }
+
+  const known = officialPacks().map((pack) => pack.id);
+  const hint =
+    known.length > 0
+      ? ` Known official packs: ${known.join(", ")}`
+      : " No official packs are bundled.";
+  err(
+    `Unknown official pack id '${trimmed}'. Use ./<path> for a local directory.${hint}`,
+  );
+}
+
+function knownCapability(id: string): boolean {
+  return (capabilityIds as readonly string[]).includes(id);
+}
+
+async function planCapabilities(
+  manifest: PackManifest,
+): Promise<CapabilityPlan[]> {
+  const plans: CapabilityPlan[] = [];
+  for (const id of manifest.capabilities) {
+    if (!knownCapability(id)) {
+      plans.push({
+        id,
+        version: "unknown",
+        source: "unknown",
+        target: "unknown",
+        probe: {
+          ready: false,
+          detail: `Unsupported capability '${id}' (no audited adapter).`,
+        },
+      });
+      continue;
+    }
+    const desc = describeCapability(id);
+    const probe = await probeCapability(id);
+    plans.push({
+      id,
+      version: desc.version,
+      source: desc.source,
+      target: desc.target,
+      probe,
+    });
+  }
+  return plans;
+}
+
+function findInstalled(
+  knowledgeRoot: string,
+  id: string,
+): PackManifest | undefined {
+  return installedPacks(knowledgeRoot).find((pack) => pack.id === id);
+}
+
+function packFingerprint(pack: PackContent): string {
+  const payload = JSON.stringify({
+    manifest: pack.manifest,
+    documents: Object.keys(pack.documents)
+      .sort()
+      .map((key) => [key, pack.documents[key]]),
+  });
+  return crypto.createHash("sha256").update(payload).digest("hex");
+}
+
+async function buildPlan(
+  source: string,
+  cwd: string,
+  target?: {
+    knowledgeRoot: string;
+    businessRoot: string;
+    status: "shared" | "private" | "unmanaged";
+  },
+  opts?: { privateInit?: boolean },
+): Promise<PackPlan> {
+  const resolved = resolvePackSource(source, cwd);
+  const pack = readPack(resolved.sourceDir);
+  assertKnownCapabilities(pack.manifest);
+  const location = target ?? resolvePackTarget(cwd);
+  const privateExternal = Boolean(
+    opts?.privateInit && location.status === "unmanaged",
+  );
+  const approvedScope: "shared" | "private" =
+    location.status === "private" || privateExternal ? "private" : "shared";
+  const knowledgeRoot = privateExternal
+    ? "(private external knowledge root; resolved after init)"
+    : location.knowledgeRoot;
+  const installed =
+    location.status === "unmanaged"
+      ? undefined
+      : findInstalled(location.knowledgeRoot, pack.manifest.id);
+  const capabilities = await planCapabilities(pack.manifest);
+  return {
+    pack,
+    sourceDir: resolved.sourceDir,
+    sourceFingerprint: packFingerprint(pack),
+    origin: resolved.origin,
+    displaySource: resolved.displaySource,
+    knowledgeRoot,
+    businessRoot: location.businessRoot,
+    projectStatus: location.status,
+    approvedScope,
+    privateExternal,
+    installed,
+    capabilities,
+  };
+}
+
+function shortVersion(version: string): string {
+  return version.length > 12 ? version.slice(0, 12) : version;
+}
+
+function targetNote(target: string): string {
+  const match = target.match(/\s+\(([^)]+)\)\s*$/);
+  return match ? match[1] : "";
+}
+
+function compactCapabilityLine(cap: CapabilityPlan): string {
+  const state = cap.probe.ready ? "ready" : "missing";
+  const ver = shortVersion(cap.version);
+  const note = targetNote(cap.target);
+  const suffix = note ? ` — ${sanitizeTerminal(note)}` : "";
+  return `  - ${sanitizeTerminal(cap.id)} [${state}] v=${sanitizeTerminal(ver)} source=${sanitizeTerminal(cap.source)}${suffix}`;
+}
+
+function printPlan(plan: PackPlan): void {
+  const m = plan.pack.manifest;
+  console.log(chalk.bold("Pack plan"));
+  console.log(
+    `  Pack: ${sanitizeTerminal(m.id)}@${sanitizeTerminal(m.version)} (${plan.origin}, ${sanitizeTerminal(plan.displaySource)})`,
+  );
+  console.log(
+    `  Scope: ${plan.approvedScope}${plan.privateExternal ? " (external knowledge root, resolved after init; no checkout paths)" : ` (${plan.projectStatus})`}`,
+  );
+  if (plan.privateExternal) {
+    console.log(
+      "  Knowledge root: <private external knowledge root> (resolved after init)",
+    );
+  } else {
+    console.log(`  Knowledge root: ${sanitizeTerminal(plan.knowledgeRoot)}`);
+  }
+  const files = [m.workflow, ...m.files];
+  console.log(
+    "  Files (pack save): pack.yaml, " +
+      files.map((f) => sanitizeTerminal(f)).join(", "),
+  );
+  if (plan.installed) {
+    const same = plan.installed.version === m.version;
+    console.log(
+      `  Existing install: ${sanitizeTerminal(plan.installed.version)} (${same ? "same version; reapply is idempotent and preserves user-modified files" : "different version installed; reapply preserves user-modified files and may require manual resolution on conflicts"})`,
+    );
+  } else {
+    console.log("  Existing install: none");
+  }
+  if (m.capabilities.length === 0) {
+    console.log("  Capabilities: none");
+  } else {
+    console.log(
+      `  Capabilities (isolated cache: ${sanitizeTerminal(getCacheRoot())}; no host/global config):`,
+    );
+    for (const cap of plan.capabilities) {
+      console.log(compactCapabilityLine(cap));
+    }
+  }
+}
+
+function missingCapabilities(plan: PackPlan): CapabilityPlan[] {
+  return plan.capabilities.filter((cap) => !cap.probe.ready);
+}
+
+function selectableCapabilities(plan: PackPlan): CapabilityPlan[] {
+  // Only capabilities with a known adapter can be installed.
+  return missingCapabilities(plan).filter((cap) => knownCapability(cap.id));
+}
+
+async function promptAction(
+  plan: PackPlan,
+  interactive: boolean,
+): Promise<{ action: ActionChoice; selectedIds?: string[] }> {
+  if (!interactive) return { action: "cancel" };
+  const missing = missingCapabilities(plan);
+  const selectable = selectableCapabilities(plan);
+  const choices: { name: string; value: ActionChoice | "select" }[] = [];
+
+  if (missing.length > 0 && selectable.length > 0) {
+    choices.push({
+      name: `Install recommended dependencies (all ${selectable.length} installable missing)`,
+      value: "install-recommended",
+    });
+    choices.push({
+      name: "Select dependencies to install...",
+      value: "select",
+    });
+  }
+  choices.push({
+    name: "Configure only (save pack files, no dependency install)",
+    value: "configure-only",
+  });
+  choices.push({ name: "Cancel (no changes)", value: "cancel" });
+
+  const answer = await inquirer.prompt<{ action: ActionChoice | "select" }>([
+    {
+      type: "list",
+      name: "action",
+      message: "Pack action",
+      choices,
+      default: "cancel",
+    },
+  ]);
+
+  if (answer.action === "select") {
+    const ids = await promptSelectedCapabilities(plan, interactive);
+    if (ids.length === 0) {
+      const proceed = await confirmProceed(
+        "No dependencies selected. Save pack files only (configure only)?",
+        interactive,
+      );
+      return { action: proceed ? "configure-only" : "cancel" };
+    }
+    return { action: "install-recommended", selectedIds: ids };
+  }
+  if (answer.action === "install-recommended") {
+    return {
+      action: "install-recommended",
+      selectedIds: selectable.map((cap) => cap.id),
+    };
+  }
+  return { action: answer.action };
+}
+
+async function promptSelectedCapabilities(
+  plan: PackPlan,
+  interactive: boolean,
+): Promise<string[]> {
+  const selectable = selectableCapabilities(plan);
+  if (selectable.length === 0) return [];
+  if (!interactive) return [];
+  const answer = await inquirer.prompt<{ ids: string[] }>([
+    {
+      type: "checkbox",
+      name: "ids",
+      message: "Select capabilities to install (space to toggle)",
+      choices: selectable.map((cap) => ({
+        name: `${cap.id} — ${cap.target}`,
+        value: cap.id,
+        checked: true,
+      })),
+    },
+  ]);
+  // Keep only known ids.
+  const allowed = new Set(selectable.map((cap) => cap.id));
+  return answer.ids.filter((id) => allowed.has(id));
+}
+
+async function confirmProceed(
+  message: string,
+  interactive: boolean,
+): Promise<boolean> {
+  if (!interactive) return false;
+  const answer = await inquirer.prompt<{ ok: boolean }>([
+    {
+      type: "confirm",
+      name: "ok",
+      message,
+      default: false,
+    },
+  ]);
+  return answer.ok;
+}
+
+interface ApplyOptions {
+  installDeps: boolean;
+  selectedCapabilityIds?: string[];
+  interactive: boolean;
+}
+
+interface ApplyResult {
+  saved: boolean;
+  installed: string[];
+  failed: { id: string; error: string }[];
+  probes: CapabilityPlan[];
+}
+
+async function recheckCapabilities(
+  manifest: PackManifest,
+): Promise<CapabilityPlan[]> {
+  return planCapabilities(manifest);
+}
+
+async function buildApplyPlanFromCaptured(
+  captured: PackPlan,
+  cwd: string,
+): Promise<PackPlan> {
+  const current = readPack(captured.sourceDir);
+  const currentFingerprint = packFingerprint(current);
+  if (currentFingerprint !== captured.sourceFingerprint) {
+    err(
+      "Pack source changed after preview/approval. Aborting without applying changed materials; rerun preview.",
+    );
+  }
+  assertKnownCapabilities(captured.pack.manifest);
+  const location = probePackLocation(cwd);
+  if (location.status !== captured.approvedScope) {
+    err(
+      `Pack approved for ${captured.approvedScope} scope but effective project is ${location.status}. Aborting without writes; rerun preview.`,
+    );
+  }
+  const installed = findInstalled(
+    location.knowledgeRoot,
+    captured.pack.manifest.id,
+  );
+  const capabilities = await planCapabilities(captured.pack.manifest);
+  return {
+    ...captured,
+    pack: captured.pack,
+    knowledgeRoot: location.knowledgeRoot,
+    businessRoot: location.businessRoot,
+    projectStatus: location.status,
+    installed,
+    capabilities,
+  };
+}
+
+export async function applyPackPlan(
+  plan: PackPlan,
+  options: ApplyOptions,
+): Promise<ApplyResult> {
+  if (plan.projectStatus === "unmanaged") {
+    err(
+      "Cannot apply pack: no Heap project found at target. Run heap init first.",
+    );
+  }
+  assertKnownCapabilities(plan.pack.manifest);
+
+  // Save pack files first (pack is usable/configured even without deps).
+  savePack(plan.knowledgeRoot, plan.pack);
+  console.log(
+    chalk.green(
+      `Saved pack ${sanitizeTerminal(plan.pack.manifest.id)}@${sanitizeTerminal(plan.pack.manifest.version)} to ${sanitizeTerminal(path.join(plan.knowledgeRoot, "packs", plan.pack.manifest.id))}`,
+    ),
+  );
+
+  const installed: string[] = [];
+  const failed: { id: string; error: string }[] = [];
+
+  if (options.installDeps) {
+    const selectable = selectableCapabilities(plan);
+    const selected = options.selectedCapabilityIds
+      ? selectable.filter((cap) =>
+          options.selectedCapabilityIds?.includes(cap.id),
+        )
+      : selectable;
+
+    for (const cap of selected) {
+      console.log(chalk.cyan(`Installing ${sanitizeTerminal(cap.id)}...`));
+      try {
+        await installCapability(cap.id);
+        const probe = await probeCapability(cap.id);
+        if (!probe.ready) {
+          const reason = shortReason(probe.detail);
+          failed.push({ id: cap.id, error: `verification failed: ${reason}` });
+          console.log(
+            chalk.red(
+              `  ${sanitizeTerminal(cap.id)}: verification failed — ${reason}`,
+            ),
+          );
+        } else {
+          installed.push(cap.id);
+          console.log(chalk.green(`  ${sanitizeTerminal(cap.id)}: ready`));
+        }
+      } catch (error) {
+        const reason = shortReason(
+          error instanceof Error ? error.message : String(error),
+        );
+        failed.push({ id: cap.id, error: reason });
+        console.log(
+          chalk.red(`  ${sanitizeTerminal(cap.id)}: failed — ${reason}`),
+        );
+      }
+    }
+  }
+
+  const probes = await recheckCapabilities(plan.pack.manifest);
+  return { saved: true, installed, failed, probes };
+}
+
+function printCapabilityStatus(capabilities: CapabilityPlan[]): void {
+  if (capabilities.length === 0) {
+    console.log("  Capabilities: none");
+    return;
+  }
+  for (const cap of capabilities) {
+    const state = cap.probe.ready
+      ? chalk.green("ready")
+      : chalk.yellow("not ready");
+    console.log(`  - ${sanitizeTerminal(cap.id)} [${state}]`);
+  }
+}
+
+function printResultSummary(result: ApplyResult): void {
+  if (result.failed.length > 0) {
+    console.log(
+      chalk.yellow(
+        "Some capabilities are not ready. Retry with `heap pack add <source> --install-deps`.",
+      ),
+    );
+    for (const failure of result.failed) {
+      console.log(
+        chalk.red(
+          `  - ${sanitizeTerminal(failure.id)}: ${shortReason(failure.error)}`,
+        ),
+      );
+    }
+  }
+}
+
+async function runPackAdd(
+  source: string,
+  options: { installDeps?: boolean; yes?: boolean },
+  cwd = process.cwd(),
+): Promise<void> {
+  const interactive =
+    Boolean(process.stdin.isTTY && process.stdout.isTTY) && !options.yes;
+  const location = probePackLocation(cwd);
+  const plan = await buildPlan(source, cwd, location);
+  printPlan(plan);
+
+  if (options.yes) {
+    console.log(
+      chalk.yellow(
+        "Note: -y skips prompts and does not authorize dependency installs (config-only unless --install-deps).",
+      ),
+    );
+  }
+
+  if (!interactive) {
+    // Non-interactive: save configuration only unless --install-deps explicitly authorizes isolated installs.
+    const installDeps = Boolean(options.installDeps);
+    const selectedIds = installDeps
+      ? selectableCapabilities(plan).map((cap) => cap.id)
+      : [];
+    const result = await applyPackPlan(plan, {
+      installDeps,
+      selectedCapabilityIds: selectedIds,
+      interactive: false,
+    });
+    console.log(chalk.bold("Pack status after apply:"));
+    printCapabilityStatus(result.probes);
+    printResultSummary(result);
+    if (result.failed.length > 0) process.exitCode = 1;
+    return;
+  }
+
+  // Interactive: one authorization. --install-deps skips action picker (explicit install intent) but still confirms once.
+  let installDeps = false;
+  let selectedIds: string[] = [];
+  if (options.installDeps) {
+    installDeps = true;
+    selectedIds = selectableCapabilities(plan).map((cap) => cap.id);
+    const msg =
+      selectedIds.length > 0
+        ? `Proceed? Save pack files and install ${selectedIds.length} isolated capability(ies): ${selectedIds.join(", ")}. No host config/global hooks will be changed.`
+        : "Proceed? Save pack files (no missing/installable dependencies). No host config/global hooks will be changed.";
+    const ok = await confirmProceed(msg, true);
+    if (!ok) {
+      console.log("No changes made.");
+      return;
+    }
+  } else {
+    const decision = await promptAction(plan, true);
+    if (decision.action === "cancel") {
+      console.log("No changes made.");
+      return;
+    }
+    installDeps = decision.action === "install-recommended";
+    selectedIds = installDeps
+      ? (decision.selectedIds ?? selectableCapabilities(plan).map((c) => c.id))
+      : [];
+    // The action picker is the single authorization; no redundant confirmation.
+  }
+
+  const result = await applyPackPlan(plan, {
+    installDeps,
+    selectedCapabilityIds: selectedIds,
+    interactive: false,
+  });
+  console.log(chalk.bold("Pack status after apply:"));
+  printCapabilityStatus(result.probes);
+  printResultSummary(result);
+  if (result.failed.length > 0) process.exitCode = 1;
+}
+
+async function runPackStatus(cwd = process.cwd()): Promise<void> {
+  const location = probePackLocation(cwd);
+  const packs = installedPacks(location.knowledgeRoot);
+
+  console.log(chalk.bold("Heap pack status"));
+  console.log(
+    `  Project: ${location.status} (${sanitizeTerminal(location.knowledgeRoot)})`,
+  );
+
+  if (packs.length === 0) {
+    console.log("  Installed packs: none");
+    return;
+  }
+
+  for (const manifest of packs) {
+    const packDir = path.join(location.knowledgeRoot, "packs", manifest.id);
+    console.log("");
+    console.log(
+      chalk.bold(
+        `  ${sanitizeTerminal(manifest.id)}@${sanitizeTerminal(manifest.version)}`,
+      ),
+    );
+    console.log(
+      `    Workflow: ${sanitizeTerminal(path.join(packDir, manifest.workflow))}`,
+    );
+    const files = ["pack.yaml", manifest.workflow, ...manifest.files];
+    console.log(
+      `    Files: ${files
+        .map((f) => {
+          const full = path.join(packDir, f);
+          return (
+            sanitizeTerminal(f) + (fs.existsSync(full) ? "" : " [missing]")
+          );
+        })
+        .join(", ")}`,
+    );
+    if (manifest.capabilities.length === 0) {
+      console.log("    Capabilities: none");
+    } else {
+      const plans = await planCapabilities(manifest);
+      for (const cap of plans) {
+        const state = cap.probe.ready
+          ? chalk.green("ready")
+          : chalk.yellow("not ready");
+        console.log(
+          `    - ${sanitizeTerminal(cap.id)} [${state}] ${sanitizeTerminal(cap.probe.detail)}`,
+        );
+      }
+    }
+  }
+}
+
+async function promptPackSource(
+  interactive: boolean,
+): Promise<string | undefined> {
+  if (!interactive) return undefined;
+  const official = officialPacks();
+  const choices: { name: string; value: string }[] = [
+    { name: "Skip (no pack)", value: "__skip__" },
+  ];
+  for (const pack of official) {
+    choices.push({
+      name: `Official: ${pack.id}@${pack.version} — ${pack.description}`,
+      value: `__official__:${pack.id}`,
+    });
+  }
+  choices.push({ name: "Local path...", value: "__local__" });
+
+  const answer = await inquirer.prompt<{ source: string }>([
+    {
+      type: "list",
+      name: "source",
+      message:
+        "Optional pack (adds domain workflow/docs and optional isolated dependencies)",
+      choices,
+      default: "__skip__",
+    },
+  ]);
+
+  if (answer.source === "__skip__") return undefined;
+  if (answer.source.startsWith("__official__:")) {
+    return answer.source.slice("__official__:".length);
+  }
+  if (answer.source === "__local__") {
+    const local = await inquirer.prompt<{ path: string }>([
+      {
+        type: "input",
+        name: "path",
+        message: "Local pack directory path",
+      },
+    ]);
+    const trimmed = local.path.trim();
+    return trimmed || undefined;
+  }
+  return undefined;
+}
+
+export async function prepareInitPack(
+  options: {
+    pack?: string;
+    installDeps?: boolean;
+    yes?: boolean;
+    frontendTools?: string;
+    private?: boolean;
+  },
+  interactive: boolean,
+): Promise<(() => Promise<void>) | undefined> {
+  const explicitPack = options.pack?.trim() ? options.pack.trim() : undefined;
+  const hasOtherExplicitPreset = Boolean(options.frontendTools);
+  const canPrompt = interactive && !options.yes;
+
+  let source = explicitPack;
+  if (!source) {
+    // No extra prompts when another explicit preset is selected, or when not interactive.
+    if (hasOtherExplicitPreset || !canPrompt) return undefined;
+    source = await promptPackSource(true);
+    if (!source) return undefined;
+  }
+
+  const cwd = process.cwd();
+  const target = resolvePackTarget(cwd);
+  const plan = await buildPlan(source, cwd, target, {
+    privateInit: Boolean(options.private),
+  });
+  printPlan(plan);
+
+  if (options.yes) {
+    console.log(
+      chalk.yellow("Note: -y does not authorize dependency installs."),
+    );
+  }
+
+  if (!canPrompt) {
+    // Non-interactive explicit pack: save config only by default; --install-deps is explicit install consent.
+    const installDeps = Boolean(options.installDeps);
+    const selectedIds = installDeps
+      ? selectableCapabilities(plan).map((cap) => cap.id)
+      : [];
+    const captured = plan;
+    return async () => {
+      const realPlan = await buildApplyPlanFromCaptured(
+        captured,
+        process.cwd(),
+      );
+      const result = await applyPackPlan(realPlan, {
+        installDeps,
+        selectedCapabilityIds: selectedIds,
+        interactive: false,
+      });
+      console.log(chalk.bold("Pack status after init:"));
+      printCapabilityStatus(result.probes);
+      printResultSummary(result);
+      if (result.failed.length > 0) {
+        throw new Error(
+          "Pack applied with failures. See capability status above; retry with `heap pack add <source> --install-deps`.",
+        );
+      }
+    };
+  }
+
+  // Interactive: one authorization.
+  let installDeps = false;
+  let selectedIds: string[] = [];
+  if (options.installDeps) {
+    // Explicit install intent; skip action picker, single confirm.
+    installDeps = true;
+    selectedIds = selectableCapabilities(plan).map((cap) => cap.id);
+    const msg =
+      selectedIds.length > 0
+        ? `Proceed after init? Save pack files and install ${selectedIds.length} isolated capability(ies): ${selectedIds.join(", ")}. No host config/global hooks will be changed.`
+        : "Proceed after init? Save pack files (no missing/installable dependencies). No host config/global hooks will be changed.";
+    const ok = await confirmProceed(msg, true);
+    if (!ok) {
+      console.log("No changes made.");
+      return undefined;
+    }
+  } else {
+    const decision = await promptAction(plan, true);
+    if (decision.action === "cancel") {
+      console.log("No changes made.");
+      return undefined;
+    }
+    installDeps = decision.action === "install-recommended";
+    selectedIds = installDeps
+      ? (decision.selectedIds ?? selectableCapabilities(plan).map((c) => c.id))
+      : [];
+  }
+
+  const captured = plan;
+  return async () => {
+    const realPlan = await buildApplyPlanFromCaptured(captured, process.cwd());
+    const result = await applyPackPlan(realPlan, {
+      installDeps,
+      selectedCapabilityIds: selectedIds,
+      interactive: false,
+    });
+    console.log(chalk.bold("Pack status after init:"));
+    printCapabilityStatus(result.probes);
+    printResultSummary(result);
+    if (result.failed.length > 0) {
+      throw new Error(
+        "Pack applied with failures. See capability status above; retry with `heap pack add <source> --install-deps`.",
+      );
+    }
+  };
+}
+
+export function registerPackCommands(program: Command): void {
+  const pack = program
+    .command("pack")
+    .description(
+      "Inspect and apply optional Heap packs (domain workflows/docs + isolated capabilities)",
+    );
+
+  pack
+    .command("add")
+    .description(
+      "Preview and apply a pack from an official id or local directory",
+    )
+    .argument("<source>", "Official pack id or local pack directory path")
+    .option(
+      "--install-deps",
+      "Explicitly authorize saving the pack and installing its declared isolated dependencies (non-interactive)",
+    )
+    .option(
+      "-y, --yes",
+      "Skip prompts; save pack config/files only. Does not authorize dependency installs (use --install-deps)",
+    )
+    .action(
+      async (
+        source: string,
+        options: { installDeps?: boolean; yes?: boolean },
+      ) => {
+        try {
+          await runPackAdd(source, options);
+        } catch (error) {
+          console.error(
+            chalk.red("Error:"),
+            error instanceof Error ? error.message : error,
+          );
+          if (process.env.DEBUG || process.env.TRELLIS_DEBUG) {
+            console.error(error instanceof Error ? error.stack : error);
+          }
+          process.exitCode = 1;
+        }
+      },
+    );
+
+  pack
+    .command("status")
+    .description(
+      "Show installed packs, workflow locations, and capability status",
+    )
+    .action(async () => {
+      try {
+        await runPackStatus();
+      } catch (error) {
+        console.error(
+          chalk.red("Error:"),
+          error instanceof Error ? error.message : error,
+        );
+        if (process.env.DEBUG || process.env.TRELLIS_DEBUG) {
+          console.error(error instanceof Error ? error.stack : error);
+        }
+        process.exitCode = 1;
+      }
+    });
+}

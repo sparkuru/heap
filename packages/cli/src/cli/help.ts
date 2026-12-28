@@ -35,6 +35,7 @@ const sections: Section[] = [
         probe: "Inspect project identity as JSON",
         platforms: "List configured AI platforms",
         workflow: "View or change the project workflow",
+        pack: "Inspect or apply optional packs",
         update: "Update project files and commands",
         uninstall:
           "Remove local Heap files or detach this External Private copy",

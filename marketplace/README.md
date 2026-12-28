@@ -1,20 +1,27 @@
 # Heap Workflow Marketplace
 
-Workflow templates shipped with this repository.
+Workflow templates and packs shipped with this repository.
 
 ## Structure
 
 ```text
 marketplace/
-├── index.json
-└── workflows/   # Workflow templates (.heap/workflow.md variants)
+├── index.json   # Workflow/spec marketplace index (not used by packs)
+├── workflows/   # Workflow templates (.heap/workflow.md variants)
+└── packs/       # Pack catalog (auto-discovered by directory id, no index)
 ```
+
+Packs are discovered automatically from `marketplace/packs/<id>/pack.yaml`; do not add pack entries to `index.json`.
 
 ## Contents
 
 - `native` — default Heap workflow.
 - `tdd` — TDD-oriented workflow variant.
 - `channel-driven-subagent-dispatch` — channel-driven sub-agent dispatch workflow.
+
+## Packs
+
+- `frontend-design` — frontend design/QA guidance pack (example). Auto-discovered from `packs/`; no `index.json` entry.
 
 ## Usage
 

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import type { Command } from "commander";
 import { isHelpFlag, scopeLabel } from "./help.js";
 import { conversionTemplates } from "../commands/convert.js";
+import { DIR_NAMES } from "../constants/paths.js";
 
 const groups = new Map([
   ["probe", "Inspect project identity as JSON without writing"],
@@ -88,7 +89,9 @@ interface PrivateBinding {
 
 export function probeUninstall(
   cwd: string,
-): PrivateBinding | { status: "shared" | "legacy-private" | "unmanaged" | "unavailable" } {
+):
+  | PrivateBinding
+  | { status: "shared" | "legacy-private" | "unmanaged" | "unavailable" } {
   const result: unknown = JSON.parse(setupRuntime(cwd, ["probe", "--json"]));
   if (result && typeof result === "object" && "status" in result) {
     const { status } = result;
@@ -176,7 +179,116 @@ export function probePrivateInit(cwd: string): {
   throw new Error("Cannot initialize External Private here. Check heap probe.");
 }
 
-export function addInitialContext(cwd: string, kind: string, text: string): void {
+export interface PackLocation {
+  status: "shared" | "private";
+  businessRoot: string;
+  knowledgeRoot: string;
+}
+
+export function probePackLocation(cwd: string): PackLocation {
+  const probe: unknown = JSON.parse(setupRuntime(cwd, ["probe", "--json"]));
+  if (!probe || typeof probe !== "object" || !("status" in probe)) {
+    throw new Error(
+      "Cannot locate project for pack operation. Check heap probe.",
+    );
+  }
+  const status = (probe as { status?: unknown }).status;
+  if (status === "private") {
+    const businessRoot = (probe as { business_root?: unknown }).business_root;
+    const knowledgeRoot = (probe as { knowledge_root?: unknown })
+      .knowledge_root;
+    if (
+      typeof businessRoot === "string" &&
+      path.isAbsolute(businessRoot) &&
+      typeof knowledgeRoot === "string" &&
+      path.isAbsolute(knowledgeRoot) &&
+      path.normalize(knowledgeRoot) === knowledgeRoot
+    ) {
+      return { status: "private", businessRoot, knowledgeRoot };
+    }
+    throw new Error("Cannot locate private knowledge root. Check heap probe.");
+  }
+  if (status === "shared") {
+    const businessRoot = (probe as { business_root?: unknown }).business_root;
+    if (typeof businessRoot === "string" && path.isAbsolute(businessRoot)) {
+      return {
+        status: "shared",
+        businessRoot,
+        knowledgeRoot: path.join(businessRoot, DIR_NAMES.WORKFLOW),
+      };
+    }
+  }
+  if (status === "unmanaged") {
+    throw new Error(
+      "No Heap project found. Run heap init first, or run from a Heap project.",
+    );
+  }
+  if (status === "legacy-private") {
+    throw new Error(
+      "Legacy private project is not supported for pack operations. Migrate first.",
+    );
+  }
+  if (status === "conflict" || status === "unavailable") {
+    throw new Error(
+      "Cannot locate project for pack operation. Check heap probe.",
+    );
+  }
+  throw new Error(
+    "Cannot locate project for pack operation. Check heap probe.",
+  );
+}
+
+export function resolvePackTarget(cwd: string): {
+  knowledgeRoot: string;
+  businessRoot: string;
+  status: "shared" | "private" | "unmanaged";
+} {
+  const probe: unknown = JSON.parse(setupRuntime(cwd, ["probe", "--json"]));
+  if (probe && typeof probe === "object" && "status" in probe) {
+    const status = (probe as { status?: unknown }).status;
+    if (status === "private") {
+      const businessRoot = (probe as { business_root?: unknown }).business_root;
+      const knowledgeRoot = (probe as { knowledge_root?: unknown })
+        .knowledge_root;
+      if (
+        typeof businessRoot === "string" &&
+        path.isAbsolute(businessRoot) &&
+        typeof knowledgeRoot === "string" &&
+        path.isAbsolute(knowledgeRoot) &&
+        path.normalize(knowledgeRoot) === knowledgeRoot
+      ) {
+        return { status: "private", businessRoot, knowledgeRoot };
+      }
+    }
+    if (status === "shared") {
+      const businessRoot = (probe as { business_root?: unknown }).business_root;
+      if (typeof businessRoot === "string" && path.isAbsolute(businessRoot)) {
+        return {
+          status: "shared",
+          businessRoot,
+          knowledgeRoot: path.join(businessRoot, DIR_NAMES.WORKFLOW),
+        };
+      }
+    }
+    if (status === "unmanaged") {
+      const root = fs.realpathSync.native(cwd);
+      return {
+        status: "unmanaged",
+        businessRoot: root,
+        knowledgeRoot: path.join(root, DIR_NAMES.WORKFLOW),
+      };
+    }
+  }
+  throw new Error(
+    "Cannot locate project for pack operation. Check heap probe.",
+  );
+}
+
+export function addInitialContext(
+  cwd: string,
+  kind: string,
+  text: string,
+): void {
   // Keep flag-like input (including --minimal) out of runtime dispatch.
   const args = text.startsWith("-") ? [`--text=${text}`] : ["--text", text];
   setupRuntime(cwd, ["context", "add", kind, ...args]);
@@ -249,7 +361,11 @@ export function registerRuntimeCommands(
         // Commander consumes a leading "--". Forward the original tokens.
         const args = argv.slice(argv.indexOf(name) + 1);
         process.exitCode = runRuntime(name, args);
-        if (process.exitCode === 0 && args.length === 1 && isHelpFlag(args[0])) {
+        if (
+          process.exitCode === 0 &&
+          args.length === 1 &&
+          isHelpFlag(args[0])
+        ) {
           console.log(scopeLabel(name));
         }
       });

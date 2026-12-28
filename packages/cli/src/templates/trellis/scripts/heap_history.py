@@ -15,7 +15,15 @@ if __name__ == "__main__":
 from common import private_history as history
 from common.context_files import can_write, display_text, publish_document
 from common.identity_files import inspect_path, require
-from common.private_history_git import CONTEXT_PATHS, ROOTS, execute, files, managed, repository
+from common.private_history_git import (
+    CONTEXT_PATHS,
+    PACK_ROOT,
+    ROOTS,
+    execute,
+    files,
+    managed,
+    repository,
+)
 from common.project_identity import ERRORS, Identity, checked_write, probe
 
 
@@ -118,7 +126,10 @@ def run(identity: Identity, args: argparse.Namespace) -> None:
         # Git diff omits untracked documents. Show only registered files from
         # the validated snapshot, without staging anything in either index.
         if len(refs) == 1:
-            for name in sorted((content.keys() - names) & set(CONTEXT_PATHS)):
+            extra = (content.keys() - names) & (
+                set(CONTEXT_PATHS) | {name for name in content if name == PACK_ROOT or name.startswith(PACK_ROOT + "/")}
+            )
+            for name in sorted(extra):
                 lines = content[name].decode(errors="replace").splitlines(keepends=True)
                 print(f"diff --git a/{name} b/{name}\nnew file mode 100644")
                 for line in difflib.unified_diff([], lines, "/dev/null", "b/" + name):

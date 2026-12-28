@@ -1,0 +1,12 @@
+schema: 1
+id: frontend-design
+version: 0.1.0
+description: Frontend design workflow pack with design references, design-system queries, UI critique, and browser QA guidance.
+workflow: workflow.md
+capabilities:
+  - awesome-design-md
+  - ui-ux-pro-max
+  - impeccable
+  - gstack
+files:
+  - docs/sources.md
