@@ -4,7 +4,7 @@ description: "heap Copilot prompt: Finish Work — survey + archive task + recor
 
 # Finish Work
 
-**Before bookkeeping** verify archive and journal permissions separately. Check hook effects and staged ownership. For private projects or without explicit permission for the specific metadata commit, always append `--no-commit` to both `task.py archive` and `add_session.py` below. Never stage private metadata. Block unsafe operations.
+**Before bookkeeping** verify archive and journal permissions separately. Check hook effects and staged ownership. In interactive Shared projects, an explicit same-task authorization to commit and archive covers that task's archive and routine journal commits when config allows and Git safety checks pass. Judge by semantics (no magic phrase). Do not infer from single-step consent. Explicit exclusions win. Handle archive and journal as separate operations. Skip an operation that is not authorized. If an operation may write but may not commit, run only that operation with `--no-commit`. Do not block another authorized operation because a different one lacks commit permission. For private projects, unattended batches, or `session_auto_commit: false`, use `--no-commit` for both and never stage/commit private metadata. Block unsafe operations. Report actual written/committed/blocked results.
 
 **Approved batches** follow Unattended execution and `heap unattended next`. Verify original scope, testing evidence, mode and task ownership. Claim only the authorized archive. Skip extra cleanup and journal unless explicitly covered. Block unresolved checks or outstanding required work commits, then continue independent work without another routine prompt.
 

@@ -79,7 +79,9 @@ it("guides an offline user from task creation to phase and full spec review", ()
 it("keeps batch guidance available in independently injected states", () => {
   const workflow = readFileSync(join(templates, "workflow.md"), "utf8");
   expect(workflow).not.toContain("create-pr");
-  expect(workflow).toContain("--skip-branch-validation --no-commit");
+  expect(workflow).toContain("--skip-branch-validation");
+  expect(workflow).toContain("--no-commit");
+  expect(workflow).not.toContain("--skip-branch-validation --no-commit");
   for (const state of [
     "no_task",
     "planning",

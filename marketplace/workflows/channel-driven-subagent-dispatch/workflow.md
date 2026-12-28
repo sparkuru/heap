@@ -372,7 +372,7 @@ Load `heap-update-spec` and decide whether new patterns, pitfalls, or technical 
 
 **Spec-sync preamble**: before drafting commits, ask: did this task fix a bug or surface non-obvious knowledge that should land in `.heap/spec/` so future-you (or future-AI) doesn't repeat the mistake? If yes, return to Phase 3.3 first — spec writes belong in the same task's commit batch, not as a forgotten follow-up.
 
-The main session commits only with explicit permission for the proposed changes. Before committing, separate AI-edited files from unknown dirty files.
+The main session commits only with explicit permission for the proposed changes. If the user already gave clear in-scope commit authorization for this task, execute directly. Otherwise confirm once. Before committing, separate AI-edited files from unknown dirty files.
 
 ```bash
 git status --porcelain
@@ -383,7 +383,7 @@ Do not amend. Do not push.
 
 #### 3.5 Wrap-up reminder
 
-After committing, remind the user to run `/heap:finish-work` to archive the task and record the session.
+If the user already gave clear in-scope authorization to commit and archive this same task, run `/heap:finish-work` directly to close out (no extra confirmation). Otherwise remind the user to run `/heap:finish-work` to archive the task and record the session.
 
 ---
 

@@ -636,7 +636,7 @@ The AI drives a batched commit of this task's code changes so `/heap:finish-work
 
 4. **Draft a commit plan**. Group AI-edited files into logical commits (1 commit per coherent change unit, not 1 commit per file). Each entry: `<commit message>` + file list. List unrecognized files separately at the bottom.
 
-5. **Present the plan once, ask for one-shot confirmation**. Format:
+5. **Present the plan once**. If the user already gave clear in-scope commit authorization for this task, execute it directly. Otherwise ask for one-shot confirmation. Format:
    ```
    Proposed commits (in order):
      1. <message>
@@ -652,7 +652,7 @@ The AI drives a batched commit of this task's code changes so `/heap:finish-work
    Reply 'ok' / '行' to execute. Reply with edits, or '我自己来' / 'manual' to abort.
    ```
 
-6. **On confirmation**: run `git add <files>` + `git commit -m "<msg>"` for each batch in order. Do not amend. Do not push.
+6. **On confirmation or clear in-scope authorization**: run `git add <files>` + `git commit -m "<msg>"` for each batch in order. Do not amend. Do not push.
 
 7. **On rejection** (user replies "不行" / "我自己来" / "manual" / any pushback on the plan): stop. Do not attempt a second plan. The user will commit by hand; you skip ahead to 3.5 once they confirm.
 
@@ -664,7 +664,7 @@ The AI drives a batched commit of this task's code changes so `/heap:finish-work
 
 #### 3.5 Wrap-up reminder
 
-After the above, remind the user they can run `/heap:finish-work` to wrap up (archive the task, record the session).
+If the user already gave clear in-scope authorization to commit and archive this same task, run `/heap:finish-work` directly to close out (no extra confirmation). Otherwise remind the user they can run `/heap:finish-work` to wrap up (archive the task, record the session).
 
 ---
 

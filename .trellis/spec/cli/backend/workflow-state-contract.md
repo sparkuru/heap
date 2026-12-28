@@ -27,6 +27,19 @@ breadcrumb body lives in the bound task's `workflow.md` or the project default
 
 ---
 
+## Interactive finish permissions
+
+Apply the same scope in Phase 3.4, Phase 3.5, generated finish-work skills and Copilot record-session prompts. Resolve the project mode before bookkeeping.
+
+| User intent and project state | Expected action |
+| --- | --- |
+| Interactive Shared, explicit permission to commit and archive this task | Verify scope and checks. Commit its work, archive it, then record the session with the work hashes. The grant covers both routine metadata commits without another prompt. |
+| Only one operation authorized | Do only that operation. For permitted writes without Git authority use `--no-commit`. |
+| Metadata excluded or `session_auto_commit: false` | Respect the exclusion. Never manually stage or commit to bypass the setting. |
+| Private or unattended | Preserve local metadata isolation and independent batch claims. Do not inherit the interactive grant. |
+
+Branch validation and commit authorization are independent. Check hook effects and staged ownership. On a blocked commit report which records were written and which commits exist. Verify actual Git paths in an isolated project, including unrelated staged work. Check both newly rendered and updated templates.
+
 ## Marker syntax
 
 Each breadcrumb body lives in a block of the selected workflow:

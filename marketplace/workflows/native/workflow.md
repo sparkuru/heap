@@ -93,7 +93,7 @@ python3 ./.heap/scripts/task.py add-subtask <parent> <child>
 python3 ./.heap/scripts/task.py remove-subtask <parent> <child>
 ```
 
-Branch fields record metadata only. For a PR, record distinct source and target branches. For direct work on the base branch, keep accurate metadata. Default archive rejects matching branches. Only for an authorized archive of work that was never PR-backed, use `task archive <name> --skip-branch-validation --no-commit`.
+Branch fields record metadata only. For a PR, record distinct source and target branches. For direct work on the base branch, keep accurate metadata. Default archive rejects matching branches. Use `--skip-branch-validation` only for an authorized archive of work that was never PR-backed on a matching branch. Use `--no-commit` independently when the archive commit is not authorized. Combine flags only when both conditions apply.
 
 > Run `python3 ./.heap/scripts/task.py --help` to see the authoritative, up-to-date list.
 
@@ -705,7 +705,7 @@ In interactive work the AI drives a batched commit of this task's code changes s
 
 4. **Draft a commit plan**. Group AI-edited files into logical commits (1 commit per coherent change unit, not 1 commit per file). Each entry: `<commit message>` + file list. List unrecognized files separately at the bottom.
 
-5. **Interactive only — present the plan once, ask for one-shot confirmation**. Format:
+5. **Interactive only — present the plan once**. If the user already gave clear in-scope commit authorization for this task, execute it directly. Otherwise ask for one-shot confirmation. Format:
    ```
    Proposed commits (in order):
      1. <message>
@@ -721,7 +721,7 @@ In interactive work the AI drives a batched commit of this task's code changes s
    Reply 'ok' / '行' to execute. Reply with edits, or '我自己来' / 'manual' to abort.
    ```
 
-6. **On confirmation or verified batch approval**: run `git add <files>` + `git commit -m "<msg>"` for each batch in order. Do not amend. Do not push. Only when `.heap/fork/` exists, follow **Fork Mode → Capture** immediately after each work commit, before the next one.
+6. **On confirmation, clear in-scope authorization, or verified batch approval**: run `git add <files>` + `git commit -m "<msg>"` for each batch in order. Do not amend. Do not push. Only when `.heap/fork/` exists, follow **Fork Mode → Capture** immediately after each work commit, before the next one.
 
 7. **On rejection** (user replies "不行" / "我自己来" / "manual" / any pushback on the plan): stop. Do not attempt a second plan. The user will commit by hand; you skip ahead to 3.5 once they confirm.
 
@@ -733,11 +733,11 @@ In interactive work the AI drives a batched commit of this task's code changes s
 
 #### 3.5 Wrap-up reminder
 
-In a batch verify actual results and record evidence before moving on. Require separate `archive` authority and claim before archiving. Journal only if explicitly requested. Use `--no-commit` for both scripts unless the specific metadata commit is also authorized and safe. Always keep private metadata local. Return to `./.heap/bin/heap unattended next` instead of waiting for a wrap-up reply.
+In a batch verify actual results and record evidence before moving on. Require separate `archive` authority and claim before archiving. Journal only if explicitly requested. Use `--no-commit` for both scripts in batches. Always keep private metadata local. Return to `./.heap/bin/heap unattended next` instead of waiting for a wrap-up reply.
 
 For interactive work only if `.heap/fork/` exists, proactively catch up any missed or manual commits using **Fork Mode → Capture** before handoff. Report any gap for catch-up.
 
-In interactive work, remind the user they can run `/heap:finish-work` to wrap up (archive the task, record the session).
+In interactive work, if the user already gave clear in-scope authorization to commit and archive this same task, run `/heap:finish-work` directly to close out (no extra confirmation). Otherwise remind the user they can run `/heap:finish-work` to wrap up (archive the task, record the session).
 
 ---
 
