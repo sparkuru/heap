@@ -86,3 +86,11 @@ failure, stale writes and archived task deduplication. Compare original
 machine outputs and test human prompts with a PTY. Hook tests must distinguish
 static lookup guidance from actual host delivery. Avoid injecting document
 bodies into persistent event payloads.
+
+## Extension documents
+
+[Read-only context rules](content-extensions.md#read-only-context-rules)
+may add repository documents to explicit queries. Preserve the original
+source path, require disambiguation and keep these documents out of
+automatic context and trusted instructions. Verify discovery with zero,
+one and multiple matches, broken descriptors, limits and a Private copy.

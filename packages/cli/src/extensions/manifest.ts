@@ -15,7 +15,12 @@ export interface ExtensionManifest {
   entries: ExtensionEntry[];
 }
 
-export const SUPPORTED_EXTENSION_KINDS = ["workflow", "spec", "agent"] as const;
+export const SUPPORTED_EXTENSION_KINDS = [
+  "workflow",
+  "spec",
+  "agent",
+  "context",
+] as const;
 
 export type ExtensionEntryKind = (typeof SUPPORTED_EXTENSION_KINDS)[number];
 
@@ -157,6 +162,12 @@ function assertSafeEntryPath(
     if (!lower.endsWith(".yaml") && !lower.endsWith(".yml")) {
       throw new Error(
         `Invalid ${field}: spec entries must point to a YAML descriptor`,
+      );
+    }
+  } else if (kind === "context") {
+    if (!lower.endsWith(".json")) {
+      throw new Error(
+        `Invalid ${field}: context entries must point to a JSON descriptor`,
       );
     }
   } else if (!lower.endsWith(".md")) {

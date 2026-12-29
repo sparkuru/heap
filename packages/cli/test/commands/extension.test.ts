@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   listExtensions: vi.fn(),
   readExtensionSpec: vi.fn(),
   readExtensionAgent: vi.fn(),
+  readExtensionContext: vi.fn(),
 }));
 
 vi.mock("../../src/extensions/registry.js", () => ({
@@ -25,6 +26,7 @@ vi.mock("../../src/extensions/registry.js", () => ({
   listExtensions: mocks.listExtensions,
   readExtensionSpec: mocks.readExtensionSpec,
   readExtensionAgent: mocks.readExtensionAgent,
+  readExtensionContext: mocks.readExtensionContext,
 }));
 
 import { registerExtensionCommands } from "../../src/commands/extension.js";
@@ -100,7 +102,7 @@ describe("extension command layer", () => {
     expect(process.exitCode).toBeUndefined();
   });
 
-  it("suggests apply commands for spec and agent extensions without workflow hints", async () => {
+  it("suggests apply commands for spec, agent, and context extensions without workflow hints", async () => {
     mocks.registerExtension.mockReturnValue({
       schema: 1 as const,
       id: "heap-rust",
@@ -109,6 +111,7 @@ describe("extension command layer", () => {
       entries: [
         { kind: "spec", id: "backend", path: "specs/spec.yaml" },
         { kind: "agent", id: "reviewer", path: "agents/reviewer.md" },
+        { kind: "context", id: "adr", path: "contexts/adr.json" },
       ],
     });
     await runCli(["extension", "register", "./my-extension"]);
@@ -117,6 +120,9 @@ describe("extension command layer", () => {
     );
     expect(output()).toContain(
       "heap extension apply agent ext:heap-rust/reviewer",
+    );
+    expect(output()).toContain(
+      "heap extension apply context ext:heap-rust/adr",
     );
     expect(output()).not.toContain("--workflow");
     expect(output()).not.toContain("--template");

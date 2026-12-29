@@ -73,3 +73,26 @@ publication. Roll back only unchanged files created by this operation.
 Check an existing Shared clone and a Private copy after unregistering the
 source. Confirm that unrelated packages, host settings and the business
 checkout are unchanged.
+
+## Read-only context rules
+
+A `context` entry points to a UTF-8 JSON object such as
+`{"schema":1,"name":"adr","paths":["docs/adr/*.md"]}`. Match the lowercase
+name to the entry id. Reject additional fields, duplicate keys, built-in
+names and native instruction sources. Use repository-relative paths with
+explicit Markdown filenames or a final `*.md` in a fixed directory.
+No recursive patterns, hidden paths or links are allowed.
+
+`heap extension apply context ext:heap-rust/adr` saves the descriptor
+at `context-types/adr.json` under the knowledge root. A Private copy tracks
+this exact file in external history. Do not add optional context rules to the
+initial history commit. Keep the descriptor under 16 KiB or equal, at most
+16 paths per type, 256 ASCII characters per path and 32 path rules per project.
+Limit a glob to 512 directory entries and 32 matches. Limit each document to
+1 MiB. Report invalid rules without deleting files.
+
+Use the installed CLI or a project launcher with the updated runtime.
+Only explicit list, show and doctor queries discover custom types.
+Use `heap context show adr --source docs/adr/001.md` when multiple documents
+match. Changes to the source are live. Keep the built-in write, memory,
+hook and startup paths independent of this discovery mechanism.

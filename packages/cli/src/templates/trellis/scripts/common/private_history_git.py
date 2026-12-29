@@ -9,7 +9,7 @@ import stat
 import subprocess
 from tempfile import TemporaryDirectory
 
-from .context_files import CONTEXT_PATHS as CONTEXT_PATHS
+from .context_files import CONTEXT_PATHS as CONTEXT_PATHS, _valid_extension_name
 from .identity_files import inspect_path, require
 
 DIRECTORIES = ("spec", "tasks", "workspace", "todo")
@@ -18,10 +18,11 @@ AGENT_ROOT = "agents"
 BASE_ROOTS = (*LEGACY_ROOTS, "mainline.md", "config.yaml", "workflows", AGENT_ROOT)
 PACK_ROOT = "packs"
 PACK_MANIFEST = "pack.yaml"
+CONTEXT_TYPES_ROOT = "context-types"
 # Only exact file paths are selectable. Never recurse through context/ or
 # extend legacy migration and implicit initial commits with project documents.
-ROOTS = (*BASE_ROOTS, *CONTEXT_PATHS, PACK_ROOT)
-KNOWLEDGE_DIRS = (*DIRECTORIES, "workflows", PACK_ROOT, AGENT_ROOT)
+ROOTS = (*BASE_ROOTS, *CONTEXT_PATHS, PACK_ROOT, CONTEXT_TYPES_ROOT)
+KNOWLEDGE_DIRS = (*DIRECTORIES, "workflows", PACK_ROOT, AGENT_ROOT, CONTEXT_TYPES_ROOT)
 AGENT_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.md$")
 CONFIG = b"[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tfilemode = false\n"
 
@@ -55,6 +56,15 @@ def _managed_agent_file(parts: list[str]) -> bool:
     return ".." not in stem and stem.lower() not in (".git", ".heap")
 
 
+def _managed_context_type_file(parts: list[str]) -> bool:
+    if len(parts) != 2 or parts[0] != CONTEXT_TYPES_ROOT:
+        return False
+    leaf = parts[1]
+    if not leaf.endswith(".json"):
+        return False
+    return _valid_extension_name(leaf[:-5])
+
+
 def _pack_descendable(name: str) -> bool:
     # Allow walking safe intermediate directories under packs/ so nested pack
     # docs are discoverable. files() still inspects every entry and only
@@ -78,6 +88,8 @@ def managed(name: str) -> bool:
             # Pack id directory (selectable). files() refuses files at this level.
             return True
         return _managed_pack_file(parts)
+    if parts[0] == CONTEXT_TYPES_ROOT:
+        return len(parts) == 1 or _managed_context_type_file(parts)
     return parts[0] in BASE_ROOTS and (parts[0] in KNOWLEDGE_DIRS or len(parts) == 1)
 
 

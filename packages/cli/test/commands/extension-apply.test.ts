@@ -7,6 +7,7 @@ import { Command } from "commander";
 const mocks = vi.hoisted(() => ({
   readExtensionSpec: vi.fn(),
   readExtensionAgent: vi.fn(),
+  readExtensionContext: vi.fn(),
   probePackLocation: vi.fn(),
   registerExtension: vi.fn(),
   unregisterExtension: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock("../../src/extensions/registry.js", () => ({
   listExtensions: mocks.listExtensions,
   readExtensionSpec: mocks.readExtensionSpec,
   readExtensionAgent: mocks.readExtensionAgent,
+  readExtensionContext: mocks.readExtensionContext,
 }));
 
 vi.mock("../../src/cli/runtime.js", () => ({
@@ -69,6 +71,7 @@ describe("extension apply", () => {
     process.exitCode = undefined;
     mocks.readExtensionSpec.mockReset();
     mocks.readExtensionAgent.mockReset();
+    mocks.readExtensionContext.mockReset();
     mocks.probePackLocation.mockReset();
     mocks.probePackLocation.mockReturnValue({
       status: "shared",
@@ -793,12 +796,12 @@ describe("extension apply", () => {
     await runCli([
       "extension",
       "apply",
-      "context",
-      "ext:heap-rust/adr",
+      "workflow",
+      "ext:heap-rust/review",
     ]);
     expect(process.exitCode).toBe(1);
-    expect(output()).toContain("Unsupported extension entry kind 'context'");
-    expect(output()).toContain("spec, agent");
+    expect(output()).toContain("Unsupported extension entry kind 'workflow'");
+    expect(output()).toContain("spec, agent, context");
     expect(mocks.probePackLocation).not.toHaveBeenCalled();
   });
 });

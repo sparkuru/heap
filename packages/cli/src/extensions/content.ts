@@ -1,6 +1,20 @@
 import * as path from "node:path";
 import { isAlias, isMap, isScalar, isSeq, parseDocument } from "yaml";
 
+export {
+  assertSafeContextName,
+  MAX_CONTEXT_DESCRIPTOR_BYTES,
+  MAX_CONTEXT_PATH_LENGTH,
+  MAX_CONTEXT_PATHS,
+  parseContextDescriptor,
+  parseExtensionContextDescriptor,
+} from "./context.js";
+export type {
+  ExtensionContextDescriptor,
+  ExtensionContextRead,
+  ParsedExtensionContextDescriptor,
+} from "./context.js";
+
 export type ExtensionAgentProvider = "codex" | "claude";
 
 export interface ParsedSpecDescriptor {

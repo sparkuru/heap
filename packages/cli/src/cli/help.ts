@@ -45,7 +45,7 @@ const sections: Section[] = [
         workflow: "View or change the project workflow",
         pack: "Apply or inspect project packs (add/status)",
         "extension apply":
-          "Apply a personal extension spec or agent entry to the project",
+          "Apply a personal extension spec, agent or context entry to the project",
         update: "Update project files and commands",
         uninstall:
           "Remove local Heap files or detach this External Private copy",

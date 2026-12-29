@@ -2,6 +2,7 @@ export {
   listExtensions,
   listExtensionSnapshots,
   readExtensionAgent,
+  readExtensionContext,
   readExtensionEntry,
   readExtensionSpec,
   registerExtension,
@@ -11,5 +12,6 @@ export type { ExtensionEntry, ExtensionManifest } from "./manifest.js";
 export type {
   ExtensionAgentProvider,
   ExtensionAgentRead,
+  ExtensionContextRead,
   ExtensionSpecRead,
 } from "./store.js";

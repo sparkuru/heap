@@ -12,6 +12,7 @@ import {
 import {
   assertDistinctDocumentPaths,
   normalizeExtensionAgent,
+  parseExtensionContextDescriptor,
   parseSpecDescriptor,
   specDocumentBundlePath,
   validateSpecDocument,
@@ -19,12 +20,14 @@ import {
   type ExtensionAgentRead,
   type ExtensionSpecRead,
 } from "./content.js";
+import type { ExtensionContextRead } from "./context.js";
 import {
   createManagedBundleStore,
   type ManagedBundleAdapter,
 } from "./managed-store.js";
 
 export type { ExtensionAgentProvider, ExtensionAgentRead, ExtensionSpecRead };
+export type { ExtensionContextRead } from "./context.js";
 
 const MAX_POINTER_BYTES = 8 * 1024;
 const MAX_MANIFEST_BYTES = 256 * 1024;
@@ -101,6 +104,12 @@ function validateExtensionDocuments(
         content,
         entry.id,
         `agent entry '${entry.id}' in extension '${manifest.id}'`,
+      );
+    } else if (entry.kind === "context") {
+      parseExtensionContextDescriptor(
+        content,
+        entry.id,
+        `context entry '${entry.id}' in extension '${manifest.id}'`,
       );
     }
   }
@@ -295,6 +304,28 @@ export function readExtensionAgent(reference: string): ExtensionAgentRead {
       ...(normalized.parsed.provider !== undefined
         ? { provider: normalized.parsed.provider }
         : {}),
+      fingerprint: result.fingerprint,
+    };
+  });
+}
+
+export function readExtensionContext(reference: string): ExtensionContextRead {
+  return withSanitizedErrors(() => {
+    const result = readExtensionEntry("context", reference);
+    const content = result.files[result.entry.path];
+    if (content === undefined) {
+      throw new Error(
+        `Extension '${sanitizeDiagnostic(result.manifest.id)}' is missing descriptor for context entry '${sanitizeDiagnostic(result.entry.id)}'`,
+      );
+    }
+    const descriptor = parseExtensionContextDescriptor(
+      content,
+      result.entry.id,
+      `context entry '${result.entry.id}' in extension '${result.manifest.id}'`,
+    );
+    return {
+      name: descriptor.name,
+      content,
       fingerprint: result.fingerprint,
     };
   });

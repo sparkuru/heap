@@ -7,6 +7,7 @@ import {
 } from "./extension-apply-common.js";
 import { applyExtensionSpec } from "./extension-apply-spec.js";
 import { applyExtensionAgent } from "./extension-apply-agent.js";
+import { applyExtensionContext } from "./extension-apply-context.js";
 
 export interface ExtensionApplyOptions {
   package?: string;
@@ -30,6 +31,9 @@ const EXTENSION_APPLY_HANDLERS: Record<string, ExtensionApplyHandler> = {
   },
   agent: ({ target, reference }) => {
     applyExtensionAgent(target, reference);
+  },
+  context: ({ target, reference }) => {
+    applyExtensionContext(target, reference);
   },
 };
 

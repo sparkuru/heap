@@ -20,6 +20,7 @@ function writeSource(root: string): string {
   const dir = path.join(root, "rust");
   fs.mkdirSync(path.join(dir, "specs", "backend"), { recursive: true });
   fs.mkdirSync(path.join(dir, "agents"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "contexts"), { recursive: true });
   fs.writeFileSync(
     path.join(dir, "manifest.yaml"),
     stringifyYaml({
@@ -30,8 +31,13 @@ function writeSource(root: string): string {
       entries: [
         { kind: "spec", id: "backend", path: "specs/spec.yaml" },
         { kind: "agent", id: "reviewer", path: "agents/reviewer.md" },
+        { kind: "context", id: "adr", path: "contexts/adr.json" },
       ],
     }),
+  );
+  fs.writeFileSync(
+    path.join(dir, "contexts", "adr.json"),
+    JSON.stringify({ schema: 1, name: "adr", paths: ["docs/adr/*.md"] }),
   );
   fs.writeFileSync(
     path.join(dir, "specs", "spec.yaml"),
@@ -133,5 +139,25 @@ describe("extension apply with registered snapshots", () => {
     );
     expect(output()).toContain("Provider: claude");
     expect(output()).toContain("No agent was started");
+  });
+
+  it("applies a real context descriptor from a registered extension offline", async () => {
+    const source = writeSource(root);
+    registerExtension(source, false);
+    fs.rmSync(source, { recursive: true, force: true });
+
+    await runCli(["extension", "apply", "context", "ext:heap-rust/adr"]);
+
+    expect(process.exitCode).toBeUndefined();
+    expect(
+      fs.readFileSync(
+        path.join(knowledge, "context-types", "adr.json"),
+        "utf8",
+      ),
+    ).toBe(
+      JSON.stringify({ schema: 1, name: "adr", paths: ["docs/adr/*.md"] }),
+    );
+    expect(output()).toContain("heap context list adr");
+    expect(output()).toContain("Compatibility");
   });
 });

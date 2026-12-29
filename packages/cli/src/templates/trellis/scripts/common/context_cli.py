@@ -15,12 +15,26 @@ from . import context_memory
 from . import private_runtime as runtime
 from .context_catalog import catalog, show
 from .context_files import (
-    CONTEXT_TYPES, MAX_BYTES, ContextFile, discover_context, read_context,
-    select_context, write_context,
+    CONTEXT_TYPES, MAX_BYTES, ContextFile, discover_context, display_text,
+    parse_context_kind, read_context, select_context, write_context,
 )
 from .project_identity import checked_write
 from .identity_files import inspect_path
 from .paths import get_repo_root
+
+
+def _kind_argument(value: str) -> str:
+    try:
+        return parse_context_kind(value, allow_extension=True)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid context kind: {value!r}") from None
+
+
+def _builtin_kind_argument(value: str) -> str:
+    try:
+        return parse_context_kind(value, allow_extension=False)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid context kind: {value!r}") from None
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -35,9 +49,12 @@ def _parser() -> argparse.ArgumentParser:
     ):
         child = commands.add_parser(name, help=description, description=description,
                                     allow_abbrev=False)
-        child.add_argument("kind", type=str.upper, choices=CONTEXT_TYPES, metavar="KIND",
+        custom = name in ("list", "show", "doctor")
+        child.add_argument("kind", type=_kind_argument if custom else _builtin_kind_argument,
+                           metavar="KIND",
                            nargs="?" if name in ("list", "doctor") else None,
-                           help=", ".join(CONTEXT_TYPES))
+                           help=f"Built-in kinds: {', '.join(CONTEXT_TYPES)}"
+                                + ("; or a registered extension kind" if custom else ""))
         if name in ("show", "add", "edit"):
             child.add_argument("--source", help="Source name or exact logical path from list")
         if name == "add":
@@ -48,9 +65,14 @@ def _parser() -> argparse.ArgumentParser:
 
 def _report(root: Path, kind: str | None, doctor: bool) -> None:
     entries = catalog(root, kind)
-    for name in (kind,) if kind else CONTEXT_TYPES:
+    if kind:
+        names = [kind]
+    else:
+        extra = sorted({row.kind for row in entries if row.kind not in CONTEXT_TYPES})
+        names = [*CONTEXT_TYPES, *extra]
+    for name in names:
         rows = [row for row in entries if row.kind == name]
-        if not rows:
+        if not rows and name in CONTEXT_TYPES:
             # The catalog omits empty slots. Show the managed destination only.
             for slot in discover_context(root, name):
                 if slot.source == "repository":
@@ -64,6 +86,10 @@ def _report(root: Path, kind: str | None, doctor: bool) -> None:
         for row in rows:
             access = "writable" if row.writable else "read-only"
             print(f"{name} [{row.source}, {row.scope}] {row.logical_path} {row.status} {access}")
+            if name not in CONTEXT_TYPES and row.rules:
+                print(f"  Path rules: {', '.join(display_text(rule) for rule in row.rules)}")
+            if row.status == "unmatched":
+                print("  Unmatched read-only source; no files match the declared path rules.")
             if doctor and (row.error or row.status == "unreadable"):
                 print(f"  {row.error or 'Cannot read file'}. Check permissions, links and UTF-8.")
         physical = [row for row in rows if row.available and row.source != "derived"]
@@ -102,6 +128,8 @@ def _edit(record: ContextFile, original: str) -> str:
 def _write(root: Path, args: argparse.Namespace) -> None:
     create = args.command == "add"
     kind, source = args.kind, args.source
+    if kind not in CONTEXT_TYPES:
+        raise ValueError("Extension context types are read-only")
     if source is None and any(row.source == "derived" for row in catalog(root, kind)):
         raise ValueError("Derived index is read-only. Select a physical document with --source.")
     record = select_context(root, kind, source, create=create)

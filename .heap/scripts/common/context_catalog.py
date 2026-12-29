@@ -5,7 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import private_runtime as runtime
-from .context_files import MAX_BYTES, ContextFile, discover_context, display_text, read_context
+from .context_files import (
+    CONTEXT_TYPES, MAX_BYTES, ContextFile, discover_context,
+    discover_extension_context, display_text, parse_context_kind, read_context,
+    read_extension_context,
+)
 from .identity_files import inspect_path
 from .paths import get_current_task_abs
 from .tasks import load_task
@@ -15,17 +19,25 @@ _VIEWS = {"SPEC": ".heap/spec", "PLAN": ".heap/mainline.md", "TASKS": ".heap/tas
 
 def catalog(root: Path, kind: str | None = None) -> list[ContextFile]:
     """Keep physical diagnostics and source labels. Only expand indexes on show."""
-    name = kind.upper() if kind is not None else None
+    name = parse_context_kind(kind) if kind is not None else None
+    if name is not None and name not in CONTEXT_TYPES:
+        return [row for row in discover_extension_context(root, name)
+                if row.status != "missing"]
     rows = [row for row in discover_context(root, name) if row.status != "missing"]
     for key, path in _VIEWS.items():
         if name is None or key == name:
             rows.append(ContextFile(key, "derived", "project", path, "available", False))
+    if name is None:
+        rows.extend(row for row in discover_extension_context(root, None)
+                    if row.status != "missing")
     return rows
 
 
 def show(root: Path, kind: str, source: str | None = None) -> str:
     """Default to the live view where defined. Physical selectors stay explicit."""
-    name = kind.upper()
+    name = parse_context_kind(kind)
+    if name not in CONTEXT_TYPES:
+        return display_text(read_extension_context(root, name, source))
     if name not in _VIEWS or source not in (None, "derived", _VIEWS[name]):
         return display_text(read_context(root, name, source))
 

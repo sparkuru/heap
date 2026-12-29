@@ -104,6 +104,26 @@ function lstatOrNull(filePath: string): fs.Stats | null {
   }
 }
 
+function findCaseCollision(directory: string, segment: string): string | null {
+  let names: string[];
+  try {
+    names = fs.readdirSync(directory);
+  } catch (error) {
+    if (isErrorCode(error, "ENOENT") || isErrorCode(error, "ENOTDIR")) {
+      return null;
+    }
+    throw error;
+  }
+  const wanted = segment.normalize("NFC").toLowerCase();
+  const matches = names
+    .filter(
+      (name) =>
+        name !== segment && name.normalize("NFC").toLowerCase() === wanted,
+    )
+    .sort();
+  return matches[0] ?? null;
+}
+
 export function resolveExtensionProjectTarget(
   cwd: string,
 ): ExtensionProjectTarget {
@@ -281,6 +301,30 @@ export function preflightTargetFiles(
       const segment = segments[index] ?? "";
       current = path.join(current, segment);
       const isLeaf = index === segments.length - 1;
+      const parent = path.dirname(current);
+      const parentStat = lstatOrNull(parent);
+      if (
+        parentStat &&
+        parentStat.isDirectory() &&
+        !parentStat.isSymbolicLink()
+      ) {
+        const collision = findCaseCollision(parent, segment);
+        if (collision !== null) {
+          conflicts.push(
+            `Refusing case-colliding target entry: ${sanitizeExtensionText(
+              extensionDisplayPath(
+                target,
+                path
+                  .relative(root, path.join(parent, collision))
+                  .split(path.sep)
+                  .join("/"),
+              ),
+            )} (expected ${sanitizeExtensionText(segment)})`,
+          );
+          handled = true;
+          break;
+        }
+      }
       const stat = lstatOrNull(current);
       if (!isLeaf) {
         if (!stat) break;

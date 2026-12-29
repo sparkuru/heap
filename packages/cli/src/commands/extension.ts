@@ -73,6 +73,8 @@ function runExtensionRegister(
       nextLines.push(`  - heap extension apply spec ${reference}`);
     } else if (entry.kind === "agent") {
       nextLines.push(`  - heap extension apply agent ${reference}`);
+    } else if (entry.kind === "context") {
+      nextLines.push(`  - heap extension apply context ${reference}`);
     } else {
       nextLines.push("  - heap extension list");
     }
@@ -200,7 +202,7 @@ export function registerExtensionCommands(program: Command): void {
     .description(
       "Apply one registered personal extension entry to the current Heap project (offline; no agent or host side effects)",
     )
-    .argument("<kind>", "Entry kind to apply (spec or agent)")
+    .argument("<kind>", "Entry kind to apply (spec, agent, or context)")
     .argument(
       "<reference>",
       "Qualified personal extension reference ext:<id>/<entry>",
