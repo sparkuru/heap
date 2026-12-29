@@ -1,0 +1,28 @@
+{
+  "id": "defaults-inventory",
+  "name": "defaults-inventory",
+  "title": "P1.0 盘点 Heap 默认行为与可配置项",
+  "description": "核实项目默认行为、配置入口及约束，提出 P1.1 首批范围。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-29",
+  "completedAt": "2026-12-29",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "heap_mode": "discussion"
+  }
+}

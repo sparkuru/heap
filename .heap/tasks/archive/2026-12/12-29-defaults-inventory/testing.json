@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2026-12-29T13:13:03.811565+00:00",
+      "task": "12-29-defaults-inventory",
+      "revision": "d76a0f4e20165de310a51a6e4db4fea0125327ca",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Shared and Private CLI checks in temporary Git projects, task policy override and inheritance, journal and archive scope, root build"
+    }
+  ]
+}
