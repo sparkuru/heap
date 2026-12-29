@@ -1,0 +1,28 @@
+{
+  "id": "extension-spec-agent",
+  "name": "extension-spec-agent",
+  "title": "P4.1b 可复用 Spec 与 Agent",
+  "description": "将个人规范和 Channel 角色按需接入项目，保持包范围、权限及 Private 隔离。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-29",
+  "completedAt": "2026-12-29",
+  "branch": "feature/content-extensions",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-29-content-extensions",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "roadmap": "P4.1"
+  }
+}

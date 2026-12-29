@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2026-12-29T08:35:29.576128+00:00",
+      "task": "12-29-extension-spec-agent",
+      "revision": "e17076956d48eb9e62a35be8c6cdaf49c4e85ed6",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "B1–B3 verified in fresh and existing Git workspaces, per-package menus, conflicting targets, new clone, Private history and explicit idle role selection. 3341 passed, 1 skipped. Lint and typecheck passed."
+    }
+  ]
+}
