@@ -1,0 +1,28 @@
+{
+  "id": "adapter-platform",
+  "name": "adapter-platform",
+  "title": "P4.2a 项目级平台适配器",
+  "description": "让第三方宿主声明项目指令接入能力，按实际能力出现在选择菜单。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-29",
+  "completedAt": "2026-12-29",
+  "branch": "feature/declarative-adapters",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-29-declarative-adapters",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "roadmap": "P4.2"
+  }
+}

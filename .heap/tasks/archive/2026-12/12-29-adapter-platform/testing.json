@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2026-12-29T10:21:37.762431+00:00",
+      "task": "12-29-adapter-platform",
+      "revision": "5ce8c68185dee12c689e433be142ec53b0378a75",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Shared/Private CLI and clone lifecycle verified. Lint and types passed. Full suite 3519 passed, 1 skipped after fixes."
+    }
+  ]
+}
