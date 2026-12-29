@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2026-12-29T09:05:24.151298+00:00",
+      "task": "12-29-content-extensions",
+      "revision": "c6d596a5858a7c0d17536008b9f02fed18c8ae6f",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "R1–R4 covered by all four archived stages. Verified packaged CLI, five-entry example, Shared clone, Private isolation and local installer takeover. 3399 passed and one skipped in pnpm test."
+    }
+  ]
+}

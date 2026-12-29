@@ -1,0 +1,33 @@
+{
+  "id": "content-extensions",
+  "name": "content-extensions",
+  "title": "P4.1 内容型扩展的声明式注册",
+  "description": "让作者以一个本地清单发布多种内容，让用户跨项目按需选用并独立保留已应用内容。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-29",
+  "completedAt": "2026-12-29",
+  "branch": "feature/content-extensions",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "12-29-extension-workflow",
+    "12-29-extension-spec-agent",
+    "12-29-extension-context",
+    "12-29-extension-bundle"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "roadmap": "P4.1"
+  }
+}
