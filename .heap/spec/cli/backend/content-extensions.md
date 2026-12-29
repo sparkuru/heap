@@ -132,3 +132,22 @@ ordinary menu usable.
 Compare Shared and Private with an actual SDK dependency, a comment,
 an external link and invalid data. Check that startup and explicit or
 unattended choices skip detector evaluation.
+
+## Workspace sources
+
+Register a `workspace` entry with a schema 1 document such as
+`{"schema":1,"file":"pom.xml","format":"xml","path":["project","modules","module"]}`.
+Resolve exact child elements in the root manifest. Use bounded input and
+an isolated standard-library parser. Refuse DTDs, entity declarations,
+property expansion and linked or out-of-tree modules. Never run the build
+tool or recursively import child manifests.
+
+For explicit selection use `heap init --workspace ext:tools/modules`.
+Reject `--no-monorepo` in combination and never fall back on failure.
+Keep built-in and personal candidates separate and let the user skip.
+Verify the selected source and package paths before writing. Store ordinary
+package configuration so that context queries work after unregistration.
+
+Test an XML default namespace and two modules, per-package Spec selection,
+a conflicting built-in layout, Private isolation, malformed documents and
+a module replaced during the preview.

@@ -23,13 +23,17 @@ import figlet from "figlet";
 import inquirer from "inquirer";
 import {
   checkedRegistrySource,
-  chooseMonorepo,
   choosePackageSpecChoice,
+  chooseMonorepo,
   chooseSpecChoice,
   chooseWorkflow,
   getSpecDetectorMatches,
   detectedToolLabel,
 } from "./init-prompts.js";
+import {
+  chooseInitWorkspace,
+  selectExplicitWorkspace,
+} from "./init-workspace.js";
 import { validateInitPackages } from "./init-packages.js";
 import {
   applyInitPlatforms,
@@ -973,6 +977,7 @@ export interface InitOptions {
   append?: boolean;
   registry?: string;
   monorepo?: boolean;
+  workspace?: string;
   /** Claude Code only: install the opt-in heap statusLine (--with-statusline) */
   withStatusline?: boolean;
   workflow?: string;
@@ -1193,6 +1198,12 @@ export async function init(options: InitOptions): Promise<void> {
       "--empty-spec cannot be combined with --template, --overwrite, or --append.",
     );
   }
+  if (options.workspace !== undefined && options.monorepo === false) {
+    throw new Error("--workspace cannot be combined with --no-monorepo.");
+  }
+  if (options.workspace !== undefined && !options.workspace.trim()) {
+    throw new Error("--workspace requires an ext:<bundle>/<entry> reference.");
+  }
   if (options.platform !== undefined) {
     if (!options.platform.trim()) {
       throw new Error("--platform requires an ext:<bundle>/<entry> reference.");
@@ -1306,6 +1317,11 @@ export async function init(options: InitOptions): Promise<void> {
     );
   }
   const isFirstInit = !fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW));
+  if (options.workspace !== undefined && !isFirstInit) {
+    throw new Error(
+      "Existing workspace configuration is preserved. Omit --workspace.",
+    );
+  }
   const packInteractive = Boolean(
     !options.yes && process.stdin.isTTY && process.stdout.isTTY,
   );
@@ -1389,11 +1405,19 @@ export async function init(options: InitOptions): Promise<void> {
   const skipped = options.private ? [] : skippedPaths(cwd);
   const creatorSetup = !hasHistory && !installed;
   const project = creatorSetup ? inspectProject(cwd) : undefined;
-  if (options.private && options.monorepo && !detectMonorepo(cwd)) {
+  if (
+    options.private &&
+    options.monorepo &&
+    options.workspace === undefined &&
+    !detectMonorepo(cwd)
+  ) {
     throw new Error("--monorepo requires a multi-package layout");
   }
   const hasTemplateRequest =
-    !!options.template || !!options.registry || emptySpec;
+    !!options.template ||
+    !!options.registry ||
+    emptySpec ||
+    options.workspace !== undefined;
 
   if (
     !isFirstInit &&
@@ -1634,6 +1658,7 @@ export async function init(options: InitOptions): Promise<void> {
   };
 
   let monorepoPackages: DetectedPackage[] | undefined;
+  let verifyWorkspace: (() => void) | undefined;
   let remoteSpecPackages: Set<string> | undefined;
   let emptySpecPackages: Set<string> | undefined;
   let protectSpecPaths = false;
@@ -1650,7 +1675,11 @@ export async function init(options: InitOptions): Promise<void> {
     extensionSpecTargets.push({ root: PATHS.SPEC, spec });
   };
 
-  if (options.monorepo !== false) {
+  if (options.workspace !== undefined) {
+    const selected = selectExplicitWorkspace(cwd, options.workspace);
+    monorepoPackages = selected.packages;
+    verifyWorkspace = selected.verify;
+  } else if (options.monorepo !== false) {
     // options.monorepo: true = --monorepo, false = --no-monorepo, undefined = auto
     const detected = detectMonorepo(cwd);
 
@@ -1682,27 +1711,24 @@ export async function init(options: InitOptions): Promise<void> {
       return;
     }
 
-    if (detected && detected.length > 0) {
-      let enableMonorepo = false;
-
-      if (options.monorepo === true || options.yes) {
-        enableMonorepo = true;
-      } else {
-        enableMonorepo = await chooseMonorepo(detected);
-      }
-
-      if (enableMonorepo) {
-        monorepoPackages = validateInitPackages(detected);
-        remoteSpecPackages = new Set<string>();
-        emptySpecPackages = new Set<string>();
-        for (const pkg of monorepoPackages) {
-          packageSpecRoot(
-            path.join(cwd, PATHS.SPEC, sanitizePkgName(pkg.name)),
-          );
-        }
-        if (!isFirstInit) preflightMonorepoConfig(cwd, writeMode);
-      }
+    if (options.monorepo === true || options.yes) {
+      if (detected?.length) monorepoPackages = validateInitPackages(detected);
+    } else if (firstInteractive) {
+      const selected = await chooseInitWorkspace(cwd, detected);
+      monorepoPackages = selected?.packages;
+      verifyWorkspace = selected?.verify;
+    } else if (detected?.length && (await chooseMonorepo(detected))) {
+      monorepoPackages = validateInitPackages(detected);
     }
+  }
+
+  if (monorepoPackages) {
+    remoteSpecPackages = new Set<string>();
+    emptySpecPackages = new Set<string>();
+    for (const pkg of monorepoPackages) {
+      packageSpecRoot(path.join(cwd, PATHS.SPEC, sanitizePkgName(pkg.name)));
+    }
+    if (!isFirstInit) preflightMonorepoConfig(cwd, writeMode);
   }
 
   const packageDest = (pkg: DetectedPackage): string =>
@@ -2468,6 +2494,7 @@ export async function init(options: InitOptions): Promise<void> {
   assertSelectedWorkflowFresh();
   verifyInitPlatforms(cwd, projectPlatforms);
   const assertSelectedSpecsFresh = (): void => {
+    verifyWorkspace?.();
     for (const target of extensionSpecTargets) {
       assertExtensionSpecFresh(target.spec);
     }

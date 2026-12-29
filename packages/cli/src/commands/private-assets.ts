@@ -28,7 +28,6 @@ import {
 import type { PrivateInitPlanPackage } from "../cli/runtime.js";
 import {
   checkedRegistrySource,
-  chooseMonorepo,
   choosePackageSpecChoice,
   chooseSpecChoice,
   chooseWorkflow,
@@ -37,6 +36,10 @@ import {
   type SpecDetectorMatch,
   type SpecChoice,
 } from "./init-prompts.js";
+import {
+  chooseInitWorkspace,
+  selectExplicitWorkspace,
+} from "./init-workspace.js";
 import {
   assertExtensionSpecFresh,
   isExtensionReference,
@@ -312,19 +315,40 @@ async function detectPrivatePackages(
   interactive: boolean,
   first: boolean,
   cwd: string,
-): Promise<ValidatedPrivatePackages | undefined> {
-  if (!first || options.monorepo === false) return undefined;
+): Promise<
+  { validated: ValidatedPrivatePackages; verify?: () => void } | undefined
+> {
+  if (!first) {
+    if (options.workspace !== undefined) {
+      throw new Error(
+        "Existing private workspace configuration is preserved. Omit --workspace.",
+      );
+    }
+    return undefined;
+  }
+  if (options.workspace !== undefined) {
+    const selected = selectExplicitWorkspace(cwd, options.workspace);
+    return {
+      validated: validatePrivatePackages(selected.packages),
+      verify: selected.verify,
+    };
+  }
+  if (options.monorepo === false) return undefined;
   if (!interactive && options.monorepo !== true) return undefined;
   const detected = detectMonorepo(cwd);
   if (options.monorepo === true) {
     if (!detected?.length)
       throw new Error("--monorepo requires a multi-package layout");
-    return validatePrivatePackages(detected);
+    return { validated: validatePrivatePackages(detected) };
   }
-  if (!detected?.length || !interactive) return undefined;
-  const enabled = await chooseMonorepo(detected);
-  if (!enabled) return undefined;
-  return validatePrivatePackages(detected);
+  if (!interactive) return undefined;
+  const selected = await chooseInitWorkspace(cwd, detected);
+  return selected
+    ? {
+        validated: validatePrivatePackages(selected.packages),
+        verify: selected.verify,
+      }
+    : undefined;
 }
 
 function projectTypeFor(cwd: string): ProjectType {
@@ -548,12 +572,13 @@ export async function resolvePrivateAssetsWithSummary(
   const workflow = await resolvePrivateWorkflow(options, interactive);
   const workflowField =
     workflow.workflow !== undefined ? { workflow: workflow.workflow } : {};
-  const validated = await detectPrivatePackages(
+  const workspace = await detectPrivatePackages(
     options,
     interactive,
     first,
     cwd,
   );
+  const validated = workspace?.validated;
 
   if (validated) {
     let selection: SpecChoice;
@@ -584,9 +609,11 @@ export async function resolvePrivateAssetsWithSummary(
       packages: validated.packages,
       defaultPackage: validated.defaultPackage,
     };
-    const verifies = [workflow.verify, selected.verify].filter(
-      (verify): verify is () => void => verify !== undefined,
-    );
+    const verifies = [
+      workflow.verify,
+      workspace?.verify,
+      selected.verify,
+    ].filter((verify): verify is () => void => verify !== undefined);
     if (verifies.length) {
       assetFreshness.set(assets, () => {
         for (const verify of verifies) verify();

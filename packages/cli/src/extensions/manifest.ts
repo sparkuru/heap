@@ -23,6 +23,7 @@ export const SUPPORTED_EXTENSION_KINDS = [
   "pack",
   "platform",
   "detector",
+  "workspace",
 ] as const;
 
 export type ExtensionEntryKind = (typeof SUPPORTED_EXTENSION_KINDS)[number];
@@ -171,6 +172,7 @@ function assertSafeEntryPath(
       break;
     case "context":
     case "platform":
+    case "workspace":
       if (!lower.endsWith(".json")) {
         throw new Error(
           `Invalid ${field}: ${kind} entries must point to a JSON descriptor`,

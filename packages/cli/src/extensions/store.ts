@@ -34,6 +34,11 @@ import {
   parseDetectorDescriptor,
 } from "./detector.js";
 import {
+  MAX_WORKSPACE_DESCRIPTOR_BYTES,
+  MAX_WORKSPACES_PER_EXTENSION,
+  parseExtensionWorkspaceDescriptor,
+} from "./workspace.js";
+import {
   createManagedBundleStore,
   type ManagedBundleAdapter,
 } from "./managed-store.js";
@@ -223,6 +228,16 @@ const validateByKind: Record<
       );
     }
   },
+  workspace: ({ content, entry, manifest }) => {
+    try {
+      parseExtensionWorkspaceDescriptor(content);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `Invalid workspace entry '${entry.id}' in extension '${manifest.id}': ${message}`,
+      );
+    }
+  },
 };
 
 function validateExtensionDocuments(
@@ -257,6 +272,7 @@ const MAX_KIND_DOCUMENT_BYTES: Record<ExtensionEntryKind, number | undefined> =
     pack: undefined,
     platform: MAX_PLATFORM_DESCRIPTOR_BYTES,
     detector: MAX_DETECTOR_DESCRIPTOR_BYTES,
+    workspace: MAX_WORKSPACE_DESCRIPTOR_BYTES,
   };
 const documentLimits = new WeakMap<ExtensionManifest, Map<string, number>>();
 
@@ -324,6 +340,14 @@ const extensionAdapter: ManagedBundleAdapter<ExtensionManifest> = {
     ) {
       throw new Error(
         `Extension '${manifest.id}' exceeds the ${MAX_DETECTORS_PER_EXTENSION}-detector limit`,
+      );
+    }
+    if (
+      manifest.entries.filter((entry) => entry.kind === "workspace").length >
+      MAX_WORKSPACES_PER_EXTENSION
+    ) {
+      throw new Error(
+        `Extension '${manifest.id}' exceeds the ${MAX_WORKSPACES_PER_EXTENSION}-workspace limit`,
       );
     }
   },

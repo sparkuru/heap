@@ -137,6 +137,10 @@ program
   .option("--monorepo", "Force monorepo mode")
   .option("--no-monorepo", "Skip monorepo detection")
   .option(
+    "--workspace <reference>",
+    "Use a personal multi-package workspace rule (ext:<bundle>/<entry>)",
+  )
+  .option(
     "-t, --template <name>",
     "Use a remote spec template (requires --registry or a configured registry) or a personal extension spec entry ext:<id>/<entry> (local source, offline)",
   )

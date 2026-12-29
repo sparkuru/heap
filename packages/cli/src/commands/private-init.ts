@@ -251,6 +251,11 @@ export async function preparePrivateInit(
     );
   }
   if (!first) {
+    if (options.workspace !== undefined) {
+      throw new Error(
+        "Existing private workspace configuration is preserved. Omit --workspace.",
+      );
+    }
     if (
       options.workflow !== undefined ||
       options.workflowSource !== undefined
