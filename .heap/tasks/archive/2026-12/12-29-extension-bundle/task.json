@@ -1,0 +1,28 @@
+{
+  "id": "extension-bundle",
+  "name": "extension-bundle",
+  "title": "P4.1d 组合发布与跨项目验收",
+  "description": "验证单一扩展组合四种内容及已有 Pack，交付作者示例和兼容性指南。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-29",
+  "completedAt": "2026-12-29",
+  "branch": "feature/content-extensions",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-29-content-extensions",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "roadmap": "P4.1"
+  }
+}

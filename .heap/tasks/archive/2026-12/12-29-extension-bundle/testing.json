@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2026-12-29T09:04:54.206045+00:00",
+      "task": "12-29-extension-bundle",
+      "revision": "3fc6d6aa4724de0b089f53d4121185989b6c30cb",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "D1–D3 verified using the packaged CLI outside the checkout. Offline, failed and successful replacement, explicit authorization, cloned project, Private and installer takeover. Root build, lint and typecheck passed. 3399 passed, 1 skipped."
+    }
+  ]
+}
