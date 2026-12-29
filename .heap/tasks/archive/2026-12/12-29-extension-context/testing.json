@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2026-12-29T08:52:26.164413+00:00",
+      "task": "12-29-extension-context",
+      "revision": "cb06eb591a1a23c75341dcaac481a6096d949cd2",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "C1–C3 verified. Both modes, live files, startup access trace, limits, exact source selection, history, hash parity. 3371 passed, 1 skipped. Lint, typecheck and changed Python type checks passed. Separate legacy pipe assertion differs on baseline too."
+    }
+  ]
+}

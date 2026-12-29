@@ -1,0 +1,28 @@
+{
+  "id": "extension-context",
+  "name": "extension-context",
+  "title": "P4.1c 按需发现扩展 Context",
+  "description": "显式启用自定义文档类型，按需只读发现资料，保护原生指令与启动开销。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-29",
+  "completedAt": "2026-12-29",
+  "branch": "feature/content-extensions",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-29-content-extensions",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "roadmap": "P4.1"
+  }
+}
