@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2026-12-29T08:17:38.439800+00:00",
+      "task": "12-29-extension-workflow",
+      "revision": "880d074b0cc3c3d7ad2b9c79f6fd50695ad0a705",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "A1–A3 passed. Real Shared and Private TTY, offline metadata, snapshot drift and link guards. Lint, typecheck and 3297 tests passed, one skipped. One initial identity probe failure passed in isolation and on full retry."
+    }
+  ]
+}

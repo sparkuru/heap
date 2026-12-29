@@ -1,0 +1,4 @@
+{"file":".heap/spec/cli/backend/commands-pack.md","reason":"P4.0 快照、来源与授权兼容"}
+{"file":".heap/spec/cli/backend/commands-workflow.md","reason":"工作流选择、保存与任务快照"}
+{"file":".heap/spec/cli/backend/filesystem-safety.md","reason":"写入、路径与失败恢复"}
+{"file":".heap/spec/cli/unit-test/conventions.md","reason":"测试隔离与回归范围"}

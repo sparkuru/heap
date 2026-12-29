@@ -1,0 +1,28 @@
+{
+  "id": "extension-workflow",
+  "name": "extension-workflow",
+  "title": "P4.1a 个人扩展目录与 Workflow",
+  "description": "建立离线内容目录、来源及快照契约，接入工作流选择并保持个人 Pack 兼容。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-29",
+  "completedAt": "2026-12-29",
+  "branch": "feature/content-extensions",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-29-content-extensions",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "roadmap": "P4.1"
+  }
+}
