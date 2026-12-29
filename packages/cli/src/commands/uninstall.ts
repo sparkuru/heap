@@ -26,6 +26,8 @@ import {
   getCopilotInstructions,
 } from "../templates/copilot/index.js";
 import { findHeapBlock } from "../utils/managed-paths.js";
+import { prepareProjectPlatformRemoval } from "../platforms/project.js";
+import { hasProjectPlatformReceipt } from "./project-platform-lifecycle.js";
 
 export interface UninstallOptions {
   yes?: boolean;
@@ -278,6 +280,10 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
     throw new Error("Project identity changed. Check heap probe.");
   }
   assertNoContextData(frameworkDir);
+  const projectPlatforms =
+    identity.status === "shared" && hasProjectPlatformReceipt(cwd)
+      ? prepareProjectPlatformRemoval(cwd)
+      : undefined;
   const edits = (["agents", "copilot"] as const)
     .map((kind) => planGuidanceChange(cwd, kind))
     .filter((edit): edit is GuidanceChange => edit !== null);
@@ -304,6 +310,11 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
   );
   for (const edit of edits)
     console.log(chalk.yellow(`  ~ ${edit.name} (remove heap-managed block)`));
+  for (const name of projectPlatforms?.paths ?? []) {
+    if (!name.startsWith(`${DIR_NAMES.WORKFLOW}/`)) {
+      console.log(chalk.yellow(`  ~ ${name} (remove owned platform guidance)`));
+    }
+  }
   console.log();
 
   const uncommitted = collectUncommittedTrellisData(cwd);
@@ -342,6 +353,15 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
       "Project identity changed during uninstall. Check heap probe.",
     );
   }
+  if (
+    identity.status === "shared" &&
+    !projectPlatforms &&
+    hasProjectPlatformReceipt(cwd)
+  ) {
+    throw new Error(
+      "Project platform configuration changed during uninstall; no files were removed.",
+    );
+  }
   const current = fs.lstatSync(frameworkDir);
   if (
     !current.isDirectory() ||
@@ -369,15 +389,28 @@ export async function uninstall(options: UninstallOptions = {}): Promise<void> {
     preflightFileAtomic(edit.path);
     return { edit, snapshot };
   });
-  for (const { edit, snapshot } of prepared) {
-    writeFileAtomic(edit.path, edit.content, {
-      requireExisting: true,
-      expectedIdentity: snapshot.identity,
-      expectedAccessFingerprint: snapshot.fingerprint,
-    });
+  try {
+    projectPlatforms?.apply();
+    for (const { edit, snapshot } of prepared) {
+      writeFileAtomic(edit.path, edit.content, {
+        requireExisting: true,
+        expectedIdentity: snapshot.identity,
+        expectedAccessFingerprint: snapshot.fingerprint,
+      });
+    }
+    assertNoContextData(frameworkDir);
+    fs.rmSync(frameworkDir, { recursive: true, force: true });
+  } catch (error) {
+    try {
+      projectPlatforms?.rollback();
+    } catch (rollbackError) {
+      throw new Error(
+        `Uninstall failed and project platform rollback was incomplete: ${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}`,
+        { cause: error },
+      );
+    }
+    throw error;
   }
-  assertNoContextData(frameworkDir);
-  fs.rmSync(frameworkDir, { recursive: true, force: true });
   console.log(
     chalk.green(
       `Uninstalled heap: removed ${DIR_NAMES.WORKFLOW}/${edits.length ? ` and updated ${edits.map((edit) => edit.name).join(", ")}` : ""}.`,

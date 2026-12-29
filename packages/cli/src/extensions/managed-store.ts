@@ -23,6 +23,7 @@ export interface ManagedBundleAdapter<M extends ManagedBundleManifest> {
   parseManifest(text: string, label: string): M;
   serializeManifest(manifest: M): string;
   documentPaths(manifest: M): readonly string[];
+  maxDocumentBytes?(manifest: M, path: string): number | undefined;
   additionalDocumentPaths?(
     manifest: M,
     documents: Record<string, string>,
@@ -401,6 +402,7 @@ function walkStrictBundleTree<M extends ManagedBundleManifest>(
 function readDocumentPaths<M extends ManagedBundleManifest>(
   adapter: ManagedBundleAdapter<M>,
   rootDir: string,
+  manifest: M,
   paths: readonly string[],
   label: string,
   documents: Record<string, string>,
@@ -412,7 +414,7 @@ function readDocumentPaths<M extends ManagedBundleManifest>(
     documents[name] = readRegularFileText(
       filePath,
       `${label} file '${name}'`,
-      undefined,
+      adapter.maxDocumentBytes?.(manifest, name),
       adapter.strictUtf8 === true,
     );
   }
@@ -428,6 +430,7 @@ function readDeclaredDocuments<M extends ManagedBundleManifest>(
   readDocumentPaths(
     adapter,
     rootDir,
+    manifest,
     adapter.documentPaths(manifest),
     label,
     documents,
@@ -436,6 +439,7 @@ function readDeclaredDocuments<M extends ManagedBundleManifest>(
     readDocumentPaths(
       adapter,
       rootDir,
+      manifest,
       adapter.additionalDocumentPaths(manifest, documents),
       label,
       documents,

@@ -75,6 +75,10 @@ function runExtensionRegister(
       nextLines.push(`  - heap extension apply agent ${reference}`);
     } else if (entry.kind === "context") {
       nextLines.push(`  - heap extension apply context ${reference}`);
+    } else if (entry.kind === "platform") {
+      nextLines.push(
+        `  - heap extension apply platform ${reference} (Shared projects only)`,
+      );
     } else if (entry.kind === "pack") {
       nextLines.push(`  - heap pack add ${reference} (in a Heap project)`);
     } else {
@@ -202,11 +206,11 @@ export function registerExtensionCommands(program: Command): void {
   extension
     .command("apply")
     .description(
-      "Apply one registered personal extension entry (spec, agent, or context) to the current Heap project (offline; no agent or host side effects). Pack entries use heap pack add ext:<id>/<entry>.",
+      "Apply one registered personal extension entry (spec, agent, context, or project platform) to the current Heap project. Pack entries use heap pack add ext:<id>/<entry>.",
     )
     .argument(
       "<kind>",
-      "Entry kind to apply (spec, agent, or context); apply Pack entries with heap pack add ext:<id>/<entry>",
+      "Entry kind to apply (spec, agent, context, or platform); apply Pack entries with heap pack add ext:<id>/<entry>",
     )
     .argument(
       "<reference>",

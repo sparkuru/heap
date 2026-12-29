@@ -6,6 +6,7 @@ import {
 import {
   initializeRuntime,
   probePrivateInit,
+  resolvePackTarget,
   type PrivateInitPlan,
 } from "../cli/runtime.js";
 import { isPrivateProject } from "../utils/private-init.js";
@@ -29,6 +30,16 @@ import {
   detectedToolLabel,
 } from "./init-prompts.js";
 import { validateInitPackages } from "./init-packages.js";
+import {
+  applyInitPlatforms,
+  availableInitPlatforms,
+  initPlatformLabel,
+  prepareInitPlatforms,
+  verifyInitPlatforms,
+  type AvailableInitPlatform,
+  type InitPlatformPlan,
+} from "./init-platforms.js";
+import { listConfiguredProjectPlatforms } from "../platforms/project.js";
 import {
   assertExtensionSpecFresh,
   extensionSpecPlanPaths,
@@ -661,7 +672,7 @@ function createJoinerOnboardingTask(
 
 /**
  * Handle re-init when .heap/ already exists.
- * Returns true if handled (caller should return), false if user chose full re-init.
+ * Returns pending project platform plans, or null for a full re-init.
  */
 async function handleReinit(
   cwd: string,
@@ -669,7 +680,7 @@ async function handleReinit(
   developerName: string | undefined,
   pythonCmd: string,
   skipped: string[],
-): Promise<boolean> {
+): Promise<InitPlatformPlan[] | null> {
   const TOOLS = getInitToolChoices();
   const configuredPlatforms = getConfiguredPlatforms(cwd);
   const configuredNames = [...configuredPlatforms]
@@ -681,9 +692,13 @@ async function handleReinit(
     (t) => options[t.key as keyof InitOptions],
   ).map((t) => t.key);
 
-  let doAddPlatforms = explicitTools.length > 0;
+  let doAddPlatforms =
+    explicitTools.length > 0 || options.platform !== undefined;
   let doAddDeveloper = !!options.user;
-  let platformsToAdd: string[] = explicitTools;
+  let platformsToAdd: string[] =
+    options.platform !== undefined ? [options.platform.trim()] : explicitTools;
+  let available: AvailableInitPlatform[] = [];
+  let projectPlatforms: InitPlatformPlan[] = [];
 
   // No explicit flags → show menu
   if (!doAddPlatforms && !doAddDeveloper) {
@@ -695,7 +710,7 @@ async function handleReinit(
           "Use platform flags (e.g., --codex) or -u <name> to add platforms/developer.",
         ),
       );
-      return true;
+      return [];
     }
 
     console.log(
@@ -719,7 +734,7 @@ async function handleReinit(
     ]);
 
     if (action === "full") {
-      return false; // Fall through to full init
+      return null; // Fall through to full init
     }
     if (action === "add-platform") doAddPlatforms = true;
     if (action === "add-developer") doAddDeveloper = true;
@@ -744,8 +759,16 @@ async function handleReinit(
         const pid = resolveCliFlag(t.key);
         return pid && !configuredPlatforms.has(pid);
       });
+      if (!options.private) {
+        const configured = new Set(
+          listConfiguredProjectPlatforms(cwd).map((platform) => platform.id),
+        );
+        available = availableInitPlatforms().filter(
+          (platform) => !configured.has(platform.id),
+        );
+      }
 
-      if (unconfigured.length === 0) {
+      if (unconfigured.length === 0 && available.length === 0) {
         console.log(
           chalk.green("✓ All available platforms are already configured."),
         );
@@ -755,27 +778,51 @@ async function handleReinit(
             type: "checkbox",
             name: "tools",
             message: "Select platforms to add:",
-            choices: unconfigured.map((t) => ({
-              name: detectedToolLabel(t.key, t.name),
-              value: t.key,
-            })),
+            choices: [
+              ...unconfigured.map((t) => ({
+                name: detectedToolLabel(t.key, t.name),
+                value: t.key,
+              })),
+              ...available.map((platform) => ({
+                name: initPlatformLabel(platform),
+                value: platform.id,
+              })),
+            ],
           },
         ]);
         platformsToAdd = answers.tools;
       }
     }
 
-    const additions = platformsToAdd.filter((tool) => {
+    const byId = new Map(available.map((platform) => [platform.id, platform]));
+    const projectReferences = platformsToAdd.filter(
+      (tool) => tool === options.platform?.trim() || byId.has(tool),
+    );
+    const builtinTools = platformsToAdd.filter(
+      (tool) => !projectReferences.includes(tool),
+    );
+    for (const tool of builtinTools) {
+      if (!resolveCliFlag(tool)) throw new Error(`Unknown platform: ${tool}`);
+    }
+    projectPlatforms = prepareInitPlatforms(
+      cwd,
+      projectReferences.map((reference) => ({
+        reference,
+        fingerprint: byId.get(reference)?.fingerprint,
+      })),
+    );
+    const additions = builtinTools.filter((tool) => {
       const id = resolveCliFlag(tool);
       return id !== undefined && !configuredPlatforms.has(id);
     });
     await maybePromptStatuslineOptIn(options, additions);
+    verifyInitPlatforms(cwd, projectPlatforms);
     if (additions.length) preflightHashes(cwd);
     protectInit(cwd, options, additions, skipped, developerFiles);
 
     const reinitWritten = startRecordingWrites(cwd);
     try {
-      for (const tool of platformsToAdd) {
+      for (const tool of builtinTools) {
         const platformId = resolveCliFlag(tool as CliFlag);
         if (platformId) {
           if (configuredPlatforms.has(platformId)) {
@@ -872,7 +919,7 @@ async function handleReinit(
     }
   }
 
-  return true;
+  return projectPlatforms;
 }
 
 /**
@@ -907,6 +954,7 @@ export interface InitOptions {
   pack?: string;
   installDeps?: boolean;
   private?: boolean;
+  platform?: string;
   claude?: boolean;
   opencode?: boolean;
   codex?: boolean;
@@ -993,7 +1041,13 @@ interface InitAnswers {
   existingDirAction?: TemplateStrategy;
 }
 
-async function selectTools(options: InitOptions): Promise<string[]> {
+async function selectTools(
+  cwd: string,
+  options: InitOptions,
+): Promise<{
+  tools: string[];
+  platforms: ReturnType<typeof prepareInitPlatforms>;
+}> {
   // Tool definitions derived from platform registry
   const TOOLS = getInitToolChoices();
 
@@ -1003,9 +1057,17 @@ async function selectTools(options: InitOptions): Promise<string[]> {
   ).map((t) => t.key);
 
   let tools: string[];
+  let available: AvailableInitPlatform[] = [];
 
   if (options.coreOnly) {
     tools = [];
+  } else if (options.platform !== undefined) {
+    return {
+      tools: [],
+      platforms: prepareInitPlatforms(cwd, [
+        { reference: options.platform.trim() },
+      ]),
+    };
   } else if (explicitTools.length > 0) {
     // Explicit flags take precedence (works with or without -y)
     tools = explicitTools;
@@ -1014,23 +1076,44 @@ async function selectTools(options: InitOptions): Promise<string[]> {
     tools = TOOLS.filter((t) => t.defaultChecked).map((t) => t.key);
   } else {
     // Interactive mode
+    if (!options.private) available = availableInitPlatforms();
     const answers = await inquirer.prompt<InitAnswers>([
       {
         type: "checkbox",
         name: "tools",
         message: "Select AI tools to configure:",
-        choices: TOOLS.map((t) => ({
-          name: detectedToolLabel(t.key, t.name),
-          value: t.key,
-          checked: t.defaultChecked,
-        })),
+        choices: [
+          ...TOOLS.map((t) => ({
+            name: detectedToolLabel(t.key, t.name),
+            value: t.key,
+            checked: available.length === 0 && t.defaultChecked,
+          })),
+          ...available.map((platform) => ({
+            name: initPlatformLabel(platform),
+            value: platform.id,
+            checked: false,
+          })),
+        ],
       },
     ]);
     tools = answers.tools;
   }
 
-  await maybePromptStatuslineOptIn(options, tools);
-  return tools;
+  const byId = new Map(available.map((platform) => [platform.id, platform]));
+  const selectedPlatforms = tools.filter((tool) => byId.has(tool));
+  const builtinTools = tools.filter((tool) => !byId.has(tool));
+  for (const tool of builtinTools) {
+    if (!resolveCliFlag(tool)) throw new Error(`Unknown platform: ${tool}`);
+  }
+  const platforms = prepareInitPlatforms(
+    cwd,
+    selectedPlatforms.map((reference) => ({
+      reference,
+      fingerprint: byId.get(reference)?.fingerprint,
+    })),
+  );
+  await maybePromptStatuslineOptIn(options, builtinTools);
+  return { tools: builtinTools, platforms };
 }
 
 function protectInit(
@@ -1109,6 +1192,25 @@ export async function init(options: InitOptions): Promise<void> {
       "--empty-spec cannot be combined with --template, --overwrite, or --append.",
     );
   }
+  if (options.platform !== undefined) {
+    if (!options.platform.trim()) {
+      throw new Error("--platform requires an ext:<bundle>/<entry> reference.");
+    }
+    if (options.private) {
+      throw new Error(
+        "Project platform extensions are unavailable in Private mode because they write project files.",
+      );
+    }
+    if (
+      options.coreOnly ||
+      options.withStatusline ||
+      getInitToolChoices().some((tool) => options[tool.key])
+    ) {
+      throw new Error(
+        "--platform cannot be combined with --core-only, a built-in platform flag, or --with-statusline.",
+      );
+    }
+  }
   if (
     options.coreOnly &&
     (options.withStatusline ||
@@ -1148,6 +1250,14 @@ export async function init(options: InitOptions): Promise<void> {
     !fs.lstatSync(path.join(cwd, ".heap"), { throwIfNoEntry: false });
   if (!alongsideTeam) assertHeapProjectRoot(cwd);
   const legacy = !alongsideTeam && isPrivateProject(cwd);
+  if (
+    options.platform !== undefined &&
+    (legacy || resolvePackTarget(cwd).status === "private")
+  ) {
+    throw new Error(
+      "Project platform extensions are unavailable in Private mode because they write project files.",
+    );
+  }
   if (options.private && !legacy) {
     const { first, root } = probePrivateInit(cwd);
     const { user, assets, finish } = await preparePrivateInit(options, first);
@@ -1294,14 +1404,14 @@ export async function init(options: InitOptions): Promise<void> {
     if (options.pack) {
       publishPack = await prepareInitPack(options, packInteractive);
     }
-    const reinitDone = await handleReinit(
+    const reinitPlatforms = await handleReinit(
       cwd,
       options,
       developerName,
       pythonCmd,
       skipped,
     );
-    if (reinitDone) {
+    if (reinitPlatforms !== null) {
       // Git checkouts can omit the empty tasks directory.
       fs.mkdirSync(tasksDir, { recursive: true });
       saveFrontendGuide?.();
@@ -1310,14 +1420,15 @@ export async function init(options: InitOptions): Promise<void> {
           await publishPack();
         } catch (error) {
           throw new Error(
-            `Project initialization succeeded. Pack setup failed: ${error instanceof Error ? error.message : String(error)}`,
+            `Project initialization succeeded. Pack setup failed: ${error instanceof Error ? error.message : String(error)}${reinitPlatforms.length ? ". Project platforms were not applied." : ""}`,
           );
         }
       }
+      applyInitPlatforms(cwd, reinitPlatforms);
       showSharedReady(options.private ? "Private" : "Shared");
       return;
     }
-    // reinitDone === false means user chose "full re-initialize" → fall through
+    // A null result means the user chose full re-initialization.
   }
 
   // Full reinitialization always refreshes the receipt. Check it before any
@@ -1389,7 +1500,10 @@ export async function init(options: InitOptions): Promise<void> {
 
   const projectType: ProjectType =
     detectedType === "unknown" ? "fullstack" : detectedType;
-  const tools = await selectTools(options);
+  const { tools, platforms: projectPlatforms } = await selectTools(
+    cwd,
+    options,
+  );
   if (skipped.length) {
     protectInit(cwd, options, tools, skipped, [
       FILE_NAMES.AGENTS,
@@ -2350,6 +2464,7 @@ export async function init(options: InitOptions): Promise<void> {
   }
 
   assertSelectedWorkflowFresh();
+  verifyInitPlatforms(cwd, projectPlatforms);
   const assertSelectedSpecsFresh = (): void => {
     for (const target of extensionSpecTargets) {
       assertExtensionSpecFresh(target.spec);
@@ -2528,6 +2643,7 @@ export async function init(options: InitOptions): Promise<void> {
   // ==========================================================================
 
   assertSelectedSpecsFresh();
+  verifyInitPlatforms(cwd, projectPlatforms);
   const previousRegistry = emptySpec ? loadSpecRegistryConfig(cwd) : null;
   if (options.private) {
     validatePrivateDeveloper(developerName);
@@ -2587,7 +2703,6 @@ export async function init(options: InitOptions): Promise<void> {
         }
       }
     }
-
     const pythonPlatforms = getPlatformsWithPythonHooks();
     const hasSelectedPythonPlatform = pythonPlatforms.some((id) =>
       tools.includes(AI_TOOLS[id].cliFlag),
@@ -2713,10 +2828,11 @@ export async function init(options: InitOptions): Promise<void> {
       await publishPack();
     } catch (error) {
       throw new Error(
-        `Shared project initialized. Pack setup failed: ${error instanceof Error ? error.message : String(error)}`,
+        `Shared project initialized. Pack setup failed: ${error instanceof Error ? error.message : String(error)}${projectPlatforms.length ? ". Project platforms were not applied." : ""}`,
       );
     }
   }
+  applyInitPlatforms(cwd, projectPlatforms);
   showSharedReady(options.private ? "Private" : "Shared");
 }
 

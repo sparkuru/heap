@@ -8,6 +8,7 @@ import {
 import { applyExtensionSpec } from "./extension-apply-spec.js";
 import { applyExtensionAgent } from "./extension-apply-agent.js";
 import { applyExtensionContext } from "./extension-apply-context.js";
+import { applyExtensionPlatform } from "./extension-apply-platform.js";
 
 export interface ExtensionApplyOptions {
   package?: string;
@@ -34,6 +35,12 @@ const EXTENSION_APPLY_HANDLERS: Record<string, ExtensionApplyHandler> = {
   },
   context: ({ target, reference }) => {
     applyExtensionContext(target, reference);
+  },
+  platform: ({ target, reference, options }) => {
+    if (options.package !== undefined) {
+      throw new Error("--package is only supported for spec entries.");
+    }
+    applyExtensionPlatform(target, reference);
   },
 };
 

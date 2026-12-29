@@ -56,3 +56,17 @@ Never use the template receipt to authorize deletion of a platform directory. Ch
 For Heap, use the product root `.heap/`. Treat `.heap/todo/` as user data, including completion records. Report permanent deletion before removing the root. Reject unattended uninstall when the inbox has ignored or uncommitted data or Git status cannot be verified. Respect the existing explicit dirty-data override and interactive confirmation. Recommend a separate backup, especially for private projects. Update must never claim inbox paths as template files, migration destinations or backup contents.
 
 Legacy local Private installs ignore the whole Heap root. A private marker or a failed marker check must enter the existing dirty-data guard even when Git reports no changes. Report only the root, never task names. Verify that unattended removal refuses and preserves an ignored task PRD. Keep interactive confirmation and the explicit dirty-data override.
+
+## Project platform receipts
+
+Shared projects may contain `.heap/project-platforms.json`.
+Use the same validated removal plan for uninstall and ablation. Only remove
+a whole instruction file when Heap created it and no other content remains.
+Restore the original bytes of pre-existing files, including empty files.
+Leave changed sections in place. Do not follow a substituted parent link
+on restore. Use a CLI that supports project platforms to restore such a
+transaction. Keep the existing uncommitted-data guard.
+
+Verify the registered and unregistered cases with `heap ablate`,
+`heap restore` and `heap uninstall`. Confirm the project receipt alone
+cannot change the legacy Codex upgrade decision.

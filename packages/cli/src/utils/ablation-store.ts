@@ -63,6 +63,8 @@ export interface AblationEntry {
   pre: PathFingerprint;
   expectedAblated: PathFingerprint;
   backupPath?: string;
+  /** Project platform documents must never traverse linked parents. */
+  noSymlinkParents?: true;
 }
 
 export interface AblationStateV1 {
@@ -103,18 +105,24 @@ export interface LoadedAblationTransaction {
   state: AblationStateV1;
 }
 
-function mixedAblationGuardPath(transaction: LoadedAblationTransaction): string {
+function mixedAblationGuardPath(
+  transaction: LoadedAblationTransaction,
+): string {
   return path.join(transaction.paths.transactionDir, MIXED_ABLATION_GUARD);
 }
 
 /** Persist a crash-visible guard before applying mixed-file modifications. */
-export function guardMixedAblation(transaction: LoadedAblationTransaction): void {
+export function guardMixedAblation(
+  transaction: LoadedAblationTransaction,
+): void {
   const fd = fs.openSync(mixedAblationGuardPath(transaction), "wx", 0o600);
   fs.closeSync(fd);
 }
 
 /** Clear the guard only after the complete ablation is safely marked applied. */
-export function clearMixedAblationGuard(transaction: LoadedAblationTransaction): void {
+export function clearMixedAblationGuard(
+  transaction: LoadedAblationTransaction,
+): void {
   fs.unlinkSync(mixedAblationGuardPath(transaction));
 }
 
@@ -173,6 +181,7 @@ const ablationEntrySchema = z
     pre: fingerprintSchema,
     expectedAblated: fingerprintSchema,
     backupPath: z.string().min(1).optional(),
+    noSymlinkParents: z.literal(true).optional(),
   })
   .strict();
 
@@ -298,7 +307,9 @@ export function projectKey(projectRoot: string): string {
 
 export function getAblationStateRoot(): string {
   const primary = process.env[ABLATION_STATE_ROOT_ENV];
-  const override = primary?.trim() ? primary : process.env.TRELLIS_ABLATION_STATE_ROOT;
+  const override = primary?.trim()
+    ? primary
+    : process.env.TRELLIS_ABLATION_STATE_ROOT;
   if (override && override.trim().length > 0) {
     return path.resolve(override);
   }
@@ -341,7 +352,9 @@ function writeState(paths: TransactionPaths, state: AblationStateV1): void {
     (checked.mode & 0o7777) !== 0o600 ||
     checked.uid !== process.getuid?.()
   ) {
-    throw new Error(`Ablation state file must be private (owner-only mode 0600): ${paths.stateFile}`);
+    throw new Error(
+      `Ablation state file must be private (owner-only mode 0600): ${paths.stateFile}`,
+    );
   }
   writeFileAtomic(paths.stateFile, content, {
     requireExisting: true,
@@ -472,6 +485,11 @@ function validateStatePaths(state: AblationStateV1): void {
 
   for (const entry of state.entries) {
     validateStoredRelativePath(entry.relativePath);
+    if (entry.noSymlinkParents && entry.pre.kind !== "file") {
+      throw new Error(
+        `Invalid project platform ablation entry: ${entry.relativePath}`,
+      );
+    }
     if (seen.has(entry.relativePath)) {
       throw new Error(`Duplicate ablation entry: ${entry.relativePath}`);
     }
@@ -564,7 +582,7 @@ export function stageAblationTransaction(
 
   try {
     for (const entry of state.entries) {
-      const source = assertSafeManagedPath(projectRoot, entry.relativePath);
+      const source = currentPathForEntry(projectRoot, entry);
       const actualPre = fingerprintPath(source);
       if (!fingerprintsEqual(actualPre, entry.pre)) {
         throw new Error(
@@ -634,7 +652,21 @@ function currentPathForEntry(
   projectRoot: string,
   entry: AblationEntry,
 ): string {
-  return assertSafeManagedPath(projectRoot, entry.relativePath);
+  const target = assertSafeManagedPath(projectRoot, entry.relativePath);
+  if (entry.noSymlinkParents) {
+    let parent = projectRoot;
+    for (const part of entry.relativePath.split("/").slice(0, -1)) {
+      parent = path.join(parent, part);
+      const stat = lstatIfPresent(parent);
+      if (!stat) break;
+      if (!stat.isDirectory() || stat.isSymbolicLink()) {
+        throw new Error(
+          `Unsafe project platform parent: ${entry.relativePath}`,
+        );
+      }
+    }
+  }
+  return target;
 }
 
 function mayAlreadyBeRestored(state: AblationStateV1): boolean {
@@ -751,7 +783,11 @@ function restoreEntry(
       const after = fingerprintPath(destination);
       if (!fingerprintsEqual(after, entry.pre)) {
         throw new AblationConflictError([
-          { relativePath: entry.relativePath, expected: entry.pre, actual: after },
+          {
+            relativePath: entry.relativePath,
+            expected: entry.pre,
+            actual: after,
+          },
         ]);
       }
       const stat = fs.lstatSync(destination, { bigint: true });
@@ -763,7 +799,9 @@ function restoreEntry(
         stat.mtimeNs !== access.identity.mtimeNs ||
         stat.ctimeNs !== access.identity.ctimeNs
       ) {
-        throw new Error(`Cannot safely complete rollback: access metadata changed for ${entry.relativePath}.`);
+        throw new Error(
+          `Cannot safely complete rollback: access metadata changed for ${entry.relativePath}.`,
+        );
       }
     }
     return;
@@ -772,7 +810,10 @@ function restoreEntry(
     rollbackAccessFingerprints !== undefined &&
     entry.pre.kind === "file" &&
     entry.expectedAblated.kind === "file";
-  if ((verifyExpectedState || isMixedRollback) && !fingerprintsEqual(current, entry.expectedAblated)) {
+  if (
+    (verifyExpectedState || isMixedRollback) &&
+    !fingerprintsEqual(current, entry.expectedAblated)
+  ) {
     throw new AblationConflictError([
       {
         relativePath: entry.relativePath,
@@ -808,21 +849,32 @@ function restoreEntry(
   if (entry.pre.kind === "file") {
     const content = fs.readFileSync(source);
     if (isMixedRollback) {
-      const expectedAccessFingerprint = rollbackAccessFingerprints.get(entry.relativePath);
+      const expectedAccessFingerprint = rollbackAccessFingerprints.get(
+        entry.relativePath,
+      );
       if (expectedAccessFingerprint === undefined) {
-        throw new Error(`Cannot safely roll back ${entry.relativePath}: access metadata was not captured before scrubbing.`);
+        throw new Error(
+          `Cannot safely roll back ${entry.relativePath}: access metadata was not captured before scrubbing.`,
+        );
       }
       try {
         const access = captureFileAccessSnapshot(destination);
         if (access.fingerprint !== expectedAccessFingerprint) {
-          throw new Error(`Cannot safely complete rollback: access metadata changed for ${entry.relativePath}.`);
+          throw new Error(
+            `Cannot safely complete rollback: access metadata changed for ${entry.relativePath}.`,
+          );
         }
         const beforeReplace = fingerprintPath(destination);
         if (!fingerprintsEqual(beforeReplace, entry.expectedAblated)) {
           throw new AblationConflictError([
-            { relativePath: entry.relativePath, expected: entry.expectedAblated, actual: beforeReplace },
+            {
+              relativePath: entry.relativePath,
+              expected: entry.expectedAblated,
+              actual: beforeReplace,
+            },
           ]);
         }
+        currentPathForEntry(transaction.state.projectRoot, entry);
         writeFileAtomic(destination, content, {
           requireExisting: true,
           expectedIdentity: access.identity,
@@ -832,14 +884,20 @@ function restoreEntry(
         const afterFailure = fingerprintPath(destination);
         if (!fingerprintsEqual(afterFailure, entry.expectedAblated)) {
           throw new AblationConflictError([
-            { relativePath: entry.relativePath, expected: entry.expectedAblated, actual: afterFailure },
+            {
+              relativePath: entry.relativePath,
+              expected: entry.expectedAblated,
+              actual: afterFailure,
+            },
           ]);
         }
         throw error;
       }
       return;
     }
+    currentPathForEntry(transaction.state.projectRoot, entry);
     fs.mkdirSync(path.dirname(destination), { recursive: true });
+    currentPathForEntry(transaction.state.projectRoot, entry);
     const tempPath = path.join(
       path.dirname(destination),
       `.${path.basename(destination)}.${process.pid}.${randomUUID()}.restore.tmp`,
@@ -863,6 +921,7 @@ function restoreEntry(
       if (entry.expectedAblated.kind === "absent") {
         if (!verifyExpectedState) removePath(destination);
         try {
+          currentPathForEntry(transaction.state.projectRoot, entry);
           fs.linkSync(tempPath, destination);
         } catch (error) {
           if ((error as NodeJS.ErrnoException).code === "EEXIST") {
@@ -878,6 +937,7 @@ function restoreEntry(
         }
         fs.unlinkSync(tempPath);
       } else {
+        currentPathForEntry(transaction.state.projectRoot, entry);
         fs.renameSync(tempPath, destination);
       }
     } catch (error) {
@@ -984,6 +1044,7 @@ export function restoreTransactionFiles(
   options: {
     verifyExpectedState?: boolean;
     rollbackAccessFingerprints?: ReadonlyMap<string, string>;
+    rollbackProtectedPaths?: ReadonlySet<string>;
   } = {},
 ): void {
   const ordered = [...transaction.state.entries].sort(
@@ -995,7 +1056,8 @@ export function restoreTransactionFiles(
     restoreEntry(
       transaction,
       entry,
-      options.verifyExpectedState ?? false,
+      (options.verifyExpectedState ?? false) ||
+        (options.rollbackProtectedPaths?.has(entry.relativePath) ?? false),
       options.rollbackAccessFingerprints,
     );
   }
@@ -1071,9 +1133,18 @@ export function restoreAblationTransaction(
     if (transaction.state.status === "preparing") {
       const unresolvedMixed = transaction.state.entries
         .filter((entry) => {
-          if (entry.pre.kind !== "file" || entry.expectedAblated.kind !== "file") return false;
-          const current = fingerprintPath(currentPathForEntry(projectRoot, entry));
-          return fingerprintsEqual(current, entry.expectedAblated) && !fingerprintsEqual(current, entry.pre);
+          if (
+            entry.pre.kind !== "file" ||
+            entry.expectedAblated.kind !== "file"
+          )
+            return false;
+          const current = fingerprintPath(
+            currentPathForEntry(projectRoot, entry),
+          );
+          return (
+            fingerprintsEqual(current, entry.expectedAblated) &&
+            !fingerprintsEqual(current, entry.pre)
+          );
         })
         .map((entry) => entry.relativePath);
       if (unresolvedMixed.length > 0) {
@@ -1096,7 +1167,11 @@ export function restoreAblationTransaction(
 /** Roll back this process's partial ablation while holding the project lock. */
 export function rollbackAblationTransaction(
   transaction: LoadedAblationTransaction,
-  options: { lockHeld?: boolean; accessFingerprints?: ReadonlyMap<string, string> } = {},
+  options: {
+    lockHeld?: boolean;
+    accessFingerprints?: ReadonlyMap<string, string>;
+    protectedPaths?: ReadonlySet<string>;
+  } = {},
 ): void {
   const projectRoot = canonicalProjectRoot(transaction.state.projectRoot);
   const paths = getTransactionPaths(projectRoot, transaction.paths.stateRoot);
@@ -1115,6 +1190,7 @@ export function rollbackAblationTransaction(
     // user-restore conflict preflight is intentionally not used here.
     restoreTransactionFiles(transaction, {
       rollbackAccessFingerprints: options.accessFingerprints ?? new Map(),
+      rollbackProtectedPaths: options.protectedPaths,
     });
     verifyRestoredState(transaction);
     deleteAblationTransaction(transaction);

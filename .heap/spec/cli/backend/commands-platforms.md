@@ -50,3 +50,28 @@ Behavior:
 - See `test/commands/platforms.integration.test.ts` (#396) — spawns the built
   CLI binary because `src/cli/index.ts` has import-time side effects that
   make direct unit import brittle.
+
+## Project instruction adapters
+
+Use `heap platforms --available [--json]` for discovery. Append qualified
+platform IDs with version and description from personal snapshot metadata.
+Keep built-in order. A directory or catalog entry alone cannot establish
+ownership. For the configured report, append only verified project guidance
+using the original id, displayName and configDir fields. This report must
+work on a clone with no personal registrations.
+
+Register a schema 1 platform entry pointing to a JSON document such as
+`{"schema":1,"displayName":"Demo","configDir":".demo","instructions":"RULES.md"}`.
+Limit the destination to a dedicated top-level host directory and a single
+Markdown file. Reject links, ambiguous names, reserved roots, built-in
+integrations and executable settings. Use `heap init --platform ext:tools/demo`
+or `heap extension apply platform ext:tools/demo` for Shared projects.
+Private projects cannot grant write access to these business files.
+Keep worker selection, session discovery, user integrations and hooks
+independent of these entries.
+
+Verify the selected snapshot and paths before publication. Check multiple
+selections together. Preserve native bytes outside the owned section, including
+line endings. Treat a changed section or version as a conflict on reapply.
+Test removal, exact restore, update and uninstall without the catalog.
+Protect edits and refuse ambiguous ownership before removing guidance.

@@ -109,7 +109,7 @@ it("distinguishes user and project extension scope and pack handoff", () => {
   );
   expect(extensionHelp).toContain("heap pack add ext:<id>/<entry>");
   const applyHelp = flat(run("extension", "apply", "--help"));
-  expect(applyHelp).toContain("spec, agent, or context");
+  expect(applyHelp).toContain("spec, agent, context, or project platform");
   expect(applyHelp).toContain("heap pack add ext:<id>/<entry>");
 });
 

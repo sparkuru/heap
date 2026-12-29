@@ -5,11 +5,18 @@ export {
   readExtensionContext,
   readExtensionEntry,
   readExtensionPack,
+  readExtensionPlatform,
   readExtensionSpec,
   registerExtension,
   unregisterExtension,
 } from "./store.js";
-export type { ExtensionEntry, ExtensionManifest } from "./manifest.js";
+export { validatePlatformDescriptor } from "./platform.js";
+export type {
+  ExtensionEntry,
+  ExtensionEntryKind,
+  ExtensionManifest,
+} from "./manifest.js";
+export type { ExtensionPlatform, ExtensionPlatformRead } from "./platform.js";
 export type {
   ExtensionAgentProvider,
   ExtensionAgentRead,

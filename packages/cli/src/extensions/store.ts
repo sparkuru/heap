@@ -8,6 +8,7 @@ import {
   serializeExtensionManifest,
   SUPPORTED_EXTENSION_KINDS,
   type ExtensionEntry,
+  type ExtensionEntryKind,
   type ExtensionManifest,
 } from "./manifest.js";
 import {
@@ -22,6 +23,11 @@ import {
   type ExtensionSpecRead,
 } from "./content.js";
 import type { ExtensionContextRead } from "./context.js";
+import {
+  MAX_PLATFORM_DESCRIPTOR_BYTES,
+  parsePlatformDescriptor,
+  type ExtensionPlatformRead,
+} from "./platform.js";
 import {
   createManagedBundleStore,
   type ManagedBundleAdapter,
@@ -39,6 +45,7 @@ export type { ExtensionContextRead } from "./context.js";
 const MAX_POINTER_BYTES = 8 * 1024;
 const MAX_MANIFEST_BYTES = 256 * 1024;
 const MAX_SPEC_TOTAL_BYTES = 16 * 1024 * 1024;
+const MAX_PLATFORM_ENTRIES = 64;
 // eslint-disable-next-line no-control-regex -- intentional terminal control-char sanitization
 const CONTROL_CHARS = /[\u0000-\u001f\u007f\u0080-\u009f]/g;
 
@@ -90,6 +97,108 @@ function packBundleDocumentPaths(
   );
 }
 
+interface ValidationContext {
+  entry: ExtensionEntry;
+  manifest: ExtensionManifest;
+  content: string;
+  documents: Record<string, string>;
+  documentPaths: string[];
+}
+
+// Every supported kind must supply its own validator before it can register.
+const validateByKind: Record<
+  ExtensionEntryKind,
+  (value: ValidationContext) => void
+> = {
+  workflow: ({ content, entry }) => {
+    if (content.includes("\u0000")) {
+      throw new Error(
+        `Extension workflow document '${entry.path}' contains a NUL character`,
+      );
+    }
+    if (content.trim().length === 0) {
+      throw new Error(
+        `Extension workflow document '${entry.path}' must not be empty or whitespace-only`,
+      );
+    }
+  },
+  spec: ({ content, entry, manifest, documents, documentPaths }) => {
+    const descriptor = parseSpecDescriptor(
+      content,
+      `spec entry '${entry.id}' in extension '${manifest.id}'`,
+    );
+    let totalBytes = 0;
+    for (const specFile of descriptor.files) {
+      const bundlePath = specDocumentBundlePath(entry.path, specFile);
+      documentPaths.push(bundlePath);
+      const body = documents[bundlePath];
+      if (body === undefined) {
+        throw new Error(
+          `Missing spec document '${bundlePath}' for spec entry '${entry.id}' in extension '${manifest.id}'`,
+        );
+      }
+      validateSpecDocument(
+        body,
+        `'${bundlePath}' in extension '${manifest.id}'`,
+      );
+      totalBytes += Buffer.byteLength(body, "utf8");
+      if (totalBytes > MAX_SPEC_TOTAL_BYTES) {
+        throw new Error(
+          `Spec entry '${entry.id}' in extension '${manifest.id}' exceeds the ${MAX_SPEC_TOTAL_BYTES}-byte total limit`,
+        );
+      }
+    }
+  },
+  agent: ({ content, entry, manifest }) => {
+    normalizeExtensionAgent(
+      content,
+      entry.id,
+      `agent entry '${entry.id}' in extension '${manifest.id}'`,
+    );
+  },
+  context: ({ content, entry, manifest }) => {
+    parseExtensionContextDescriptor(
+      content,
+      entry.id,
+      `context entry '${entry.id}' in extension '${manifest.id}'`,
+    );
+  },
+  pack: ({ content, entry, manifest, documents, documentPaths }) => {
+    const label = packDocumentLabel(entry.id, manifest.id);
+    const packManifest = parseExtensionPackManifest(
+      entry,
+      manifest.id,
+      content,
+    );
+    if (packManifest.id !== entry.id) {
+      throw new Error(
+        `Invalid ${label}: pack id '${packManifest.id}' must match entry id '${entry.id}'`,
+      );
+    }
+    assertKnownPackCapabilities(packManifest);
+    for (const bundlePath of packBundleDocumentPaths(
+      entry,
+      manifest.id,
+      documents,
+    )) {
+      if (documents[bundlePath] === undefined) {
+        throw new Error(`Missing pack document '${bundlePath}' for ${label}`);
+      }
+      documentPaths.push(bundlePath);
+    }
+  },
+  platform: ({ content, entry, manifest }) => {
+    try {
+      parsePlatformDescriptor(content);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `Invalid platform entry '${entry.id}' in extension '${manifest.id}': ${message}`,
+      );
+    }
+  },
+};
+
 function validateExtensionDocuments(
   manifest: ExtensionManifest,
   documents: Record<string, string>,
@@ -102,81 +211,44 @@ function validateExtensionDocuments(
         `Missing ${entry.kind} document '${entry.path}' in extension '${manifest.id}'`,
       );
     }
-    if (entry.kind === "workflow") {
-      if (content.includes("\u0000")) {
-        throw new Error(
-          `Extension workflow document '${entry.path}' contains a NUL character`,
-        );
-      }
-      if (content.trim().length === 0) {
-        throw new Error(
-          `Extension workflow document '${entry.path}' must not be empty or whitespace-only`,
-        );
-      }
-    } else if (entry.kind === "spec") {
-      const descriptor = parseSpecDescriptor(
-        content,
-        `spec entry '${entry.id}' in extension '${manifest.id}'`,
-      );
-      let totalBytes = 0;
-      for (const specFile of descriptor.files) {
-        const bundlePath = specDocumentBundlePath(entry.path, specFile);
-        documentPaths.push(bundlePath);
-        const body = documents[bundlePath];
-        if (body === undefined) {
-          throw new Error(
-            `Missing spec document '${bundlePath}' for spec entry '${entry.id}' in extension '${manifest.id}'`,
-          );
-        }
-        validateSpecDocument(
-          body,
-          `'${bundlePath}' in extension '${manifest.id}'`,
-        );
-        totalBytes += Buffer.byteLength(body, "utf8");
-        if (totalBytes > MAX_SPEC_TOTAL_BYTES) {
-          throw new Error(
-            `Spec entry '${entry.id}' in extension '${manifest.id}' exceeds the ${MAX_SPEC_TOTAL_BYTES}-byte total limit`,
-          );
-        }
-      }
-    } else if (entry.kind === "agent") {
-      normalizeExtensionAgent(
-        content,
-        entry.id,
-        `agent entry '${entry.id}' in extension '${manifest.id}'`,
-      );
-    } else if (entry.kind === "context") {
-      parseExtensionContextDescriptor(
-        content,
-        entry.id,
-        `context entry '${entry.id}' in extension '${manifest.id}'`,
-      );
-    } else if (entry.kind === "pack") {
-      const label = packDocumentLabel(entry.id, manifest.id);
-      const packManifest = parseExtensionPackManifest(
-        entry,
-        manifest.id,
-        content,
-      );
-      if (packManifest.id !== entry.id) {
-        throw new Error(
-          `Invalid ${label}: pack id '${packManifest.id}' must match entry id '${entry.id}'`,
-        );
-      }
-      assertKnownPackCapabilities(packManifest);
-      for (const bundlePath of packBundleDocumentPaths(
-        entry,
-        manifest.id,
-        documents,
-      )) {
-        if (documents[bundlePath] === undefined) {
-          throw new Error(`Missing pack document '${bundlePath}' for ${label}`);
-        }
-        documentPaths.push(bundlePath);
-      }
-    }
+    validateByKind[entry.kind]({
+      entry,
+      manifest,
+      content,
+      documents,
+      documentPaths,
+    });
   }
   assertDistinctDocumentPaths(documentPaths, `extension '${manifest.id}'`);
+}
+
+const MAX_KIND_DOCUMENT_BYTES: Record<ExtensionEntryKind, number | undefined> =
+  {
+    workflow: undefined,
+    spec: undefined,
+    agent: undefined,
+    context: undefined,
+    pack: undefined,
+    platform: MAX_PLATFORM_DESCRIPTOR_BYTES,
+  };
+const documentLimits = new WeakMap<ExtensionManifest, Map<string, number>>();
+
+function extensionDocumentLimit(
+  manifest: ExtensionManifest,
+  documentPath: string,
+): number | undefined {
+  let limits = documentLimits.get(manifest);
+  if (!limits) {
+    limits = new Map();
+    for (const entry of manifest.entries) {
+      const limit = MAX_KIND_DOCUMENT_BYTES[entry.kind];
+      if (limit !== undefined) {
+        limits.set(entry.path, limit);
+      }
+    }
+    documentLimits.set(manifest, limits);
+  }
+  return limits.get(documentPath);
 }
 
 const extensionAdapter: ManagedBundleAdapter<ExtensionManifest> = {
@@ -188,6 +260,7 @@ const extensionAdapter: ManagedBundleAdapter<ExtensionManifest> = {
   parseManifest: parseExtensionManifestYaml,
   serializeManifest: serializeExtensionManifest,
   documentPaths: extensionDocumentPaths,
+  maxDocumentBytes: extensionDocumentLimit,
   additionalDocumentPaths: (manifest, documents) => {
     const paths: string[] = [];
     for (const entry of manifest.entries) {
@@ -209,6 +282,16 @@ const extensionAdapter: ManagedBundleAdapter<ExtensionManifest> = {
   },
   assertSafeId: (id) => assertSafeExtensionId(id),
   strictUtf8: true,
+  validateManifest: (manifest) => {
+    if (
+      manifest.entries.filter((entry) => entry.kind === "platform").length >
+      MAX_PLATFORM_ENTRIES
+    ) {
+      throw new Error(
+        `Extension '${manifest.id}' exceeds the ${MAX_PLATFORM_ENTRIES}-platform limit`,
+      );
+    }
+  },
   validateDocuments: validateExtensionDocuments,
   cloneManifest: cloneExtensionManifest,
 };
@@ -392,6 +475,24 @@ export function readExtensionContext(reference: string): ExtensionContextRead {
     return {
       name: descriptor.name,
       content,
+      fingerprint: result.fingerprint,
+    };
+  });
+}
+
+export function readExtensionPlatform(
+  reference: string,
+): ExtensionPlatformRead {
+  return withSanitizedErrors(() => {
+    const result = readExtensionEntry("platform", reference);
+    const content = result.files[result.entry.path];
+    if (content === undefined) {
+      throw new Error(
+        `Extension '${sanitizeDiagnostic(result.manifest.id)}' is missing its platform descriptor`,
+      );
+    }
+    return {
+      ...parsePlatformDescriptor(content),
       fingerprint: result.fingerprint,
     };
   });

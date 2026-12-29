@@ -1,4 +1,8 @@
-import { skippedPaths, checkSparseOutputs, skipRootAttributes } from "../utils/sparse-checkout.js";
+import {
+  skippedPaths,
+  checkSparseOutputs,
+  skipRootAttributes,
+} from "../utils/sparse-checkout.js";
 import { isPrivateProject } from "../utils/private-init.js";
 import { protectPrivateOutputs } from "../configurators/private.js";
 import { assertHeapProjectRoot } from "../utils/cwd-guard.js";
@@ -82,6 +86,8 @@ import {
   preserveCodexAgentModelKeys,
 } from "../configurators/codex.js";
 import { ensureGitattributes } from "../configurators/workflow.js";
+import { listConfiguredProjectPlatforms } from "../platforms/project.js";
+import { hasProjectPlatformReceipt } from "./project-platform-lifecycle.js";
 import {
   finishPlatformNamespace,
   planPlatformNamespace,
@@ -178,8 +184,11 @@ function buildGuidanceTemplate(
   const name = copilot ? COPILOT_INSTRUCTIONS_PATH : FILE_NAMES.AGENTS;
   const template = copilot ? getCopilotInstructions() : agentsMdContent;
   if (copilot) {
-    const parent = fs.lstatSync(path.join(cwd, ".github"), { throwIfNoEntry: false });
-    if (parent && !parent.isDirectory()) throw new Error(`Cannot safely update ${name}`);
+    const parent = fs.lstatSync(path.join(cwd, ".github"), {
+      throwIfNoEntry: false,
+    });
+    if (parent && !parent.isDirectory())
+      throw new Error(`Cannot safely update ${name}`);
   }
   const file = path.join(cwd, name);
   const stat = fs.lstatSync(file, { throwIfNoEntry: false });
@@ -189,7 +198,9 @@ function buildGuidanceTemplate(
   const content = bytes.toString("utf8");
   const span = findHeapBlock(content, kind);
   if (typeof span === "string" || !Buffer.from(content).equals(bytes)) {
-    console.warn(`Preserved ${name}: ambiguous markers or unverified ownership.`);
+    console.warn(
+      `Preserved ${name}: ambiguous markers or unverified ownership.`,
+    );
     return undefined;
   }
   if (!span) {
@@ -199,7 +210,11 @@ function buildGuidanceTemplate(
   const replacement = template.trimEnd();
   if (!span.legacy && block !== replacement) {
     const hash = loadHashes(cwd)[name];
-    if (![content, block, block + "\n"].some((value) => computeHash(value) === hash)) {
+    if (
+      ![content, block, block + "\n"].some(
+        (value) => computeHash(value) === hash,
+      )
+    ) {
       console.warn(`Preserved customized HEAP block in ${name}.`);
       return undefined;
     }
@@ -793,7 +808,9 @@ async function collectTemplateFiles(
 ): Promise<{ files: Map<string, string>; registrySpecPaths: Set<string> }> {
   const files = new Map<string, string>();
   const registrySpecPaths = new Set<string>();
-  for (const [name, content] of runtimeTemplates(replacePythonCommandLiterals)) {
+  for (const [name, content] of runtimeTemplates(
+    replacePythonCommandLiterals,
+  )) {
     files.set(`${DIR_NAMES.WORKFLOW}/${name}`, content);
   }
 
@@ -862,7 +879,11 @@ async function collectTemplateFiles(
   }
 
   if (excludedPackageSpecs) {
-    console.log(chalk.gray("Registry spec update skipped independently installed package specs."));
+    console.log(
+      chalk.gray(
+        "Registry spec update skipped independently installed package specs.",
+      ),
+    );
   }
 
   for (const filePath of files.keys()) {
@@ -889,7 +910,10 @@ async function collectTemplateFiles(
 
   for (const filePath of registrySpecPaths) {
     if (!files.has(filePath)) continue;
-    await assertSafeTemplateFile(path.join(cwd, DIR_NAMES.WORKFLOW), path.join(cwd, filePath));
+    await assertSafeTemplateFile(
+      path.join(cwd, DIR_NAMES.WORKFLOW),
+      path.join(cwd, filePath),
+    );
   }
 
   // Apply python3→python replacement for Windows consistency with init-time writes
@@ -897,8 +921,12 @@ async function collectTemplateFiles(
     if (isRuntime(filePath)) {
       const target = path.join(cwd, filePath);
       await assertSafeTemplateFile(path.join(cwd, DIR_NAMES.WORKFLOW), target);
-      if (filePath === ".heap/.gitattributes" && fs.existsSync(target) &&
-          preserveRuntimeAttributes(fs.readFileSync(target, "utf8"))) files.delete(filePath);
+      if (
+        filePath === ".heap/.gitattributes" &&
+        fs.existsSync(target) &&
+        preserveRuntimeAttributes(fs.readFileSync(target, "utf8"))
+      )
+        files.delete(filePath);
     } else {
       files.set(filePath, replacePythonCommandLiterals(content));
     }
@@ -908,20 +936,38 @@ async function collectTemplateFiles(
 }
 
 function isRuntime(name: string): boolean {
-  return name === ".heap/.gitattributes" || name.startsWith(PATHS.SCRIPTS + "/") || name.startsWith(DIR_NAMES.WORKFLOW + "/bin/");
+  return (
+    name === ".heap/.gitattributes" ||
+    name.startsWith(PATHS.SCRIPTS + "/") ||
+    name.startsWith(DIR_NAMES.WORKFLOW + "/bin/")
+  );
 }
 
-async function writeRuntime(cwd: string, file: FileChange, copy = false): Promise<void> {
+async function writeRuntime(
+  cwd: string,
+  file: FileChange,
+  copy = false,
+): Promise<void> {
   const root = path.join(cwd, DIR_NAMES.WORKFLOW);
   const target = file.path + (copy ? ".new" : "");
   await createSafeTemplateDirectory(root, path.dirname(target));
   await assertSafeTemplateFile(root, target);
   const create = copy || file.status === "new";
   if (!create && fs.readFileSync(target, "utf8") !== file.originalRuntime) {
-    throw new Error("Runtime changed during update, review and retry: " + target);
+    throw new Error(
+      "Runtime changed during update, review and retry: " + target,
+    );
   }
-  writeFileAtomic(target, file.newContent, create ? { requireMissing: true } : { requireExisting: true });
-  if (create && !copy && (target.endsWith(".py") || path.basename(target) === "heap")) {
+  writeFileAtomic(
+    target,
+    file.newContent,
+    create ? { requireMissing: true } : { requireExisting: true },
+  );
+  if (
+    create &&
+    !copy &&
+    (target.endsWith(".py") || path.basename(target) === "heap")
+  ) {
     fs.chmodSync(target, 0o755);
   }
 }
@@ -1058,8 +1104,10 @@ function collectUnchangedFileHashRepairs(
 
     if (
       (key === FILE_NAMES.AGENTS && file.newContent !== agentsMdContent) ||
-      (key === COPILOT_INSTRUCTIONS_PATH && file.newContent !== getCopilotInstructions())
-    ) continue;
+      (key === COPILOT_INSTRUCTIONS_PATH &&
+        file.newContent !== getCopilotInstructions())
+    )
+      continue;
 
     // An entry that already exists and disagrees with the file is repaired
     // whatever the path: a wrong value is strictly worse than an absent one,
@@ -1075,7 +1123,10 @@ function collectUnchangedFileHashRepairs(
 /**
  * Print change summary
  */
-function printChangeSummary(changes: ChangeAnalysis, options: UpdateOptions): void {
+function printChangeSummary(
+  changes: ChangeAnalysis,
+  options: UpdateOptions,
+): void {
   console.log("\nScanning for changes...\n");
 
   if (changes.newFiles.length > 0) {
@@ -1108,10 +1159,13 @@ function printChangeSummary(changes: ChangeAnalysis, options: UpdateOptions): vo
   }
 
   if (changes.changedFiles.length > 0) {
-    const action = options.force ? "will overwrite"
-      : options.skipAll ? "will skip"
-      : options.createNew ? "will create .new copies"
-      : "need your decision";
+    const action = options.force
+      ? "will overwrite"
+      : options.skipAll
+        ? "will skip"
+        : options.createNew
+          ? "will create .new copies"
+          : "need your decision";
     console.log(chalk.yellow(`  Modified by you (${action}):`));
     for (const file of changes.changedFiles) {
       console.log(chalk.yellow(`    ? ${file.relativePath}`));
@@ -1624,7 +1678,10 @@ export function classifyMigrations(
 /**
  * Print migration summary
  */
-function printMigrationSummary(classified: ClassifiedMigrations, options: UpdateOptions): void {
+function printMigrationSummary(
+  classified: ClassifiedMigrations,
+  options: UpdateOptions,
+): void {
   const total =
     classified.auto.length +
     classified.confirm.length +
@@ -1651,10 +1708,13 @@ function printMigrationSummary(classified: ClassifiedMigrations, options: Update
   }
 
   if (classified.confirm.length > 0) {
-    const action = !options.migrate ? "Pending"
-      : options.force ? "Will migrate"
-      : options.skipAll || options.yes ? "Will skip"
-      : "Requires confirmation";
+    const action = !options.migrate
+      ? "Pending"
+      : options.force
+        ? "Will migrate"
+        : options.skipAll || options.yes
+          ? "Will skip"
+          : "Requires confirmation";
     console.log(chalk.yellow(`  ⚠ ${action} (modified by user):`));
     for (const item of classified.confirm) {
       if (item.type === "rename") {
@@ -2078,7 +2138,8 @@ export async function update(options: UpdateOptions): Promise<void> {
   if (options.yes && !options.force && !options.createNew) {
     options = { ...options, skipAll: true };
   }
-  const skipModifiedMigrations = options.skipAll === true || options.yes === true;
+  const skipModifiedMigrations =
+    options.skipAll === true || options.yes === true;
   const cwd = process.cwd();
   assertHeapProjectRoot(cwd);
   const privateMode = isPrivateProject(cwd);
@@ -2118,7 +2179,9 @@ export async function update(options: UpdateOptions): Promise<void> {
 
     if (!options.allowDowngrade) {
       console.log(chalk.gray("Solutions:"));
-      console.log(chalk.gray(`  1. Use a CLI version at least as new as the project.`));
+      console.log(
+        chalk.gray(`  1. Use a CLI version at least as new as the project.`),
+      );
       console.log(
         chalk.gray(`  2. Force downgrade: heap update --allow-downgrade\n`),
       );
@@ -2166,6 +2229,10 @@ export async function update(options: UpdateOptions): Promise<void> {
   // detector reads the raw manifest looking for .agents/skills/ markers that
   // the prune step would otherwise consider orphans (codex hasn't been added
   // to configuredPlatforms yet at this point).
+  // Validate project platform ownership independently of built-in detection.
+  // Existing projects without a receipt do not need personal registration.
+  const hasProjectPlatforms = !privateMode && hasProjectPlatformReceipt(cwd);
+  if (hasProjectPlatforms) listConfiguredProjectPlatforms(cwd);
   const codexUpgradeNeeded = needsCodexUpgrade(cwd);
   if (codexUpgradeNeeded) {
     console.log(
@@ -2195,7 +2262,8 @@ export async function update(options: UpdateOptions): Promise<void> {
     prune.pruned = prune.pruned.filter((key) => {
       // This receipt proves exclusive creation for convert. Keep it out of
       // whole-file template updates and destructive platform planners.
-      const journalReceipt = key === ".gitattributes" &&
+      const journalReceipt =
+        key === ".gitattributes" &&
         hashes[key] === computeHash(gitattributesTemplate);
       if (!journalReceipt && !aliases.has(key)) return true;
       prune.hashes[key] = hashes[key];
@@ -2258,26 +2326,47 @@ export async function update(options: UpdateOptions): Promise<void> {
   const skipPaths = loadUpdateSkipPaths(cwd);
 
   const namespaceCleanup = planPlatformNamespace(
-    cwd, hashes, aliases, templates, breakingBypass ? [] : skipPaths,
+    cwd,
+    hashes,
+    aliases,
+    templates,
+    breakingBypass ? [] : skipPaths,
   );
   if (namespaceCleanup.size > 0) {
-    console.log(chalk.cyan(`  Upgrade ${namespaceCleanup.size} legacy platform files to Heap paths`));
+    console.log(
+      chalk.cyan(
+        `  Upgrade ${namespaceCleanup.size} legacy platform files to Heap paths`,
+      ),
+    );
   }
 
   // The ignore file is mixed user-owned content and is excluded from the
   // template receipt. Never send it through whole-file conflict resolution.
-  const manageHookIgnore = templates.has(LOCAL_HOOK_IGNORE_FILE) && !skipPaths.some(
-    (skip) => LOCAL_HOOK_IGNORE_FILE === skip ||
-      LOCAL_HOOK_IGNORE_FILE.startsWith(skip.endsWith("/") ? skip : skip + "/"),
-  );
+  const manageHookIgnore =
+    templates.has(LOCAL_HOOK_IGNORE_FILE) &&
+    !skipPaths.some(
+      (skip) =>
+        LOCAL_HOOK_IGNORE_FILE === skip ||
+        LOCAL_HOOK_IGNORE_FILE.startsWith(
+          skip.endsWith("/") ? skip : skip + "/",
+        ),
+    );
   templates.delete(LOCAL_HOOK_IGNORE_FILE);
   let hookIgnorePlan = manageHookIgnore
     ? planLocalHookIgnore(cwd, gitignoreTemplate)
     : { kind: "unchanged" as const };
-  if (hookIgnorePlan.kind === "write" && hookIgnorePlan.original === null && hashes[LOCAL_HOOK_IGNORE_FILE] !== undefined) {
-    hookIgnorePlan = { kind: "skip", reason: `${LOCAL_HOOK_IGNORE_FILE} was previously tracked by heap and is now missing; its deletion was preserved.` };
+  if (
+    hookIgnorePlan.kind === "write" &&
+    hookIgnorePlan.original === null &&
+    hashes[LOCAL_HOOK_IGNORE_FILE] !== undefined
+  ) {
+    hookIgnorePlan = {
+      kind: "skip",
+      reason: `${LOCAL_HOOK_IGNORE_FILE} was previously tracked by heap and is now missing; its deletion was preserved.`,
+    };
   }
-  if (hookIgnorePlan.kind === "skip") console.warn(chalk.yellow(`⚠ ${hookIgnorePlan.reason}`));
+  if (hookIgnorePlan.kind === "skip")
+    console.warn(chalk.yellow(`⚠ ${hookIgnorePlan.reason}`));
 
   // Collect safe-file-delete items from ALL manifests (hash match is the safety net)
   // This runs regardless of version — unknown version still gets safe cleanup
@@ -2287,12 +2376,18 @@ export async function update(options: UpdateOptions): Promise<void> {
     isRetiredPlatformPath(filePath) ||
     (retiredPlatforms.length > 0 && isSharedSkillsPath(filePath));
   const keepMigration = (item: MigrationItem): boolean =>
-    !aliases.has(item.from) && !retainLegacyFile(item.from) &&
-    !(item.to && (retainLegacyFile(item.to) ||
-      (aliases.has(item.to) && fs.existsSync(path.join(cwd, item.to)))));
+    !aliases.has(item.from) &&
+    !retainLegacyFile(item.from) &&
+    !(
+      item.to &&
+      (retainLegacyFile(item.to) ||
+        (aliases.has(item.to) && fs.existsSync(path.join(cwd, item.to))))
+    );
   const allMigrations = getAllMigrations().filter(keepMigration);
   const safeFileDeletes = collectSafeFileDeletes(
-    privateMode ? allMigrations.filter(item => !external(item.from)) : allMigrations,
+    privateMode
+      ? allMigrations.filter((item) => !external(item.from))
+      : allMigrations,
     cwd,
     skipPaths,
     new Set(templates.keys()),
@@ -2356,11 +2451,15 @@ export async function update(options: UpdateOptions): Promise<void> {
 
     printMigrationSummary(classifiedMigrations, options);
     if (privateMode && options.migrate) {
-      const unsafe = pendingMigrations.filter(item =>
-        (external(item.from) || (item.to && external(item.to))) &&
-        fs.existsSync(path.join(cwd, item.from)));
+      const unsafe = pendingMigrations.filter(
+        (item) =>
+          (external(item.from) || (item.to && external(item.to))) &&
+          fs.existsSync(path.join(cwd, item.from)),
+      );
       if (unsafe.length) {
-        throw new Error(`Cannot guarantee private migration backups for: ${unsafe.map(item => item.from).join(", ")}`);
+        throw new Error(
+          `Cannot guarantee private migration backups for: ${unsafe.map((item) => item.from).join(", ")}`,
+        );
       }
     }
 
@@ -2433,7 +2532,11 @@ export async function update(options: UpdateOptions): Promise<void> {
   // depending on the receipt. Check the filtered template set before either.
   const sparsePaths = privateMode ? [] : skippedPaths(cwd);
   if (sparsePaths.length) {
-    const outputs = [...templates.keys(), ".heap/.version", ".heap/.template-hashes.json"];
+    const outputs = [
+      ...templates.keys(),
+      ".heap/.version",
+      ".heap/.template-hashes.json",
+    ];
     if (hookIgnorePlan.kind === "write") outputs.push(LOCAL_HOOK_IGNORE_FILE);
     if (options.migrate && classifiedMigrations) {
       for (const item of classifiedMigrations.auto) {
@@ -2453,10 +2556,12 @@ export async function update(options: UpdateOptions): Promise<void> {
   const changes = analyzeChanges(cwd, hashes, templates);
   // Keep user platform selections and update.skip rules even under force.
   // Leave the bundled template available for additive config migrations.
-  if (options.force && configuredPlatforms.size > 0) {
+  if (options.force && (configuredPlatforms.size > 0 || hasProjectPlatforms)) {
     changes.changedFiles = changes.changedFiles.filter((file) => {
       if (file.relativePath !== ".heap/config.yaml") return true;
-      console.warn("Preserved modified .heap/config.yaml during platform update.");
+      console.warn(
+        "Preserved modified .heap/config.yaml during platform update.",
+      );
       return false;
     });
   }
@@ -2470,7 +2575,8 @@ export async function update(options: UpdateOptions): Promise<void> {
     ensureGitattributes(cwd, () => {
       // Only exclusive creation can establish a new baseline. A failed
       // create aborts before either apply path publishes the receipt.
-      if (hashes[".gitattributes"] === computeHash(gitattributesTemplate)) return;
+      if (hashes[".gitattributes"] === computeHash(gitattributesTemplate))
+        return;
       preflightHashes(cwd);
       unchangedFileHashRepairs.set(".gitattributes", gitattributesTemplate);
     });
@@ -2479,7 +2585,11 @@ export async function update(options: UpdateOptions): Promise<void> {
   // Print summary
   printChangeSummary(changes, options);
   if (hookIgnorePlan.kind === "write") {
-    console.log(chalk.cyan(`  + Protect ${LOCAL_HOOK_IGNORE_FILE.replace(".gitignore", "hooks.local.json")} with a local ignore rule`));
+    console.log(
+      chalk.cyan(
+        `  + Protect ${LOCAL_HOOK_IGNORE_FILE.replace(".gitignore", "hooks.local.json")} with a local ignore rule`,
+      ),
+    );
   }
 
   // First-time hash tracking hint
@@ -2524,16 +2634,27 @@ export async function update(options: UpdateOptions): Promise<void> {
   const stat = manageAttributes
     ? fs.lstatSync(attributes, { throwIfNoEntry: false })
     : undefined;
-  const needsAttributes = manageAttributes &&
-    (!stat?.isFile() || stat.nlink !== 1 ||
-      !/journal-\*\.md\s+merge=union/.test(fs.readFileSync(attributes, "utf8")));
-  if (needsAttributes) console.log("  Update journal merge rules in .gitattributes");
+  const needsAttributes =
+    manageAttributes &&
+    (!stat?.isFile() ||
+      stat.nlink !== 1 ||
+      !/journal-\*\.md\s+merge=union/.test(
+        fs.readFileSync(attributes, "utf8"),
+      ));
+  if (needsAttributes)
+    console.log("  Update journal merge rules in .gitattributes");
   if (privateMode) console.log("  Verify and repair private Git exclusions");
   if (unchangedFileHashRepairs.size) {
     console.log(`  Repair ${unchangedFileHashRepairs.size} template hashes`);
   }
-  if (metadataOnly && isSameVersion && !privateMode && !needsAttributes &&
-      !unchangedFileHashRepairs.size && !prunedHashesPending) {
+  if (
+    metadataOnly &&
+    isSameVersion &&
+    !privateMode &&
+    !needsAttributes &&
+    !unchangedFileHashRepairs.size &&
+    !prunedHashesPending
+  ) {
     console.log(chalk.green("✓ Already up to date!"));
     return;
   }
@@ -2606,12 +2727,22 @@ export async function update(options: UpdateOptions): Promise<void> {
   // does not decide how to migrate locally modified sources.
   if (!options.force && !skipModifiedMigrations) {
     if (!process.stdin.isTTY) {
-      if (!options.createNew || (options.migrate && classifiedMigrations?.confirm.length)) {
-        throw new Error("Non-interactive update requires --yes, --force or --skip-all. No changes made.");
+      if (
+        !options.createNew ||
+        (options.migrate && classifiedMigrations?.confirm.length)
+      ) {
+        throw new Error(
+          "Non-interactive update requires --yes, --force or --skip-all. No changes made.",
+        );
       }
     } else if (!options.createNew) {
       const { proceed } = await inquirer.prompt<{ proceed: boolean }>([
-        { type: "confirm", name: "proceed", message: "Apply these changes?", default: false },
+        {
+          type: "confirm",
+          name: "proceed",
+          message: "Apply these changes?",
+          default: false,
+        },
       ]);
       if (!proceed) {
         console.log(chalk.yellow("Update cancelled."));
@@ -2621,14 +2752,21 @@ export async function update(options: UpdateOptions): Promise<void> {
   }
 
   if (metadataOnly) {
-    if (unchangedFileHashRepairs.size > 0 || prunedHashesPending) preflightHashes(cwd);
+    if (unchangedFileHashRepairs.size > 0 || prunedHashesPending)
+      preflightHashes(cwd);
     if (privateMode) protectPrivateOutputs(cwd, []);
     ensureJournalAttributes();
     if (prunedHashesPending) saveHashes(cwd, hashes);
-    if (unchangedFileHashRepairs.size > 0) updateHashes(cwd, unchangedFileHashRepairs);
+    if (unchangedFileHashRepairs.size > 0)
+      updateHashes(cwd, unchangedFileHashRepairs);
     if (!isSameVersion) updateVersionFile(cwd);
-    console.log(chalk.green(isSameVersion ? "✓ Already up to date!" :
-      `✓ No file changes needed for ${projectVersion} → ${cliVersion}${isDowngrade ? " (downgrade)" : ""}`));
+    console.log(
+      chalk.green(
+        isSameVersion
+          ? "✓ Already up to date!"
+          : `✓ No file changes needed for ${projectVersion} → ${cliVersion}${isDowngrade ? " (downgrade)" : ""}`,
+      ),
+    );
     return;
   }
 
@@ -2643,16 +2781,21 @@ export async function update(options: UpdateOptions): Promise<void> {
     if (isUpgrade && projectVersion !== "unknown" && !fs.existsSync(taskDir)) {
       const metadata = getMigrationMetadata(projectVersion, cliVersion);
       if (metadata.breaking && metadata.migrationGuides.length) {
-        checkSparseOutputs(sparsePaths, [FILE_NAMES.PRD, FILE_NAMES.TASK_JSON].map(
-          file => `${PATHS.TASKS}/${taskDirName}/${file}`,
-        ));
+        checkSparseOutputs(
+          sparsePaths,
+          [FILE_NAMES.PRD, FILE_NAMES.TASK_JSON].map(
+            (file) => `${PATHS.TASKS}/${taskDirName}/${file}`,
+          ),
+        );
       }
     }
     // The legacy journal migration derives its destinations from disk.
     if (options.migrate) {
-      const journals = sparsePaths.filter(file =>
-        /^\.heap\/workspace\/[^/]+\/journal-[^/]*\.md$/.test(file) &&
-        fs.existsSync(path.join(cwd, file.replace("/journal-", "/traces-"))));
+      const journals = sparsePaths.filter(
+        (file) =>
+          /^\.heap\/workspace\/[^/]+\/journal-[^/]*\.md$/.test(file) &&
+          fs.existsSync(path.join(cwd, file.replace("/journal-", "/traces-"))),
+      );
       checkSparseOutputs(sparsePaths, journals);
     }
   }
@@ -2687,9 +2830,10 @@ export async function update(options: UpdateOptions): Promise<void> {
   // or would require a private exclude rule.
   const plannedActions = new Map<FileChange, ConflictAction>();
   let privateFiles: string[] | undefined;
-  if (privateMode || sparsePaths.some(file => file.includes(".new"))) {
+  if (privateMode || sparsePaths.some((file) => file.includes(".new"))) {
     const outputs = [...changes.newFiles, ...changes.autoUpdateFiles]
-      .map(file => toPosix(file.relativePath)).filter(external);
+      .map((file) => toPosix(file.relativePath))
+      .filter(external);
     const applyToAll: { action: ConflictAction | null } = { action: null };
     for (const file of changes.changedFiles) {
       const action = await promptConflictResolution(file, options, applyToAll);
@@ -2704,7 +2848,11 @@ export async function update(options: UpdateOptions): Promise<void> {
         outputs.push(name);
       }
     }
-    if (privateMode) privateFiles = protectPrivateOutputs(cwd, [...outputs, ...namespaceCleanup.keys()]);
+    if (privateMode)
+      privateFiles = protectPrivateOutputs(cwd, [
+        ...outputs,
+        ...namespaceCleanup.keys(),
+      ]);
     else checkSparseOutputs(sparsePaths, outputs);
   }
 
@@ -2721,8 +2869,14 @@ export async function update(options: UpdateOptions): Promise<void> {
 
   if (hookIgnorePlan.kind === "write") {
     const applied = applyLocalHookIgnore(cwd, gitignoreTemplate);
-    if (applied.kind === "skip") console.warn(chalk.yellow(`⚠ ${applied.reason}`));
-    else if (applied.kind === "write") console.log(chalk.green(`  ✓ Updated ${LOCAL_HOOK_IGNORE_FILE} without replacing existing rules`));
+    if (applied.kind === "skip")
+      console.warn(chalk.yellow(`⚠ ${applied.reason}`));
+    else if (applied.kind === "write")
+      console.log(
+        chalk.green(
+          `  ✓ Updated ${LOCAL_HOOK_IGNORE_FILE} without replacing existing rules`,
+        ),
+      );
   }
 
   if (prunedHashesPending) saveHashes(cwd, hashes);
@@ -2789,9 +2943,21 @@ export async function update(options: UpdateOptions): Promise<void> {
       if (isRuntime(file.relativePath)) {
         await writeRuntime(cwd, file);
       } else if (isRegistrySpec) {
-        await createSafeTemplateDirectory(path.join(cwd, DIR_NAMES.WORKFLOW), dir);
-        await assertSafeTemplateFile(path.join(cwd, DIR_NAMES.WORKFLOW), file.path);
-        writeRegistrySpecFile(file.path, file.newContent, "create", file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"));
+        await createSafeTemplateDirectory(
+          path.join(cwd, DIR_NAMES.WORKFLOW),
+          dir,
+        );
+        await assertSafeTemplateFile(
+          path.join(cwd, DIR_NAMES.WORKFLOW),
+          file.path,
+        );
+        writeRegistrySpecFile(
+          file.path,
+          file.newContent,
+          "create",
+          file.relativePath.endsWith(".sh") ||
+            file.relativePath.endsWith(".py"),
+        );
       } else {
         fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(file.path, file.newContent, { flag: "wx" });
@@ -2799,7 +2965,8 @@ export async function update(options: UpdateOptions): Promise<void> {
 
       // Make scripts executable
       if (
-        !isRegistrySpec && !isRuntime(file.relativePath) &&
+        !isRegistrySpec &&
+        !isRuntime(file.relativePath) &&
         (file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"))
       ) {
         fs.chmodSync(file.path, "755");
@@ -2818,15 +2985,25 @@ export async function update(options: UpdateOptions): Promise<void> {
       if (isRuntime(file.relativePath)) {
         await writeRuntime(cwd, file);
       } else if (isRegistrySpec) {
-        await assertSafeTemplateFile(path.join(cwd, DIR_NAMES.WORKFLOW), file.path);
-        writeRegistrySpecFile(file.path, file.newContent, "replace", file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"));
+        await assertSafeTemplateFile(
+          path.join(cwd, DIR_NAMES.WORKFLOW),
+          file.path,
+        );
+        writeRegistrySpecFile(
+          file.path,
+          file.newContent,
+          "replace",
+          file.relativePath.endsWith(".sh") ||
+            file.relativePath.endsWith(".py"),
+        );
       } else {
         fs.writeFileSync(file.path, file.newContent);
       }
 
       // Make scripts executable
       if (
-        !isRegistrySpec && !isRuntime(file.relativePath) &&
+        !isRegistrySpec &&
+        !isRuntime(file.relativePath) &&
         (file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"))
       ) {
         fs.chmodSync(file.path, "755");
@@ -2844,21 +3021,34 @@ export async function update(options: UpdateOptions): Promise<void> {
     const applyToAll: { action: ConflictAction | null } = { action: null };
 
     for (const file of changes.changedFiles) {
-      const action = plannedActions.get(file) ?? await promptConflictResolution(file, options, applyToAll);
+      const action =
+        plannedActions.get(file) ??
+        (await promptConflictResolution(file, options, applyToAll));
       const isRegistrySpec = registrySpecPaths.has(file.relativePath);
 
       if (action === "overwrite") {
         if (isRuntime(file.relativePath)) {
           await writeRuntime(cwd, file);
         } else if (isRegistrySpec) {
-          await assertSafeTemplateFile(path.join(cwd, DIR_NAMES.WORKFLOW), file.path);
-          writeRegistrySpecFile(file.path, file.newContent, "replace", file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"));
+          await assertSafeTemplateFile(
+            path.join(cwd, DIR_NAMES.WORKFLOW),
+            file.path,
+          );
+          writeRegistrySpecFile(
+            file.path,
+            file.newContent,
+            "replace",
+            file.relativePath.endsWith(".sh") ||
+              file.relativePath.endsWith(".py"),
+          );
         } else {
           fs.writeFileSync(file.path, file.newContent);
         }
         if (
-          !isRegistrySpec && !isRuntime(file.relativePath) &&
-          (file.relativePath.endsWith(".sh") || file.relativePath.endsWith(".py"))
+          !isRegistrySpec &&
+          !isRuntime(file.relativePath) &&
+          (file.relativePath.endsWith(".sh") ||
+            file.relativePath.endsWith(".py"))
         ) {
           fs.chmodSync(file.path, "755");
         }
@@ -2869,7 +3059,10 @@ export async function update(options: UpdateOptions): Promise<void> {
         if (isRuntime(file.relativePath)) {
           await writeRuntime(cwd, file, true);
         } else if (isRegistrySpec) {
-          await assertSafeTemplateFile(path.join(cwd, DIR_NAMES.WORKFLOW), newPath);
+          await assertSafeTemplateFile(
+            path.join(cwd, DIR_NAMES.WORKFLOW),
+            newPath,
+          );
           writeRegistrySpecFile(newPath, file.newContent, "create", false);
         } else {
           fs.writeFileSync(newPath, file.newContent);
@@ -3076,7 +3269,6 @@ export async function update(options: UpdateOptions): Promise<void> {
       }
     }
   }
-
 
   // Display breaking change warnings at the very end (so they don't scroll off screen)
   if (cliVsProject > 0 && projectVersion !== "unknown") {

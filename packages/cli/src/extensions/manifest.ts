@@ -2,7 +2,7 @@ import * as path from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 export interface ExtensionEntry {
-  kind: string;
+  kind: ExtensionEntryKind;
   id: string;
   path: string;
 }
@@ -21,6 +21,7 @@ export const SUPPORTED_EXTENSION_KINDS = [
   "agent",
   "context",
   "pack",
+  "platform",
 ] as const;
 
 export type ExtensionEntryKind = (typeof SUPPORTED_EXTENSION_KINDS)[number];
@@ -95,7 +96,7 @@ export function isSafeExtensionId(id: string): boolean {
 
 function assertSafeEntryPath(
   value: string,
-  kind: string,
+  kind: ExtensionEntryKind,
   field: string,
 ): string {
   if (typeof value !== "string" || value.length === 0) {
@@ -159,38 +160,54 @@ function assertSafeEntryPath(
   if (lower === "manifest.yaml" || lower.startsWith("manifest.yaml/")) {
     throw new Error(`Invalid ${field}: reserved manifest path`);
   }
-  if (kind === "spec") {
-    if (!lower.endsWith(".yaml") && !lower.endsWith(".yml")) {
-      throw new Error(
-        `Invalid ${field}: spec entries must point to a YAML descriptor`,
-      );
+  switch (kind) {
+    case "spec":
+      if (!lower.endsWith(".yaml") && !lower.endsWith(".yml")) {
+        throw new Error(
+          `Invalid ${field}: spec entries must point to a YAML descriptor`,
+        );
+      }
+      break;
+    case "context":
+    case "platform":
+      if (!lower.endsWith(".json")) {
+        throw new Error(
+          `Invalid ${field}: ${kind} entries must point to a JSON descriptor`,
+        );
+      }
+      break;
+    case "pack":
+      if (path.posix.basename(lower) !== "pack.yaml") {
+        throw new Error(
+          `Invalid ${field}: pack entries must point to a pack.yaml descriptor`,
+        );
+      }
+      break;
+    case "workflow":
+    case "agent":
+      if (!lower.endsWith(".md")) {
+        throw new Error(`Invalid ${field}: only markdown files are allowed`);
+      }
+      break;
+    default: {
+      const unsupported: never = kind;
+      throw new Error(`Unsupported extension entry kind '${unsupported}'`);
     }
-  } else if (kind === "context") {
-    if (!lower.endsWith(".json")) {
-      throw new Error(
-        `Invalid ${field}: context entries must point to a JSON descriptor`,
-      );
-    }
-  } else if (kind === "pack") {
-    if (path.posix.basename(lower) !== "pack.yaml") {
-      throw new Error(
-        `Invalid ${field}: pack entries must point to a pack.yaml descriptor`,
-      );
-    }
-  } else if (!lower.endsWith(".md")) {
-    throw new Error(`Invalid ${field}: only markdown files are allowed`);
   }
   return normalized;
 }
 
-function assertSupportedKind(value: unknown, field: string): string {
+function assertSupportedKind(
+  value: unknown,
+  field: string,
+): ExtensionEntryKind {
   const kind = assertString(value, field);
   if (!(SUPPORTED_EXTENSION_KINDS as readonly string[]).includes(kind)) {
     throw new Error(
       `Unsupported extension entry kind '${sanitizeControlChars(kind)}'; this Heap build supports: ${SUPPORTED_EXTENSION_KINDS.join(", ")}. A newer Heap build may be required`,
     );
   }
-  return kind;
+  return kind as ExtensionEntryKind;
 }
 
 function parseEntry(raw: unknown, index: number): ExtensionEntry {

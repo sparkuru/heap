@@ -11,6 +11,9 @@ import {
   getConfiguredPlatforms,
 } from "../configurators/index.js";
 import { DIR_NAMES } from "../constants/paths.js";
+import { prepareProjectPlatformRemoval } from "../platforms/project.js";
+import { isPrivateProject } from "../utils/private-init.js";
+import { hasProjectPlatformReceipt } from "./project-platform-lifecycle.js";
 import {
   ABLATION_STATE_ROOT_ENV,
   assertExternalStateRoot,
@@ -30,11 +33,13 @@ import {
   verifyAblatedState,
   withAblationProjectLock,
   type AblationEntry,
+  type FileFingerprint,
   type LoadedAblationTransaction,
   type PathFingerprint,
 } from "../utils/ablation-store.js";
 import {
   captureFileAccessSnapshot,
+  preflightFileAtomic,
   writeFileAtomic,
 } from "../utils/atomic-write.js";
 import {
@@ -45,6 +50,7 @@ import {
 } from "../utils/cwd-guard.js";
 import {
   buildManagedRemovalPlan,
+  assertSafeManagedPath,
   lstatIfPresent,
   type ManagedRemovalPlan,
 } from "../utils/managed-removal.js";
@@ -57,6 +63,79 @@ export interface AblateOptions {
 
 export interface RestoreOptions {
   yes?: boolean;
+}
+
+interface ProjectPlatformChange {
+  path: string;
+  absPath: string;
+  pre: FileFingerprint;
+  content: Buffer | null;
+}
+
+function projectPlatformPath(
+  projectRoot: string,
+  relativePath: string,
+): string {
+  const absolute = assertSafeManagedPath(projectRoot, relativePath);
+  let current = projectRoot;
+  for (const part of relativePath.split("/")) {
+    current = path.join(current, part);
+    const stat = lstatIfPresent(current);
+    if (!stat || stat.isSymbolicLink()) {
+      throw new Error(`Unsafe project platform path: ${relativePath}`);
+    }
+    if (current !== absolute && !stat.isDirectory()) {
+      throw new Error(`Unsafe project platform path: ${relativePath}`);
+    }
+    if (current === absolute && (!stat.isFile() || stat.nlink !== 1)) {
+      throw new Error(`Unsafe project platform file: ${relativePath}`);
+    }
+  }
+  return absolute;
+}
+
+/** Bind the preview to the exact bytes that will be backed up. */
+function planProjectPlatformAblation(
+  projectRoot: string,
+): ProjectPlatformChange[] {
+  const removal = prepareProjectPlatformRemoval(projectRoot);
+  const paths = removal.paths.filter((name) => !isTrellisPath(name));
+  const changes = removal.changes.filter(
+    (change) => !isTrellisPath(change.path),
+  );
+  const expectedPaths = new Set(paths);
+  if (expectedPaths.size !== paths.length || changes.length !== paths.length) {
+    throw new Error("Invalid project platform removal preview.");
+  }
+  const seen = new Set<string>();
+  return changes.map((change) => {
+    if (
+      !expectedPaths.has(change.path) ||
+      seen.has(change.path) ||
+      !(change.original instanceof Uint8Array) ||
+      (change.content !== null && !(change.content instanceof Uint8Array))
+    ) {
+      throw new Error("Invalid project platform removal preview.");
+    }
+    seen.add(change.path);
+    const absPath = projectPlatformPath(projectRoot, change.path);
+    const pre = fingerprintPath(absPath);
+    const original = Buffer.from(change.original);
+    if (
+      pre.kind !== "file" ||
+      !fingerprintsEqual(pre, expectedFileFingerprint(original, pre.mode))
+    ) {
+      throw new Error(
+        `Project platform path changed before ablation: ${change.path}`,
+      );
+    }
+    return {
+      path: change.path,
+      absPath,
+      pre,
+      content: change.content === null ? null : Buffer.from(change.content),
+    };
+  });
 }
 
 function isTrellisPath(relativePath: string): boolean {
@@ -98,20 +177,26 @@ function assertCommandCwd(command: "ablate" | "restore"): void {
 
 function renderAblatePlan(
   plan: ManagedRemovalPlan,
+  projectPlatformChanges: readonly ProjectPlatformChange[],
   prunableDirectories: readonly string[],
   transactionDir: string,
 ): void {
   const deletions = plan.deletions.filter(
     (entry) => !entry.missing && !isTrellisPath(entry.posixPath),
   );
+  const platformDeletions = projectPlatformChanges.filter(
+    (change) => change.content === null,
+  );
   console.log(chalk.bold("\nheap full ablation plan\n"));
   console.log(
     chalk.red.bold(
-      `Will be removed (${deletions.length + 1} managed entries):`,
+      `Will be removed (${deletions.length + platformDeletions.length + 1} managed entries):`,
     ),
   );
   for (const entry of deletions)
     console.log(`  ${chalk.red("-")} ${entry.posixPath}`);
+  for (const entry of platformDeletions)
+    console.log(`  ${chalk.red("-")} ${entry.path}`);
   console.log(`  ${chalk.red("-")} ${DIR_NAMES.WORKFLOW}/`);
   if (plan.modifications.length > 0) {
     console.log(
@@ -122,6 +207,12 @@ function renderAblatePlan(
     for (const entry of plan.modifications) {
       console.log(`  ${chalk.yellow("~")} ${entry.posixPath}`);
     }
+  }
+  for (const change of projectPlatformChanges) {
+    if (change.content === null) continue;
+    console.log(
+      `  ${chalk.yellow("~")} ${change.path} (owned platform guidance)`,
+    );
   }
   if (prunableDirectories.length > 0) {
     console.log(
@@ -229,6 +320,7 @@ function addEntry(
   relativePath: string,
   pre: PathFingerprint,
   expectedAblated: PathFingerprint,
+  noSymlinkParents = false,
 ): void {
   if (seen.has(relativePath)) return;
   seen.add(relativePath);
@@ -236,6 +328,7 @@ function addEntry(
     relativePath,
     pre,
     expectedAblated,
+    ...(noSymlinkParents ? { noSymlinkParents: true as const } : {}),
     ...(pre.kind === "absent" ? {} : { backupPath: backupPath(relativePath) }),
   });
 }
@@ -244,6 +337,7 @@ function buildAblationEntries(
   projectRoot: string,
   plan: ManagedRemovalPlan,
   prunableDirectories: readonly string[],
+  projectPlatformChanges: readonly ProjectPlatformChange[],
 ): AblationEntry[] {
   const entries: AblationEntry[] = [];
   const seen = new Set<string>();
@@ -275,6 +369,25 @@ function buildAblationEntries(
     );
   }
 
+  for (const change of projectPlatformChanges) {
+    if (
+      seen.has(change.path) ||
+      prunableDirectories.some(
+        (directory) =>
+          change.path === directory || change.path.startsWith(`${directory}/`),
+      )
+    ) {
+      throw new Error(
+        `Overlapping project platform ablation path: ${change.path}`,
+      );
+    }
+    const expected =
+      change.content === null
+        ? { kind: "absent" as const }
+        : expectedFileFingerprint(change.content, change.pre.mode);
+    addEntry(entries, seen, change.path, change.pre, expected, true);
+  }
+
   for (const relativeDir of prunableDirectories) {
     addEntry(
       entries,
@@ -298,18 +411,64 @@ function applyAblationPlan(
   prunableDirectories: readonly string[],
   transaction: LoadedAblationTransaction,
   accessFingerprints: Map<string, string>,
+  projectPlatformChanges: readonly ProjectPlatformChange[],
+  assertReceiptUnchanged: () => void,
 ): void {
   const preByPath = new Map(
     transaction.state.entries.map((entry) => [entry.relativePath, entry.pre]),
   );
+  for (const change of projectPlatformChanges) {
+    const absolute = projectPlatformPath(projectRoot, change.path);
+    const pre = preByPath.get(change.path);
+    if (!pre || !fingerprintsEqual(pre, fingerprintPath(absolute))) {
+      throw new Error(`Project path changed before ablation: ${change.path}`);
+    }
+    if (change.content === null) {
+      const before = fs.lstatSync(absolute, { bigint: true });
+      const fingerprint = fingerprintPath(absolute);
+      const after = fs.lstatSync(absolute, { bigint: true });
+      if (
+        !before.isFile() ||
+        before.nlink !== 1n ||
+        before.dev !== after.dev ||
+        before.ino !== after.ino ||
+        before.size !== after.size ||
+        before.mode !== after.mode ||
+        before.mtimeNs !== after.mtimeNs ||
+        before.ctimeNs !== after.ctimeNs ||
+        !fingerprintsEqual(pre, fingerprint)
+      ) {
+        throw new Error(`Project path changed before ablation: ${change.path}`);
+      }
+      fs.unlinkSync(absolute);
+    } else {
+      const access = captureFileAccessSnapshot(absolute);
+      if (!fingerprintsEqual(pre, fingerprintPath(absolute))) {
+        throw new Error(`Project path changed before ablation: ${change.path}`);
+      }
+      accessFingerprints.set(change.path, access.fingerprint);
+      writeFileAtomic(absolute, change.content, {
+        requireExisting: true,
+        expectedIdentity: access.identity,
+        expectedAccessFingerprint: access.fingerprint,
+      });
+    }
+  }
   for (const modification of plan.modifications) {
     const pre = preByPath.get(modification.posixPath);
-    if (!pre || !fingerprintsEqual(pre, fingerprintPath(modification.absPath))) {
-      throw new Error(`Project path changed before ablation: ${modification.posixPath}`);
+    if (
+      !pre ||
+      !fingerprintsEqual(pre, fingerprintPath(modification.absPath))
+    ) {
+      throw new Error(
+        `Project path changed before ablation: ${modification.posixPath}`,
+      );
     }
     const access = captureFileAccessSnapshot(modification.absPath);
     if (!fingerprintsEqual(pre, fingerprintPath(modification.absPath))) {
-      throw new Error(`Project path changed before ablation: ${modification.posixPath}`);
+      throw new Error(
+        `Project path changed before ablation: ${modification.posixPath}`,
+      );
     }
     writeFileAtomic(modification.absPath, modification.result.content, {
       requireExisting: true,
@@ -330,6 +489,7 @@ function applyAblationPlan(
     fs.unlinkSync(deletion.absPath);
   }
 
+  assertReceiptUnchanged();
   const trellisPath = path.join(projectRoot, DIR_NAMES.WORKFLOW);
   const trellisStat = lstatIfPresent(trellisPath);
   if (trellisStat?.isSymbolicLink()) {
@@ -350,10 +510,24 @@ function rollbackFailedAblation(
   transaction: LoadedAblationTransaction,
   originalError: unknown,
   accessFingerprints: ReadonlyMap<string, string>,
+  projectPlatformChanges: readonly ProjectPlatformChange[],
   lockHeld = false,
 ): never {
   try {
-    rollbackAblationTransaction(transaction, { lockHeld, accessFingerprints });
+    const protectedPaths = new Set(
+      projectPlatformChanges.map((change) => change.path),
+    );
+    if (
+      projectPlatformChanges.length > 0 ||
+      hasProjectPlatformReceipt(transaction.state.projectRoot)
+    ) {
+      protectedPaths.add(DIR_NAMES.WORKFLOW);
+    }
+    rollbackAblationTransaction(transaction, {
+      lockHeld,
+      accessFingerprints,
+      protectedPaths,
+    });
   } catch (rollbackError) {
     if (
       transaction.state.status !== "preparing" &&
@@ -396,6 +570,32 @@ export async function ablate(options: AblateOptions = {}): Promise<void> {
   }
 
   const configuredPlatforms = getConfiguredPlatforms(projectRoot);
+  const receiptPath = path.join(
+    projectRoot,
+    DIR_NAMES.WORKFLOW,
+    "project-platforms.json",
+  );
+  const receiptBefore = fingerprintPath(receiptPath);
+  const hasReceipt = hasProjectPlatformReceipt(projectRoot);
+  const legacyPrivate = hasReceipt && isPrivateProject(projectRoot);
+  const projectPlatformChanges =
+    hasReceipt && !legacyPrivate
+      ? planProjectPlatformAblation(projectRoot)
+      : [];
+  const assertReceiptUnchanged = (): void => {
+    if (
+      !legacyPrivate &&
+      !fingerprintsEqual(receiptBefore, fingerprintPath(receiptPath))
+    ) {
+      throw new Error(
+        "Project platform configuration changed during ablation.",
+      );
+    }
+    if (hasReceipt && !legacyPrivate && isPrivateProject(projectRoot)) {
+      throw new Error("Project identity changed during ablation.");
+    }
+  };
+  assertReceiptUnchanged();
   const { hashes: prunedManifest, pruned } = pruneOrphanManifestKeys(
     projectRoot,
     [...configuredPlatforms],
@@ -420,21 +620,36 @@ export async function ablate(options: AblateOptions = {}): Promise<void> {
     );
   }
   const prunableDirectories = collectPrunableDirectories(projectRoot, plan);
-  renderAblatePlan(plan, prunableDirectories, transactionPaths.transactionDir);
+  renderAblatePlan(
+    plan,
+    projectPlatformChanges,
+    prunableDirectories,
+    transactionPaths.transactionDir,
+  );
   if (!options.yes) {
     if (!process.stdin.isTTY) refuseNonInteractivePrompt("ablate");
     if (
-      !(await promptContinue(
-        "Temporarily remove all project heap surfaces?",
-      ))
+      !(await promptContinue("Temporarily remove all project heap surfaces?"))
     ) {
       console.log(chalk.yellow("Ablation cancelled. No files modified."));
       return;
     }
   }
 
-  const entries = buildAblationEntries(projectRoot, plan, prunableDirectories);
+  for (const change of projectPlatformChanges) {
+    if (change.content !== null) preflightFileAtomic(change.absPath);
+  }
+  const entries = buildAblationEntries(
+    projectRoot,
+    plan,
+    prunableDirectories,
+    projectPlatformChanges,
+  );
+  const hasMixedChanges =
+    plan.modifications.length > 0 ||
+    projectPlatformChanges.some((change) => change.content !== null);
   withAblationProjectLock(transactionPaths, () => {
+    assertReceiptUnchanged();
     if (lstatIfPresent(transactionPaths.transactionDir)) {
       throw new Error(
         "This project is already ablated or has an interrupted ablation. Run `heap restore` first.",
@@ -451,14 +666,28 @@ export async function ablate(options: AblateOptions = {}): Promise<void> {
     );
     const accessFingerprints = new Map<string, string>();
     try {
-      if (plan.modifications.length > 0) guardMixedAblation(transaction);
-      applyAblationPlan(projectRoot, plan, prunableDirectories, transaction, accessFingerprints);
+      if (hasMixedChanges) guardMixedAblation(transaction);
+      applyAblationPlan(
+        projectRoot,
+        plan,
+        prunableDirectories,
+        transaction,
+        accessFingerprints,
+        projectPlatformChanges,
+        assertReceiptUnchanged,
+      );
       verifyAblatedState(transaction);
       transitionAblationState(transaction, "applied");
     } catch (error) {
-      rollbackFailedAblation(transaction, error, accessFingerprints, true);
+      rollbackFailedAblation(
+        transaction,
+        error,
+        accessFingerprints,
+        projectPlatformChanges,
+        true,
+      );
     }
-    if (plan.modifications.length > 0) {
+    if (hasMixedChanges) {
       try {
         clearMixedAblationGuard(transaction);
       } catch (error) {
@@ -495,9 +724,7 @@ export async function restore(options: RestoreOptions = {}): Promise<void> {
   renderRestorePlan(transaction);
   if (!options.yes) {
     if (!process.stdin.isTTY) refuseNonInteractivePrompt("restore");
-    if (
-      !(await promptContinue("Restore the exact pre-ablation heap state?"))
-    ) {
+    if (!(await promptContinue("Restore the exact pre-ablation heap state?"))) {
       console.log(chalk.yellow("Restore cancelled. No files modified."));
       return;
     }
@@ -507,9 +734,7 @@ export async function restore(options: RestoreOptions = {}): Promise<void> {
     deleteAfterRestore: true,
   });
   console.log(chalk.green("heap project state restored exactly."));
-  console.log(
-    chalk.yellow("Start a fresh agent session to resume with heap."),
-  );
+  console.log(chalk.yellow("Start a fresh agent session to resume with heap."));
 }
 
 export { ABLATION_STATE_ROOT_ENV };
