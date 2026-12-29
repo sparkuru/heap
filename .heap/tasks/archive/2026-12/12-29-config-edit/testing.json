@@ -1,0 +1,76 @@
+{
+  "history": [
+    {
+      "time": "2026-12-29T15:32:25.001067+00:00",
+      "task": "12-29-config-edit",
+      "revision": "03912ffab0643b309664a9d66d8eb58bdb434966",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Focused CLI evidence: config-inspect and task-mode Vitest files passed (23 tests); @sparkuru/heap lint and typecheck passed; basedpyright passed for heap_config.py and common/trellis_config.py. Package-wide lint:py still reports 212 errors across existing unrelated files. MA retains full suite, root build, TTY/concurrency acceptance."
+    },
+    {
+      "time": "2026-12-29T15:33:18.405212+00:00",
+      "task": "12-29-config-edit",
+      "revision": "03912ffab0643b309664a9d66d8eb58bdb434966",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Focused evidence: config-inspect and task-mode Vitest files passed (23 tests); @sparkuru/heap lint and typecheck passed; targeted basedpyright and final package lint:py emit no diagnostics for heap_config.py or common/trellis_config.py. Package-wide lint:py remains nonzero with 206 errors and 72 warnings in other files. MA retains full suite, root build, TTY/concurrency acceptance."
+    },
+    {
+      "time": "2026-12-29T15:34:13.534724+00:00",
+      "task": "12-29-config-edit",
+      "revision": "03912ffab0643b309664a9d66d8eb58bdb434966",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "MA: umask 002, Shared 0664 config denied; External Private first write denied with group writable HOME. Source snapshot checks mismatch project files."
+    },
+    {
+      "time": "2026-12-29T15:55:24.706530+00:00",
+      "task": "12-29-config-edit",
+      "revision": "03912ffab0643b309664a9d66d8eb58bdb434966",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Corrected snapshot evidence: config-inspect + umask 002 inside/outside HOME (16 tests), task-mode (9), current overview-help source test (1) passed; CLI lint/typecheck and targeted basedpyright passed. Full compiled help integration is blocked here by spawnSync /usr/bin/node EPERM, and bin/heap.js still reflects pre-build dist; MA root build must refresh and verify it. Package-wide lint:py has 206 errors/72 warnings outside changed files."
+    },
+    {
+      "time": "2026-12-29T16:09:01.550440+00:00",
+      "task": "12-29-config-edit",
+      "revision": "03912ffab0643b309664a9d66d8eb58bdb434966",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Targeted P1.2 regression after collection/tab/comment fixes: pnpm test test/scripts/config-inspect.integration.test.ts passed (15 tests); verifies scalar writes, comment retention, ambiguous collection and mixed-tab refusal. MA retains umask, TTY/concurrency, task-mode/help, root lint/typecheck/build and full-suite evidence."
+    },
+    {
+      "time": "2026-12-29T16:10:46.235336+00:00",
+      "task": "12-29-config-edit",
+      "revision": "03912ffab0643b309664a9d66d8eb58bdb434966",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Targeted P1.2 config regression after final collection, tab and comment guards: pnpm test test/scripts/config-inspect.integration.test.ts passed (15 tests), including empty sequence marker refusal. MA retains the distinct umask, TTY/concurrency, task-mode/help, root lint/typecheck/build and full-suite scope."
+    },
+    {
+      "time": "2026-12-29T16:13:06.060013+00:00",
+      "task": "12-29-config-edit",
+      "revision": "03912ffab0643b309664a9d66d8eb58bdb434966",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Resolved umask 002 failures. Release outside source tree: four Shared/Private fixtures, 0664 retained, private scoped history, TTY confirmations and drift, CRLF, task overrides and reset passed. Root lint, typecheck and build passed."
+    },
+    {
+      "time": "2026-12-29T16:14:36.191187+00:00",
+      "task": "12-29-config-edit",
+      "revision": "085d151a9a87cf466a0f20bc82d930c734b6da62",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Final pre-commit pnpm test: core 347 passed and 1 skipped, CLI 3259 passed including compiled help and umask regressions."
+    }
+  ]
+}
