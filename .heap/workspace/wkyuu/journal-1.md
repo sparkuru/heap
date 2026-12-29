@@ -1121,3 +1121,29 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 42: P1.1 查询项目配置与任务覆盖
+<!-- heap-session: v=2 fp=f1cf3f7e3cc9a2e9 -->
+
+**Date**: 2026-12-29
+**Task**: P1.1 查询项目配置与任务覆盖
+**Branch**: `feat/config-inspect`
+
+### Summary
+
+新增 heap config list/get/explain 和 JSON 输出，区分项目来源与显式任务覆盖。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c62d059f` | feat: inspect project configuration and explain task overrides |
+
+### Testing
+
+- [OK] 3597 项通过，1 项跳过。lint、typecheck、构建及隔离发行包四仓验证通过。
+
+### Status
+
+[OK] **Completed**

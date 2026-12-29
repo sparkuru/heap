@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 41
+- **Total Sessions**: 42
 - **Last Active**: 2026-12-29
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1123 | Active |
+| `journal-1.md` | ~1149 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 42 | 2026-12-29 | P1.1 查询项目配置与任务覆盖 | `c62d059f` | `feat/config-inspect` |
 | 41 | 2026-12-29 | P1.0 项目默认行为盘点 | `f67cae73` | `docs/p1-defaults-inventory` |
 | 40 | 2026-12-29 | P4.2 声明式项目适配器 | `5ce8c681`, `702a155e`, `a3cb81b4`, `e8ad75ee`, `35f5481a` | `feature/declarative-adapters` |
 | 39 | 2026-12-29 | P4.1 声明式内容扩展与离线复用 | `880d074b`, `e1707695`, `cb06eb59`, `3fc6d6aa` | `feature/content-extensions` |
