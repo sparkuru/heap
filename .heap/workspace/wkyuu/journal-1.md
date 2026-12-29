@@ -1095,3 +1095,29 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 41: P1.0 项目默认行为盘点
+<!-- heap-session: v=2 fp=66107938a773db48 -->
+
+**Date**: 2026-12-29
+**Task**: P1.0 项目默认行为盘点
+**Branch**: `docs/p1-defaults-inventory`
+
+### Summary
+
+核对任务、测试、委派、Journal 与归档行为。建议 P1.1 先解释实际值、来源和目标仓库。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `f67cae73` | docs: archive P1.0 defaults inventory and verification |
+
+### Testing
+
+- [OK] 四个临时 Git 仓库验证 Shared 与 Private，根目录构建与入口核对通过。
+
+### Status
+
+[OK] **Completed**
