@@ -20,7 +20,7 @@ LEGACY = {
     "journal": "add_session",
     "developer": "init_developer",
 }
-MODULES = ("todo", "handoff", "continue", "fork", "blueprint", "unattended")
+MODULES = ("todo", "handoff", "continue", "fork", "blueprint", "unattended", "config")
 HELP = """Usage: heap <command> [arguments]
 
   task                 Manage project tasks
@@ -174,6 +174,8 @@ def dispatch(group: str, args: list[str]) -> int:
             return 2
     module = LEGACY.get(group, "heap_" + group.replace("-", "_"))
     if not (SCRIPTS / f"{module}.py").is_file():
+        if group == "config":
+            raise ValueError("heap config requires an updated project runtime. Run `heap update`, then retry.")
         raise ValueError(f"Missing {module}.py. Restore the matching Heap runtime.")
     sys.argv = [f"heap {group}", *args]
     command = importlib.import_module(module)
@@ -240,6 +242,11 @@ def main(argv: list[str]) -> int:
             group == "context" and len(args) == 2 and args[1] in HELP_FLAGS
             and not args[0].startswith("-")
         ):
+            return dispatch(group, args)
+        if group == "config":
+            if project.status in ("shared", "legacy-private"):
+                check_distribution_version(root)
+            os.chdir(root)
             return dispatch(group, args)
         if project.status == "private":
             if group == "workflow" and not args:

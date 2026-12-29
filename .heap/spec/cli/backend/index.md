@@ -39,6 +39,7 @@ This directory contains guidelines for backend development. Fill in each file wi
 | [`heap ablate` / `restore` Commands](./commands-ablate.md) | Reversible full project subtraction, external transactions, conflict-safe exact restore | Done |
 | [Uninstall Scrubbers](./uninstall-scrubbers.md) | Pure scrubber contract for structured config files (`settings.json`, `hooks.json`, `package.json`, `config.toml`) | Done |
 | [`heap channel` Command](./commands-channel.md) | Multi-agent collaboration runtime: events.jsonl protocol, per-worker supervisor, provider adapters (claude / codex), project buckets, ephemeral / run lifecycle, ShutdownController state machine | Done |
+| [`heap config` Command](./commands-config.md) | On-demand read-only inspection of six supported project settings, task overrides, JSON sources and errors | Done |
 ---
 
 ## Pre-Development Checklist

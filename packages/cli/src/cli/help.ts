@@ -47,6 +47,7 @@ const sections: Section[] = [
         "extension apply":
           "Apply a personal extension spec, agent or context entry to the project (Pack entries use heap pack add ext:<id>/<entry>)",
         update: "Update project files and commands",
+        config: "Inspect project defaults and a task's saved policy",
         uninstall:
           "Remove local Heap files or detach this External Private copy",
       },

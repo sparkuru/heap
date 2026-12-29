@@ -41,7 +41,7 @@ function json(cwd: string, ...args: string[]) {
 }
 
 it("probes read-only and distinguishes local modes without loading project code", () => {
-  expect(["probe", "project"].every(isRuntimeCommand)).toBe(true);
+  expect(["probe", "project", "config"].every(isRuntimeCommand)).toBe(true);
   fs.writeFileSync(path.join(root, "json.py"), "raise SystemExit(77)");
   expect(json(root, "probe").status).toBe("unmanaged");
   expect(fs.existsSync(path.join(home, ".heap"))).toBe(false);

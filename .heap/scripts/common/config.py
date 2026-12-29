@@ -12,7 +12,7 @@ from . import private_runtime as private
 import sys
 from pathlib import Path
 
-from .paths import DIR_WORKFLOW, get_repo_root
+from .paths import get_repo_root
 from .trellis_config import parse_simple_yaml
 
 # The YAML subset parser lives in trellis_config.py — it imports nothing from
@@ -33,6 +33,18 @@ TRUE_CONFIG_VALUES = ("true", "yes", "1", "on")
 FALSE_CONFIG_VALUES = ("false", "no", "0", "off")
 
 
+def parse_config_bool(value: object) -> bool | None:
+    """Return the parsed boolean value, or None when the spelling is invalid."""
+    if isinstance(value, bool):
+        return value
+    normalized = str(value).strip().lower()
+    if normalized in TRUE_CONFIG_VALUES:
+        return True
+    if normalized in FALSE_CONFIG_VALUES:
+        return False
+    return None
+
+
 def coerce_config_bool(
     value: object,
     default: bool,
@@ -50,13 +62,9 @@ def coerce_config_bool(
         default: Returned when the value is unrecognized.
         label: Config key name, used in the warning.
     """
-    if isinstance(value, bool):
-        return value
-    s = str(value).strip().lower()
-    if s in TRUE_CONFIG_VALUES:
-        return True
-    if s in FALSE_CONFIG_VALUES:
-        return False
+    parsed = parse_config_bool(value)
+    if parsed is not None:
+        return parsed
     print(
         f"[WARN] invalid {label} value: {value!r}; using {str(default).lower()} (default)",
         file=sys.stderr,
@@ -101,45 +109,76 @@ def _load_config(repo_root: Path | None = None) -> dict:
     return parsed if isinstance(parsed, dict) else {}
 
 
+DEFAULT_TASK_MODE = "development"
 TASK_MODES = ("development", "learning", "discussion", "creative")
 
 
-def get_task_mode(repo_root: Path) -> str:
-    """Project default for new tasks only."""
-    mode = _load_config(repo_root).get("task_mode", "development")
+def resolve_task_mode(config: dict) -> str:
+    """Resolve the project task mode from one already-loaded config mapping."""
+    mode = config.get("task_mode", DEFAULT_TASK_MODE)
     if mode not in TASK_MODES:
         raise ValueError(f"Invalid task_mode in config.yaml (expected {', '.join(TASK_MODES)})")
     return mode
 
 
+def get_task_mode(repo_root: Path) -> str:
+    """Project default for new tasks only."""
+    return resolve_task_mode(_load_config(repo_root))
+
+
+DEFAULT_TESTING_POLICY = "normal"
 TESTING_POLICIES = ("normal", "focused", "skip")
 
 
-def get_testing_policy(repo_root: Path) -> tuple[str, str]:
-    """Return project policy and its source. Never coerce a flag into skip."""
-    config = _load_config(repo_root)
+def resolve_testing_policy(config: dict) -> tuple[str, str]:
+    """Resolve the project testing policy from one already-loaded mapping."""
     if "testing_policy" not in config:
-        return "normal", "default"
+        return DEFAULT_TESTING_POLICY, "default"
     policy = config["testing_policy"]
     if policy not in TESTING_POLICIES:
         raise ValueError("Invalid testing_policy in config.yaml (expected normal, focused or skip)")
     return policy, "project"
 
 
-def get_session_commit_message(repo_root: Path | None = None) -> str:
-    """Get the commit message for auto-committing session records."""
-    config = _load_config(repo_root)
+def get_testing_policy(repo_root: Path) -> tuple[str, str]:
+    """Return project policy and its source. Never coerce a flag into skip."""
+    return resolve_testing_policy(_load_config(repo_root))
+
+
+def resolve_session_commit_message(config: dict) -> str:
+    """Resolve the journal commit message from one loaded config mapping."""
     return config.get("session_commit_message", DEFAULT_SESSION_COMMIT_MESSAGE)
 
 
-def get_max_journal_lines(repo_root: Path | None = None) -> int:
-    """Get the maximum lines per journal file."""
-    config = _load_config(repo_root)
+def get_session_commit_message(repo_root: Path | None = None) -> str:
+    """Get the commit message for auto-committing session records."""
+    return resolve_session_commit_message(_load_config(repo_root))
+
+
+def resolve_max_journal_lines(config: dict) -> int:
+    """Resolve journal rotation threshold from one loaded config mapping."""
     value = config.get("max_journal_lines", DEFAULT_MAX_JOURNAL_LINES)
     try:
         return int(value)
     except (ValueError, TypeError):
         return DEFAULT_MAX_JOURNAL_LINES
+
+
+def get_max_journal_lines(repo_root: Path | None = None) -> int:
+    """Get the maximum lines per journal file."""
+    return resolve_max_journal_lines(_load_config(repo_root))
+
+
+def resolve_session_auto_commit(config: dict, *, private_marker: bool = False,
+                                warn: bool = True) -> bool:
+    """Resolve auto-commit from one config mapping and its legacy marker state."""
+    if private_marker:
+        return False
+    raw = config.get("session_auto_commit", DEFAULT_SESSION_AUTO_COMMIT)
+    if warn:
+        return coerce_config_bool(raw, DEFAULT_SESSION_AUTO_COMMIT, "session_auto_commit")
+    parsed = parse_config_bool(raw)
+    return DEFAULT_SESSION_AUTO_COMMIT if parsed is None else parsed
 
 
 def get_session_auto_commit(repo_root: Path | None = None) -> bool:
@@ -165,11 +204,34 @@ def get_session_auto_commit(repo_root: Path | None = None) -> bool:
     else:
         return False
 
-    config = _load_config(repo_root)
-    raw = config.get("session_auto_commit", DEFAULT_SESSION_AUTO_COMMIT)
-    return coerce_config_bool(
-        raw, DEFAULT_SESSION_AUTO_COMMIT, "session_auto_commit"
-    )
+    return resolve_session_auto_commit(_load_config(repo_root))
+
+
+def resolve_codex_dispatch_mode(config: dict, *, warn: bool = True) -> str:
+    """Resolve Codex mode from one loaded config mapping."""
+    codex = config.get("codex")
+    if codex is None:
+        return DEFAULT_CODEX_DISPATCH_MODE
+    if not isinstance(codex, dict):
+        if warn:
+            print(
+                f"[WARN] invalid codex config: {codex!r}; using inline",
+                file=sys.stderr,
+            )
+        return "inline"
+
+    raw = codex.get("dispatch_mode", DEFAULT_CODEX_DISPATCH_MODE)
+    mode = str(raw).strip().lower()
+    if mode in ("auto", "inline"):
+        return mode
+    if mode == "sub-agent":
+        return "auto"
+    if warn:
+        print(
+            f"[WARN] invalid codex.dispatch_mode value: {raw!r}; using inline",
+            file=sys.stderr,
+        )
+    return "inline"
 
 
 def get_codex_dispatch_mode(repo_root: Path | None = None) -> str:
@@ -184,28 +246,7 @@ def get_codex_dispatch_mode(repo_root: Path | None = None) -> str:
     place that emits a warning for invalid values; hook readers fail safely
     without producing per-turn warning noise.
     """
-    config = _load_config(repo_root)
-    codex = config.get("codex")
-    if codex is None:
-        return DEFAULT_CODEX_DISPATCH_MODE
-    if not isinstance(codex, dict):
-        print(
-            f"[WARN] invalid codex config: {codex!r}; using inline",
-            file=sys.stderr,
-        )
-        return "inline"
-
-    raw = codex.get("dispatch_mode", DEFAULT_CODEX_DISPATCH_MODE)
-    mode = str(raw).strip().lower()
-    if mode in ("auto", "inline"):
-        return mode
-    if mode == "sub-agent":
-        return "auto"
-    print(
-        f"[WARN] invalid codex.dispatch_mode value: {raw!r}; using inline",
-        file=sys.stderr,
-    )
-    return "inline"
+    return resolve_codex_dispatch_mode(_load_config(repo_root))
 
 
 DEFAULT_CONTEXT_INJECTION_MAX_FILE_BYTES = 32768

@@ -17,6 +17,7 @@ const groups = [
   "fork",
   "unattended",
   "blueprint",
+  "config",
 ];
 
 beforeAll(() => {

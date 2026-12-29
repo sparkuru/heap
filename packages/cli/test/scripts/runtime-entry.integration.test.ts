@@ -83,6 +83,7 @@ it("dispatches from a nested path with no global Heap lookup", () => {
     "fork",
     "blueprint",
     "unattended",
+    "config",
   ]) {
     const help = run(group, "--help");
     expect(help.status, group + help.stderr).toBe(0);

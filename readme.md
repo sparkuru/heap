@@ -55,6 +55,8 @@ Heap
 │   ├── `heap context show agents`         Read agent instructions
 │   ├── `heap context doctor`              Find missing, duplicate or unreadable files
 │   └── `heap context remember --help`     See how to save an archived task conclusion
+├── Project settings
+│   └── `heap config explain <key>`        Inspect a supported setting and its scope
 ├── Tasks and sessions
 │   ├── `heap todo add "<idea>"`           Save an idea without switching tasks
 │   ├── `heap todo list`                   List pending ideas
@@ -96,6 +98,9 @@ Heap
     ├── `heap uninstall`                   Delete shared .heap/ or detach a private copy
     └── `heap uninstall --global`          Remove the installed CLI and keep user data
 ```
+
+See the [configuration inspection guide](docs/configuration-inspection.md) for
+supported keys, task comparisons, JSON output, and value sources.
 
 Use the [Rust example](examples/extensions/heap-rust/) for the original five entry types and the [adapter example](examples/extensions/heap-tools/) for platform, detector, workspace, and offline registry entries.
 The [author guide](docs/creating-an-extension.md) explains how to combine and apply entries independently.

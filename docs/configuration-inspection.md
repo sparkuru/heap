@@ -1,0 +1,53 @@
+# Inspect project settings
+
+Use `heap config` to check the six supported project settings without opening
+`.heap/config.yaml` or creating a task. The command reads configuration only
+when invoked and does not change task binding, configuration, or session state.
+
+```text
+heap config [list] [--task <directory-name>] [--json]
+heap config get <key> [--task <directory-name>] [--json]
+heap config explain <key> [--task <directory-name>] [--json]
+```
+
+`heap config` is the same as `heap config list`. `get` prints one effective
+value. `explain` also describes when it takes effect, its scope, and the
+existing adjustment command or configuration field.
+
+Supported keys and defaults:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `task_mode` | `development` | Default mode saved on newly created tasks. Existing tasks keep their saved mode. |
+| `testing_policy` | `normal` | Project testing policy; a selected task's override takes precedence. |
+| `codex.dispatch_mode` | `auto` | Codex dispatch preference. `sub-agent` is a legacy alias for `auto`. |
+| `session_auto_commit` | `true` | Shared switch used by Journal and task archive auto-commit paths. |
+| `session_commit_message` | `chore: record journal` | Message for automatic Journal commits. |
+| `max_journal_lines` | `2000` | Journal line threshold checked on a later write. |
+
+Without `--task`, the command does not resolve the session's selected task.
+With `--task`, provide one exact existing directory name from `.heap/tasks/`;
+the output keeps the project value and adds the selected task's saved mode and
+testing override when present. It does not accept a path or change binding.
+Shared and External Private projects use the same value and source meanings.
+
+`--json` returns one object with `schemaVersion`, `projectMode` (`shared`,
+`external-private`, or `legacy-private`), optional `task`, and an `items` array.
+Each item has `key`, `default`, `projectValue`,
+`projectSource`, `value`, and `source`. `explain` adds an `explanation` object.
+Boolean and integer values remain JSON booleans and numbers. `source` can be
+`default`, `project`, `fallback`, `private_marker`, `task_snapshot`, or
+`task_override`. A task value does not replace the
+reported project value.
+
+Invalid values follow the existing consumer behavior: unsupported task modes
+and testing policies are errors; invalid Codex dispatch falls back to `inline`;
+invalid booleans fall back to `true`; invalid scalar journal line counts fall
+back to `2000`. Structured values for scalar settings are errors. A legacy
+`.private` marker forces auto-commit off. The command reports those effective
+values. Unsupported YAML syntax or an
+unreadable config file stops the query rather than presenting partial settings
+as defaults. JSON errors contain one object with an error code and message.
+
+For a project-local runtime that predates `heap config`, update the project
+runtime with `heap update`, then run the command again.
