@@ -1147,3 +1147,29 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 43: P1.2 修改和重置项目配置
+<!-- heap-session: v=2 fp=dad8bbaae1908e40 -->
+
+**Date**: 2026-12-30
+**Task**: P1.2 修改和重置项目配置
+**Branch**: `feat/config-edit`
+
+### Summary
+
+六项项目默认值支持 set 和 reset，提供影响提示、安全确认与 Private 历史记录。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `085d151a` | feat: set and reset project defaults with impact confirmation |
+
+### Testing
+
+- [OK] 全套 3606 项通过，1 项跳过。构建、四仓发行包、TTY 并发和文件权限验收通过。
+
+### Status
+
+[OK] **Completed**
