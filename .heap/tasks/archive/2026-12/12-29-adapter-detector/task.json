@@ -1,0 +1,28 @@
+{
+  "id": "adapter-detector",
+  "name": "adapter-detector",
+  "title": "P4.2b 项目识别规则",
+  "description": "基于受限文件与依赖证据提供可忽略的项目建议。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-29",
+  "completedAt": "2026-12-29",
+  "branch": "feature/declarative-adapters",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-29-declarative-adapters",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "roadmap": "P4.2"
+  }
+}

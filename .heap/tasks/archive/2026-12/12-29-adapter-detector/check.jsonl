@@ -1,0 +1,4 @@
+{"file":".heap/spec/cli/backend/content-extensions.md","reason":"快照、限定来源及项目副本"}
+{"file":".heap/spec/cli/backend/filesystem-safety.md","reason":"路径、链接、所有权与失败恢复"}
+{"file":".heap/spec/cli/unit-test/conventions.md","reason":"测试隔离和回归范围"}
+{"file":".heap/spec/cli/backend/project-context.md","reason":"按需发现与启动边界"}
