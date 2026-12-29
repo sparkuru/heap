@@ -300,6 +300,11 @@ export function createProjectEvidenceReader(
     if (cached !== undefined) return cached.text;
     if (!reserveFile(safePath)) return null;
     reads.set(safePath, { text: null });
+    const projectRoot = root;
+    if (projectRoot === null) {
+      warn("Project evidence root is unavailable or linked.");
+      return null;
+    }
     const inspected = inspectFile(safePath);
     if (inspected === null) return null;
     const { absolutePath, stat: finalStat } = inspected;
@@ -328,7 +333,7 @@ export function createProjectEvidenceReader(
         return null;
       }
       const canonical = fs.realpathSync.native(absolutePath);
-      if (!isWithinRoot(root, canonical)) {
+      if (!isWithinRoot(projectRoot, canonical)) {
         warn(`Skipped out-of-root project evidence file '${safePath}'.`);
         return null;
       }
