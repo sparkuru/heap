@@ -996,3 +996,33 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 38: P4.0 个人 Pack 离线注册与跨项目复用
+<!-- heap-session: v=2 fp=c38a22fe60742efb -->
+
+**Date**: 2026-12-29
+**Task**: P4.0 个人 Pack 离线注册与跨项目复用
+**Branch**: `feature/pack-registry`
+
+### Summary
+
+以 Pack 验证声明式注册。区分官方、个人和本地来源，保留现有项目副本及授权边界。
+
+### Main Changes
+
+- 新增 pack register、list、unregister，初始化与已有项目均可选择个人包。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7f6e79a0` | feat: register personal packs for offline reuse across Heap projects |
+
+### Testing
+
+- [OK] 临时 Git 仓库及真实终端验证来源冲突、预览失效、替换、注销、Shared 克隆及 Private 隔离。lint 和 typecheck 通过，3250 项测试通过，1 项跳过。
+
+### Status
+
+[OK] **Completed**

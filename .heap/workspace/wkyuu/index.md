@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 37
+- **Total Sessions**: 38
 - **Last Active**: 2026-12-29
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~998 | Active |
+| `journal-1.md` | ~1028 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 38 | 2026-12-29 | P4.0 个人 Pack 离线注册与跨项目复用 | `7f6e79a0` | `feature/pack-registry` |
 | 37 | 2026-12-29 | 对齐 Shared 和 Private 首次初始化 | `001f5766` | `feature/init-parity` |
 | 36 | 2026-12-29 | Migrate Heap development to Shared | `927d78c1` | `chore/self-migrate` |
 | 35 | 2026-12-28 | 完善 Shared 迁移后的 Git、宿主与项目文档衔接 | `96d7f711` | `fix/migrate-continuity` |
