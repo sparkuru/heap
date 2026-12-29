@@ -15,12 +15,15 @@ export interface ExtensionManifest {
   entries: ExtensionEntry[];
 }
 
-export const SUPPORTED_EXTENSION_KINDS = ["workflow"] as const;
+export const SUPPORTED_EXTENSION_KINDS = ["workflow", "spec", "agent"] as const;
+
+export type ExtensionEntryKind = (typeof SUPPORTED_EXTENSION_KINDS)[number];
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 // eslint-disable-next-line no-control-regex -- intentional terminal control-char validation
 const CONTROL_CHARS = /[\u0000-\u001f\u007f\u0080-\u009f]/;
 const RESERVED_SEGMENTS = new Set([".git", ".heap"]);
+const WINDOWS_RESERVED = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
 const ALLOWED_MANIFEST_FIELDS = new Set([
   "schema",
   "id",
@@ -84,12 +87,21 @@ export function isSafeExtensionId(id: string): boolean {
   }
 }
 
-function assertSafeRelativeMarkdownPath(value: string, field: string): string {
+function assertSafeEntryPath(
+  value: string,
+  kind: string,
+  field: string,
+): string {
   if (typeof value !== "string" || value.length === 0) {
     throw new Error(`Invalid ${field}: expected non-empty string`);
   }
   assertNoControlChars(value, field);
-  if (value.includes("\0") || value.includes("\\")) {
+  if (
+    value.includes("\0") ||
+    value.includes("\\") ||
+    value.includes(":") ||
+    Buffer.byteLength(value, "utf8") > 3072
+  ) {
     throw new Error(`Invalid ${field}: unsafe path`);
   }
   if (
@@ -110,9 +122,21 @@ function assertSafeRelativeMarkdownPath(value: string, field: string): string {
     throw new Error(`Invalid ${field}: path traversal is not allowed`);
   }
   const segments = normalized.split("/");
+  if (segments.length > 128) {
+    throw new Error(`Invalid ${field}: path is too deep`);
+  }
   if (
     segments.some(
-      (segment) => segment === "" || segment === "." || segment === "..",
+      (segment) =>
+        segment === "" ||
+        segment === "." ||
+        segment === ".." ||
+        segment.endsWith(" ") ||
+        segment.endsWith(".") ||
+        segment.trim() !== segment ||
+        Buffer.byteLength(segment, "utf8") > 255 ||
+        WINDOWS_RESERVED.test(segment) ||
+        /[<>"|?*]/.test(segment),
     )
   ) {
     throw new Error(`Invalid ${field}: invalid path segment`);
@@ -125,7 +149,17 @@ function assertSafeRelativeMarkdownPath(value: string, field: string): string {
   ) {
     throw new Error(`Invalid ${field}: reserved or hidden path segment`);
   }
-  if (!normalized.toLowerCase().endsWith(".md")) {
+  const lower = normalized.toLowerCase();
+  if (lower === "manifest.yaml" || lower.startsWith("manifest.yaml/")) {
+    throw new Error(`Invalid ${field}: reserved manifest path`);
+  }
+  if (kind === "spec") {
+    if (!lower.endsWith(".yaml") && !lower.endsWith(".yml")) {
+      throw new Error(
+        `Invalid ${field}: spec entries must point to a YAML descriptor`,
+      );
+    }
+  } else if (!lower.endsWith(".md")) {
     throw new Error(`Invalid ${field}: only markdown files are allowed`);
   }
   return normalized;
@@ -159,8 +193,9 @@ function parseEntry(raw: unknown, index: number): ExtensionEntry {
     `${field}.id`,
     "extension entry id",
   );
-  const entryPath = assertSafeRelativeMarkdownPath(
+  const entryPath = assertSafeEntryPath(
     assertString(raw["path"], `${field}.path`),
+    kind,
     `${field}.path`,
   );
   return { kind, id, path: entryPath };
@@ -189,21 +224,35 @@ function parseManifest(raw: unknown): ExtensionManifest {
   }
   const entries = entriesRaw.map((entry, index) => parseEntry(entry, index));
   const seenKeys = new Set<string>();
-  const seenPaths = new Set<string>();
+  const seenPaths = new Map<string, string>();
+  const parentPaths = new Set<string>();
   for (const entry of entries) {
-    const key = `${entry.kind}\u0000${entry.id}`;
+    const key = `${entry.kind}\u0000${entry.id.normalize("NFC").toLowerCase()}`;
     if (seenKeys.has(key)) {
       throw new Error(
         `Invalid extension manifest: duplicate entry '${sanitizeControlChars(entry.kind)}:${sanitizeControlChars(entry.id)}'`,
       );
     }
     seenKeys.add(key);
-    if (seenPaths.has(entry.path)) {
+    const pathKey = entry.path.normalize("NFC").toLowerCase();
+    if (seenPaths.has(pathKey)) {
       throw new Error(
         `Invalid extension manifest: duplicate entry path '${sanitizeControlChars(entry.path)}'`,
       );
     }
-    seenPaths.add(entry.path);
+    seenPaths.set(pathKey, entry.path);
+    const parts = pathKey.split("/");
+    for (let index = 1; index < parts.length; index += 1) {
+      parentPaths.add(parts.slice(0, index).join("/"));
+    }
+  }
+  for (const parent of parentPaths) {
+    const conflicting = seenPaths.get(parent);
+    if (conflicting !== undefined) {
+      throw new Error(
+        `Invalid extension manifest: conflicting entry path '${sanitizeControlChars(conflicting)}'`,
+      );
+    }
   }
   return {
     schema: 1,

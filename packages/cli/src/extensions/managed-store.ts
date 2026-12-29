@@ -23,6 +23,10 @@ export interface ManagedBundleAdapter<M extends ManagedBundleManifest> {
   parseManifest(text: string, label: string): M;
   serializeManifest(manifest: M): string;
   documentPaths(manifest: M): readonly string[];
+  additionalDocumentPaths?(
+    manifest: M,
+    documents: Record<string, string>,
+  ): readonly string[];
   assertSafeId(id: string): string;
   strictUtf8?: boolean;
   validateManifest?(manifest: M): void;
@@ -228,22 +232,53 @@ function readRegularFileText(
   }
 }
 
-function expectedBundleFiles<M extends ManagedBundleManifest>(
-  adapter: ManagedBundleAdapter<M>,
-  manifest: M,
-): Set<string> {
-  return new Set([
-    adapter.manifestFileName,
-    ...adapter.documentPaths(manifest),
-  ]);
+function assertSafeRelativeDocumentPath(name: string, label: string): void {
+  const normalized = path.posix.normalize(name);
+  if (
+    !name ||
+    name.includes("\0") ||
+    name.includes("\\") ||
+    path.isAbsolute(name) ||
+    path.posix.isAbsolute(name) ||
+    /^[A-Za-z]:/.test(name) ||
+    normalized !== name ||
+    normalized === "." ||
+    normalized === ".." ||
+    normalized.startsWith("../") ||
+    name
+      .split("/")
+      .some((segment) => segment === "" || segment === "." || segment === "..")
+  ) {
+    throw new Error(
+      `Invalid document path in ${label}: ${sanitizeDiagnostic(name)}`,
+    );
+  }
 }
 
-function expectedBundleDirectories<M extends ManagedBundleManifest>(
+function allDocumentPaths<M extends ManagedBundleManifest>(
   adapter: ManagedBundleAdapter<M>,
   manifest: M,
+  documents: Record<string, string>,
+): readonly string[] {
+  const paths = [...adapter.documentPaths(manifest)];
+  if (adapter.additionalDocumentPaths) {
+    paths.push(...adapter.additionalDocumentPaths(manifest, documents));
+  }
+  return paths;
+}
+
+function expectedBundleFiles<M extends ManagedBundleManifest>(
+  adapter: ManagedBundleAdapter<M>,
+  documentPaths: readonly string[],
+): Set<string> {
+  return new Set([adapter.manifestFileName, ...documentPaths]);
+}
+
+function expectedBundleDirectories(
+  documentPaths: readonly string[],
 ): Set<string> {
   const directories = new Set<string>();
-  for (const name of adapter.documentPaths(manifest)) {
+  for (const name of documentPaths) {
     const segments = name.split("/");
     for (let index = 1; index < segments.length; index += 1) {
       directories.add(segments.slice(0, index).join("/"));
@@ -315,9 +350,10 @@ function walkStrictBundleTree<M extends ManagedBundleManifest>(
   rootDir: string,
   manifest: M,
   label: string,
+  documentPaths: readonly string[],
 ): void {
-  const expectedFiles = expectedBundleFiles(adapter, manifest);
-  const expectedDirs = expectedBundleDirectories(adapter, manifest);
+  const expectedFiles = expectedBundleFiles(adapter, documentPaths);
+  const expectedDirs = expectedBundleDirectories(documentPaths);
   const seenFiles = new Set<string>();
 
   const walk = (relativeDir: string): void => {
@@ -362,14 +398,15 @@ function walkStrictBundleTree<M extends ManagedBundleManifest>(
   }
 }
 
-function readDeclaredDocuments<M extends ManagedBundleManifest>(
+function readDocumentPaths<M extends ManagedBundleManifest>(
   adapter: ManagedBundleAdapter<M>,
   rootDir: string,
-  manifest: M,
+  paths: readonly string[],
   label: string,
-): Record<string, string> {
-  const documents: Record<string, string> = {};
-  for (const name of adapter.documentPaths(manifest)) {
+  documents: Record<string, string>,
+): void {
+  for (const name of paths) {
+    assertSafeRelativeDocumentPath(name, label);
     assertNoSymlinkParents(rootDir, name, label);
     const filePath = path.join(rootDir, ...name.split("/"));
     documents[name] = readRegularFileText(
@@ -377,6 +414,31 @@ function readDeclaredDocuments<M extends ManagedBundleManifest>(
       `${label} file '${name}'`,
       undefined,
       adapter.strictUtf8 === true,
+    );
+  }
+}
+
+function readDeclaredDocuments<M extends ManagedBundleManifest>(
+  adapter: ManagedBundleAdapter<M>,
+  rootDir: string,
+  manifest: M,
+  label: string,
+): Record<string, string> {
+  const documents: Record<string, string> = {};
+  readDocumentPaths(
+    adapter,
+    rootDir,
+    adapter.documentPaths(manifest),
+    label,
+    documents,
+  );
+  if (adapter.additionalDocumentPaths) {
+    readDocumentPaths(
+      adapter,
+      rootDir,
+      adapter.additionalDocumentPaths(manifest, documents),
+      label,
+      documents,
     );
   }
   return documents;
@@ -452,12 +514,18 @@ function readStrictBundleDirectory<M extends ManagedBundleManifest>(
     return { manifest };
   }
 
-  walkStrictBundleTree(adapter, rootDir, manifest, options.label);
   const documents = readDeclaredDocuments(
     adapter,
     rootDir,
     manifest,
     options.label,
+  );
+  walkStrictBundleTree(
+    adapter,
+    rootDir,
+    manifest,
+    options.label,
+    allDocumentPaths(adapter, manifest, documents),
   );
   validateDocuments(adapter, manifest, documents);
   const fingerprint = computeFingerprint(adapter, manifest, documents);
@@ -984,7 +1052,7 @@ function writeSnapshotToStaging<M extends ManagedBundleManifest>(
     adapter.manifestFileName,
     adapter.serializeManifest(manifest),
   );
-  for (const name of adapter.documentPaths(manifest)) {
+  for (const name of allDocumentPaths(adapter, manifest, documents)) {
     const content = documents[name];
     if (content === undefined) {
       throw new Error(`Missing ${adapter.label} document for staging: ${name}`);

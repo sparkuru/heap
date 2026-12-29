@@ -10,12 +10,25 @@ import {
   type ExtensionManifest,
 } from "./manifest.js";
 import {
+  assertDistinctDocumentPaths,
+  normalizeExtensionAgent,
+  parseSpecDescriptor,
+  specDocumentBundlePath,
+  validateSpecDocument,
+  type ExtensionAgentProvider,
+  type ExtensionAgentRead,
+  type ExtensionSpecRead,
+} from "./content.js";
+import {
   createManagedBundleStore,
   type ManagedBundleAdapter,
 } from "./managed-store.js";
 
+export type { ExtensionAgentProvider, ExtensionAgentRead, ExtensionSpecRead };
+
 const MAX_POINTER_BYTES = 8 * 1024;
 const MAX_MANIFEST_BYTES = 256 * 1024;
+const MAX_SPEC_TOTAL_BYTES = 16 * 1024 * 1024;
 // eslint-disable-next-line no-control-regex -- intentional terminal control-char sanitization
 const CONTROL_CHARS = /[\u0000-\u001f\u007f\u0080-\u009f]/g;
 
@@ -38,25 +51,60 @@ function validateExtensionDocuments(
   manifest: ExtensionManifest,
   documents: Record<string, string>,
 ): void {
+  const documentPaths: string[] = manifest.entries.map((entry) => entry.path);
   for (const entry of manifest.entries) {
-    if (entry.kind !== "workflow") continue;
     const content = documents[entry.path];
     if (content === undefined) {
       throw new Error(
-        `Missing workflow document '${entry.path}' in extension '${manifest.id}'`,
+        `Missing ${entry.kind} document '${entry.path}' in extension '${manifest.id}'`,
       );
     }
-    if (content.includes("\u0000")) {
-      throw new Error(
-        `Extension workflow document '${entry.path}' contains a NUL character`,
+    if (entry.kind === "workflow") {
+      if (content.includes("\u0000")) {
+        throw new Error(
+          `Extension workflow document '${entry.path}' contains a NUL character`,
+        );
+      }
+      if (content.trim().length === 0) {
+        throw new Error(
+          `Extension workflow document '${entry.path}' must not be empty or whitespace-only`,
+        );
+      }
+    } else if (entry.kind === "spec") {
+      const descriptor = parseSpecDescriptor(
+        content,
+        `spec entry '${entry.id}' in extension '${manifest.id}'`,
       );
-    }
-    if (content.trim().length === 0) {
-      throw new Error(
-        `Extension workflow document '${entry.path}' must not be empty or whitespace-only`,
+      let totalBytes = 0;
+      for (const specFile of descriptor.files) {
+        const bundlePath = specDocumentBundlePath(entry.path, specFile);
+        documentPaths.push(bundlePath);
+        const body = documents[bundlePath];
+        if (body === undefined) {
+          throw new Error(
+            `Missing spec document '${bundlePath}' for spec entry '${entry.id}' in extension '${manifest.id}'`,
+          );
+        }
+        validateSpecDocument(
+          body,
+          `'${bundlePath}' in extension '${manifest.id}'`,
+        );
+        totalBytes += Buffer.byteLength(body, "utf8");
+        if (totalBytes > MAX_SPEC_TOTAL_BYTES) {
+          throw new Error(
+            `Spec entry '${entry.id}' in extension '${manifest.id}' exceeds the ${MAX_SPEC_TOTAL_BYTES}-byte total limit`,
+          );
+        }
+      }
+    } else if (entry.kind === "agent") {
+      normalizeExtensionAgent(
+        content,
+        entry.id,
+        `agent entry '${entry.id}' in extension '${manifest.id}'`,
       );
     }
   }
+  assertDistinctDocumentPaths(documentPaths, `extension '${manifest.id}'`);
 }
 
 const extensionAdapter: ManagedBundleAdapter<ExtensionManifest> = {
@@ -68,6 +116,22 @@ const extensionAdapter: ManagedBundleAdapter<ExtensionManifest> = {
   parseManifest: parseExtensionManifestYaml,
   serializeManifest: serializeExtensionManifest,
   documentPaths: extensionDocumentPaths,
+  additionalDocumentPaths: (manifest, documents) => {
+    const paths: string[] = [];
+    for (const entry of manifest.entries) {
+      if (entry.kind !== "spec") continue;
+      const descriptorText = documents[entry.path];
+      if (descriptorText === undefined) continue;
+      const descriptor = parseSpecDescriptor(
+        descriptorText,
+        `spec entry '${entry.id}' in extension '${manifest.id}'`,
+      );
+      for (const specFile of descriptor.files) {
+        paths.push(specDocumentBundlePath(entry.path, specFile));
+      }
+    }
+    return paths;
+  },
   assertSafeId: (id) => assertSafeExtensionId(id),
   strictUtf8: true,
   validateDocuments: validateExtensionDocuments,
@@ -179,6 +243,59 @@ export function readExtensionEntry(
       entry: { ...entry },
       files: { ...content.documents },
       fingerprint: content.fingerprint,
+    };
+  });
+}
+
+export function readExtensionSpec(reference: string): ExtensionSpecRead {
+  return withSanitizedErrors(() => {
+    const result = readExtensionEntry("spec", reference);
+    const descriptorText = result.files[result.entry.path];
+    if (descriptorText === undefined) {
+      throw new Error(
+        `Extension '${sanitizeDiagnostic(result.manifest.id)}' is missing descriptor for spec entry '${sanitizeDiagnostic(result.entry.id)}'`,
+      );
+    }
+    const descriptor = parseSpecDescriptor(
+      descriptorText,
+      `spec entry '${result.entry.id}' in extension '${result.manifest.id}'`,
+    );
+    const files: Record<string, string> = {};
+    for (const specFile of descriptor.files) {
+      const bundlePath = specDocumentBundlePath(result.entry.path, specFile);
+      const body = result.files[bundlePath];
+      if (body === undefined) {
+        throw new Error(
+          `Extension '${sanitizeDiagnostic(result.manifest.id)}' is missing spec document '${sanitizeDiagnostic(bundlePath)}'`,
+        );
+      }
+      files[specFile] = body;
+    }
+    return { files, fingerprint: result.fingerprint };
+  });
+}
+
+export function readExtensionAgent(reference: string): ExtensionAgentRead {
+  return withSanitizedErrors(() => {
+    const result = readExtensionEntry("agent", reference);
+    const content = result.files[result.entry.path];
+    if (content === undefined) {
+      throw new Error(
+        `Extension '${sanitizeDiagnostic(result.manifest.id)}' is missing content for agent entry '${sanitizeDiagnostic(result.entry.id)}'`,
+      );
+    }
+    const normalized = normalizeExtensionAgent(
+      content,
+      result.entry.id,
+      `agent entry '${result.entry.id}' in extension '${result.manifest.id}'`,
+    );
+    return {
+      name: normalized.parsed.name,
+      content: normalized.content,
+      ...(normalized.parsed.provider !== undefined
+        ? { provider: normalized.parsed.provider }
+        : {}),
+      fingerprint: result.fingerprint,
     };
   });
 }

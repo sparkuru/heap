@@ -29,10 +29,18 @@ import type { PrivateInitPlanPackage } from "../cli/runtime.js";
 import {
   checkedRegistrySource,
   chooseMonorepo,
-  choosePackageSpecMode,
-  chooseSpecMode,
+  choosePackageSpecChoice,
+  chooseSpecChoice,
   chooseWorkflow,
+  type PackageSpecChoice,
+  type SpecChoice,
 } from "./init-prompts.js";
+import {
+  assertExtensionSpecFresh,
+  isExtensionReference,
+  resolveExplicitExtensionSpec,
+  type ResolvedExtensionSpec,
+} from "./init-extension-specs.js";
 import {
   builtinSpecFiles,
   prefixPackageSpec,
@@ -323,18 +331,37 @@ function projectTypeFor(cwd: string): ProjectType {
 }
 
 async function resolveMonorepoSpec(
-  mode: "builtin" | "empty" | "custom" | "packages",
+  selection: SpecChoice,
   options: InitOptions,
   interactive: boolean,
   cwd: string,
   validated: ValidatedPrivatePackages,
-): Promise<{ spec: Record<string, string>; summary: string }> {
+): Promise<{
+  spec: Record<string, string>;
+  summary: string;
+  verify?: () => void;
+}> {
+  const mode = selection.mode;
   if (mode === "empty") return { spec: {}, summary: "empty folder" };
   const projectType = projectTypeFor(cwd);
   if (mode === "builtin") {
     return {
       spec: builtinSpecFiles(projectType, validated.detections),
       summary: "built-in package guidelines",
+    };
+  }
+  if (mode === "extension") {
+    const extension = selection.spec;
+    const remote = new Set(validated.packages.map((pkg) => pkg.name));
+    const spec = builtinSpecFiles(projectType, validated.detections, remote);
+    for (const pkg of validated.packages) {
+      Object.assign(spec, prefixPackageSpec(pkg.name, extension.files));
+    }
+    validateSpecMap(spec);
+    return {
+      spec,
+      summary: `personal extension spec (${extension.reference})`,
+      verify: () => assertExtensionSpecFresh(extension),
     };
   }
   if (mode === "custom") {
@@ -352,12 +379,20 @@ async function resolveMonorepoSpec(
     return { spec, summary: "downloaded package guidelines" };
   }
 
-  const perPackage = new Map<string, "builtin" | "empty" | "custom">();
+  const perPackage = new Map<
+    string,
+    "builtin" | "empty" | "custom" | "extension"
+  >();
   const customFiles = new Map<string, Record<string, string>>();
+  const extensionFiles = new Map<string, ResolvedExtensionSpec>();
+  const verifies: (() => void)[] = [];
   for (const pkg of validated.packages) {
-    const choice = await choosePackageSpecMode(pkg.name, pkg.path);
-    perPackage.set(pkg.name, choice);
-    if (choice === "custom") {
+    const choice: PackageSpecChoice = await choosePackageSpecChoice(
+      pkg.name,
+      pkg.path,
+    );
+    perPackage.set(pkg.name, choice.mode);
+    if (choice.mode === "custom") {
       customFiles.set(
         pkg.name,
         await fetchCustomSpec({
@@ -366,6 +401,9 @@ async function resolveMonorepoSpec(
           interactive: true,
         }),
       );
+    } else if (choice.mode === "extension") {
+      extensionFiles.set(pkg.name, choice.spec);
+      verifies.push(() => assertExtensionSpecFresh(choice.spec));
     }
   }
   if ([...perPackage.values()].every((choice) => choice === "empty"))
@@ -379,35 +417,69 @@ async function resolveMonorepoSpec(
   for (const pkg of validated.packages) {
     const files = customFiles.get(pkg.name);
     if (files) Object.assign(spec, prefixPackageSpec(pkg.name, files));
+    const extension = extensionFiles.get(pkg.name);
+    if (extension) {
+      Object.assign(spec, prefixPackageSpec(pkg.name, extension.files));
+    }
   }
   validateSpecMap(spec);
-  return { spec, summary: "per-package guidelines" };
+  return {
+    spec,
+    summary: "per-package guidelines",
+    ...(verifies.length
+      ? {
+          verify: () => {
+            for (const verify of verifies) verify();
+          },
+        }
+      : {}),
+  };
 }
 
 async function resolveSingleSpec(
   options: InitOptions,
   interactive: boolean,
-): Promise<{ spec?: Record<string, string>; summary: string }> {
-  let mode: "builtin" | "empty" | "custom";
+  explicitExtension?: ResolvedExtensionSpec,
+): Promise<{
+  spec?: Record<string, string>;
+  summary: string;
+  verify?: () => void;
+}> {
+  let choice: SpecChoice;
   if (options.emptySpec) {
-    mode = "empty";
+    choice = { mode: "empty" };
+  } else if (explicitExtension) {
+    choice = { mode: "extension", spec: explicitExtension };
   } else if (options.registry !== undefined || options.template !== undefined) {
-    mode = "custom";
+    choice = { mode: "custom" };
   } else if (options.append) {
     if (!interactive)
       throw new Error("--append requires --template or --registry.");
-    mode = "custom";
+    choice = { mode: "custom" };
   } else if (interactive) {
-    const selected = await chooseSpecMode(false);
-    if (selected === "packages")
+    choice = await chooseSpecChoice(false);
+    if (choice.mode === "packages")
       throw new Error("Packages require monorepo mode.");
-    mode = selected;
   } else {
-    mode = "builtin";
+    choice = { mode: "builtin" };
   }
 
-  if (mode === "builtin") return { summary: "built-in templates to fill in" };
-  if (mode === "empty") return { spec: {}, summary: "empty folder" };
+  if (choice.mode === "builtin") {
+    return { summary: "built-in templates to fill in" };
+  }
+  if (choice.mode === "empty") return { spec: {}, summary: "empty folder" };
+  if (choice.mode === "packages") {
+    throw new Error("Packages require monorepo mode.");
+  }
+  if (choice.mode === "extension") {
+    const extension = choice.spec;
+    validateSpecMap(extension.files);
+    return {
+      spec: { ...extension.files },
+      summary: `personal extension spec (${extension.reference})`,
+      verify: () => assertExtensionSpecFresh(extension),
+    };
+  }
   const files = await fetchCustomSpec({
     registry: options.registry,
     template: options.template,
@@ -454,6 +526,19 @@ export async function resolvePrivateAssetsWithSummary(
   )
     throw new Error("--workflow-source requires a non-native --workflow.");
 
+  const extensionTemplate =
+    options.template !== undefined &&
+    isExtensionReference(options.template.trim());
+  if (extensionTemplate && options.registry !== undefined) {
+    throw new Error(
+      `Spec extension reference "${options.template?.trim() ?? ""}" cannot be combined with --registry; personal extension specs are local and offline.`,
+    );
+  }
+  let explicitExtension: ResolvedExtensionSpec | undefined;
+  if (extensionTemplate && options.template !== undefined) {
+    explicitExtension = resolveExplicitExtensionSpec(options.template.trim());
+  }
+
   const first = context.first ?? true;
   const cwd = context.cwd ?? process.cwd();
 
@@ -468,18 +553,20 @@ export async function resolvePrivateAssetsWithSummary(
   );
 
   if (validated) {
-    let mode: "builtin" | "empty" | "custom" | "packages";
-    if (options.emptySpec) mode = "empty";
+    let selection: SpecChoice;
+    if (options.emptySpec) selection = { mode: "empty" };
+    else if (explicitExtension)
+      selection = { mode: "extension", spec: explicitExtension };
     else if (options.registry !== undefined || options.template !== undefined)
-      mode = "custom";
-    else if (interactive) mode = await chooseSpecMode(true);
+      selection = { mode: "custom" };
+    else if (interactive) selection = await chooseSpecChoice(true);
     else {
       if (options.append)
         throw new Error("--append requires --template or --registry.");
-      mode = "builtin";
+      selection = { mode: "builtin" };
     }
     const selected = await resolveMonorepoSpec(
-      mode,
+      selection,
       options,
       interactive,
       cwd,
@@ -491,19 +578,37 @@ export async function resolvePrivateAssetsWithSummary(
       packages: validated.packages,
       defaultPackage: validated.defaultPackage,
     };
-    if (workflow.verify) assetFreshness.set(assets, workflow.verify);
+    const verifies = [workflow.verify, selected.verify].filter(
+      (verify): verify is () => void => verify !== undefined,
+    );
+    if (verifies.length) {
+      assetFreshness.set(assets, () => {
+        for (const verify of verifies) verify();
+      });
+    }
     return {
       assets,
       summary: { spec: selected.summary, workflow: workflow.label },
     };
   }
 
-  const selected = await resolveSingleSpec(options, interactive);
+  const selected = await resolveSingleSpec(
+    options,
+    interactive,
+    explicitExtension,
+  );
   const assets: PrivateAssets = {
     ...workflowField,
     ...(selected.spec !== undefined ? { spec: selected.spec } : {}),
   };
-  if (workflow.verify) assetFreshness.set(assets, workflow.verify);
+  const verifies = [workflow.verify, selected.verify].filter(
+    (verify): verify is () => void => verify !== undefined,
+  );
+  if (verifies.length) {
+    assetFreshness.set(assets, () => {
+      for (const verify of verifies) verify();
+    });
+  }
   return {
     assets,
     summary: { spec: selected.summary, workflow: workflow.label },

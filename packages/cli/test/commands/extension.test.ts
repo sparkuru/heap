@@ -15,12 +15,16 @@ const mocks = vi.hoisted(() => ({
   registerExtension: vi.fn(),
   unregisterExtension: vi.fn(),
   listExtensions: vi.fn(),
+  readExtensionSpec: vi.fn(),
+  readExtensionAgent: vi.fn(),
 }));
 
 vi.mock("../../src/extensions/registry.js", () => ({
   registerExtension: mocks.registerExtension,
   unregisterExtension: mocks.unregisterExtension,
   listExtensions: mocks.listExtensions,
+  readExtensionSpec: mocks.readExtensionSpec,
+  readExtensionAgent: mocks.readExtensionAgent,
 }));
 
 import { registerExtensionCommands } from "../../src/commands/extension.js";
@@ -73,9 +77,9 @@ describe("extension command layer", () => {
       .join("\n");
   }
 
-  it("declares extension management as a user-scope command", () => {
+  it("declares extension management as a user and project scope command", () => {
     expect(scopeLabel("extension")).toBe(
-      "Scope: User (register/list/unregister)",
+      "Scope: User (register/list/unregister), Project (apply)",
     );
   });
 
@@ -89,8 +93,33 @@ describe("extension command layer", () => {
     expect(output()).toContain(
       "Registered personal extension heap-rust@1.0.0.",
     );
-    expect(output()).toContain("ext:heap-rust/<entry>");
+    expect(output()).toContain(
+      "heap workflow --template ext:heap-rust/review",
+    );
+    expect(output()).toContain("heap init --workflow ext:heap-rust/review");
     expect(process.exitCode).toBeUndefined();
+  });
+
+  it("suggests apply commands for spec and agent extensions without workflow hints", async () => {
+    mocks.registerExtension.mockReturnValue({
+      schema: 1 as const,
+      id: "heap-rust",
+      version: "1.0.0",
+      description: "Rust project guidance",
+      entries: [
+        { kind: "spec", id: "backend", path: "specs/spec.yaml" },
+        { kind: "agent", id: "reviewer", path: "agents/reviewer.md" },
+      ],
+    });
+    await runCli(["extension", "register", "./my-extension"]);
+    expect(output()).toContain(
+      "heap extension apply spec ext:heap-rust/backend",
+    );
+    expect(output()).toContain(
+      "heap extension apply agent ext:heap-rust/reviewer",
+    );
+    expect(output()).not.toContain("--workflow");
+    expect(output()).not.toContain("--template");
   });
 
   it("passes --replace through to the registry", async () => {
@@ -143,5 +172,16 @@ describe("extension command layer", () => {
     expect(output()).not.toContain("\u001b");
     expect(output()).toContain("bad?[31m manifest");
     expect(process.exitCode).toBe(1);
+  });
+
+  it("keeps structured error line breaks while sanitizing untrusted controls", async () => {
+    mocks.registerExtension.mockImplementation(() => {
+      throw new Error("header\u001b:\n  - field\u0007 value");
+    });
+    await runCli(["extension", "register", "./my-extension"]);
+    expect(output()).toContain("header?:");
+    expect(output()).toContain("\n  - field? value");
+    expect(output()).not.toContain("\u001b");
+    expect(output()).not.toContain("\u0007");
   });
 });

@@ -21,6 +21,14 @@ import {
   type ResolvedWorkflowTemplate,
   type WorkflowTemplateListing,
 } from "../utils/workflow-resolver.js";
+import {
+  isExtensionReference,
+  listExtensionSpecTemplates,
+  resolveListedExtensionSpec,
+  type ExtensionReference,
+  type ExtensionSpecTemplate,
+  type ResolvedExtensionSpec,
+} from "./init-extension-specs.js";
 
 const CUSTOM_SOURCE = "custom";
 
@@ -229,10 +237,81 @@ export async function chooseWorkflow(options: InitOptions): Promise<{
   return { workflow, workflowSource: source };
 }
 
-export async function chooseSpecMode(
-  monorepo: boolean,
-): Promise<"builtin" | "empty" | "custom" | "packages"> {
-  const choices: { name: string; value: string }[] = [
+export type SpecModeName = "builtin" | "empty" | "custom" | "packages";
+export type SpecChoice =
+  | { mode: SpecModeName }
+  | { mode: "extension"; spec: ResolvedExtensionSpec };
+export type PackageSpecChoice =
+  | { mode: "builtin" | "empty" | "custom" }
+  | { mode: "extension"; spec: ResolvedExtensionSpec };
+export type SpecModeResult = SpecModeName | ExtensionReference;
+
+interface SpecPromptChoice {
+  name?: string;
+  value?: string;
+  type?: "separator";
+  line?: string;
+}
+
+function extensionSpecChoices(
+  templates: ExtensionSpecTemplate[],
+): SpecPromptChoice[] {
+  const choices: SpecPromptChoice[] = [];
+  let current: string | undefined;
+  for (const template of templates) {
+    const group = `${template.bundleId}@${template.bundleVersion}`;
+    if (group !== current) {
+      choices.push({
+        type: "separator",
+        line: `Personal extension: ${group}`,
+      });
+      current = group;
+    }
+    choices.push({
+      name: template.description
+        ? `${template.reference} — ${template.description}`
+        : template.reference,
+      value: template.reference,
+    });
+  }
+  return choices;
+}
+
+function listedExtensionSpecs(): {
+  templates: ExtensionSpecTemplate[];
+  choices: SpecPromptChoice[];
+} {
+  const listing = listExtensionSpecTemplates();
+  for (const warning of listing.warnings) {
+    console.log(`Warning: ${warning}`);
+  }
+  return {
+    templates: listing.templates,
+    choices: extensionSpecChoices(listing.templates),
+  };
+}
+
+function resolveChosenSpec(
+  value: string,
+  templates: ExtensionSpecTemplate[],
+): SpecChoice | PackageSpecChoice {
+  if (value === "builtin" || value === "empty" || value === "custom") {
+    return { mode: value };
+  }
+  if (value === "packages") return { mode: value };
+  if (isExtensionReference(value)) {
+    const template = templates.find(
+      (candidate) => candidate.reference === value,
+    );
+    if (!template) return invalidChoice();
+    return { mode: "extension", spec: resolveListedExtensionSpec(template) };
+  }
+  return invalidChoice();
+}
+
+export async function chooseSpecChoice(monorepo: boolean): Promise<SpecChoice> {
+  const listed = listedExtensionSpecs();
+  const choices: SpecPromptChoice[] = [
     {
       name: "Built-in guidelines — templates to fill in (offline)",
       value: "builtin",
@@ -249,6 +328,7 @@ export async function chooseSpecMode(
           },
         ]
       : []),
+    ...listed.choices,
     { name: "Fetch from your own registry (online)", value: "custom" },
   ];
   const { choice } = await inquirer.prompt<{ choice: string }>([
@@ -262,40 +342,64 @@ export async function chooseSpecMode(
   ]);
   if (!choice || !choices.some((item) => item.value === choice))
     return invalidChoice();
-  return choice as "builtin" | "empty" | "custom" | "packages";
+  return resolveChosenSpec(choice, listed.templates) as SpecChoice;
 }
 
-export async function choosePackageSpecMode(
+export async function chooseSpecMode(
+  monorepo: boolean,
+): Promise<SpecModeResult> {
+  const choice = await chooseSpecChoice(monorepo);
+  return choice.mode === "extension"
+    ? choice.spec.reference
+    : (choice.mode as SpecModeName);
+}
+
+export async function choosePackageSpecChoice(
   pkg: string | { name: string; path: string },
   maybePath?: string,
-): Promise<"builtin" | "empty" | "custom"> {
+): Promise<PackageSpecChoice> {
   const packageName = typeof pkg === "string" ? pkg : pkg.name;
   const packagePath = typeof pkg === "string" ? (maybePath ?? "") : pkg.path;
+  const listed = listedExtensionSpecs();
+  const choices: SpecPromptChoice[] = [
+    {
+      name: "Built-in guidelines for this package (offline)",
+      value: "builtin",
+    },
+    {
+      name: "Skip guidelines for this package (offline)",
+      value: "empty",
+    },
+    ...listed.choices,
+    {
+      name: "Fetch from your own registry (online)",
+      value: "custom",
+    },
+  ];
   const { choice } = await inquirer.prompt<{ choice: string }>([
     {
       type: "list",
       name: "choice",
       message: `Spec setup for ${packageName} (${packagePath}):`,
-      choices: [
-        {
-          name: "Built-in guidelines for this package (offline)",
-          value: "builtin",
-        },
-        {
-          name: "Skip guidelines for this package (offline)",
-          value: "empty",
-        },
-        {
-          name: "Fetch from your own registry (online)",
-          value: "custom",
-        },
-      ],
+      choices,
       default: "builtin",
     },
   ]);
-  if (!choice || !["builtin", "empty", "custom"].includes(choice))
+  if (!choice || !choices.some((item) => item.value === choice))
     return invalidChoice();
-  return choice as "builtin" | "empty" | "custom";
+  const resolved = resolveChosenSpec(choice, listed.templates);
+  if (resolved.mode === "packages") return invalidChoice();
+  return resolved as PackageSpecChoice;
+}
+
+export async function choosePackageSpecMode(
+  pkg: string | { name: string; path: string },
+  maybePath?: string,
+): Promise<"builtin" | "empty" | "custom" | ExtensionReference> {
+  const choice = await choosePackageSpecChoice(pkg, maybePath);
+  return choice.mode === "extension"
+    ? choice.spec.reference
+    : (choice.mode as "builtin" | "empty" | "custom");
 }
 
 export async function chooseMonorepo(

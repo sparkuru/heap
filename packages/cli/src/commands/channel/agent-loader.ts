@@ -21,6 +21,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { probePackLocation } from "../../cli/runtime.js";
+
 export interface AgentDefinition {
   name: string;
   description?: string;
@@ -35,6 +37,66 @@ export interface AgentDefinition {
 const FRONTMATTER_FENCE = /^---\s*\n([\s\S]*?)\n---\s*\n?([\s\S]*)$/;
 
 const SAFE_AGENT_NAME = /^[A-Za-z0-9._-]+$/;
+
+function lstatIfExists(filePath: string): fs.Stats | null {
+  try {
+    return fs.lstatSync(filePath);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolve an applied agent from the validated Private knowledge root.
+ *
+ * Only the exact `<knowledgeRoot>/agents/<name>.md` path is eligible. The
+ * root comes from project identity (never config or env), and every
+ * component plus the file itself must be a regular, unlinked entry. The
+ * Private root is NOT added to Channel's trusted context roots.
+ */
+function findPrivateAgentFile(name: string, cwd: string): string | null {
+  let location: ReturnType<typeof probePackLocation>;
+  try {
+    location = probePackLocation(cwd);
+  } catch {
+    return null;
+  }
+  if (location.status !== "private") return null;
+  const root = location.knowledgeRoot;
+  if (
+    !path.isAbsolute(root) ||
+    path.normalize(root) !== root ||
+    root.includes("\0")
+  ) {
+    return null;
+  }
+  const rootInfo = lstatIfExists(root);
+  if (!rootInfo || rootInfo.isSymbolicLink() || !rootInfo.isDirectory()) {
+    return null;
+  }
+  const agentsRoot = path.join(root, "agents");
+  const agentsInfo = lstatIfExists(agentsRoot);
+  if (!agentsInfo || agentsInfo.isSymbolicLink() || !agentsInfo.isDirectory()) {
+    return null;
+  }
+  const candidate = path.join(agentsRoot, `${name}.md`);
+  if (
+    path.dirname(candidate) !== agentsRoot ||
+    path.basename(candidate) !== `${name}.md`
+  ) {
+    return null;
+  }
+  const fileInfo = lstatIfExists(candidate);
+  if (
+    !fileInfo ||
+    fileInfo.isSymbolicLink() ||
+    !fileInfo.isFile() ||
+    fileInfo.nlink !== 1
+  ) {
+    return null;
+  }
+  return candidate;
+}
 
 export function findAgentFile(
   name: string,
@@ -69,7 +131,9 @@ export function findAgentFile(
     }
     if (fs.existsSync(p)) return p;
   }
-  return null;
+  // Applied roles for an External Private project live in its validated
+  // knowledge root, not in the business checkout.
+  return findPrivateAgentFile(name, cwd);
 }
 
 export function loadAgent(

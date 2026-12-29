@@ -87,3 +87,63 @@ export function validateInitPackages(
     return { ...pkg, name, path: packagePath };
   });
 }
+
+const SPEC_WINDOWS_RESERVED =
+  /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
+
+function invalidSpecPart(part: string): boolean {
+  return (
+    !part ||
+    part === "." ||
+    part === ".." ||
+    part.startsWith(".") ||
+    part.endsWith(" ") ||
+    part.endsWith(".") ||
+    part.trim() !== part ||
+    SPEC_WINDOWS_RESERVED.test(part) ||
+    /[<>"|?*]/u.test(part)
+  );
+}
+
+/**
+ * Validate a project Spec file map before any extension content is written.
+ * Paths are relative to the target Spec root and must stay portable Markdown.
+ */
+export function validateInitSpecFiles(spec: Record<string, string>): void {
+  const names = new Set<string>();
+  const parents = new Set<string>();
+  for (const [file, body] of Object.entries(spec)) {
+    if (
+      !file ||
+      !file.toLowerCase().endsWith(".md") ||
+      /[\p{Cc}\\:]/u.test(file) ||
+      path.posix.isAbsolute(file) ||
+      typeof body !== "string" ||
+      body.includes("\0")
+    ) {
+      throw new Error(`Unsafe spec file: ${JSON.stringify(file)}`);
+    }
+    const parts = file.split("/");
+    if (parts.length > 128 || Buffer.byteLength(file, "utf8") > 3072) {
+      throw new Error(`Unsafe spec file: ${JSON.stringify(file)}`);
+    }
+    if (parts.some(invalidSpecPart)) {
+      throw new Error(`Unsafe spec file: ${JSON.stringify(file)}`);
+    }
+    const key = file.normalize("NFC").toLowerCase();
+    if (names.has(key)) {
+      throw new Error(`Conflicting spec file: ${file}`);
+    }
+    names.add(key);
+    let offset = key.indexOf("/");
+    while (offset !== -1) {
+      parents.add(key.slice(0, offset));
+      offset = key.indexOf("/", offset + 1);
+    }
+  }
+  for (const parent of parents) {
+    if (names.has(parent)) {
+      throw new Error(`Conflicting spec path: ${parent}`);
+    }
+  }
+}

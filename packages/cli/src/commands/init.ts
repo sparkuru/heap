@@ -23,12 +23,23 @@ import inquirer from "inquirer";
 import {
   checkedRegistrySource,
   chooseMonorepo,
-  choosePackageSpecMode,
-  chooseSpecMode,
+  choosePackageSpecChoice,
+  chooseSpecChoice,
   chooseWorkflow,
   detectedToolLabel,
 } from "./init-prompts.js";
 import { validateInitPackages } from "./init-packages.js";
+import {
+  assertExtensionSpecFresh,
+  extensionSpecPlanPaths,
+  isExtensionReference,
+  planExtensionSpecWrites,
+  resolveExplicitExtensionSpec,
+  writeExtensionSpecFiles,
+  type ExtensionSpecTarget,
+  type ExtensionSpecWritePlan,
+  type ResolvedExtensionSpec,
+} from "./init-extension-specs.js";
 import { command, wrap } from "../installer/display.js";
 import {
   buildMonorepoConfigAppend,
@@ -1107,6 +1118,23 @@ export async function init(options: InitOptions): Promise<void> {
       "--core-only cannot be combined with a platform flag or --with-statusline.",
     );
   }
+  const extensionSpecTemplate =
+    options.template !== undefined &&
+    isExtensionReference(options.template.trim())
+      ? options.template.trim()
+      : undefined;
+  if (extensionSpecTemplate !== undefined) {
+    if (options.registry !== undefined) {
+      throw new Error(
+        `Spec extension reference "${extensionSpecTemplate}" cannot be combined with --registry; personal extension specs are local and offline.`,
+      );
+    }
+    if (options.overwrite) {
+      throw new Error(
+        "--overwrite is not supported with a personal extension spec template; existing files are preserved.",
+      );
+    }
+  }
   let emptySpec = options.emptySpec ?? false;
 
   const cwd = process.cwd();
@@ -1156,6 +1184,10 @@ export async function init(options: InitOptions): Promise<void> {
     }
     finish(cwd, root, output);
     return;
+  }
+  let explicitExtensionSpec: ResolvedExtensionSpec | undefined;
+  if (extensionSpecTemplate !== undefined) {
+    explicitExtensionSpec = resolveExplicitExtensionSpec(extensionSpecTemplate);
   }
   if (options.installIntegrations) {
     throw new Error(
@@ -1335,7 +1367,13 @@ export async function init(options: InitOptions): Promise<void> {
     }
   }
 
-  if (options.private && !emptySpec && (registry || options.template)) {
+  const remoteSpecTemplateRequest =
+    options.template !== undefined && extensionSpecTemplate === undefined;
+  if (
+    options.private &&
+    !emptySpec &&
+    (registry || remoteSpecTemplateRequest)
+  ) {
     throw new Error(
       "Private init cannot preflight remote spec writes. Use local specs or --empty-spec.",
     );
@@ -1490,6 +1528,12 @@ export async function init(options: InitOptions): Promise<void> {
   let registryIndexIsMissing = false;
   let specSelectionHandled = false;
   const packageTasks: PackageDownloadTask[] = [];
+  let singleExtensionSpec: ResolvedExtensionSpec | undefined;
+  const extensionSpecTargets: ExtensionSpecTarget[] = [];
+  const addSingleExtensionSpec = (spec: ResolvedExtensionSpec): void => {
+    singleExtensionSpec = spec;
+    extensionSpecTargets.push({ root: PATHS.SPEC, spec });
+  };
 
   if (options.monorepo !== false) {
     // options.monorepo: true = --monorepo, false = --no-monorepo, undefined = auto
@@ -1579,6 +1623,19 @@ export async function init(options: InitOptions): Promise<void> {
     );
   };
 
+  const addPackageExtensionSpec = (
+    pkg: DetectedPackage,
+    spec: ResolvedExtensionSpec,
+  ): void => {
+    protectSpecPaths = true;
+    const name = sanitizePkgName(pkg.name);
+    remoteSpecPackages?.add(name);
+    extensionSpecTargets.push({
+      root: `${PATHS.SPEC}/${name}`,
+      spec,
+    });
+  };
+
   const hasExplicitSpec =
     options.emptySpec !== undefined ||
     options.template !== undefined ||
@@ -1595,39 +1652,46 @@ export async function init(options: InitOptions): Promise<void> {
   if (useNewSpecFlow) {
     specSelectionHandled = true;
     if (monorepoPackages) {
-      const specMode = await chooseSpecMode(true);
-      if (specMode === "empty") {
+      const specChoice = await chooseSpecChoice(true);
+      if (specChoice.mode === "empty") {
         emptySpec = true;
-      } else if (specMode === "custom") {
+      } else if (specChoice.mode === "custom") {
         const selection = await selectCustomRegistrySpec();
         for (const pkg of monorepoPackages) {
           queuePackageSelection(pkg, selection);
         }
-      } else if (specMode === "packages") {
-        const choices = new Map<string, "builtin" | "empty" | "custom">();
+      } else if (specChoice.mode === "packages") {
+        const choices = new Map<string, string>();
         for (const pkg of monorepoPackages) {
-          const choice = await choosePackageSpecMode(pkg.name, pkg.path);
-          choices.set(pkg.name, choice);
+          const choice = await choosePackageSpecChoice(pkg.name, pkg.path);
+          choices.set(pkg.name, choice.mode);
           const name = sanitizePkgName(pkg.name);
-          if (choice === "empty") {
+          if (choice.mode === "empty") {
             emptySpecPackages?.add(name);
-          } else if (choice === "custom") {
+          } else if (choice.mode === "custom") {
             const selection = await selectCustomRegistrySpec();
             remoteSpecPackages?.add(name);
             queuePackageSelection(pkg, selection);
+          } else if (choice.mode === "extension") {
+            addPackageExtensionSpec(pkg, choice.spec);
           }
         }
         if ([...choices.values()].every((choice) => choice === "empty")) {
           emptySpec = true;
         }
+      } else if (specChoice.mode === "extension") {
+        protectSpecPaths = true;
+        for (const pkg of monorepoPackages) {
+          addPackageExtensionSpec(pkg, specChoice.spec);
+        }
       }
     } else {
-      const specMode = await chooseSpecMode(false);
-      if (specMode === "packages")
+      const specChoice = await chooseSpecChoice(false);
+      if (specChoice.mode === "packages")
         throw new Error("Packages require monorepo mode.");
-      if (specMode === "empty") {
+      if (specChoice.mode === "empty") {
         emptySpec = true;
-      } else if (specMode === "custom") {
+      } else if (specChoice.mode === "custom") {
         const selection = await selectCustomRegistrySpec();
         registry = selection.registry;
         registrySourceForConfig = selection.registrySource;
@@ -1638,6 +1702,8 @@ export async function init(options: InitOptions): Promise<void> {
           selectedTemplate = selection.template.id;
           fetchedTemplates = [selection.template];
         }
+      } else if (specChoice.mode === "extension") {
+        addSingleExtensionSpec(specChoice.spec);
       }
     }
   }
@@ -1790,24 +1856,36 @@ export async function init(options: InitOptions): Promise<void> {
         }
       }
     } else if (!emptySpec && options.template) {
-      if (!registry) {
-        throw new Error(
-          `Template "${options.template}" requires an explicit registry source. Use --registry <source> --template ${options.template} to download it.`,
-        );
-      }
-      protectSpecPaths = true;
-      // --template as default for all packages
-      for (const pkg of monorepoPackages) {
-        const destDir = packageDest(pkg);
-        packageTasks.push({
-          pkg,
-          destDir,
-          root: packageSpecRoot(destDir),
-          kind: "template",
-          registry,
-          templateId: options.template,
-        });
-        remoteSpecPackages?.add(sanitizePkgName(pkg.name));
+      if (extensionSpecTemplate !== undefined) {
+        if (!explicitExtensionSpec) {
+          throw new Error(
+            `Spec extension reference "${extensionSpecTemplate}" could not be resolved.`,
+          );
+        }
+        protectSpecPaths = true;
+        for (const pkg of monorepoPackages) {
+          addPackageExtensionSpec(pkg, explicitExtensionSpec);
+        }
+      } else {
+        if (!registry) {
+          throw new Error(
+            `Template "${options.template}" requires an explicit registry source. Use --registry <source> --template ${options.template} to download it.`,
+          );
+        }
+        protectSpecPaths = true;
+        // --template as default for all packages
+        for (const pkg of monorepoPackages) {
+          const destDir = packageDest(pkg);
+          packageTasks.push({
+            pkg,
+            destDir,
+            root: packageSpecRoot(destDir),
+            kind: "template",
+            registry,
+            templateId: options.template,
+          });
+          remoteSpecPackages?.add(sanitizePkgName(pkg.name));
+        }
       }
     }
   }
@@ -1838,27 +1916,36 @@ export async function init(options: InitOptions): Promise<void> {
   if (emptySpec || monorepoPackages) {
     // Monorepo: template selection already handled above
   } else if (options.template) {
-    // Template specified via --template flag
-    selectedTemplate = options.template;
-    if (registry) {
-      const probeResult = await probeRegistryIndex(
-        `${registry.rawBaseUrl}/index.json`,
-        registry,
-      );
-      registryBackend = probeResult.backend;
-      if (probeResult.error) {
-        console.log(chalk.red(`Error: ${probeResult.error.message}`));
-        return;
-      }
-      if (probeResult.isNotFound) {
-        console.log(
-          chalk.red(
-            "Error: Registry has no index.json. Remove --template to use direct download mode.",
-          ),
+    if (extensionSpecTemplate !== undefined) {
+      if (!explicitExtensionSpec) {
+        throw new Error(
+          `Spec extension reference "${extensionSpecTemplate}" could not be resolved.`,
         );
-        return;
       }
-      fetchedTemplates = probeResult.templates;
+      addSingleExtensionSpec(explicitExtensionSpec);
+    } else {
+      // Template specified via --template flag
+      selectedTemplate = options.template;
+      if (registry) {
+        const probeResult = await probeRegistryIndex(
+          `${registry.rawBaseUrl}/index.json`,
+          registry,
+        );
+        registryBackend = probeResult.backend;
+        if (probeResult.error) {
+          console.log(chalk.red(`Error: ${probeResult.error.message}`));
+          return;
+        }
+        if (probeResult.isNotFound) {
+          console.log(
+            chalk.red(
+              "Error: Registry has no index.json. Remove --template to use direct download mode.",
+            ),
+          );
+          return;
+        }
+        fetchedTemplates = probeResult.templates;
+      }
     }
   } else if (!options.yes && !saveFrontendGuide && !specSelectionHandled) {
     // Interactive mode: show template selection
@@ -2263,6 +2350,19 @@ export async function init(options: InitOptions): Promise<void> {
   }
 
   assertSelectedWorkflowFresh();
+  const assertSelectedSpecsFresh = (): void => {
+    for (const target of extensionSpecTargets) {
+      assertExtensionSpecFresh(target.spec);
+    }
+  };
+  assertSelectedSpecsFresh();
+  let extensionWritePlan: ExtensionSpecWritePlan | undefined;
+  if (extensionSpecTargets.length) {
+    extensionWritePlan = planExtensionSpecWrites(cwd, extensionSpecTargets);
+    if (skipped.length) {
+      checkSparseOutputs(skipped, extensionSpecPlanPaths(extensionWritePlan));
+    }
+  }
 
   // ==========================================================================
   // Download Remote Templates (after all interactive choices)
@@ -2273,7 +2373,12 @@ export async function init(options: InitOptions): Promise<void> {
       "Private init cannot preflight remote spec writes. Choose local specs.",
     );
   }
-  if (skipped.length && !emptySpec && !monorepoPackages) {
+  if (
+    skipped.length &&
+    !emptySpec &&
+    !monorepoPackages &&
+    !singleExtensionSpec
+  ) {
     checkSparseOutputs(
       skipped,
       selectedTemplate || registry
@@ -2422,6 +2527,7 @@ export async function init(options: InitOptions): Promise<void> {
   // Create Workflow Structure
   // ==========================================================================
 
+  assertSelectedSpecsFresh();
   const previousRegistry = emptySpec ? loadSpecRegistryConfig(cwd) : null;
   if (options.private) {
     validatePrivateDeveloper(developerName);
@@ -2439,7 +2545,7 @@ export async function init(options: InitOptions): Promise<void> {
     await createWorkflowStructure(cwd, {
       projectType,
       skipRootAttributes: skipRootAttributes(skipped),
-      skipSpecTemplates: useRemoteTemplate,
+      skipSpecTemplates: useRemoteTemplate || Boolean(singleExtensionSpec),
       skipAllSpecTemplates: skipAllSpecTemplates || emptySpec,
       protectSpecPaths,
       packages: monorepoPackages,
@@ -2448,6 +2554,17 @@ export async function init(options: InitOptions): Promise<void> {
       workflowMdOverride,
       configIncludesMonorepo: isFirstInit && !!monorepoPackages?.length,
     });
+
+    if (extensionWritePlan) {
+      for (const item of extensionWritePlan.preserved) {
+        console.log(
+          chalk.gray(
+            `  ○ Preserved existing spec (conflict): ${item.relative}`,
+          ),
+        );
+      }
+      writeExtensionSpecFiles(cwd, extensionWritePlan);
+    }
 
     // Write version file for update tracking
     const versionPath = path.join(cwd, DIR_NAMES.WORKFLOW, ".version");

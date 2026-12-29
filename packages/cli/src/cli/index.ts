@@ -135,7 +135,7 @@ program
   .option("--no-monorepo", "Skip monorepo detection")
   .option(
     "-t, --template <name>",
-    "Use a remote spec template (requires --registry or a configured registry)",
+    "Use a remote spec template (requires --registry or a configured registry) or a personal extension spec entry ext:<id>/<entry> (local source, offline)",
   )
   .option("--empty-spec", "Initialize without generic spec files")
   .option(

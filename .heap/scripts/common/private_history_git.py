@@ -14,13 +14,15 @@ from .identity_files import inspect_path, require
 
 DIRECTORIES = ("spec", "tasks", "workspace", "todo")
 LEGACY_ROOTS = ("workflow.md", *DIRECTORIES)
-BASE_ROOTS = (*LEGACY_ROOTS, "mainline.md", "config.yaml", "workflows")
+AGENT_ROOT = "agents"
+BASE_ROOTS = (*LEGACY_ROOTS, "mainline.md", "config.yaml", "workflows", AGENT_ROOT)
 PACK_ROOT = "packs"
 PACK_MANIFEST = "pack.yaml"
 # Only exact file paths are selectable. Never recurse through context/ or
 # extend legacy migration and implicit initial commits with project documents.
 ROOTS = (*BASE_ROOTS, *CONTEXT_PATHS, PACK_ROOT)
-KNOWLEDGE_DIRS = (*DIRECTORIES, "workflows", PACK_ROOT)
+KNOWLEDGE_DIRS = (*DIRECTORIES, "workflows", PACK_ROOT, AGENT_ROOT)
+AGENT_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.md$")
 CONFIG = b"[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tfilemode = false\n"
 
 
@@ -43,6 +45,16 @@ def _managed_pack_file(parts: list[str]) -> bool:
     return leaf.lower().endswith(".md")
 
 
+def _managed_agent_file(parts: list[str]) -> bool:
+    if len(parts) != 2 or parts[0] != AGENT_ROOT:
+        return False
+    leaf = parts[1]
+    if not AGENT_FILE.fullmatch(leaf):
+        return False
+    stem = leaf[:-3]
+    return ".." not in stem and stem.lower() not in (".git", ".heap")
+
+
 def _pack_descendable(name: str) -> bool:
     # Allow walking safe intermediate directories under packs/ so nested pack
     # docs are discoverable. files() still inspects every entry and only
@@ -57,6 +69,8 @@ def managed(name: str) -> bool:
         return False
     if name in CONTEXT_PATHS:
         return True
+    if parts[0] == AGENT_ROOT:
+        return len(parts) == 1 or _managed_agent_file(parts)
     if parts[0] == PACK_ROOT:
         if len(parts) == 1:
             return True
@@ -109,6 +123,8 @@ def files(root: Path, paths: list[str]) -> dict[str, bytes]:
         parent = root
         for part in name.split("/")[:-1]:
             parent /= part
+            if name.split("/")[0] == AGENT_ROOT:
+                require(inspect_path(parent))
             if inspect_path(parent) and name in CONTEXT_PATHS:
                 require(not any(os.path.lexists(parent / marker) for marker in (".git", ".heap")))
         visit(path)

@@ -44,6 +44,8 @@ const sections: Section[] = [
         platforms: "List configured AI platforms",
         workflow: "View or change the project workflow",
         pack: "Apply or inspect project packs (add/status)",
+        "extension apply":
+          "Apply a personal extension spec or agent entry to the project",
         update: "Update project files and commands",
         uninstall:
           "Remove local Heap files or detach this External Private copy",
@@ -107,7 +109,7 @@ scopes.set("uninstall", "Project by default, User with --global");
 scopes.set("project", "Project (user registry of private projects)");
 scopes.set("mem", "User (current project by default, --global for all)");
 scopes.set("pack", "User (register/list/unregister), Project (add/status)");
-scopes.set("extension", "User (register/list/unregister)");
+scopes.set("extension", "User (register/list/unregister), Project (apply)");
 
 export function scopeLabel(name: string): string {
   return `Scope: ${scopes.get(name)}`;

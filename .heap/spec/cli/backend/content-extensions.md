@@ -44,3 +44,32 @@ edits and the Private business checkout.
 Use isolated homes, temporary Git projects and the installed distribution.
 Check no-registration defaults, id collisions, stale sources, re-entry,
 team clones and Private file and index isolation.
+
+## Spec and Channel roles
+
+A spec entry points to a schema 1 YAML descriptor. List the Markdown
+files relative to that descriptor in `files`, for example
+`[backend/index.md, backend/api.md]`. The initial directory is the layer.
+Reject traversal, aliases, links, duplicate paths and case collisions.
+Keep unrelated siblings out of the snapshot.
+
+Use `heap init --template ext:heap-rust/backend` or select guidelines during
+setup. For unattended multi-package Private initialization pass
+`--monorepo`. On an existing project use
+`heap extension apply spec ext:heap-rust/backend --package api`.
+Resolve configured packages before writing. A single-project Private root
+can omit config.yaml. Treat identical files as unchanged and report differing
+files before adding any. Recheck with `heap context --mode packages`.
+
+An agent entry points to a Channel role with matching name and a nonempty
+Markdown body. Require safe, unambiguous metadata. Keep the validated provider
+and model consistent with Channel's flat frontmatter reader. Reject unsupported
+providers and option-like model values. Apply with
+`heap extension apply agent ext:heap-rust/reviewer`. Only explicit
+`--agent reviewer` selects the resulting role. Preserve caller overrides.
+
+For both entry types, validate the project identity and destination before
+publication. Roll back only unchanged files created by this operation.
+Check an existing Shared clone and a Private copy after unregistering the
+source. Confirm that unrelated packages, host settings and the business
+checkout are unchanged.

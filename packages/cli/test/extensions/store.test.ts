@@ -241,11 +241,11 @@ describe("extensions store", () => {
 
   it("rejects unsupported kinds, invalid manifests and duplicate entries before writing state", () => {
     const unsupported = writeExtensionSource("bad-kind", {
-      entries: [{ kind: "spec", id: "rules", path: "specs/rules.md" }],
-      documents: { "specs/rules.md": "# Rules\n" },
+      entries: [{ kind: "context", id: "rules", path: "contexts/rules.md" }],
+      documents: { "contexts/rules.md": "# Rules\n" },
     });
     expect(() => registerExtension(unsupported, false)).toThrow(
-      /unsupported extension entry kind 'spec'/i,
+      /unsupported extension entry kind 'context'/i,
     );
 
     const badSchema = writeExtensionSource("bad-schema", {
@@ -642,8 +642,8 @@ describe("extensions store", () => {
       readExtensionEntry("workflow", "ext:refs-ext/missing"),
     ).toThrow(/has no workflow entry 'missing'/i);
     expect(() =>
-      readExtensionEntry("spec", "ext:refs-ext/review"),
-    ).toThrow(/unsupported extension entry kind 'spec'/i);
+      readExtensionEntry("context", "ext:refs-ext/review"),
+    ).toThrow(/unsupported extension entry kind 'context'/i);
   });
 
   it("recovers after an interrupted pointer publication and failed replace", () => {
