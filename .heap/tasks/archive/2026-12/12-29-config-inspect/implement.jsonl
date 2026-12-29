@@ -1,0 +1,4 @@
+{"file":".heap/spec/cli/backend/script-conventions.md","reason":"项目脚本和模板同步"}
+{"file":".heap/spec/cli/backend/filesystem-safety.md","reason":"只读查询和 Private 路径隔离"}
+{"file":".heap/tasks/archive/2026-12/12-29-defaults-inventory/research/inventory.md","reason":"六项来源和实际运行时例外"}
+{"file":".heap/spec/cli/unit-test/index.md","reason":"测试范围及回归要求"}

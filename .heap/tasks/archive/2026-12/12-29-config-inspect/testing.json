@@ -1,0 +1,49 @@
+{
+  "history": [
+    {
+      "time": "2026-12-29T14:22:51.754286+00:00",
+      "task": "12-29-config-inspect",
+      "revision": "462502be35935fdc5cd2410a2d46df3beeb28118",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "First pnpm test overlapped typecheck rebuilding core dist and used outdated CLI dist. Rebuild serially then rerun."
+    },
+    {
+      "time": "2026-12-29T14:24:33.325784+00:00",
+      "task": "12-29-config-inspect",
+      "revision": "462502be35935fdc5cd2410a2d46df3beeb28118",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Serial pnpm build then pnpm test resolved prior dist failures: core 347 passed 1 skipped, CLI 3250 passed. Root lint/typecheck passed. Four isolated release fixtures match task policy with unchanged filesystem."
+    },
+    {
+      "time": "2026-12-29T14:31:42.027724+00:00",
+      "task": "12-29-config-inspect",
+      "revision": "462502be35935fdc5cd2410a2d46df3beeb28118",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Config inspection regression: pnpm exec vitest run test/scripts/config-inspect.integration.test.ts (9 passed); covers single-value human get and structured max_journal_lines inspection error while the existing Journal getter still falls back to 2000."
+    },
+    {
+      "time": "2026-12-29T14:33:44.063946+00:00",
+      "task": "12-29-config-inspect",
+      "revision": "462502be35935fdc5cd2410a2d46df3beeb28118",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Config inspection regression after final get formatting: pnpm exec vitest run test/scripts/config-inspect.integration.test.ts (9 passed); verifies boolean and unquoted string get values, JSON structured-value error, and existing Journal fallback to 2000."
+    },
+    {
+      "time": "2026-12-29T14:36:47.646799+00:00",
+      "task": "12-29-config-inspect",
+      "revision": "c62d059fc412593a4411ab5929a98ac9c7acc15f",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Final corrected shared parser and scalar get output. Root lint, typecheck, build and commit-hook pnpm test passed (3597 passed, 1 skipped). Packaged CLI verified across Shared and Private fixtures."
+    }
+  ]
+}
