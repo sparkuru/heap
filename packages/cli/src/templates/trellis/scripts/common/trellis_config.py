@@ -29,6 +29,8 @@ CONFIG_REL_PATH = f"{DIR_WORKFLOW}/config.yaml"
 
 def _unquote(value: str) -> str:
     if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+        if value[0] == "'":
+            return value[1:-1].replace("''", "'")
         return value[1:-1]
     return value
 

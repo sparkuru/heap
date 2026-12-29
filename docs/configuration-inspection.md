@@ -1,18 +1,24 @@
-# Inspect project settings
+# Inspect and change project settings
 
-Use `heap config` to check the six supported project settings without opening
-`.heap/config.yaml` or creating a task. The command reads configuration only
-when invoked and does not change task binding, configuration, or session state.
+Use `heap config` to inspect or change the six supported project defaults.
+Read commands do not change task binding, configuration, or session state.
 
 ```text
 heap config [list] [--task <directory-name>] [--json]
 heap config get <key> [--task <directory-name>] [--json]
 heap config explain <key> [--task <directory-name>] [--json]
+heap config set <key> <value> [--yes] [--json]
+heap config reset <key> [--yes] [--json]
 ```
 
 `heap config` is the same as `heap config list`. `get` prints one effective
 value. `explain` also describes when it takes effect, its scope, and the
 existing adjustment command or configuration field.
+
+`set` changes one project default. `reset` removes its explicit override and
+restores the built-in default. Write commands reject `--task`; they do not
+update task snapshots or task testing overrides. Repeating the current setting
+or resetting a missing override leaves the config file unchanged.
 
 Supported keys and defaults:
 
@@ -24,6 +30,13 @@ Supported keys and defaults:
 | `session_auto_commit` | `true` | Shared switch used by Journal and task archive auto-commit paths. |
 | `session_commit_message` | `chore: record journal` | Message for automatic Journal commits. |
 | `max_journal_lines` | `2000` | Journal line threshold checked on a later write. |
+
+Write values are `development|learning|discussion|creative` for `task_mode`,
+`normal|focused|skip` for `testing_policy`, `auto|inline` for
+`codex.dispatch_mode`, and `true|false` for `session_auto_commit`.
+`session_commit_message` accepts a non-empty single-line string, and
+`max_journal_lines` accepts a positive integer. The legacy `sub-agent` dispatch
+value remains readable and resolves to `auto`; writes use `auto`.
 
 Without `--task`, the command does not resolve the session's selected task.
 With `--task`, provide one exact existing directory name from `.heap/tasks/`;
@@ -39,6 +52,20 @@ Boolean and integer values remain JSON booleans and numbers. `source` can be
 `default`, `project`, `fallback`, `private_marker`, `task_snapshot`, or
 `task_override`. A task value does not replace the
 reported project value.
+
+Successful writes return one JSON object with the target key, before and after
+values and sources, `changed`, scope, effective time, and impact. Changes that
+enable automatic commits, set the project testing policy to `skip`, or restore
+Codex `auto` dispatch require confirmation. Interactive commands ask with a
+default of no. Non-interactive and JSON commands return `confirmation_required`
+without waiting; pass `--yes` to confirm that one displayed change. Confirmation
+is collected before the write lock, and a changed config or project identity
+causes the command to stop without overwriting it.
+
+The editor preserves other config keys, comments, indentation, and line
+endings. Shared projects change only `.heap/config.yaml`. External Private
+projects write only their separate knowledge config and record the change in
+Private knowledge history; they do not commit to the business Git repository.
 
 Invalid values follow the existing consumer behavior: unsupported task modes
 and testing policies are errors; invalid Codex dispatch falls back to `inline`;

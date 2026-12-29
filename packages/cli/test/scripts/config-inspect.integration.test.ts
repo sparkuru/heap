@@ -171,6 +171,376 @@ it("reports built-in defaults when config.yaml is absent", () => {
   ]);
 });
 
+it("sets and resets each supported project key, including an explicit default", () => {
+  const config = path.join(project, ".heap/config.yaml");
+  const explicitDefault = run(
+    "config",
+    "set",
+    "task_mode",
+    "development",
+    "--json",
+  );
+  expect(explicitDefault.status, explicitDefault.stderr).toBe(0);
+  expect(JSON.parse(explicitDefault.stdout)).toMatchObject({
+    key: "task_mode",
+    before: { value: "development", source: "default" },
+    after: { value: "development", source: "project" },
+    changed: true,
+  });
+
+  const values: [string, string][] = [
+    ["task_mode", "creative"],
+    ["testing_policy", "focused"],
+    ["codex.dispatch_mode", "inline"],
+    ["session_auto_commit", "false"],
+    ["session_commit_message", "reviewer's \"local\" # note"],
+    ["max_journal_lines", "73"],
+  ];
+  for (const [key, value] of values) {
+    const first = run("config", "set", key, value, "--json");
+    expect(first.status, `${key}: ${first.stderr}${first.stdout}`).toBe(0);
+    expect(JSON.parse(first.stdout)).toMatchObject({
+      key,
+      after: { source: "project" },
+      changed: true,
+    });
+    const saved = fs.readFileSync(config);
+    const repeated = run("--distribution", "config", "set", key, value, "--json");
+    expect(repeated.status, repeated.stderr).toBe(0);
+    expect(JSON.parse(repeated.stdout).changed).toBe(false);
+    expect(fs.readFileSync(config)).toEqual(saved);
+
+    const reset = run("config", "reset", key, "--yes", "--json");
+    expect(reset.status, reset.stderr).toBe(0);
+    expect(JSON.parse(reset.stdout)).toMatchObject({
+      key,
+      after: { source: "default" },
+      changed: true,
+    });
+    const resetAgain = run("config", "reset", key, "--yes", "--json");
+    expect(resetAgain.status, resetAgain.stderr).toBe(0);
+    expect(JSON.parse(resetAgain.stdout).changed).toBe(false);
+  }
+
+  fs.unlinkSync(config);
+  const missingReset = run("config", "reset", "task_mode", "--json");
+  expect(missingReset.status, missingReset.stderr).toBe(0);
+  expect(JSON.parse(missingReset.stdout).changed).toBe(false);
+  expect(fs.existsSync(config)).toBe(false);
+  expect(fs.existsSync(path.join(project, ".git"))).toBe(false);
+});
+
+it("preserves comments, unknown settings, nested siblings, CRLF and quoted messages", () => {
+  const config = path.join(project, ".heap/config.yaml");
+  const original = [
+    "# project defaults",
+    "task_mode: learning  # task note",
+    "testing_policy: normal",
+    "codex:",
+    "  worker_count: 4",
+    "  dispatch_mode: inline # dispatch note",
+    "session_auto_commit: false",
+    "session_commit_message: old # message note",
+    "max_journal_lines: 50",
+    "unknown_setting: preserve-me",
+    "",
+  ].join("\r\n");
+  fs.writeFileSync(config, original);
+  fs.chmodSync(config, 0o600);
+
+  const message = 'writer\'s "quoted" # literal';
+  const set = run(
+    "config",
+    "set",
+    "session_commit_message",
+    message,
+    "--json",
+  );
+  expect(set.status, `${set.stderr}${set.stdout}`).toBe(0);
+  const updated = original.replace(
+    "session_commit_message: old # message note",
+    "session_commit_message: 'writer''s \"quoted\" # literal' # message note",
+  );
+  expect(fs.readFileSync(config, "utf8")).toBe(updated);
+  expect(query("get", "session_commit_message", "--json").items[0].value).toBe(
+    message,
+  );
+
+  const resetMessage = run(
+    "config",
+    "reset",
+    "session_commit_message",
+    "--json",
+  );
+  expect(resetMessage.status, resetMessage.stderr).toBe(0);
+  expect(fs.readFileSync(config, "utf8")).toBe(
+    updated.replace(
+      "session_commit_message: 'writer''s \"quoted\" # literal' # message note",
+      " # message note",
+    ),
+  );
+  expect(fs.readFileSync(config, "utf8")).toContain("worker_count: 4");
+  expect(fs.readFileSync(config, "utf8")).toContain("unknown_setting: preserve-me");
+
+  fs.writeFileSync(
+    config,
+    "codex: # parent note\r\n  dispatch_mode: inline # child note\r\n",
+  );
+  fs.chmodSync(config, 0o600);
+  const resetOnlyChild = run(
+    "config",
+    "reset",
+    "codex.dispatch_mode",
+    "--yes",
+    "--json",
+  );
+  expect(resetOnlyChild.status, resetOnlyChild.stderr).toBe(0);
+  const remaining = fs.readFileSync(config, "utf8");
+  expect(remaining).not.toContain("codex:");
+  expect(remaining).toContain("# parent note\r\n");
+  expect(remaining).toContain("# child note\r\n");
+  expect(query("get", "codex.dispatch_mode", "--json").items[0]).toMatchObject({
+    value: "auto",
+    source: "default",
+  });
+
+  fs.writeFileSync(config, "session_commit_message: don't commit # operator note\n");
+  const apostropheMessage = run(
+    "config",
+    "set",
+    "session_commit_message",
+    "reviewer's message",
+    "--json",
+  );
+  expect(apostropheMessage.status, apostropheMessage.stderr).toBe(0);
+  expect(fs.readFileSync(config, "utf8")).toBe(
+    "session_commit_message: 'reviewer''s message' # operator note\n",
+  );
+  const resetApostropheMessage = run(
+    "config",
+    "reset",
+    "session_commit_message",
+    "--json",
+  );
+  expect(resetApostropheMessage.status, resetApostropheMessage.stderr).toBe(0);
+  expect(fs.readFileSync(config, "utf8")).toBe(" # operator note\n");
+});
+
+it("refuses collection-valued settings and tabbed indentation without changing config", () => {
+  const config = path.join(project, ".heap/config.yaml");
+  const cases: [string, string[]][] = [
+    [
+      "task_mode:\n  - learning\nother: keep\n",
+      ["set", "task_mode", "creative"],
+    ],
+    ["task_mode:\n  -\nother: keep\n", ["set", "task_mode", "creative"]],
+    ["task_mode:\n  - learning\nother: keep\n", ["reset", "task_mode"]],
+    [
+      "codex:\n  - legacy-value\n",
+      ["set", "codex.dispatch_mode", "auto"],
+    ],
+    ["codex:\n  - legacy-value\n", ["reset", "codex.dispatch_mode"]],
+    ["  \ttask_mode: learning\n", ["set", "task_mode", "creative"]],
+  ];
+  for (const [content, args] of cases) {
+    fs.writeFileSync(config, content);
+    const result = run("config", ...args, "--json");
+    expect(result.status, `${result.stderr}${result.stdout}`).toBe(1);
+    expect(JSON.parse(result.stdout).error.code).toBe("config_ambiguous");
+    expect(fs.readFileSync(config, "utf8")).toBe(content);
+  }
+});
+
+it("previews risky changes, requires confirmation, and rejects task writes and invalid values", () => {
+  const config = path.join(project, ".heap/config.yaml");
+  const skip = run(
+    "config",
+    "set",
+    "testing_policy",
+    "skip",
+    "--json",
+  );
+  expect(skip.status).toBe(3);
+  expect(JSON.parse(skip.stdout)).toMatchObject({
+    error: { code: "confirmation_required" },
+    change: {
+      before: { value: "normal", source: "default" },
+      after: { value: "skip", source: "project" },
+      changed: true,
+      impact: [expect.stringContaining("skip")],
+    },
+  });
+  expect(fs.existsSync(config)).toBe(false);
+  const accepted = run(
+    "config",
+    "set",
+    "testing_policy",
+    "skip",
+    "--yes",
+    "--json",
+  );
+  expect(accepted.status, accepted.stderr).toBe(0);
+
+  const disableAutoCommit = run(
+    "config",
+    "set",
+    "session_auto_commit",
+    "false",
+    "--json",
+  );
+  expect(disableAutoCommit.status, disableAutoCommit.stderr).toBe(0);
+  const beforeReset = fs.readFileSync(config);
+  const autoCommit = run(
+    "config",
+    "reset",
+    "session_auto_commit",
+    "--json",
+  );
+  expect(autoCommit.status).toBe(3);
+  expect(JSON.parse(autoCommit.stdout).error.code).toBe("confirmation_required");
+  expect(fs.readFileSync(config)).toEqual(beforeReset);
+
+  fs.writeFileSync(config, "task_mode: learning\n");
+  const taskWrite = run(
+    "config",
+    "set",
+    "task_mode",
+    "creative",
+    "--task",
+    "selected",
+    "--json",
+  );
+  expect(taskWrite.status).toBe(2);
+  expect(JSON.parse(taskWrite.stdout).error.code).toBe("usage_error");
+  expect(fs.readFileSync(config, "utf8")).toBe("task_mode: learning\n");
+
+  const invalidValues: [string, string][] = [
+    ["task_mode", "unknown"],
+    ["testing_policy", "unknown"],
+    ["codex.dispatch_mode", "sub-agent"],
+    ["session_auto_commit", "yes"],
+    ["session_commit_message", ""],
+    ["max_journal_lines", "0"],
+  ];
+  for (const [key, value] of invalidValues) {
+    const invalid = run("config", "set", key, value, "--json");
+    expect(invalid.status).toBe(2);
+    expect(JSON.parse(invalid.stdout).error.code).toBe("invalid_value");
+  }
+});
+
+it("isolates External Private edits and restores config when private history fails", () => {
+  fs.rmSync(project, { recursive: true, force: true });
+  fs.chmodSync(home, 0o700);
+  project = path.join(tmp, "private-project");
+  cwd = project;
+  fs.mkdirSync(project);
+  const setup = path.join(tmp, "private-config-setup.py");
+  fs.writeFileSync(
+    setup,
+    "import sys\n" +
+      "sys.dont_write_bytecode = True\n" +
+      `sys.path.insert(0, ${JSON.stringify(installed)})\n` +
+      "from common.project_identity import checked_write, manage\n" +
+      "from common.private_history import initialize\n" +
+      "with checked_write(manage('register')) as identity:\n" +
+      "    initialize(identity)\n" +
+      "    import json\n" +
+      "    print(json.dumps([str(identity.knowledge_root), str(identity.state_root)]))\n",
+  );
+  const registered = spawnSync("python3", ["-IS", setup], {
+    cwd,
+    env,
+    encoding: "utf8",
+    timeout: 10000,
+  });
+  expect(registered.status, registered.stderr).toBe(0);
+  const [knowledge, state] = JSON.parse(registered.stdout) as [string, string];
+  expect(knowledge).not.toBe("");
+  expect(path.isAbsolute(knowledge)).toBe(true);
+
+  const created = run(
+    "--distribution",
+    "config",
+    "set",
+    "task_mode",
+    "creative",
+    "--json",
+  );
+  expect(created.status, `${created.stderr}${created.stdout}`).toBe(0);
+  const privateConfig = path.join(knowledge, "config.yaml");
+  expect(fs.readFileSync(privateConfig, "utf8")).toBe("task_mode: creative\n");
+  expect(fs.existsSync(path.join(project, ".heap"))).toBe(false);
+  expect(fs.existsSync(path.join(project, ".git"))).toBe(false);
+  const gitCount = spawnSync("git", ["-C", knowledge, "rev-list", "--count", "HEAD"], {
+    env,
+    encoding: "utf8",
+    timeout: 10000,
+  });
+  expect(gitCount.status, gitCount.stderr).toBe(0);
+  expect(gitCount.stdout.trim()).toBe("2");
+
+  const original = fs.readFileSync(privateConfig, "utf8");
+  const headBefore = spawnSync("git", ["-C", knowledge, "rev-parse", "HEAD"], {
+    env,
+    encoding: "utf8",
+    timeout: 10000,
+  }).stdout.trim();
+  const lock = path.join(knowledge, ".git/index.lock");
+  fs.writeFileSync(lock, "locked");
+  const failed = run(
+    "--distribution",
+    "config",
+    "set",
+    "task_mode",
+    "learning",
+    "--json",
+  );
+  expect(failed.status).toBe(1);
+  expect(JSON.parse(failed.stdout).error.code).toBe("history_failed");
+  expect(fs.readFileSync(privateConfig, "utf8")).toBe(original);
+  expect(fs.existsSync(path.join(state, "history-pending.json"))).toBe(false);
+  const headAfter = spawnSync("git", ["-C", knowledge, "rev-parse", "HEAD"], {
+    env,
+    encoding: "utf8",
+    timeout: 10000,
+  }).stdout.trim();
+  expect(headAfter).toBe(headBefore);
+  fs.unlinkSync(lock);
+});
+
+it("refuses ambiguous duplicate keys and unsafe target links without replacing them", () => {
+  const config = path.join(project, ".heap/config.yaml");
+  const duplicate = "task_mode: learning\ntask_mode: creative\n";
+  fs.writeFileSync(config, duplicate);
+  fs.chmodSync(config, 0o600);
+  const ambiguous = run("config", "set", "task_mode", "discussion", "--json");
+  expect(ambiguous.status).toBe(1);
+  expect(
+    JSON.parse(ambiguous.stdout).error.code,
+    ambiguous.stderr + ambiguous.stdout,
+  ).toBe("config_ambiguous");
+  expect(fs.readFileSync(config, "utf8")).toBe(duplicate);
+
+  fs.unlinkSync(config);
+  const target = path.join(tmp, "target.yaml");
+  fs.writeFileSync(target, "task_mode: learning\n");
+  fs.symlinkSync(target, config);
+  const linked = run("config", "set", "task_mode", "creative", "--json");
+  expect(linked.status).toBe(1);
+  expect(JSON.parse(linked.stdout).error.code).toBe("config_unreadable");
+  expect(fs.readFileSync(target, "utf8")).toBe("task_mode: learning\n");
+  expect(fs.lstatSync(config).isSymbolicLink()).toBe(true);
+
+  fs.unlinkSync(config);
+  fs.linkSync(target, config);
+  const hardLinked = run("config", "set", "task_mode", "creative", "--json");
+  expect(hardLinked.status).toBe(1);
+  expect(JSON.parse(hardLinked.stdout).error.code).toBe("config_unreadable");
+  expect(fs.readFileSync(target, "utf8")).toBe("task_mode: learning\n");
+  expect(fs.statSync(target).nlink).toBe(2);
+});
+
 it("reports the legacy private marker as the source for disabled auto-commit", () => {
   fs.writeFileSync(path.join(project, ".heap/.private"), "");
   const result = query("get", "session_auto_commit", "--json");

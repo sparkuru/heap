@@ -3,7 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, expect, it } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
+import type { Command } from "commander";
+import { handleRootHelp } from "../../src/cli/help.js";
 
 const bin = fileURLToPath(new URL("../../bin/heap.js", import.meta.url));
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "heap-help-"));
@@ -34,6 +36,9 @@ function run(...args: string[]): string {
 it("lists commands by scope and wraps narrow plain output", () => {
   const all = run("--help");
   expect(all).toMatch(/\nUser\n[\s\S]+\nProject\n[\s\S]+\nLegacy\n/);
+  expect(all.replace(/\s+/g, " ")).toContain(
+    "Inspect, set, and reset project defaults; compare saved task policy",
+  );
   expect(all).toContain("private-convert");
   expect(all).toContain("Heap " + run("--version").trim());
   expect(run("-h")).toBe(all);
@@ -50,6 +55,25 @@ it("lists commands by scope and wraps narrow plain output", () => {
   expect(project).not.toContain("--global");
   expect(project).toMatch(/\nLegacy\n[\s\S]*migrate[\s\S]*private-convert/);
   expect(project).not.toMatch(/\nUser\n|upgrade|\n {4}setup\n/);
+});
+
+it("describes config writes in the current overview help source", () => {
+  const output: string[] = [];
+  const log = vi.spyOn(console, "log").mockImplementation((...args) => {
+    output.push(args.map(String).join(" "));
+  });
+  const program = {
+    configureHelp: () => undefined,
+    commands: [],
+  } as unknown as Command;
+  try {
+    expect(handleRootHelp(program, ["--help"])).toBe(true);
+    expect(output.join(" ").replace(/\s+/g, " ")).toContain(
+      "Inspect, set, and reset project defaults; compare saved task policy",
+    );
+  } finally {
+    log.mockRestore();
+  }
 });
 
 it("distinguishes command flags and nested help from root filters", () => {

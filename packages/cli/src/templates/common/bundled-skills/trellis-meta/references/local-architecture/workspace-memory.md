@@ -61,8 +61,8 @@ If information should be followed every time code is written in the future, put 
 
 | Need | Edit location |
 | --- | --- |
-| Change maximum journal lines | `max_journal_lines` in `.heap/config.yaml`. |
-| Change session auto-commit message | `session_commit_message` in `.heap/config.yaml`. |
+| Change maximum journal lines | `heap config set max_journal_lines <positive-integer>`; use `heap config reset max_journal_lines` to restore 2000. |
+| Change session auto-commit message | `heap config set session_commit_message <single-line-message>`; use `heap config reset session_commit_message` to restore the built-in message. |
 | Change session content format | `.heap/scripts/add_session.py`. |
 | Change how workspace is displayed in context | `.heap/scripts/common/session_context.py`. |
 

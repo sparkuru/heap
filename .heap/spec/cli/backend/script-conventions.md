@@ -54,6 +54,12 @@ All workflow scripts target **Python 3.9+** for cross-platform compatibility (ma
 
 The repository uses its own `.heap/` management tree. Keep `.heap/scripts`, agent hooks and the repository workflow independent of product changes.
 
+Scoped exception: `.heap/spec/cli/backend/commands-config.md` requires the
+source checkout's `heap_config.py` and `common/trellis_config.py` to mirror the
+shipped config command, with `.heap/scripts/runtime.json` hashes refreshed.
+Apply that exception only to those config files; it does not authorize bulk
+copying product scripts into the active management tree.
+
 ### 2. Signatures
 
 Compare packages/cli/src/templates/trellis/scripts with .heap/scripts after a fresh heap init.

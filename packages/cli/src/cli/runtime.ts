@@ -29,7 +29,7 @@ const groups = new Map([
   ["fork", "Manage upstream changes in a fork"],
   ["unattended", "Manage unattended task execution"],
   ["blueprint", "Manage project blueprints"],
-  ["config", "Inspect supported project settings and task overrides"],
+  ["config", "Inspect, set, and reset supported project defaults"],
 ]);
 
 export function isRuntimeCommand(name: string): boolean {

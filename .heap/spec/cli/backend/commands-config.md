@@ -181,3 +181,136 @@ return render_config(config, task)
 
 Use existing config resolvers and task path validators; do not query active
 session state or enter the private write path.
+
+## Scenario: set or reset one supported project default (P1.2)
+
+### 1. Scope / Trigger
+
+- Trigger: an explicit `heap config set|reset` changes one supported project
+  default while keeping the P1.1 query path read-only.
+- Only the six keys above are writable. `--task`, batches, arbitrary YAML,
+  personal preferences, and task snapshots remain out of scope.
+- Shared writes target only the project's `.heap/config.yaml`. External Private
+  writes target only `knowledge_root/config.yaml` and use Private history; they
+  never commit through the business repository.
+
+### 2. Signatures
+
+```text
+heap config set <key> <value> [--yes] [--json]
+heap config reset <key> [--yes] [--json]
+```
+
+`set` accepts `development|learning|discussion|creative`,
+`normal|focused|skip`, `auto|inline`, `true|false`, a non-empty single-line
+commit message, or a positive integer, according to key. `reset` removes one
+explicit project override. Both commands reject `--task`.
+
+### 3. Contracts
+
+- A successful command reports one object containing only the selected key,
+  before/after values and sources, `changed`, scope, effective time, and impact.
+  JSON preserves boolean/integer types and emits one object.
+- Setting an explicit built-in default still records project source. Repeating
+  a semantically identical explicit setting and resetting an absent setting
+  leave file bytes and file presence unchanged.
+- Edit only the selected root scalar or `codex.dispatch_mode` mapping line.
+  Preserve comments, unrelated settings, indentation, and line endings. Reject
+  duplicate mappings, conflicting parent shapes, unsupported YAML, linked or
+  hard-linked config files, collection-valued targets, tabbed indentation, and
+  edits whose round-trip changes another value.
+- Risk confirmation is based on effective before/after values: enabling
+  automatic commits, switching project testing policy to `skip`, or restoring
+  Codex `auto` dispatch. The confirmation prompt runs without a write lock and
+  defaults to no. Non-interactive and `--json` calls return
+  `confirmation_required` with a change preview; `--yes` confirms only that
+  operation.
+- Before publication, recheck project identity, config bytes and file identity
+  against the snapshot taken before confirmation. Serialize writes, stage on
+  the destination filesystem, preserve existing access metadata, verify the
+  written bytes and parsed unrelated values, then atomically publish.
+- Take a project-file snapshot rooted exactly at Shared `<business-root>/.heap`
+  or External Private `knowledge_root`. Do not apply personal integration-source
+  HOME or group/world-write policy to project config. Accept ordinary
+  umask-created Shared files such as `0664`, preserve their mode/owner/xattrs,
+  and require the owner to be able to write at publication. Keep symlink,
+  hard-link, special-file, parent-identity, and External Private knowledge-root
+  checks; never chmod an existing config to make it writable.
+- External Private holds `checked_write` only during publication and history
+  recording. Commit only `config.yaml` in the Private knowledge Git repository.
+  If history fails before ref publication, remove only this operation's
+  matching pending record and restore the original config after checking that
+  it still matches the just-written snapshot. If a history ref already moved,
+  finish its pending operation when possible; otherwise preserve the pending
+  transaction and report `heap history retry` rather than overwrite its state.
+- Do not create a config file on reset. Do not change task binding, saved task
+  modes, testing overrides, startup reads, host files, or business Git state.
+
+### 4. Validation & Error Matrix
+
+| Condition | Behavior |
+| --- | --- |
+| `set` receives an unsupported key/value or `reset` an unknown key | Nonzero; one generic JSON error when requested; no write. |
+| Write includes `--task` | Nonzero usage error; no task lookup or write. |
+| Set value equals the current explicit value | `changed: false`; file bytes unchanged; no confirmation. |
+| Set value equals a built-in default that was not explicit | Write the explicit value and report project source. |
+| Reset key is absent, including missing config file | `changed: false`; preserve file absence and bytes. |
+| Risky change without `--yes` in a non-TTY or JSON call | Nonzero `confirmation_required` with before/after and impact; no write or wait. |
+| User declines an interactive confirmation | Nonzero; original config remains. |
+| Config identity, bytes, permissions, or parent changes while confirming | Refuse publication; never overwrite the changed file. |
+| Duplicate target, scalar/mapping conflict, unsupported YAML, link, or hard link | Refuse as ambiguous/unsafe; no partial write. |
+| Candidate round-trip differs from requested value or an unrelated parsed value | Restore the original snapshot when still owned; report failure. |
+| External Private history fails before its ref changes | Restore the original config and remove only the matching pending record. |
+| External Private history ref changed but cannot finish | Keep recoverable pending state and report `heap history retry`; do not overwrite it. |
+
+### 5. Good/Base/Bad Cases
+
+- Good: setting `task_mode: development # team note` keeps the comment and
+  records source `project`; resetting it preserves the comment as a comment.
+- Good: adding `codex.dispatch_mode` to an existing nested mapping keeps its
+  sibling keys, unknown root settings, and CRLF line endings.
+- Base: resetting an absent override reports unchanged and does not create
+  `config.yaml`.
+- Bad: rewriting the entire YAML mapping drops comments or unknown settings;
+  editing `codex` when it is a scalar silently replaces its meaning; or a
+  confirmation prompt holds the Private registry lock while waiting.
+
+### 6. Tests Required
+
+- Exercise valid and invalid values for all six keys, explicit same-as-default,
+  repeated set/reset no-ops, and rejection of `--task`.
+- Use real files to verify comments, unrelated nested settings, quote escaping,
+  unknown keys, LF/CRLF, duplicate/unsupported YAML, symlinks, hard links, and
+  preserved access mode. With umask `002`, exercise Shared roots both inside
+  and outside HOME and External Private under a group-writable HOME.
+- Verify JSON confirmation previews, `--yes`, non-TTY refusal, interactive
+  decline/accept, and a file change during confirmation.
+- Verify External Private writes and commits only `knowledge_root/config.yaml`,
+  leaves the business Git state and local `.runtime` untouched, and restores
+  the original config after a pre-ref failure such as `index.lock`.
+- Compare shipped script bytes with the source checkout's explicit config
+  command mirror and verify both local receipt hashes.
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```python
+config = parse_simple_yaml(path.read_text())
+config[key] = value
+path.write_text(dump_yaml(config))
+```
+
+This loses comments and unrelated formatting, truncates on failure, and can
+overwrite an edit made while confirmation was open.
+
+#### Correct
+
+```python
+snapshot = checked_config_snapshot(path)
+candidate = edit_one_mapping_line(snapshot.text, key, value)
+publish_document(path, candidate, validate=lambda: recheck(snapshot, project))
+```
+
+Use the existing atomic document publisher and Private checked-write/history
+boundary; validate the exact affected path before and after publication.
