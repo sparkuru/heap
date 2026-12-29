@@ -1,0 +1,28 @@
+{
+  "id": "declarative-extension-architecture",
+  "name": "declarative-extension-architecture",
+  "title": "P4 声明式扩展体系与适配器架构规划",
+  "description": "梳理 14 类扩展点，规划声明式注册、发现、版本兼容和授权边界，分阶段验证第三方独立维护能力。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-29",
+  "completedAt": "2026-12-29",
+  "branch": "feature/pack-registry",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "roadmap": "P4"
+  }
+}

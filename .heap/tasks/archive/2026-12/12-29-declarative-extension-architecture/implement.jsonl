@@ -1,0 +1,4 @@
+{"file":".heap/spec/cli/backend/commands-pack.md","reason":"领域包发现、安装与授权"}
+{"file":".heap/spec/cli/backend/commands-workflow.md","reason":"工作流来源与任务快照"}
+{"file":".heap/spec/cli/backend/project-context.md","reason":"知识发现、作用域与按需读取"}
+{"file":".heap/spec/cli/backend/filesystem-safety.md","reason":"来源、路径与文件所有权"}
