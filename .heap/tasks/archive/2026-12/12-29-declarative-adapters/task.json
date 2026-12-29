@@ -1,0 +1,33 @@
+{
+  "id": "declarative-adapters",
+  "name": "declarative-adapters",
+  "title": "P4.2 声明式项目适配器",
+  "description": "统一平台、项目识别、工作区及离线资源来源的注册边界并验收组合使用。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-29",
+  "completedAt": "2026-12-29",
+  "branch": "feature/declarative-adapters",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "12-29-adapter-platform",
+    "12-29-adapter-detector",
+    "12-29-adapter-workspace",
+    "12-29-adapter-registry"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "roadmap": "P4.2"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2026-12-29T12:20:32.046800+00:00",
+      "task": "12-29-declarative-adapters",
+      "revision": "9f7e21f25e1bca3f4b2f127235ba158f0ed49c54",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "All four children verified. Packaged CLI passed combined Shared and Private checks, isolated installer takeover, startup tracing and offline team clone."
+    }
+  ]
+}
