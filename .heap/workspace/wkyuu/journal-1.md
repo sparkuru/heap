@@ -966,3 +966,33 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Next Steps
 
 - Review changed Codex project hooks through the native trust interface before relying on automatic hints.
+
+
+## Session 37: 对齐 Shared 和 Private 首次初始化
+<!-- heap-session: v=2 fp=3a902cbcf4a7534a -->
+
+**Date**: 2026-12-29
+**Task**: 对齐 Shared 和 Private 首次初始化
+**Branch**: `feature/init-parity`
+
+### Summary
+
+统一宿主、工作流、规范和 Pack 的选择顺序，初始化后按需发现项目资料。
+
+### Main Changes
+
+- 支持 Private 分包配置、逐包规范及事务恢复，复用包路径校验并同步受管脚本。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `001f5766` | feat: align Shared and Private init choices and defer project notes |
+
+### Testing
+
+- [OK] 临时 Git 仓库实测首次接入、取消、重入和团队加入，核对 Private 隔离。pnpm lint、pnpm typecheck 通过，全套 3212 通过、1 跳过。Python 存量类型错误从 212 降至 206。
+
+### Status
+
+[OK] **Completed**
