@@ -1,6 +1,5 @@
 import path from "node:path";
 import inquirer from "inquirer";
-import { promptInitialContext, saveInitialContext } from "./init-context.js";
 import { installUserIntegration } from "../cli/runtime.js";
 import { getInitToolChoices } from "../configurators/index.js";
 import {
@@ -9,11 +8,14 @@ import {
   heading,
   hostName,
   outcome,
-  showSuggestions,
   wrap,
 } from "../installer/display.js";
 import type { InitOptions } from "./init.js";
-import { resolvePrivateAssets } from "./private-assets.js";
+import {
+  resolvePrivateAssetsWithSummary,
+  type PrivateAssetSummary,
+} from "./private-assets.js";
+import { detectedToolLabel } from "./init-prompts.js";
 
 function validateDeveloperName(name: string): void {
   if (
@@ -27,13 +29,16 @@ function validateDeveloperName(name: string): void {
   }
 }
 
-type Assets = Awaited<ReturnType<typeof resolvePrivateAssets>>;
+type Assets = Awaited<
+  ReturnType<typeof resolvePrivateAssetsWithSummary>
+>["assets"];
 
 function showProject(
   root: string,
   output: string,
   first: boolean,
   assets: Assets,
+  summary: PrivateAssetSummary,
 ): void {
   heading("Private project");
   // The runtime can resume a pending transaction. Its receipt confirms the
@@ -72,18 +77,18 @@ function showProject(
     console.log(outcome("ok", "Workflow: existing workflow preserved"));
     return;
   }
-  const spec = !assets.spec
-    ? "built-in templates to fill in"
-    : Object.keys(assets.spec).length
-      ? "downloaded guidelines"
-      : "empty folder";
-  console.log("  " + wrap(`Spec selected: ${spec}`, 2));
+  console.log("  " + wrap(`Spec selected: ${summary.spec}`, 2));
+  if (assets.packages?.length) {
+    console.log(
+      "  " +
+        wrap(
+          `Packages selected: ${assets.packages.length} (default: ${assets.defaultPackage ?? assets.packages[0].name})`,
+          2,
+        ),
+    );
+  }
   console.log(
-    "  " +
-      wrap(
-        `Workflow selected: ${assets.workflow ? "downloaded workflow" : "default"}`,
-        2,
-      ),
+    "  " + wrap(`Workflow selected: ${displayValue(summary.workflow)}`, 2),
   );
 }
 
@@ -232,8 +237,6 @@ export async function preparePrivateInit(
     ["--with-statusline", options.withStatusline],
     ["--force", options.force],
     ["--skip-existing", options.skipExisting],
-    ["--monorepo", options.monorepo],
-    ["--no-monorepo", options.monorepo === false],
   ] as const) {
     if (requested)
       throw new Error(`${flag} requires a project-local Heap installation.`);
@@ -316,7 +319,7 @@ export async function preparePrivateInit(
           name: "hosts",
           message: "Which tools should receive context?",
           choices: choices.map(({ key }) => ({
-            name: hostName(key),
+            name: detectedToolLabel(key, hostName(key)),
             value: key,
           })),
         },
@@ -335,29 +338,25 @@ export async function preparePrivateInit(
       install = answer.install;
     }
   }
-  const assets = await resolvePrivateAssets(options, interactive);
-  const drafts = interactive ? await promptInitialContext("Private") : [];
+  const { assets, summary } = await resolvePrivateAssetsWithSummary(
+    options,
+    interactive,
+    { first },
+  );
   return {
     user,
     assets,
     finish(cwd, root, output) {
-      if (human) showProject(root, output, first, assets);
+      if (human) showProject(root, output, first, assets, summary);
       else console.log(output);
       finishHosts(cwd, hosts, install, human);
-      saveInitialContext(cwd, "Private", drafts);
       if (human)
-        showSuggestions([
-          { command: "heap context", description: "Read the project context" },
-          { command: "heap task list", description: "Review available tasks" },
-          ...(!hosts.length
-            ? [
-                {
-                  command: "heap setup",
-                  description: "Configure user integrations later",
-                },
-              ]
-            : []),
-        ]);
+        console.log(
+          wrap(
+            `Explore project documents with ${command("heap context list")}`,
+            0,
+          ),
+        );
     },
   };
 }

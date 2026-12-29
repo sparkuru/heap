@@ -11,7 +11,14 @@ from . import private_history as history, private_history_git as git
 from .developer import initial_index, initial_journal
 from .identity_files import inspect_path, require
 from .identity_registry import unique
-from .private_init_plan import BOOTSTRAP, text, validate_spec
+from .private_init_plan import (
+    BOOTSTRAP,
+    config_template,
+    config_text,
+    text,
+    validate_packages,
+    validate_spec,
+)
 from .private_runtime import developer_name
 from .project_identity import Identity
 
@@ -37,7 +44,13 @@ def established(root: Path) -> bool:
     return True
 
 
-def prepare(project: Identity, user: str, files: dict[str, str], fresh: bool) -> dict:
+def prepare(
+    project: Identity,
+    user: str,
+    files: dict[str, str],
+    fresh: bool,
+    package_plan: dict | None = None,
+) -> dict:
     root, state = project.knowledge_root, project.state_root
     if not owner(state):
         files[".developer"] = f"name={user}\ninitialized_at={datetime.now().isoformat()}\n"
@@ -48,18 +61,29 @@ def prepare(project: Identity, user: str, files: dict[str, str], fresh: bool) ->
         target = (state if name == ".developer" else root) / name
         if not inspect_path(target, directory=False):
             missing[name] = body
-    return dict(copy=project.copy_id, user=user, fresh=fresh, files=missing)
+    record = dict(copy=project.copy_id, user=user, fresh=fresh, files=missing)
+    if "config.yaml" in missing:
+        if package_plan is None:
+            raise ValueError("Invalid or unsafe project metadata")
+        if "packages" not in package_plan or "defaultPackage" not in package_plan:
+            raise ValueError("Invalid or unsafe project metadata")
+        record["packages"] = package_plan["packages"]
+        record["defaultPackage"] = package_plan["defaultPackage"]
+    return record
 
 
 def load(pending: Path, project: Identity) -> dict:
     record = json.loads(pending.read_bytes(), object_pairs_hook=unique)
     require(isinstance(record, dict) and isinstance(record.get("fresh"), bool))
+    require(set(record) <= {"copy", "user", "fresh", "files", "packages", "defaultPackage"})
     if record.get("copy") != project.copy_id:
         raise ValueError("Resume pending private initialization from its original copy")
     user = developer_name(text(record.get("user")))
     files = record.get("files")
-    require(isinstance(files, dict))
-    allowed = {".developer", f"workspace/{user}/journal-1.md", f"workspace/{user}/index.md"}
+    if not isinstance(files, dict):
+        raise ValueError("Invalid or unsafe project metadata")
+    allowed = {".developer", "config.yaml",
+               f"workspace/{user}/journal-1.md", f"workspace/{user}/index.md"}
     if record["fresh"]:
         require("workflow.md" in files)
         allowed.update(("workflow.md", "mainline.md", f"tasks/{BOOTSTRAP}/task.json",
@@ -67,7 +91,14 @@ def load(pending: Path, project: Identity) -> dict:
     for name, body in files.items():
         require(name in allowed or name.startswith("spec/"))
         text(body)
-    validate_spec({name[5:]: body for name, body in files.items() if name.startswith("spec/")})
+    spec = {name[5:]: body for name, body in files.items() if name.startswith("spec/")}
+    validate_spec(spec)
+    if ("config.yaml" in files or "packages" in record or "defaultPackage" in record):
+        require("config.yaml" in files and "packages" in record and "defaultPackage" in record)
+        plan = {"packages": record["packages"], "defaultPackage": record["defaultPackage"], "spec": spec}
+        validate_packages(plan)
+        templates = Path(__file__).resolve().parents[3]
+        require(files["config.yaml"] == config_text(plan, config_template(templates)))
     return record
 
 
@@ -121,7 +152,7 @@ def resume(project: Identity, plan: dict, assets) -> None:
         history.initialize(project)  # Retry the existing snapshot before any new writes.
     if record is None:
         fresh = not established(root)
-        record = prepare(project, plan.get("user", "local"), assets(plan, fresh), fresh)
+        record = prepare(project, plan.get("user", "local"), assets(plan, fresh), fresh, plan)
         if record["files"]:
             history.atomic(pending, json.dumps(record, ensure_ascii=False).encode())
         else:

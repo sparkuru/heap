@@ -3,7 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resolvePrivateAssets } from "../../src/commands/private-assets.js";
+import {
+  resolvePrivateAssets,
+  resolvePrivateAssetsWithSummary,
+} from "../../src/commands/private-assets.js";
 
 const prompt = vi.hoisted(() => vi.fn());
 vi.mock("inquirer", () => ({ default: { prompt } }));
@@ -87,8 +90,8 @@ describe("external private assets", () => {
     ).toEqual({ spec: {} });
     expect(prompt).not.toHaveBeenCalled();
     prompt
-      .mockResolvedValueOnce({ choice: "empty" })
-      .mockResolvedValueOnce({ choice: "native" });
+      .mockResolvedValueOnce({ choice: "native" })
+      .mockResolvedValueOnce({ choice: "empty" });
     expect(await resolvePrivateAssets({}, true)).toEqual({ spec: {} });
     expect(request).not.toHaveBeenCalled();
   });
@@ -114,9 +117,9 @@ describe("external private assets", () => {
   it("resolves explicit registry Spec and custom Workflow", async () => {
     fixture();
     request
-      .mockResolvedValueOnce(index(entry))
       .mockResolvedValueOnce(index(workflow))
-      .mockResolvedValueOnce(new Response("# Review"));
+      .mockResolvedValueOnce(new Response("# Review"))
+      .mockResolvedValueOnce(index(entry));
     expect(
       await resolvePrivateAssets(
         {
@@ -137,23 +140,26 @@ describe("external private assets", () => {
     for (const answer of [
       { choice: "custom" },
       { source: registry },
-      { choice: "web" },
+      { choice: "review" },
       { choice: "custom" },
       { source: registry },
-      { choice: "review" },
+      { choice: "web" },
     ])
       prompt.mockResolvedValueOnce(answer);
     request
-      .mockResolvedValueOnce(index(entry, workflow))
       .mockResolvedValueOnce(index(workflow))
       .mockResolvedValueOnce(index(workflow))
-      .mockResolvedValueOnce(new Response("Review"));
+      .mockResolvedValueOnce(new Response("Review"))
+      .mockResolvedValueOnce(index(entry, workflow));
     expect(await resolvePrivateAssets({}, true)).toEqual({
       spec: { "backend/index.md": "规范\n" },
       workflow: "Review",
     });
     expect(prompt.mock.invocationCallOrder[1]).toBeLessThan(
       request.mock.invocationCallOrder[0],
+    );
+    expect(prompt.mock.invocationCallOrder[0]).toBeLessThan(
+      prompt.mock.invocationCallOrder[3],
     );
   });
   it("uses direct registry only for missing index without an explicit template", async () => {
@@ -212,6 +218,227 @@ it("rejects escaping workflow files", async () => {
     resolvePrivateAssets({ workflow: "review", workflowSource: "gh:example/private" }, false),
   ).rejects.toThrow("marketplace root");
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+function workspaceProject(): string {
+  const project = path.join(tmp, "project");
+  for (const [dir, name] of [
+    ["packages/web", "@scope/web"],
+    ["packages/api", "api"],
+  ]) {
+    fs.mkdirSync(path.join(project, dir), { recursive: true });
+    fs.writeFileSync(
+      path.join(project, dir, "package.json"),
+      JSON.stringify({ name, dependencies: { react: "18" } }),
+    );
+  }
+  fs.writeFileSync(
+    path.join(project, "pnpm-workspace.yaml"),
+    "packages:\n  - packages/*\n",
+  );
+  return project;
+}
+
+describe("private monorepo assets", () => {
+  it("requires a detected layout for explicit monorepo mode", async () => {
+    const project = path.join(tmp, "empty");
+    fs.mkdirSync(project);
+    await expect(
+      resolvePrivateAssets(
+        { workflow: "native", monorepo: true },
+        false,
+        { cwd: project },
+      ),
+    ).rejects.toThrow("--monorepo requires a multi-package layout");
+  });
+
+  it("skips package detection with --no-monorepo", async () => {
+    const project = workspaceProject();
+    expect(
+      await resolvePrivateAssets(
+        { workflow: "native", emptySpec: true, monorepo: false },
+        false,
+        { cwd: project },
+      ),
+    ).toEqual({ spec: {} });
+  });
+
+  it("keeps non-interactive Private single-repo unless --monorepo is explicit", async () => {
+    const project = workspaceProject();
+    expect(
+      await resolvePrivateAssets(
+        { workflow: "native" },
+        false,
+        { cwd: project },
+      ),
+    ).toEqual({});
+    expect(
+      await resolvePrivateAssets(
+        { workflow: "native", yes: true },
+        false,
+        { cwd: project },
+      ),
+    ).toEqual({});
+  });
+
+  it("writes a complete built-in package spec map and safe package metadata", async () => {
+    const project = workspaceProject();
+    const { assets, summary } = await resolvePrivateAssetsWithSummary(
+      { workflow: "native", monorepo: true },
+      false,
+      { cwd: project },
+    );
+    expect(assets.packages?.map((pkg) => pkg.name).sort()).toEqual([
+      "api",
+      "web",
+    ]);
+    expect(
+      assets.packages?.every(
+        (pkg) =>
+          pkg.isSubmodule === false &&
+          pkg.isGitRepo === false &&
+          pkg.path === `packages/${pkg.name}`,
+      ),
+    ).toBe(true);
+    expect(assets.defaultPackage).toBe(assets.packages?.[0].name);
+    expect(Object.keys(assets.spec ?? {})).toContain("guides/index.md");
+    expect(Object.keys(assets.spec ?? {})).toContain("web/frontend/index.md");
+    expect(Object.keys(assets.spec ?? {})).toContain("api/frontend/index.md");
+    expect(Object.keys(assets.spec ?? {})).not.toContain("frontend/index.md");
+    expect(summary).toEqual({
+      spec: "built-in package guidelines",
+      workflow: "Native",
+    });
+    expect(Object.keys(assets)).not.toContain("summary");
+  });
+
+  it("supports unified custom templates for every package", async () => {
+    fixture();
+    const project = workspaceProject();
+    request.mockResolvedValueOnce(index(entry));
+    const { assets, summary } = await resolvePrivateAssetsWithSummary(
+      { workflow: "native", registry, template: "web", monorepo: true },
+      false,
+      { cwd: project },
+    );
+    expect(assets.spec?.["guides/index.md"]).toBeTruthy();
+    expect(assets.spec?.["web/backend/index.md"]).toBe("规范\n");
+    expect(assets.spec?.["api/backend/index.md"]).toBe("规范\n");
+    expect(assets.spec?.["backend/index.md"]).toBeUndefined();
+    expect(summary.spec).toBe("downloaded package guidelines");
+    expect(summary.workflow).toBe("Native");
+  });
+
+  it("reports accurate workflow labels without changing plan fields", async () => {
+    const tdd = await resolvePrivateAssetsWithSummary(
+      { workflow: "tdd", emptySpec: true },
+      false,
+    );
+    expect(tdd.summary.workflow).toBe("TDD");
+    expect(Object.keys(tdd.assets).sort()).toEqual(["spec", "workflow"]);
+    const channel = await resolvePrivateAssetsWithSummary(
+      { workflow: "channel-driven-subagent-dispatch", emptySpec: true },
+      false,
+    );
+    expect(channel.summary.workflow).toBe("Channel");
+    const native = await resolvePrivateAssetsWithSummary(
+      { workflow: "native", emptySpec: true },
+      false,
+    );
+    expect(native.summary.workflow).toBe("Native");
+    expect(Object.keys(native.assets)).toEqual(["spec"]);
+    fixture(undefined, (repo) => {
+      fs.mkdirSync(path.join(repo, "flows"), { recursive: true });
+      fs.writeFileSync(
+        path.join(repo, "index.json"),
+        JSON.stringify({ templates: [workflow] }),
+      );
+      fs.writeFileSync(path.join(repo, workflow.path), "# Review\n");
+    });
+    const custom = await resolvePrivateAssetsWithSummary(
+      {
+        workflow: "review",
+        workflowSource: "https://fixture.invalid/example/market",
+        emptySpec: true,
+      },
+      false,
+    );
+    expect(custom.summary.workflow).toContain("custom");
+    expect(custom.summary.workflow).toContain(
+      "https://fixture.invalid/example/market",
+    );
+    expect(custom.summary.workflow).toContain("review");
+  });
+
+  it("prompts for monorepo mode and supports per-package builtin and empty specs", async () => {
+    const project = workspaceProject();
+    prompt.mockImplementation((questions: { message?: string }[]) => {
+      const question = questions[0];
+      if (question.message === "Enable monorepo mode?")
+        return Promise.resolve({ useMonorepo: true });
+      if (question.message?.startsWith("Spec setup for web"))
+        return Promise.resolve({ choice: "builtin" });
+      if (question.message?.startsWith("Spec setup for api"))
+        return Promise.resolve({ choice: "empty" });
+      return Promise.resolve({ choice: "packages" });
+    });
+    const { assets, summary } = await resolvePrivateAssetsWithSummary(
+      { workflow: "native" },
+      true,
+      { cwd: project },
+    );
+    expect(assets.packages?.map((pkg) => pkg.name).sort()).toEqual([
+      "api",
+      "web",
+    ]);
+    expect(Object.keys(assets.spec ?? {})).toContain("guides/index.md");
+    expect(Object.keys(assets.spec ?? {})).toContain("web/frontend/index.md");
+    expect(
+      Object.keys(assets.spec ?? {}).some((file) => file.startsWith("api/")),
+    ).toBe(false);
+    expect(summary.spec).toBe("per-package guidelines");
+  });
+
+  it("supports per-package custom specs alongside empty packages", async () => {
+    fixture();
+    const project = workspaceProject();
+    request.mockResolvedValueOnce(index(entry));
+    prompt.mockImplementation((questions: { message?: string }[]) => {
+      const question = questions[0];
+      if (question.message === "Enable monorepo mode?")
+        return Promise.resolve({ useMonorepo: true });
+      if (question.message?.startsWith("Spec setup for web"))
+        return Promise.resolve({ choice: "custom" });
+      if (question.message?.startsWith("Spec setup for api"))
+        return Promise.resolve({ choice: "empty" });
+      if (question.message?.startsWith("Registry source"))
+        return Promise.resolve({ source: registry });
+      if (question.message?.startsWith("Which guidelines"))
+        return Promise.resolve({ choice: "web" });
+      return Promise.resolve({ choice: "packages" });
+    });
+    const assets = await resolvePrivateAssets(
+      { workflow: "native" },
+      true,
+      { cwd: project },
+    );
+    expect(assets.spec?.["web/backend/index.md"]).toBe("规范\n");
+    expect(assets.spec?.["guides/index.md"]).toBeTruthy();
+    expect(
+      Object.keys(assets.spec ?? {}).some((file) => file.startsWith("api/")),
+    ).toBe(false);
+  });
+
+  it("can decline monorepo mode and stay single-repo", async () => {
+    const project = workspaceProject();
+    prompt
+      .mockResolvedValueOnce({ choice: "native" })
+      .mockResolvedValueOnce({ useMonorepo: false })
+      .mockResolvedValueOnce({ choice: "builtin" });
+    const assets = await resolvePrivateAssets({}, true, { cwd: project });
+    expect(assets).toEqual({});
+    expect(assets.packages).toBeUndefined();
+  });
 });
 
 describe("self-hosted Git workflows", () => {

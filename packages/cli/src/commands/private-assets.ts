@@ -8,7 +8,6 @@ import {
   downloadRegistryDirect,
   downloadTemplateById,
   getInstallPath,
-  parseRegistrySource,
   probeRegistryIndex,
   type RegistrySource,
   type SpecTemplate,
@@ -18,10 +17,47 @@ import {
   NATIVE_WORKFLOW_ID,
   resolveWorkflowTemplate,
 } from "../utils/workflow-resolver.js";
+import {
+  detectMonorepo,
+  detectProjectType,
+  type ProjectType,
+} from "../utils/project-detector.js";
+import type { PrivateInitPlanPackage } from "../cli/runtime.js";
+import {
+  checkedRegistrySource,
+  chooseMonorepo,
+  choosePackageSpecMode,
+  chooseSpecMode,
+  chooseWorkflow,
+} from "./init-prompts.js";
+import {
+  builtinSpecFiles,
+  prefixPackageSpec,
+  validatePrivatePackages,
+  validateSpecMap,
+  type ValidatedPrivatePackages,
+} from "./private-packages.js";
 
-interface PrivateAssets {
+export interface PrivateAssets {
   spec?: Record<string, string>;
   workflow?: string;
+  packages?: PrivateInitPlanPackage[];
+  defaultPackage?: string;
+}
+
+export interface PrivateAssetSummary {
+  spec: string;
+  workflow: string;
+}
+
+export interface PrivateAssetResolution {
+  assets: PrivateAssets;
+  summary: PrivateAssetSummary;
+}
+
+interface ResolveContext {
+  first?: boolean;
+  cwd?: string;
 }
 
 function checkedPath(value: string): string {
@@ -42,15 +78,6 @@ function checkedPath(value: string): string {
   )
     throw new Error(`Unsafe private template path: ${value}`);
   return value;
-}
-
-function registryFor(source: string): RegistrySource {
-  const registry = parseRegistrySource(source);
-  checkedPath(registry.repo);
-  if (registry.subdir) checkedPath(registry.subdir);
-  checkedPath(registry.ref);
-  if (registry.ref.startsWith("-")) throw new Error("Invalid registry ref");
-  return registry;
 }
 
 async function choose(
@@ -125,50 +152,27 @@ async function stageSpec(
   }
 }
 
-async function selectSpec(
-  options: InitOptions,
-  interactive: boolean,
-): Promise<PrivateAssets> {
-  if (options.emptySpec) return { spec: {} };
-  let registry = options.registry ? registryFor(options.registry) : undefined;
+interface FetchSpecOptions {
+  registry?: string;
+  template?: string;
+  interactive: boolean;
+}
+
+async function fetchCustomSpec(
+  options: FetchSpecOptions,
+): Promise<Record<string, string>> {
+  let registry = options.registry
+    ? checkedRegistrySource(options.registry)
+    : undefined;
   const id = options.template?.trim();
   if (id && !registry) {
     throw new Error(
       `Template "${id}" requires an explicit registry source. Use --registry <source> --template ${id} to download it.`,
     );
   }
-  if (!registry && !id) {
-    if (!interactive) {
-      if (options.append)
-        throw new Error("--append requires --template or --registry.");
-      return {};
-    }
-    const mode = await choose(
-      "How should your project guidelines (Spec) start?",
-      [
-        ...(options.append
-          ? []
-          : [
-              {
-                name: "Built-in templates to fill in (offline)",
-                value: "builtin",
-              },
-              {
-                name: "Empty folder for your own rules (offline)",
-                value: "empty",
-              },
-            ]),
-        { name: "Fetch from your own registry (online)", value: "custom" },
-      ],
-    );
-    if (mode === "builtin") return {};
-    if (mode === "empty") return { spec: {} };
-    if (mode === "custom") registry = registryFor(await customSource());
-  }
-
   if (!registry) {
-    // No implicit upstream. Without an explicit source there is nothing to fetch.
-    return {};
+    if (!options.interactive) return {};
+    registry = checkedRegistrySource(await customSource());
   }
 
   const probe = await probeRegistryIndex(
@@ -181,12 +185,12 @@ async function selectSpec(
       throw new Error(
         "No index.json found for --template. Direct registry download requires --registry without --template.",
       );
-    return { spec: await stageSpec(registry) };
+    return stageSpec(registry);
   }
   const templates = probe.templates.filter((t) => t.type === "spec");
   let selectedId = id;
   if (!selectedId) {
-    if (!interactive)
+    if (!options.interactive)
       throw new Error("Indexed registry requires --template <id>.");
     selectedId = await choose(
       "Which guidelines should Heap download?",
@@ -198,39 +202,32 @@ async function selectSpec(
     throw new Error(`Unknown or ambiguous Spec template: ${selectedId}`);
   const template = matching[0];
   checkedPath(template.path);
-  return {
-    spec: await stageSpec(registry, template),
-  };
+  return stageSpec(registry, template);
 }
 
-async function selectWorkflow(
+function bundledWorkflowLabel(id: string): string {
+  if (id === NATIVE_WORKFLOW_ID) return "Native";
+  if (id === "tdd") return "TDD";
+  if (id === "channel-driven-subagent-dispatch") return "Channel";
+  return id;
+}
+
+async function resolvePrivateWorkflow(
   options: InitOptions,
   interactive: boolean,
-): Promise<PrivateAssets> {
+): Promise<{ workflow?: string; label: string }> {
   let id = options.workflow?.trim();
   let source = options.workflowSource;
   if (!id && !source) {
-    if (!interactive) return {};
-    const bundled = (await listWorkflowTemplates()).templates;
-    const mode = await choose("How should Heap guide each task (Workflow)?", [
-      ...bundled.map((t) => ({
-        name:
-          t.id === NATIVE_WORKFLOW_ID
-            ? "Default (offline) — plan, implement, verify and wrap up"
-            : `${t.name} (offline)`,
-        value: t.id,
-      })),
-      { name: "Fetch from your own registry (online)", value: "custom" },
-    ]);
-    if (mode === "custom") {
-      source = await customSource();
-    } else {
-      id = mode;
-    }
+    if (!interactive) return { label: "Native" };
+    const selected = await chooseWorkflow(options);
+    id = selected.workflow?.trim();
+    source = selected.workflowSource;
   }
-  if (id === NATIVE_WORKFLOW_ID) return {};
-  if (source) registryFor(source);
+  if (source) checkedRegistrySource(source);
+  if (id === NATIVE_WORKFLOW_ID && !source) return { label: "Native" };
   if (!id) {
+    if (!interactive) throw new Error("Workflow template is required.");
     const listing = await listWorkflowTemplates({ source });
     if (listing.errorMessage) throw new Error(listing.errorMessage);
     id = await choose(
@@ -241,6 +238,9 @@ async function selectWorkflow(
     );
   }
   if (!id) throw new Error("Workflow template is required.");
+  const label = source
+    ? `custom (${id} from ${source})`
+    : bundledWorkflowLabel(id);
   const workflow = await resolveWorkflowTemplate(
     id,
     source ? { source } : undefined,
@@ -250,13 +250,134 @@ async function selectWorkflow(
   }
   if (!workflow.content.trim() || workflow.content.includes("\0"))
     throw new Error("Invalid or empty Workflow.");
-  return { workflow: workflow.content };
+  return { workflow: workflow.content, label };
 }
 
-export async function resolvePrivateAssets(
+async function detectPrivatePackages(
   options: InitOptions,
   interactive: boolean,
-): Promise<PrivateAssets> {
+  first: boolean,
+  cwd: string,
+): Promise<ValidatedPrivatePackages | undefined> {
+  if (!first || options.monorepo === false) return undefined;
+  if (!interactive && options.monorepo !== true) return undefined;
+  const detected = detectMonorepo(cwd);
+  if (options.monorepo === true) {
+    if (!detected?.length)
+      throw new Error("--monorepo requires a multi-package layout");
+    return validatePrivatePackages(detected);
+  }
+  if (!detected?.length || !interactive) return undefined;
+  const enabled = await chooseMonorepo(detected);
+  if (!enabled) return undefined;
+  return validatePrivatePackages(detected);
+}
+
+function projectTypeFor(cwd: string): ProjectType {
+  const detected = detectProjectType(cwd);
+  return detected === "unknown" ? "fullstack" : detected;
+}
+
+async function resolveMonorepoSpec(
+  mode: "builtin" | "empty" | "custom" | "packages",
+  options: InitOptions,
+  interactive: boolean,
+  cwd: string,
+  validated: ValidatedPrivatePackages,
+): Promise<{ spec: Record<string, string>; summary: string }> {
+  if (mode === "empty") return { spec: {}, summary: "empty folder" };
+  const projectType = projectTypeFor(cwd);
+  if (mode === "builtin") {
+    return {
+      spec: builtinSpecFiles(projectType, validated.detections),
+      summary: "built-in package guidelines",
+    };
+  }
+  if (mode === "custom") {
+    const files = await fetchCustomSpec({
+      registry: options.registry,
+      template: options.template,
+      interactive,
+    });
+    const remote = new Set(validated.packages.map((pkg) => pkg.name));
+    const spec = builtinSpecFiles(projectType, validated.detections, remote);
+    for (const pkg of validated.packages) {
+      Object.assign(spec, prefixPackageSpec(pkg.name, files));
+    }
+    validateSpecMap(spec);
+    return { spec, summary: "downloaded package guidelines" };
+  }
+
+  const perPackage = new Map<string, "builtin" | "empty" | "custom">();
+  const customFiles = new Map<string, Record<string, string>>();
+  for (const pkg of validated.packages) {
+    const choice = await choosePackageSpecMode(pkg.name, pkg.path);
+    perPackage.set(pkg.name, choice);
+    if (choice === "custom") {
+      customFiles.set(
+        pkg.name,
+        await fetchCustomSpec({
+          registry: options.registry,
+          template: options.template,
+          interactive: true,
+        }),
+      );
+    }
+  }
+  if ([...perPackage.values()].every((choice) => choice === "empty"))
+    return { spec: {}, summary: "empty folder" };
+  const remote = new Set(
+    [...perPackage.entries()]
+      .filter(([, choice]) => choice !== "builtin")
+      .map(([name]) => name),
+  );
+  const spec = builtinSpecFiles(projectType, validated.detections, remote);
+  for (const pkg of validated.packages) {
+    const files = customFiles.get(pkg.name);
+    if (files) Object.assign(spec, prefixPackageSpec(pkg.name, files));
+  }
+  validateSpecMap(spec);
+  return { spec, summary: "per-package guidelines" };
+}
+
+async function resolveSingleSpec(
+  options: InitOptions,
+  interactive: boolean,
+): Promise<{ spec?: Record<string, string>; summary: string }> {
+  let mode: "builtin" | "empty" | "custom";
+  if (options.emptySpec) {
+    mode = "empty";
+  } else if (options.registry !== undefined || options.template !== undefined) {
+    mode = "custom";
+  } else if (options.append) {
+    if (!interactive)
+      throw new Error("--append requires --template or --registry.");
+    mode = "custom";
+  } else if (interactive) {
+    const selected = await chooseSpecMode(false);
+    if (selected === "packages")
+      throw new Error("Packages require monorepo mode.");
+    mode = selected;
+  } else {
+    mode = "builtin";
+  }
+
+  if (mode === "builtin") return { summary: "built-in templates to fill in" };
+  if (mode === "empty") return { spec: {}, summary: "empty folder" };
+  const files = await fetchCustomSpec({
+    registry: options.registry,
+    template: options.template,
+    interactive,
+  });
+  validateSpecMap(files);
+  return { spec: files, summary: "downloaded guidelines" };
+}
+
+export async function resolvePrivateAssetsWithSummary(
+  options: InitOptions,
+  interactive: boolean,
+  context: ResolveContext = {},
+): Promise<PrivateAssetResolution> {
   if (options.overwrite)
     throw new Error("--overwrite is unsupported for private knowledge.");
   for (const [flag, value] of Object.entries({
@@ -281,8 +402,64 @@ export async function resolvePrivateAssets(
       (!interactive && !options.workflow))
   )
     throw new Error("--workflow-source requires a non-native --workflow.");
+
+  const first = context.first ?? true;
+  const cwd = context.cwd ?? process.cwd();
+
+  const workflow = await resolvePrivateWorkflow(options, interactive);
+  const workflowField =
+    workflow.workflow !== undefined ? { workflow: workflow.workflow } : {};
+  const validated = await detectPrivatePackages(
+    options,
+    interactive,
+    first,
+    cwd,
+  );
+
+  if (validated) {
+    let mode: "builtin" | "empty" | "custom" | "packages";
+    if (options.emptySpec) mode = "empty";
+    else if (options.registry !== undefined || options.template !== undefined)
+      mode = "custom";
+    else if (interactive) mode = await chooseSpecMode(true);
+    else {
+      if (options.append)
+        throw new Error("--append requires --template or --registry.");
+      mode = "builtin";
+    }
+    const selected = await resolveMonorepoSpec(
+      mode,
+      options,
+      interactive,
+      cwd,
+      validated,
+    );
+    return {
+      assets: {
+        ...workflowField,
+        spec: selected.spec,
+        packages: validated.packages,
+        defaultPackage: validated.defaultPackage,
+      },
+      summary: { spec: selected.summary, workflow: workflow.label },
+    };
+  }
+
+  const selected = await resolveSingleSpec(options, interactive);
   return {
-    ...(await selectSpec(options, interactive)),
-    ...(await selectWorkflow(options, interactive)),
+    assets: {
+      ...workflowField,
+      ...(selected.spec !== undefined ? { spec: selected.spec } : {}),
+    },
+    summary: { spec: selected.summary, workflow: workflow.label },
   };
+}
+
+export async function resolvePrivateAssets(
+  options: InitOptions,
+  interactive: boolean,
+  context: ResolveContext = {},
+): Promise<PrivateAssets> {
+  return (await resolvePrivateAssetsWithSummary(options, interactive, context))
+    .assets;
 }

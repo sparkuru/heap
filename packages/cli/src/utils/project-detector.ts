@@ -107,47 +107,158 @@ const BACKEND_DEPS = [
   "django",
 ];
 
+function canonicalDirectory(dir: string): string | null {
+  try {
+    const real = fs.realpathSync(dir);
+    return fs.statSync(real).isDirectory() ? real : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Return whether an absolute path resolves to the root or a descendant. */
+function isWithinRoot(rootReal: string, candidate: string): boolean {
+  const rel = path.relative(rootReal, candidate);
+  if (!rel) return true;
+  if (path.isAbsolute(rel)) return false;
+  return rel !== ".." && !rel.startsWith(`..${path.sep}`);
+}
+
+/**
+ * Detect whether an absolute path escapes the repository root, including
+ * through symlinks at any existing path component. Missing tails are checked
+ * through their deepest existing ancestor.
+ */
+function pathEscapesRoot(rootReal: string, absPath: string): boolean {
+  if (!isWithinRoot(rootReal, absPath)) return true;
+  const rel = path.relative(rootReal, absPath);
+  if (!rel || rel === ".") return false;
+
+  let current = rootReal;
+  for (const segment of rel.split(path.sep)) {
+    current = path.join(current, segment);
+    let entry: fs.Stats;
+    try {
+      entry = fs.lstatSync(current);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTDIR") return false;
+      return true;
+    }
+    if (!entry.isSymbolicLink()) continue;
+
+    try {
+      const real = fs.realpathSync(current);
+      if (!isWithinRoot(rootReal, real)) return true;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") return true;
+      try {
+        const target = fs.readlinkSync(current);
+        const resolved = path.resolve(path.dirname(current), target);
+        if (!isWithinRoot(rootReal, resolved)) return true;
+      } catch {
+        return true;
+      }
+      return false;
+    }
+  }
+  return false;
+}
+
+function unsafeWorkspacePathError(raw: string): Error {
+  return new Error(
+    `Unsafe workspace path ${JSON.stringify(raw)}: paths must stay inside the repository root.`,
+  );
+}
+
+function assertPathContained(
+  rootReal: string,
+  relPath: string,
+  raw: string,
+): void {
+  if (
+    relPath &&
+    relPath !== "." &&
+    pathEscapesRoot(rootReal, path.join(rootReal, relPath))
+  ) {
+    throw new Error(
+      `Unsafe workspace path ${JSON.stringify(raw)}: resolves outside the repository root.`,
+    );
+  }
+}
+
+function containedDirectoryExists(
+  rootReal: string,
+  relPath: string,
+  raw: string,
+): boolean {
+  assertPathContained(rootReal, relPath, raw);
+  try {
+    return fs.statSync(path.join(rootReal, relPath)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** Read a regular file only when its resolved path stays inside rootReal. */
+function readContainedFile(rootReal: string, absPath: string): string | null {
+  if (pathEscapesRoot(rootReal, absPath)) return null;
+  try {
+    const real = fs.realpathSync(absPath);
+    if (!isWithinRoot(rootReal, real)) return null;
+    if (!fs.statSync(real).isFile()) return null;
+    return fs.readFileSync(real, "utf-8");
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Check if a file exists in the project directory
  */
-function fileExists(cwd: string, filename: string): boolean {
+function fileExists(rootReal: string, filename: string): boolean {
   // Handle glob patterns like *.csproj
   if (filename.includes("*")) {
     const dir = path.dirname(filename) || ".";
     const pattern = path.basename(filename);
-    const searchDir = path.join(cwd, dir);
+    const searchDir = path.join(rootReal, dir);
 
+    if (pathEscapesRoot(rootReal, searchDir)) return false;
     if (!fs.existsSync(searchDir)) return false;
 
     try {
-      const files = fs.readdirSync(searchDir);
+      const files = fs.readdirSync(searchDir, { withFileTypes: true });
       const regex = new RegExp(
         "^" + pattern.replace(/\*/g, ".*").replace(/\./g, "\\.") + "$",
       );
-      return files.some((f) => regex.test(f));
+      return files.some((f) => f.isFile() && regex.test(f.name));
     } catch {
       return false;
     }
   }
 
-  return fs.existsSync(path.join(cwd, filename));
+  const candidate = path.join(rootReal, filename);
+  if (pathEscapesRoot(rootReal, candidate)) return false;
+  return fs.existsSync(candidate);
 }
 
 /**
  * Check package.json for frontend/backend dependencies
  */
-function checkPackageJson(cwd: string): {
+function checkPackageJson(rootReal: string): {
   hasFrontend: boolean;
   hasBackend: boolean;
 } {
-  const packageJsonPath = path.join(cwd, "package.json");
-
-  if (!fs.existsSync(packageJsonPath)) {
+  const content = readContainedFile(
+    rootReal,
+    path.join(rootReal, "package.json"),
+  );
+  if (content === null) {
     return { hasFrontend: false, hasBackend: false };
   }
 
   try {
-    const content = fs.readFileSync(packageJsonPath, "utf-8");
     const pkg = JSON.parse(content);
     const allDeps = {
       ...pkg.dependencies,
@@ -172,13 +283,20 @@ function checkPackageJson(cwd: string): {
  * @returns Detected project type
  */
 export function detectProjectType(cwd: string): ProjectType {
+  const rootReal = canonicalDirectory(cwd);
+  if (!rootReal) return "unknown";
+
   // Check for file indicators
-  const hasFrontendFiles = FRONTEND_INDICATORS.some((f) => fileExists(cwd, f));
-  const hasBackendFiles = BACKEND_INDICATORS.some((f) => fileExists(cwd, f));
+  const hasFrontendFiles = FRONTEND_INDICATORS.some((f) =>
+    fileExists(rootReal, f),
+  );
+  const hasBackendFiles = BACKEND_INDICATORS.some((f) =>
+    fileExists(rootReal, f),
+  );
 
   // Check package.json dependencies
   const { hasFrontend: hasFrontendDeps, hasBackend: hasBackendDeps } =
-    checkPackageJson(cwd);
+    checkPackageJson(rootReal);
 
   const isFrontend = hasFrontendFiles || hasFrontendDeps;
   const isBackend = hasBackendFiles || hasBackendDeps;
@@ -239,21 +357,29 @@ export function sanitizePkgName(name: string): string {
 }
 
 /**
- * Normalize a package path: strip ./ prefix, trailing /, unify separators.
+ * Normalize a package path: unify separators and strip ./ prefix, trailing /.
+ * Absolute paths and parent traversal segments are rejected.
  */
 function normalizePkgPath(p: string): string {
-  return p.replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/+$/, "");
-}
-
-/**
- * Check if a relative path is an existing directory.
- */
-function dirExists(cwd: string, relPath: string): boolean {
-  try {
-    return fs.statSync(path.join(cwd, relPath)).isDirectory();
-  } catch {
-    return false;
+  const normalized = p.replace(/\\/g, "/");
+  if (
+    normalized.includes("\0") ||
+    normalized.startsWith("/") ||
+    path.posix.isAbsolute(normalized) ||
+    path.win32.isAbsolute(p) ||
+    /^[A-Za-z]:/.test(normalized)
+  ) {
+    throw unsafeWorkspacePathError(p);
   }
+
+  const parts: string[] = [];
+  for (const part of normalized.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") throw unsafeWorkspacePathError(p);
+    parts.push(part);
+  }
+  if (!parts.length) return normalized ? "." : "";
+  return parts.join("/");
 }
 
 // --- Glob expansion for workspace patterns ---
@@ -262,7 +388,7 @@ function dirExists(cwd: string, relPath: string): boolean {
  * Expand workspace glob patterns (e.g. "packages/*") into actual directory paths.
  * Supports ! prefix for exclusion patterns.
  */
-function expandWorkspaceGlobs(cwd: string, patterns: string[]): string[] {
+function expandWorkspaceGlobs(rootReal: string, patterns: string[]): string[] {
   const included: string[] = [];
   const excluded = new Set<string>();
 
@@ -271,8 +397,8 @@ function expandWorkspaceGlobs(cwd: string, patterns: string[]): string[] {
     const pattern = normalizePkgPath(isExclude ? raw.slice(1) : raw);
 
     const dirs = pattern.includes("*")
-      ? matchGlobSegments(cwd, pattern.split("/"), 0, "")
-      : dirExists(cwd, pattern)
+      ? matchGlobSegments(rootReal, pattern.split("/"), 0, "", raw)
+      : pattern && containedDirectoryExists(rootReal, pattern, raw)
         ? [pattern]
         : [];
 
@@ -290,31 +416,45 @@ function expandWorkspaceGlobs(cwd: string, patterns: string[]): string[] {
  * Handles * as a single-level directory wildcard.
  */
 function matchGlobSegments(
-  cwd: string,
+  rootReal: string,
   segments: string[],
   index: number,
   current: string,
+  rawPattern: string,
 ): string[] {
   if (index >= segments.length) {
-    return dirExists(cwd, current) ? [current] : [];
+    return current && containedDirectoryExists(rootReal, current, rawPattern)
+      ? [current]
+      : [];
   }
 
   const seg = segments[index];
 
   if (seg !== "*") {
     const next = current ? `${current}/${seg}` : seg;
-    return matchGlobSegments(cwd, segments, index + 1, next);
+    assertPathContained(rootReal, next, rawPattern);
+    return matchGlobSegments(rootReal, segments, index + 1, next, rawPattern);
   }
 
   // Wildcard: match all direct subdirectories
-  const dir = current ? path.join(cwd, current) : cwd;
+  assertPathContained(rootReal, current, rawPattern);
+  const dir = current ? path.join(rootReal, current) : rootReal;
   try {
     return fs
       .readdirSync(dir, { withFileTypes: true })
-      .filter((e) => e.isDirectory() && !e.name.startsWith("."))
+      .filter(
+        (e) =>
+          e.isDirectory() && !e.isSymbolicLink() && !e.name.startsWith("."),
+      )
       .flatMap((e) => {
         const next = current ? `${current}/${e.name}` : e.name;
-        return matchGlobSegments(cwd, segments, index + 1, next);
+        return matchGlobSegments(
+          rootReal,
+          segments,
+          index + 1,
+          next,
+          rawPattern,
+        );
       });
   } catch {
     return [];
@@ -327,47 +467,45 @@ function matchGlobSegments(
  * Read a package name from various config files in the package directory.
  * Falls back to directory name.
  */
-function readPackageName(cwd: string, pkgPath: string): string {
-  const absPath = path.join(cwd, pkgPath);
+function readPackageName(rootReal: string, pkgPath: string): string {
+  const absPath = path.join(rootReal, pkgPath);
 
   // package.json
-  try {
-    const pjson = JSON.parse(
-      fs.readFileSync(path.join(absPath, "package.json"), "utf-8"),
-    );
-    if (pjson.name) return pjson.name;
-  } catch {
-    /* continue */
+  const pjsonContent = readContainedFile(
+    rootReal,
+    path.join(absPath, "package.json"),
+  );
+  if (pjsonContent !== null) {
+    try {
+      const pjson = JSON.parse(pjsonContent);
+      if (pjson.name) return pjson.name;
+    } catch {
+      /* continue */
+    }
   }
 
   // Cargo.toml [package] name
-  try {
-    const cargo = fs.readFileSync(path.join(absPath, "Cargo.toml"), "utf-8");
+  const cargo = readContainedFile(rootReal, path.join(absPath, "Cargo.toml"));
+  if (cargo !== null) {
     const match = cargo.match(/\[package\][\s\S]*?name\s*=\s*"([^"]+)"/);
     if (match) return match[1];
-  } catch {
-    /* continue */
   }
 
   // go.mod module name
-  try {
-    const gomod = fs.readFileSync(path.join(absPath, "go.mod"), "utf-8");
+  const gomod = readContainedFile(rootReal, path.join(absPath, "go.mod"));
+  if (gomod !== null) {
     const match = gomod.match(/^module\s+(\S+)/m);
     if (match) return match[1].split("/").pop() ?? path.basename(pkgPath);
-  } catch {
-    /* continue */
   }
 
   // pyproject.toml [project] name
-  try {
-    const pyproj = fs.readFileSync(
-      path.join(absPath, "pyproject.toml"),
-      "utf-8",
-    );
+  const pyproj = readContainedFile(
+    rootReal,
+    path.join(absPath, "pyproject.toml"),
+  );
+  if (pyproj !== null) {
     const match = pyproj.match(/\[project\][\s\S]*?name\s*=\s*"([^"]+)"/);
     if (match) return match[1];
-  } catch {
-    /* continue */
   }
 
   return path.basename(pkgPath);
@@ -376,47 +514,48 @@ function readPackageName(cwd: string, pkgPath: string): string {
 // --- Workspace format parsers ---
 
 /** Parse pnpm-workspace.yaml packages list */
-function parsePnpmWorkspace(cwd: string): string[] | null {
-  try {
-    const content = fs.readFileSync(
-      path.join(cwd, "pnpm-workspace.yaml"),
-      "utf-8",
-    );
-    const patterns: string[] = [];
-    let inPackages = false;
+function parsePnpmWorkspace(rootReal: string): string[] | null {
+  const content = readContainedFile(
+    rootReal,
+    path.join(rootReal, "pnpm-workspace.yaml"),
+  );
+  if (content === null) return null;
 
-    for (const line of content.split("\n")) {
-      const trimmed = line.trim();
-      if (/^packages\s*:/.test(trimmed)) {
-        inPackages = true;
-        continue;
-      }
-      if (inPackages) {
-        if (trimmed.startsWith("- ")) {
-          patterns.push(
-            trimmed
-              .slice(2)
-              .trim()
-              .replace(/^['"]|['"]$/g, ""),
-          );
-        } else if (trimmed && !trimmed.startsWith("#")) {
-          break;
-        }
+  const patterns: string[] = [];
+  let inPackages = false;
+
+  for (const line of content.split("\n")) {
+    const trimmed = line.trim();
+    if (/^packages\s*:/.test(trimmed)) {
+      inPackages = true;
+      continue;
+    }
+    if (inPackages) {
+      if (trimmed.startsWith("- ")) {
+        patterns.push(
+          trimmed
+            .slice(2)
+            .trim()
+            .replace(/^['"]|['"]$/g, ""),
+        );
+      } else if (trimmed && !trimmed.startsWith("#")) {
+        break;
       }
     }
-
-    return patterns.length > 0 ? patterns : null;
-  } catch {
-    return null;
   }
+
+  return patterns.length > 0 ? patterns : null;
 }
 
 /** Parse package.json workspaces (array or yarn v1 object form) */
-function parseNpmWorkspaces(cwd: string): string[] | null {
+function parseNpmWorkspaces(rootReal: string): string[] | null {
+  const content = readContainedFile(
+    rootReal,
+    path.join(rootReal, "package.json"),
+  );
+  if (content === null) return null;
   try {
-    const pkg = JSON.parse(
-      fs.readFileSync(path.join(cwd, "package.json"), "utf-8"),
-    );
+    const pkg = JSON.parse(content);
     const ws = pkg.workspaces;
     if (!ws) return null;
     if (Array.isArray(ws)) return ws;
@@ -461,60 +600,58 @@ function parseTomlArray(
 
 /** Parse Cargo.toml workspace members and exclude */
 function parseCargoWorkspace(
-  cwd: string,
+  rootReal: string,
 ): { members: string[]; exclude: string[] } | null {
-  try {
-    const content = fs.readFileSync(path.join(cwd, "Cargo.toml"), "utf-8");
-    if (!/^\[workspace\]\s*$/m.test(content)) return null;
+  const content = readContainedFile(
+    rootReal,
+    path.join(rootReal, "Cargo.toml"),
+  );
+  if (content === null) return null;
+  if (!/^\[workspace\]\s*$/m.test(content)) return null;
 
-    const members = parseTomlArray(content, "members", "[workspace]");
-    if (!members) return null;
-    const exclude = parseTomlArray(content, "exclude", "[workspace]") ?? [];
-    return { members, exclude };
-  } catch {
-    return null;
-  }
+  const members = parseTomlArray(content, "members", "[workspace]");
+  if (!members) return null;
+  const exclude = parseTomlArray(content, "exclude", "[workspace]") ?? [];
+  return { members, exclude };
 }
 
 /** Parse go.work use directives (block and single-line forms) */
-function parseGoWork(cwd: string): string[] | null {
-  try {
-    const content = fs.readFileSync(path.join(cwd, "go.work"), "utf-8");
-    const paths: string[] = [];
+function parseGoWork(rootReal: string): string[] | null {
+  const content = readContainedFile(rootReal, path.join(rootReal, "go.work"));
+  if (content === null) return null;
 
-    // Block form: use ( ... )
-    const blockMatch = content.match(/use\s*\(([\s\S]*?)\)/);
-    if (blockMatch) {
-      for (const line of blockMatch[1].split("\n")) {
-        const trimmed = line.trim();
-        if (trimmed && !trimmed.startsWith("//")) {
-          paths.push(trimmed);
-        }
+  const paths: string[] = [];
+
+  // Block form: use ( ... )
+  const blockMatch = content.match(/use\s*\(([\s\S]*?)\)/);
+  if (blockMatch) {
+    for (const line of blockMatch[1].split("\n")) {
+      const trimmed = line.trim();
+      if (trimmed && !trimmed.startsWith("//")) {
+        paths.push(trimmed);
       }
     }
-
-    // Single-line form: use ./path
-    for (const match of content.matchAll(/^use\s+(\S+)\s*$/gm)) {
-      if (!match[1].startsWith("(")) {
-        paths.push(match[1]);
-      }
-    }
-
-    return paths.length > 0 ? paths : null;
-  } catch {
-    return null;
   }
+
+  // Single-line form: use ./path
+  for (const match of content.matchAll(/^use\s+(\S+)\s*$/gm)) {
+    if (!match[1].startsWith("(")) {
+      paths.push(match[1]);
+    }
+  }
+
+  return paths.length > 0 ? paths : null;
 }
 
 /** Parse pyproject.toml [tool.uv.workspace] members */
-function parseUvWorkspace(cwd: string): string[] | null {
-  try {
-    const content = fs.readFileSync(path.join(cwd, "pyproject.toml"), "utf-8");
-    if (!content.includes("[tool.uv.workspace]")) return null;
-    return parseTomlArray(content, "members", "[tool.uv.workspace]");
-  } catch {
-    return null;
-  }
+function parseUvWorkspace(rootReal: string): string[] | null {
+  const content = readContainedFile(
+    rootReal,
+    path.join(rootReal, "pyproject.toml"),
+  );
+  if (content === null) return null;
+  if (!content.includes("[tool.uv.workspace]")) return null;
+  return parseTomlArray(content, "members", "[tool.uv.workspace]");
 }
 
 /**
@@ -547,7 +684,7 @@ const POLYREPO_IGNORED_DIRS = new Set([
 ]);
 
 function parsePolyrepo(
-  cwd: string,
+  rootReal: string,
   submodulePaths: Set<string>,
 ): string[] | null {
   const MAX_DEPTH = 2;
@@ -561,7 +698,7 @@ function parsePolyrepo(
 
   function scan(relDir: string, depth: number): void {
     if (depth >= MAX_DEPTH) return;
-    const absDir = relDir ? path.join(cwd, relDir) : cwd;
+    const absDir = relDir ? path.join(rootReal, relDir) : rootReal;
 
     let entries: fs.Dirent[];
     try {
@@ -571,14 +708,17 @@ function parsePolyrepo(
     }
 
     for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
+      if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
       if (!isCandidateDir(entry.name)) continue;
 
       const childRel = relDir ? `${relDir}/${entry.name}` : entry.name;
-      const childAbs = path.join(cwd, childRel);
+      const childAbs = path.join(rootReal, childRel);
 
-      // `.git` may be a file (worktree gitlink) or a directory — accept either.
-      const hasGit = fs.existsSync(path.join(childAbs, ".git"));
+      // `.git` may be a file (worktree gitlink) or a directory — accept either,
+      // but never count a link that resolves outside the repository.
+      const gitMarker = path.join(childAbs, ".git");
+      const hasGit =
+        !pathEscapesRoot(rootReal, gitMarker) && fs.existsSync(gitMarker);
 
       if (hasGit) {
         // Skip if already covered by a submodule entry (avoid double-counting).
@@ -599,29 +739,32 @@ function parsePolyrepo(
 }
 
 /** Parse .gitmodules for submodule names and paths */
-function parseGitmodules(cwd: string): { name: string; path: string }[] | null {
-  try {
-    const content = fs.readFileSync(path.join(cwd, ".gitmodules"), "utf-8");
-    const modules: { name: string; path: string }[] = [];
-    let currentName = "";
+function parseGitmodules(
+  rootReal: string,
+): { name: string; path: string }[] | null {
+  const content = readContainedFile(
+    rootReal,
+    path.join(rootReal, ".gitmodules"),
+  );
+  if (content === null) return null;
 
-    for (const line of content.split("\n")) {
-      const trimmed = line.trim();
-      const headerMatch = trimmed.match(/^\[submodule\s+"([^"]+)"]/);
-      if (headerMatch) {
-        currentName = headerMatch[1];
-        continue;
-      }
-      const pathMatch = trimmed.match(/^path\s*=\s*(.+)/);
-      if (pathMatch && currentName) {
-        modules.push({ name: currentName, path: pathMatch[1].trim() });
-      }
+  const modules: { name: string; path: string }[] = [];
+  let currentName = "";
+
+  for (const line of content.split("\n")) {
+    const trimmed = line.trim();
+    const headerMatch = trimmed.match(/^\[submodule\s+"([^"]+)"]/);
+    if (headerMatch) {
+      currentName = headerMatch[1];
+      continue;
     }
-
-    return modules.length > 0 ? modules : null;
-  } catch {
-    return null;
+    const pathMatch = trimmed.match(/^path\s*=\s*(.+)/);
+    if (pathMatch && currentName) {
+      modules.push({ name: currentName, path: pathMatch[1].trim() });
+    }
   }
+
+  return modules.length > 0 ? modules : null;
 }
 
 // --- Main monorepo detection ---
@@ -636,17 +779,21 @@ function parseGitmodules(cwd: string): { name: string; path: string }[] | null {
  * @returns Array of detected packages, null if not a monorepo, empty array if config exists but no packages found
  */
 export function detectMonorepo(cwd: string): DetectedPackage[] | null {
+  const rootReal = canonicalDirectory(cwd);
+  if (!rootReal) return null;
+
   const packages = new Map<string, DetectedPackage>();
   let detected = false;
 
   // 1. Parse .gitmodules first to build submodule path set
   const submodulePaths = new Map<string, string>();
-  const gitmodules = parseGitmodules(cwd);
+  const gitmodules = parseGitmodules(rootReal);
   if (gitmodules) {
     detected = true;
     for (const mod of gitmodules) {
       const np = normalizePkgPath(mod.path);
       if (np && np !== ".") {
+        assertPathContained(rootReal, np, mod.path);
         submodulePaths.set(np, mod.name);
       }
     }
@@ -657,38 +804,40 @@ export function detectMonorepo(cwd: string): DetectedPackage[] | null {
   type ParserResult = { dirs: string[]; isGitRepo: boolean } | null;
   const workspaceParsers: (() => ParserResult)[] = [
     () => {
-      const p = parsePnpmWorkspace(cwd);
+      const p = parsePnpmWorkspace(rootReal);
       return p
-        ? { dirs: expandWorkspaceGlobs(cwd, p), isGitRepo: false }
+        ? { dirs: expandWorkspaceGlobs(rootReal, p), isGitRepo: false }
         : null;
     },
     () => {
-      const p = parseNpmWorkspaces(cwd);
+      const p = parseNpmWorkspaces(rootReal);
       return p
-        ? { dirs: expandWorkspaceGlobs(cwd, p), isGitRepo: false }
+        ? { dirs: expandWorkspaceGlobs(rootReal, p), isGitRepo: false }
         : null;
     },
     () => {
-      const r = parseCargoWorkspace(cwd);
+      const r = parseCargoWorkspace(rootReal);
       if (!r) return null;
-      const inc = expandWorkspaceGlobs(cwd, r.members);
-      const exc = new Set(expandWorkspaceGlobs(cwd, r.exclude));
+      const inc = expandWorkspaceGlobs(rootReal, r.members);
+      const exc = new Set(expandWorkspaceGlobs(rootReal, r.exclude));
       return { dirs: inc.filter((p) => !exc.has(p)), isGitRepo: false };
     },
     () => {
-      const p = parseGoWork(cwd);
+      const p = parseGoWork(rootReal);
       if (!p) return null;
-      return {
-        dirs: p
-          .map(normalizePkgPath)
-          .filter((d) => d && d !== "." && dirExists(cwd, d)),
-        isGitRepo: false,
-      };
+      const dirs: string[] = [];
+      for (const raw of p) {
+        const d = normalizePkgPath(raw);
+        if (d && d !== "." && containedDirectoryExists(rootReal, d, raw)) {
+          dirs.push(d);
+        }
+      }
+      return { dirs, isGitRepo: false };
     },
     () => {
-      const p = parseUvWorkspace(cwd);
+      const p = parseUvWorkspace(rootReal);
       return p
-        ? { dirs: expandWorkspaceGlobs(cwd, p), isGitRepo: false }
+        ? { dirs: expandWorkspaceGlobs(rootReal, p), isGitRepo: false }
         : null;
     },
   ];
@@ -705,10 +854,10 @@ export function detectMonorepo(cwd: string): DetectedPackage[] | null {
       if (packages.has(np)) continue;
 
       packages.set(np, {
-        name: readPackageName(cwd, np),
+        name: readPackageName(rootReal, np),
         path: np,
-        type: dirExists(cwd, np)
-          ? detectProjectType(path.join(cwd, np))
+        type: containedDirectoryExists(rootReal, np, np)
+          ? detectProjectType(path.join(rootReal, np))
           : "unknown",
         isSubmodule: submodulePaths.has(np),
         isGitRepo: result.isGitRepo,
@@ -722,8 +871,8 @@ export function detectMonorepo(cwd: string): DetectedPackage[] | null {
     packages.set(np, {
       name,
       path: np,
-      type: dirExists(cwd, np)
-        ? detectProjectType(path.join(cwd, np))
+      type: containedDirectoryExists(rootReal, np, np)
+        ? detectProjectType(path.join(rootReal, np))
         : "unknown",
       isSubmodule: true,
       isGitRepo: false,
@@ -734,7 +883,7 @@ export function detectMonorepo(cwd: string): DetectedPackage[] | null {
   // submodules were found. Sibling/grandchild .git directories indicate
   // independent repos placed under one parent (meta-repo / polyrepo layout).
   if (!workspaceMatched && submodulePaths.size === 0) {
-    const polyDirs = parsePolyrepo(cwd, new Set(submodulePaths.keys()));
+    const polyDirs = parsePolyrepo(rootReal, new Set(submodulePaths.keys()));
     if (polyDirs) {
       detected = true;
       for (const dir of polyDirs) {
@@ -742,10 +891,10 @@ export function detectMonorepo(cwd: string): DetectedPackage[] | null {
         if (!np || np === ".") continue;
         if (packages.has(np)) continue;
         packages.set(np, {
-          name: readPackageName(cwd, np),
+          name: readPackageName(rootReal, np),
           path: np,
-          type: dirExists(cwd, np)
-            ? detectProjectType(path.join(cwd, np))
+          type: containedDirectoryExists(rootReal, np, np)
+            ? detectProjectType(path.join(rootReal, np))
             : "unknown",
           isSubmodule: false,
           isGitRepo: true,

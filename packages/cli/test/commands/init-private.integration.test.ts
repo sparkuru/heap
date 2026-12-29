@@ -342,6 +342,91 @@ it("reuses external knowledge without importing or changing team files", async (
   expect(snapshot()).toEqual(before);
 });
 
+it("keeps private monorepo configuration and specs outside the business repository", async () => {
+  const home = isolatedHome();
+  dirtyRepo();
+  fs.mkdirSync(file("packages/web"), { recursive: true });
+  fs.mkdirSync(file("packages/api"), { recursive: true });
+  write(
+    "packages/web/package.json",
+    JSON.stringify({ name: "@scope/web", dependencies: { react: "18" } }),
+  );
+  write("packages/api/go.mod", "module example.com/api\n\ngo 1.22\n");
+  write("pnpm-workspace.yaml", "packages:\n  - packages/*\n");
+  const snapshot = () => [
+    git("rev-parse", "HEAD"),
+    fs.readFileSync(file(".git/index")),
+    git("status", "--porcelain", "-uall"),
+    read("source.txt"),
+    read("packages/web/package.json"),
+    read("packages/api/go.mod"),
+  ];
+  const before = snapshot();
+  await init({ ...setup, monorepo: true });
+  const projects = path.join(home, ".heap/projects");
+  const ids = fs.readdirSync(projects);
+  expect(ids).toHaveLength(1);
+  const knowledge = path.join(projects, ids[0], "knowledge");
+  const config = fs.readFileSync(path.join(knowledge, "config.yaml"), "utf8");
+  expect(config).toContain("# Auto-detected monorepo packages\npackages:\n");
+  expect(config).toMatch(/ {2}web:\n {4}path: packages\/web\n/);
+  expect(config).toMatch(/ {2}api:\n {4}path: packages\/api\n/);
+  expect(config).toMatch(/default_package: (?:web|api)\n/);
+  expect(fs.existsSync(path.join(knowledge, "spec/web/frontend/index.md"))).toBe(
+    true,
+  );
+  expect(fs.existsSync(path.join(knowledge, "spec/api/backend/index.md"))).toBe(
+    true,
+  );
+  const entry = new URL(
+    "../../src/templates/trellis/scripts/heap.py",
+    import.meta.url,
+  );
+  const context = JSON.parse(
+    execFileSync(
+      "python3",
+      [
+        "-IS",
+        fileURLToPath(entry),
+        "--distribution",
+        "context",
+        "--mode",
+        "packages",
+        "--json",
+      ],
+      { cwd: root, encoding: "utf8" },
+    ),
+  ) as {
+    mode: string;
+    packages: { name: string; specLayers: string[]; default: boolean }[];
+    defaultPackage: string;
+  };
+  expect(context.mode).toBe("monorepo");
+  expect(context.packages.map((pkg) => pkg.name).sort()).toEqual([
+    "api",
+    "web",
+  ]);
+  expect(context.packages.find((pkg) => pkg.default)?.name).toBe(
+    context.defaultPackage,
+  );
+  expect(
+    context.packages.find((pkg) => pkg.name === "web")?.specLayers,
+  ).toEqual(["frontend"]);
+  expect(
+    context.packages.find((pkg) => pkg.name === "api")?.specLayers,
+  ).toEqual(["backend"]);
+  expect(snapshot()).toEqual(before);
+  const beforeRepeat = fs.readFileSync(
+    path.join(knowledge, "config.yaml"),
+    "utf8",
+  );
+  await init({ ...setup, monorepo: true });
+  expect(
+    fs.readFileSync(path.join(knowledge, "config.yaml"), "utf8"),
+  ).toBe(beforeRepeat);
+  expect(snapshot()).toEqual(before);
+});
+
 it.each([
   [".trellis", "file"],
   [".trellis", "link"],

@@ -1027,6 +1027,57 @@ Use PROJECT/EXTERNAL/README.md and test/scripts/user-integration.test.ts. Assert
 ### Common mistake
 A successful model turn can contain failed shell commands. Record the failure and verify the same workflow at the registered root with `codex -C <business-root>`. Never bypass an ambiguous .git boundary based on its permissions alone.
 
+## First-run choices
+
+### Scope
+
+Apply to a new installation, including a repository with existing code.
+Keep re-entry, joining an existing team and explicit reconfiguration separate.
+
+### Signatures
+
+Use `heap init [--private] [--monorepo | --no-monorepo]`. Explicit tool,
+workflow, Spec and Pack options supply their respective decisions.
+
+### Contracts
+
+After resolving identity, offer tools, workflow, Spec and an optional Pack
+in that order. Only ask for missing choices. Default to Native, built-in
+guidelines and no Pack with no configured sources. Gate package selection
+on detection. Offer one policy for all packages before asking per package.
+Use the [workflow source rules](commands-workflow.md), [Pack installation
+contract](commands-pack.md) and [deferred knowledge entry](project-context.md).
+Tool detection is a local hint. It grants no installation permission and
+does not establish file ownership.
+
+### Validation and errors
+
+| Input | Expected result |
+| --- | --- |
+| Cancel during selection | No new project files, host changes or private registration |
+| Conflicting normalized package names | Stop before writing package files |
+| User declines cross-project hooks | Continue Private setup without host changes |
+| Non-interactive defaults | No new prompts, implicit remote lookups or dependency installation |
+| Optional installation fails after publication | Identify completed work and the failed operation |
+
+### Examples
+
+Use a single project for the baseline. For a workspace with `@team/api`
+and `web`, selecting a default of `api` must refer to the actual package
+key. Reject another package that maps to the same key.
+
+### Regression checks
+
+Exercise both modes in a terminal and via flags. Check the selected
+workflow, package scope with `heap context --mode packages`, Spec ownership,
+unchanged user edits on re-entry and an unchanged Private business index.
+
+### Common mistake
+
+Writing a package template before asking about the Pack can leave files
+behind on cancellation. Resolve all choices before publishing the first
+project file.
+
 ## External Private initialization
 
 ### Scope
@@ -1035,8 +1086,12 @@ Fresh External Private uses installed scripts and external knowledge. Keep Share
 ### Interface
 Route `heap init --private` through the read-only probe and Private planner. Send a version 1 JSON plan on stdin to `heap.py --distribution init-private --plan` (16 MiB maximum). Preserve the positional developer form for existing callers.
 
+For a monorepo, send `packages` (entries with `name`, `path`, `isSubmodule` and `isGitRepo`) together with `defaultPackage` and an explicit `spec` map. Use unique, safe unscoped names and checkout-relative paths. The default must name a declared package. Only declared package roots and shared `guides` may receive specs. Omit both package fields for the original single-project plan. Private `-y` requires explicit `--monorepo` to enable package detection.
+
+Render `config.yaml` in external knowledge from the installed template and validated metadata. On recovery validate the pending package fields again and compare the rendered config with the pending copy before publication. Never accept arbitrary YAML from the plan.
+
 ### Contract
-Only prompt on first use with terminal input and output, without -y. Collect developer, optional hosts, Spec and Workflow before registration. Use built-in defaults offline. Empty spec is an explicit empty map. Missing spec requests the bundled default. Inspect project evidence without executing scripts. Store mainline.md and optional review in private history. User-level installation follows successful initialization and needs independent confirmation or explicit host flags with --install-integrations.
+Only prompt on first use with terminal input and output, without -y. Collect the first-run choices before registration. Use built-in defaults offline. Empty spec is an explicit empty map. Missing spec requests the bundled default. Inspect project evidence without executing scripts. Store mainline.md and optional review in private history. User-level installation follows successful initialization and needs independent confirmation or explicit host flags with --install-integrations.
 
 ### Validation and failure
 Keep Git checkout environment independent of the calling repository. Reject non-Markdown Spec assets, links and escaped paths. Check the private tree under checked_write. Resume pending files from the original copy, refuse conflicting edits and never infer success from a non-empty directory alone. A host failure must identify what succeeded and how to retry.

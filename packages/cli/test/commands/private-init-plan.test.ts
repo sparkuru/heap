@@ -113,6 +113,148 @@ it.each([
   expect(fetch).not.toHaveBeenCalled();
 });
 
+function workspace(): void {
+  fs.writeFileSync(
+    path.join(cwd, "pnpm-workspace.yaml"),
+    "packages:\n  - packages/*\n",
+  );
+  for (const [dir, name] of [
+    ["packages/web", "@scope/web"],
+    ["packages/api", "api"],
+  ]) {
+    fs.mkdirSync(path.join(cwd, dir), { recursive: true });
+    fs.writeFileSync(
+      path.join(cwd, dir, "package.json"),
+      JSON.stringify({ name }),
+    );
+  }
+}
+
+it("keeps non-interactive Private single-repo by default and sends packages with --monorepo", async () => {
+  workspace();
+  await init({
+    private: true,
+    user: "alice",
+    workflow: "native",
+  });
+  const defaultPlan = JSON.parse(input);
+  expect(defaultPlan).not.toHaveProperty("packages");
+  expect(defaultPlan).not.toHaveProperty("spec");
+  calls.length = 0;
+  input = "";
+  await init({
+    private: true,
+    user: "alice",
+    workflow: "native",
+    monorepo: true,
+  });
+  const parsed = JSON.parse(input);
+  expect(parsed.packages?.map((pkg: { name: string }) => pkg.name).sort()).toEqual([
+    "api",
+    "web",
+  ]);
+  expect(
+    parsed.packages.every(
+      (pkg: { path: string; name: string; isSubmodule: boolean; isGitRepo: boolean }) =>
+        pkg.path === `packages/${pkg.name}` &&
+        pkg.isSubmodule === false &&
+        pkg.isGitRepo === false,
+    ),
+  ).toBe(true);
+  expect(parsed.defaultPackage).toBe(parsed.packages[0].name);
+  expect(parsed.spec["guides/index.md"]).toBeTruthy();
+  expect(parsed.spec["web/frontend/index.md"]).toBeTruthy();
+  expect(parsed.spec["api/frontend/index.md"]).toBeTruthy();
+  expect(parsed.spec["frontend/index.md"]).toBeUndefined();
+  expect(calls).toEqual([probe, plan]);
+});
+
+it("keeps --no-monorepo single-repo and rejects --monorepo without packages", async () => {
+  workspace();
+  await init({
+    private: true,
+    user: "alice",
+    workflow: "native",
+    monorepo: false,
+  });
+  expect(JSON.parse(input)).not.toHaveProperty("packages");
+  expect(JSON.parse(input)).not.toHaveProperty("spec");
+  fs.rmSync(cwd, { recursive: true });
+  fs.mkdirSync(cwd);
+  calls.length = 0;
+  input = "";
+  await expect(
+    init({
+      private: true,
+      user: "alice",
+      workflow: "native",
+      monorepo: true,
+    }),
+  ).rejects.toThrow("--monorepo requires a multi-package layout");
+  expect(calls).toEqual([probe]);
+  expect(input).toBe("");
+});
+
+it.each([
+  ["tdd", "TDD"],
+  ["channel-driven-subagent-dispatch", "Channel"],
+])("names bundled %s workflows accurately", async (workflow, label) => {
+  tty(true, true);
+  prompt.mockResolvedValueOnce({ source: "__skip__" });
+  await init({
+    private: true,
+    user: "alice",
+    coreOnly: true,
+    workflow,
+    emptySpec: true,
+  });
+  const text = transcript();
+  expect(text).toContain(`Workflow selected: ${label}`);
+  expect(text).not.toContain("downloaded workflow");
+});
+
+it("asks Workflow before Spec and omits the context questionnaire", async () => {
+  tty(true, true);
+  prompt
+    .mockResolvedValueOnce({ choice: "native" })
+    .mockResolvedValueOnce({ choice: "empty" })
+    .mockResolvedValueOnce({ source: "__skip__" });
+  await init({ private: true, user: "alice", coreOnly: true });
+  expect(prompt).toHaveBeenCalledTimes(3);
+  const messages = prompt.mock.calls.map(
+    (call) => (call[0][0] as { message: string }).message,
+  );
+  expect(messages[0]).toBe("How should Heap guide each task (Workflow)?");
+  expect(messages[1]).toBe("How should your project guidelines (Spec) start?");
+  expect(messages[2]).toContain("Optional pack");
+  expect(JSON.parse(input)).toEqual({ version: 1, user: "alice", spec: {} });
+});
+
+it("labels locally detected hosts without authorizing installation", async () => {
+  tty(true, true);
+  const bin = path.join(home, "bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "codex"), "#!/bin/sh\nexit 99\n", {
+    mode: 0o755,
+  });
+  vi.stubEnv("PATH", bin + path.delimiter + (process.env.PATH ?? ""));
+  prompt
+    .mockResolvedValueOnce({ hosts: [] })
+    .mockResolvedValueOnce({ choice: "native" })
+    .mockResolvedValueOnce({ choice: "empty" })
+    .mockResolvedValueOnce({ source: "__skip__" });
+  await init({ private: true, user: "alice" });
+  const hosts = prompt.mock.calls[0][0][0].choices as {
+    name: string;
+    value: string;
+  }[];
+  expect(hosts).toContainEqual({
+    name: "Codex (detected)",
+    value: "codex",
+  });
+  expect(calls).toEqual([probe, plan]);
+});
+
 it("sends only project evidence and the optional review to private storage", async () => {
   tty(true, true);
   fs.mkdirSync(path.join(cwd, ".trellis"));
@@ -159,13 +301,71 @@ it("sends only project evidence and the optional review to private storage", asy
   ]);
 });
 
+it("skips workspace detection for default non-interactive Private init", async () => {
+  const outside = path.join(home, "outside-workspace.yaml");
+  fs.writeFileSync(outside, "packages:\n  - packages/*\n");
+  fs.symlinkSync(outside, path.join(cwd, "pnpm-workspace.yaml"), "file");
+  await init({
+    private: true,
+    yes: true,
+    coreOnly: true,
+    user: "alice",
+    workflow: "native",
+  });
+  expect(calls).toEqual([probe, plan]);
+  expect(JSON.parse(input)).not.toHaveProperty("packages");
+  calls.length = 0;
+  input = "";
+  await expect(
+    init({
+      private: true,
+      yes: true,
+      coreOnly: true,
+      user: "alice",
+      workflow: "native",
+      monorepo: true,
+    }),
+  ).rejects.toThrow();
+  expect(calls).toEqual([probe]);
+  expect(input).toBe("");
+});
+
+it("rejects unsafe workspace paths only when monorepo is explicitly requested", async () => {
+  fs.writeFileSync(
+    path.join(cwd, "pnpm-workspace.yaml"),
+    "packages:\n  - ../outside\n",
+  );
+  await init({
+    private: true,
+    yes: true,
+    coreOnly: true,
+    user: "alice",
+    workflow: "native",
+  });
+  expect(calls).toEqual([probe, plan]);
+  expect(JSON.parse(input)).not.toHaveProperty("packages");
+  calls.length = 0;
+  input = "";
+  await expect(
+    init({
+      private: true,
+      yes: true,
+      coreOnly: true,
+      user: "alice",
+      workflow: "native",
+      monorepo: true,
+    }),
+  ).rejects.toThrow("Unsafe workspace path");
+  expect(calls).toEqual([probe]);
+  expect(input).toBe("");
+});
+
 it("requires a separate interactive opt-in and initializes first", async () => {
   tty(true, true);
   prompt
     .mockResolvedValueOnce({ user: "alice" })
     .mockResolvedValueOnce({ hosts: ["claude"] })
     .mockResolvedValueOnce({ install: true })
-    .mockResolvedValueOnce({ kinds: [] })
     .mockResolvedValueOnce({ source: "__skip__" });
   await init({ private: true, emptySpec: true, workflow: "native" });
   expect(calls).toEqual([probe, plan, ["integration", "install", "claude"]]);
@@ -173,7 +373,8 @@ it("requires a separate interactive opt-in and initializes first", async () => {
   const text = transcript();
   expect(text).toContain(knowledge);
   expect(text).toContain("Spec selected: empty folder");
-  expect(text).toContain("Workflow selected: default");
+  expect(text).toContain("Workflow selected: Native");
+  expect(text).not.toContain("downloaded workflow");
   expect(text).toContain("Claude Code: user integration installed");
   expect(text).toContain("heap context");
   expect(text).not.toMatch(/secret event|\{"host"|approval granted/);
@@ -198,7 +399,6 @@ it("labels Codex without project writes and offers only later installation after
   prompt
     .mockResolvedValueOnce({ hosts: ["codex"] })
     .mockResolvedValueOnce({ install: false })
-    .mockResolvedValueOnce({ kinds: [] })
     .mockResolvedValueOnce({ source: "__skip__" });
   await init({
     private: true,
@@ -207,7 +407,7 @@ it("labels Codex without project writes and offers only later installation after
     workflow: "native",
   });
   expect(prompt.mock.calls[0][0][0].choices).toContainEqual({
-    name: "Codex",
+    name: expect.stringMatching(/^Codex( \(detected\))?$/),
     value: "codex",
   });
   expect(calls).toEqual([probe, plan]);
@@ -312,9 +512,7 @@ it("keeps control characters in private paths out of narrow terminal output", as
   vi.mocked(process.cwd).mockReturnValue(cwd);
   fs.mkdirSync(cwd);
   receipt = "Private knowledge: /tmp/store\u202eprivate";
-  prompt
-    .mockResolvedValueOnce({ kinds: [] })
-    .mockResolvedValueOnce({ source: "__skip__" });
+  prompt.mockResolvedValueOnce({ source: "__skip__" });
   await init({
     private: true,
     user: "alice",
@@ -336,9 +534,8 @@ it("explains offline choices and skipping integrations without printing the plan
   fs.writeFileSync(path.join(cwd, "prd.md"), "private draft");
   prompt
     .mockResolvedValueOnce({ hosts: [] })
-    .mockResolvedValueOnce({ choice: "builtin" })
     .mockResolvedValueOnce({ choice: "native" })
-    .mockResolvedValueOnce({ kinds: [] })
+    .mockResolvedValueOnce({ choice: "builtin" })
     .mockResolvedValueOnce({ source: "__skip__" });
   await init({ private: true, user: "alice" });
   const menus = JSON.stringify(prompt.mock.calls);
@@ -380,7 +577,6 @@ it("reports disabled hooks and preserves the earlier undo command on partial fai
   prompt
     .mockResolvedValueOnce({ hosts: ["codex", "claude", "opencode"] })
     .mockResolvedValueOnce({ install: true })
-    .mockResolvedValueOnce({ kinds: [] })
     .mockResolvedValueOnce({ source: "__skip__" });
   integration = JSON.stringify({
     host: "codex",
@@ -419,79 +615,22 @@ const offline = {
   workflow: "native",
 };
 
-it("offers optional notes only on the first Shared init and skips blank text", async () => {
+it("cancels the Private wizard before publishing project changes", async () => {
   tty(true, true);
-  prompt
-    .mockResolvedValueOnce({ source: "__skip__" })
-    .mockResolvedValueOnce({ kinds: ["PROJECT", "WORKSPACE", "DESIGN"] })
-    .mockResolvedValueOnce({ text: "团队目标" })
-    .mockResolvedValueOnce({ text: "  " })
-    .mockResolvedValueOnce({ text: "--minimal" });
-  await init(offline);
-  const menu = prompt.mock.calls[1][0][0];
-  expect(menu.default).toEqual([]);
-  expect(JSON.stringify(menu.choices)).toMatch(
-    /Project purpose.*Workspace purpose/,
-  );
-  expect(JSON.stringify(menu.choices)).not.toContain("AGENTS");
-  expect(calls.filter(([group]) => group === "context")).toEqual([
-    ["context", "add", "PROJECT", "--text", "团队目标"],
-    ["context", "add", "DESIGN", "--text=--minimal"],
-  ]);
-  prompt.mockClear();
-  await init(offline);
-  expect(prompt).not.toHaveBeenCalled();
+  prompt.mockRejectedValueOnce(new Error("cancel"));
+  await expect(init({ ...offline, private: true })).rejects.toThrow("cancel");
+  expect(calls).toEqual([probe]);
+  expect(fs.readdirSync(cwd)).toEqual([]);
 });
 
-it.each([true, false])(
-  "cancels all drafts before init (private %s)",
-  async (external) => {
-    tty(true, true);
-    if (external) {
-      // Private: drafts prompt happens inside preparePrivateInit before pack prompt.
-      prompt
-        .mockResolvedValueOnce({ kinds: ["PROJECT", "WORKSPACE"] })
-        .mockResolvedValueOnce({ text: "first draft" })
-        .mockRejectedValueOnce(new Error("cancel"));
-    } else {
-      // Shared: pack prompt comes first, then draft prompts.
-      prompt
-        .mockResolvedValueOnce({ source: "__skip__" })
-        .mockResolvedValueOnce({ kinds: ["PROJECT", "WORKSPACE"] })
-        .mockResolvedValueOnce({ text: "first draft" })
-        .mockRejectedValueOnce(new Error("cancel"));
-    }
-    await expect(init({ ...offline, private: external })).rejects.toThrow(
-      "cancel",
-    );
-    const dispatched = spawn.mock.calls
-      .map(([, args]) => args as string[])
-      .filter((args) => args.includes("--distribution"))
-      .map((args) => args.slice(args.indexOf("--distribution") + 1));
-    expect(dispatched).toEqual(external ? [probe] : [["init-check"]]);
-    expect(fs.readdirSync(cwd)).toEqual([]);
-  },
-);
-
-it("reports partial Private success and stops at the first refused addition", async () => {
+it("does not collect context drafts and points to context list once", async () => {
   tty(true, true);
-  failure = "WORKSPACE";
-  prompt
-    .mockResolvedValueOnce({ kinds: ["PROJECT", "WORKSPACE", "TESTING"] })
-    .mockResolvedValueOnce({ text: "private goal" })
-    .mockResolvedValueOnce({ text: "docs only" })
-    .mockResolvedValueOnce({ text: "test command" })
-    .mockResolvedValueOnce({ source: "__skip__" });
-  await expect(init({ ...offline, private: true })).rejects.toThrow(
-    /Private initialization succeeded[\s\S]*runtime failure[\s\S]*Not attempted: TESTING[\s\S]*heap context doctor[\s\S]*heap context add WORKSPACE/,
-  );
-  expect(calls).toEqual([
-    probe,
-    plan,
-    ["context", "add", "PROJECT", "--text", "private goal"],
-    ["context", "add", "WORKSPACE", "--text", "docs only"],
-  ]);
-  expect(transcript()).toContain("Added PROJECT");
-  expect(transcript() + input).not.toContain("private goal");
-  expect(fs.readdirSync(cwd)).toEqual([]);
+  prompt.mockResolvedValueOnce({ source: "__skip__" });
+  await init({ ...offline, private: true });
+  expect(prompt).toHaveBeenCalledTimes(1);
+  expect(calls).toEqual([probe, plan]);
+  const text = transcript();
+  expect(text.match(/heap context list/g)).toHaveLength(1);
+  expect(text).not.toMatch(/Project purpose|Workspace purpose|Added PROJECT/);
+  expect(calls.some(([group]) => group === "context")).toBe(false);
 });

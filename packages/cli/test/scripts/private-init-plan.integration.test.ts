@@ -134,9 +134,207 @@ it("keeps an empty spec and native workflow across reinit and refuses linked tar
   init({});
   const { knowledge_root: root } = probe();
   expect(fs.readdirSync(path.join(root, "spec"))).toEqual([]);
+  expect(fs.existsSync(path.join(root, "config.yaml"))).toBe(false);
   expect(run(["workflow"])).toContain("heap context --mode packages");
   fs.symlinkSync(cwd, path.join(root, "spec/link"), "dir");
   init({ append: true, spec: { "link/escape.md": "bad" } }, 1);
+  expect(fs.readdirSync(cwd)).toEqual([]);
+});
+
+it("writes validated package config atomically and reads it back through packages context", () => {
+  const packages = [
+    {
+      name: "cli",
+      path: "packages/cli",
+      isSubmodule: false,
+      isGitRepo: false,
+    },
+    {
+      name: "docs",
+      path: "docs-site",
+      isSubmodule: true,
+      isGitRepo: false,
+    },
+    {
+      name: "sdk",
+      path: "packages/sdk",
+      isSubmodule: false,
+      isGitRepo: true,
+    },
+  ];
+  init({
+    spec: {
+      "cli/backend/index.md": "cli spec\n",
+      "docs/api/index.md": "docs spec\n",
+      "sdk/index.md": "sdk spec\n",
+      "guides/index.md": "shared guide\n",
+    },
+    packages,
+    defaultPackage: "cli",
+  });
+  const { knowledge_root: root } = probe();
+  const config = fs.readFileSync(path.join(root, "config.yaml"), "utf8");
+  expect(config).toContain("# Auto-detected monorepo packages");
+  expect(config).toContain("packages:\n  cli:\n    path: packages/cli\n");
+  expect(config).toContain(
+    "  docs:\n    path: docs-site\n    type: submodule\n",
+  );
+  expect(config).toContain(
+    "  sdk:\n    path: packages/sdk\n    git: true\n",
+  );
+  expect(config).toContain("default_package: cli");
+  expect(git(root, "show", "HEAD:config.yaml")).toBe(config);
+  expect(run(["history", "status"])).toBe("");
+  expect(
+    JSON.parse(run(["context", "--mode", "packages", "--json"])),
+  ).toEqual({
+    mode: "monorepo",
+    packages: [
+      {
+        name: "cli",
+        path: "packages/cli",
+        type: "local",
+        default: true,
+        specLayers: ["backend"],
+        isSubmodule: false,
+        isGitRepo: false,
+      },
+      {
+        name: "docs",
+        path: "docs-site",
+        type: "submodule",
+        default: false,
+        specLayers: ["api"],
+        isSubmodule: true,
+        isGitRepo: false,
+      },
+      {
+        name: "sdk",
+        path: "packages/sdk",
+        type: "local",
+        default: false,
+        specLayers: [],
+        isSubmodule: false,
+        isGitRepo: true,
+      },
+    ],
+    defaultPackage: "cli",
+    specScope: null,
+    activeTaskPackage: null,
+  });
+});
+
+it("preserves an existing private config and rejects linked config targets", () => {
+  init({ spec: {} });
+  const { knowledge_root: root } = probe();
+  const config = path.join(root, "config.yaml");
+  const custom = "packages:\n  old:\n    path: old\ndefault_package: old\n";
+  fs.writeFileSync(config, custom);
+  const packages = [
+    {
+      name: "cli",
+      path: "packages/cli",
+      isSubmodule: false,
+      isGitRepo: false,
+    },
+  ];
+  init({
+    append: true,
+    packages,
+    defaultPackage: "cli",
+    spec: { "cli/new.md": "new" },
+  });
+  expect(fs.readFileSync(config, "utf8")).toBe(custom);
+  expect(git(root, "show", "HEAD:spec/cli/new.md")).toBe("new");
+  fs.unlinkSync(config);
+  const outside = path.join(home, "outside.yaml");
+  fs.writeFileSync(outside, "outside\n");
+  fs.symlinkSync(outside, config, "file");
+  init(
+    {
+      append: true,
+      packages,
+      defaultPackage: "cli",
+      spec: { "cli/next.md": "next" },
+    },
+    1,
+  );
+  expect(fs.readFileSync(outside, "utf8")).toBe("outside\n");
+  expect(fs.readlinkSync(config)).toBe(outside);
+  expect(fs.existsSync(path.join(root, "spec/cli/next.md"))).toBe(false);
+});
+
+it("rejects invalid package plans before registering", () => {
+  const pkg = (overrides: Record<string, unknown> = {}) => ({
+    name: "cli",
+    path: "packages/cli",
+    isSubmodule: false,
+    isGitRepo: false,
+    ...overrides,
+  });
+  const spec = { "cli/index.md": "spec\n" };
+  const valid = { spec, packages: [pkg()], defaultPackage: "cli" };
+  for (const invalid of [
+    { spec, packages: [pkg()] },
+    { spec, defaultPackage: "cli" },
+    { spec, packages: [], defaultPackage: "cli" },
+    { packages: [pkg()], defaultPackage: "cli" },
+    { spec, packages: [pkg({ type: "local" })], defaultPackage: "cli" },
+    { spec, packages: [pkg({ name: "../x" })], defaultPackage: "../x" },
+    { spec, packages: [pkg({ name: "a/b" })], defaultPackage: "a/b" },
+    { spec, packages: [pkg({ name: "guides" })], defaultPackage: "guides" },
+    { spec, packages: [pkg({ name: "Guides" })], defaultPackage: "Guides" },
+    { spec, packages: [pkg({ name: ".hidden" })], defaultPackage: ".hidden" },
+    {
+      spec,
+      packages: [pkg({ name: "cli\nevil: true" })],
+      defaultPackage: "cli\nevil: true",
+    },
+    {
+      spec,
+      packages: [pkg({ name: "Foo" }), pkg({ name: "foo", path: "packages/other" })],
+      defaultPackage: "Foo",
+    },
+    {
+      spec,
+      packages: [
+        pkg({ name: "caf\u00e9", path: "packages/a" }),
+        pkg({ name: "cafe\u0301", path: "packages/b" }),
+      ],
+      defaultPackage: "caf\u00e9",
+    },
+    {
+      spec,
+      packages: [pkg({ path: "packages/a" }), pkg({ name: "web", path: "Packages/A" })],
+      defaultPackage: "cli",
+    },
+    { spec, packages: [pkg({ path: "../outside" })], defaultPackage: "cli" },
+    { spec, packages: [pkg({ path: "packages/../cli" })], defaultPackage: "cli" },
+    { spec, packages: [pkg({ path: "/abs/cli" })], defaultPackage: "cli" },
+    { spec, packages: [pkg({ path: "packages//cli" })], defaultPackage: "cli" },
+    { spec, packages: [pkg({ path: "packages/./cli" })], defaultPackage: "cli" },
+    { spec, packages: [pkg({ path: "packages\\cli" })], defaultPackage: "cli" },
+    { spec, packages: [pkg({ path: "C:/cli" })], defaultPackage: "cli" },
+    { spec, packages: [pkg({ path: ".git/config" })], defaultPackage: "cli" },
+    { spec, packages: [pkg({ isSubmodule: 1 })], defaultPackage: "cli" },
+    {
+      spec,
+      packages: [pkg({ isSubmodule: true, isGitRepo: true })],
+      defaultPackage: "cli",
+    },
+    { spec, packages: [pkg()], defaultPackage: "web" },
+    { spec, packages: [pkg()], defaultPackage: "CLI" },
+    { spec, packages: [pkg()], defaultPackage: "" },
+    {
+      spec: { "other/index.md": "outside\n" },
+      packages: [pkg()],
+      defaultPackage: "cli",
+    },
+    { ...valid, config: "hooks:\n  after_create: []\n" },
+    { ...valid, packages: [pkg({ path: "packages/c\u0000li" })] },
+  ])
+    init(invalid, 1);
+  expect(fs.existsSync(path.join(home, ".heap"))).toBe(false);
   expect(fs.readdirSync(cwd)).toEqual([]);
 });
 
@@ -217,6 +415,90 @@ os.link = stop`,
   expect(fs.readFileSync(path.join(state, ".developer"), "utf8")).toContain(
     "name=alice",
   );
+  expect(run(["history", "status"])).toBe("");
+});
+
+it("recovers a killed package config publication and refuses pending config edits", () => {
+  const packages = [
+    {
+      name: "cli",
+      path: "packages/cli",
+      isSubmodule: false,
+      isGitRepo: false,
+    },
+  ];
+  interrupt(
+    {
+      user: "alice",
+      spec: { "cli/index.md": "A" },
+      packages,
+      defaultPackage: "cli",
+    },
+    `link = os.link
+def stop(src, dst):
+    link(src, dst)
+    if Path(dst).name == "config.yaml":
+        os._exit(73)
+os.link = stop`,
+  );
+  const { knowledge_root: root } = probe();
+  const config = path.join(root, "config.yaml");
+  const original = fs.readFileSync(config, "utf8");
+  fs.writeFileSync(config, "manual");
+  init({}, 1);
+  expect(fs.readFileSync(config, "utf8")).toBe("manual");
+  fs.writeFileSync(config, original);
+  init({});
+  expect(git(root, "show", "HEAD:config.yaml")).toBe(original);
+  expect(git(root, "show", "HEAD:spec/cli/index.md")).toBe("A");
+  expect(run(["history", "status"])).toBe("");
+});
+
+it("rejects a tampered pending package config before publishing", () => {
+  const packages = [
+    {
+      name: "cli",
+      path: "packages/cli",
+      isSubmodule: false,
+      isGitRepo: false,
+    },
+  ];
+  interrupt(
+    {
+      user: "alice",
+      spec: { "cli/index.md": "A" },
+      packages,
+      defaultPackage: "cli",
+    },
+    `link = os.link
+def stop(src, dst):
+    if Path(dst).name == "config.yaml":
+        os._exit(73)
+    link(src, dst)
+os.link = stop`,
+  );
+  const { knowledge_root: root } = probe();
+  const config = path.join(root, "config.yaml");
+  const pending = path.join(path.dirname(root), "init-pending.json");
+  const original = fs.readFileSync(pending, "utf8");
+  const injected = JSON.parse(original);
+  injected.files["config.yaml"] +=
+    "\nhooks:\n  after_create:\n    - touch pwned\n";
+  fs.writeFileSync(pending, JSON.stringify(injected));
+  init({}, 1);
+  expect(fs.existsSync(config)).toBe(false);
+  const altered = JSON.parse(original);
+  altered.packages[0].path = "packages/other";
+  fs.writeFileSync(pending, JSON.stringify(altered));
+  init({}, 1);
+  expect(fs.existsSync(config)).toBe(false);
+  fs.writeFileSync(pending, original);
+  init({});
+  const written = fs.readFileSync(config, "utf8");
+  expect(written).not.toContain("touch pwned");
+  expect(written).not.toMatch(/^hooks:/m);
+  expect(written).toContain("path: packages/cli");
+  expect(git(root, "show", "HEAD:config.yaml")).toBe(written);
   expect(run(["history", "status"])).toBe("");
 });
 

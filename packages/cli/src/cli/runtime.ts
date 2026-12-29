@@ -55,6 +55,13 @@ function findPython(): string | undefined {
   return undefined;
 }
 
+export interface PrivateInitPlanPackage {
+  name: string;
+  path: string;
+  isSubmodule: boolean;
+  isGitRepo: boolean;
+}
+
 export interface PrivateInitPlan {
   version: 1;
   user?: string;
@@ -63,6 +70,8 @@ export interface PrivateInitPlan {
   mainline?: string;
   bootstrap?: { task: object; prd: string };
   append?: boolean;
+  packages?: PrivateInitPlanPackage[];
+  defaultPackage?: string;
 }
 
 function setupRuntime(cwd: string, args: string[], input?: string): string {
@@ -282,16 +291,6 @@ export function resolvePackTarget(cwd: string): {
   throw new Error(
     "Cannot locate project for pack operation. Check heap probe.",
   );
-}
-
-export function addInitialContext(
-  cwd: string,
-  kind: string,
-  text: string,
-): void {
-  // Keep flag-like input (including --minimal) out of runtime dispatch.
-  const args = text.startsWith("-") ? [`--text=${text}`] : ["--text", text];
-  setupRuntime(cwd, ["context", "add", kind, ...args]);
 }
 
 export function installUserIntegration(cwd: string, host: string): string {

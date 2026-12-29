@@ -35,13 +35,26 @@ Fork, blueprint and unattended commands require a project-local installation.
     return content
 
 
+def config_asset(plan: dict) -> str | None:
+    if "packages" not in plan:
+        return None
+    from common.private_init_plan import config_template, config_text
+
+    templates = Path(__file__).resolve().parents[2]
+    return config_text(plan, config_template(templates))
+
+
 def assets(plan: dict, fresh: bool) -> dict[str, str]:
     from common.private_init_plan import BOOTSTRAP
 
     if not fresh:
         if not plan.get("append"):
             return {}
-        return {"spec/" + path: body for path, body in plan.get("spec", {}).items()}
+        files = {"spec/" + path: body for path, body in plan.get("spec", {}).items()}
+        config = config_asset(plan)
+        if config is not None:
+            files["config.yaml"] = config
+        return files
 
     templates = Path(__file__).resolve().parents[2]
     files = {}
@@ -67,6 +80,9 @@ def assets(plan: dict, fresh: bool) -> dict[str, str]:
         task = plan["bootstrap"]
         files[f"tasks/{BOOTSTRAP}/task.json"] = json.dumps(task["task"], ensure_ascii=False, indent=2)
         files[f"tasks/{BOOTSTRAP}/prd.md"] = task["prd"]
+    config = config_asset(plan)
+    if config is not None:
+        files["config.yaml"] = config
     return files
 
 

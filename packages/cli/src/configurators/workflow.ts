@@ -79,6 +79,8 @@ export interface WorkflowOptions {
   packages?: DetectedPackage[];
   /** Package names that use remote templates (skip blank spec for these) */
   remoteSpecPackages?: Set<string>;
+  /** Package names selected for an empty spec in per-package setup */
+  emptySpecPackages?: Set<string>;
   /**
    * Optional override for `.heap/workflow.md` content. When omitted the
    * bundled native template is written. Set by `init --workflow` (or
@@ -114,11 +116,12 @@ export function buildMonorepoConfigAppend(
     }
   }
 
-  // Use first non-submodule package as default, fallback to first package
+  // Use first non-submodule package as default, fallback to first package.
+  // Config keys use sanitized names, so default_package must match them.
   const defaultPkg =
     packages.find((p) => !p.isSubmodule)?.name ?? packages[0]?.name;
   if (defaultPkg) {
-    lines.push(`default_package: ${defaultPkg}`);
+    lines.push(`default_package: ${sanitizePkgName(defaultPkg)}`);
   }
   return lines.join("\n");
 }
@@ -190,6 +193,7 @@ export async function createWorkflowStructure(
   const skipSpecTemplates = options?.skipSpecTemplates ?? false;
   const packages = options?.packages;
   const remoteSpecPackages = options?.remoteSpecPackages;
+  const emptySpecPackages = options?.emptySpecPackages;
   const workflowMd = options?.workflowMdOverride ?? workflowMdTemplate;
 
   // Create base .heap directory
@@ -202,8 +206,12 @@ export async function createWorkflowStructure(
   }
   for (const [name, content] of runtime) {
     const file = path.join(root, name);
-    if (name === ".gitattributes" && fs.existsSync(file) &&
-        preserveRuntimeAttributes(fs.readFileSync(file, "utf8"))) continue;
+    if (
+      name === ".gitattributes" &&
+      fs.existsSync(file) &&
+      preserveRuntimeAttributes(fs.readFileSync(file, "utf8"))
+    )
+      continue;
     await createSafeTemplateDirectory(root, path.dirname(file));
     await writeFile(file, content, {
       executable: name.endsWith(".py") || name === "bin/heap",
@@ -219,10 +227,18 @@ export async function createWorkflowStructure(
   // A deeper ignore file would override an effective parent negation.
   const ignorePath = path.join(cwd, DIR_NAMES.WORKFLOW, ".gitignore");
   const hookChoice = localHookGitChoice(cwd);
-  const preserveChoice = hookChoice === "negated" || hookChoice === "tracked" || hookChoice === "unavailable";
+  const preserveChoice =
+    hookChoice === "negated" ||
+    hookChoice === "tracked" ||
+    hookChoice === "unavailable";
   if (preserveChoice) console.warn(`  ⚠ ${localHookChoiceWarning(hookChoice)}`);
   if (!preserveChoice || !fs.existsSync(ignorePath)) {
-    await writeFile(ignorePath, preserveChoice ? withoutLocalHookIgnore(gitignoreTemplate) : gitignoreTemplate);
+    await writeFile(
+      ignorePath,
+      preserveChoice
+        ? withoutLocalHookIgnore(gitignoreTemplate)
+        : gitignoreTemplate,
+    );
   }
 
   // Copy config.yaml from templates. Fresh monorepo init includes packages in
@@ -238,7 +254,8 @@ export async function createWorkflowStructure(
 
   // Ensure project-root .gitattributes carries the journal merge=union rule
   // (additive-only — never overwrites a user's existing file wholesale).
-  if (!options?.skipRootAttributes && !isPrivateProject(cwd)) ensureGitattributes(cwd);
+  if (!options?.skipRootAttributes && !isPrivateProject(cwd))
+    ensureGitattributes(cwd);
 
   // Dispatch channel runtime agent definitions. These are platform-agnostic
   // heap runtime files consumed by `heap channel spawn --agent <name>`
@@ -265,7 +282,14 @@ export async function createWorkflowStructure(
   // These are NOT dogfooded - they are generic templates for new projects
   if (!options?.skipAllSpecTemplates && packages && packages.length > 0) {
     // Monorepo mode: create per-package spec directories
-    await createSpecTemplates(cwd, projectType, packages, remoteSpecPackages, options?.protectSpecPaths);
+    await createSpecTemplates(
+      cwd,
+      projectType,
+      packages,
+      remoteSpecPackages,
+      emptySpecPackages,
+      options?.protectSpecPaths,
+    );
   } else if (!options?.skipAllSpecTemplates && !skipSpecTemplates) {
     // Single-repo mode: create global spec (skip if using remote template)
     await createSpecTemplates(cwd, projectType);
@@ -320,8 +344,11 @@ const guidesDocs: DocDefinition[] = [
 
 export function workflowOutputs(): string[] {
   return [
-    ...Array.from(runtimeTemplates(replacePythonCommandLiterals).keys(), name => `.heap/${name}`),
-    ...Array.from(getAllAgents().keys(), name => `${PATHS.AGENTS}/${name}`),
+    ...Array.from(
+      runtimeTemplates(replacePythonCommandLiterals).keys(),
+      (name) => `.heap/${name}`,
+    ),
+    ...Array.from(getAllAgents().keys(), (name) => `${PATHS.AGENTS}/${name}`),
     PATHS.WORKFLOW_GUIDE_FILE,
     ".heap/.gitignore",
     ".heap/config.yaml",
@@ -334,10 +361,12 @@ export function specTemplates(
   projectType: ProjectType,
   packages?: DetectedPackage[],
   remoteSpecPackages?: Set<string>,
+  emptySpecPackages?: Set<string>,
 ): DocDefinition[] {
   const files: DocDefinition[] = [];
   const add = (dir: string, docs: DocDefinition[]): void => {
-    for (const doc of docs) files.push({ name: `${dir}/${doc.name}`, content: doc.content });
+    for (const doc of docs)
+      files.push({ name: `${dir}/${doc.name}`, content: doc.content });
   };
   const addProject = (base: string, type: ProjectType): void => {
     if (type !== "frontend") add(`${base}/backend`, backendDocs);
@@ -348,7 +377,8 @@ export function specTemplates(
   if (packages?.length) {
     for (const pkg of packages) {
       const name = sanitizePkgName(pkg.name);
-      if (!remoteSpecPackages?.has(name)) addProject(`${PATHS.SPEC}/${name}`, pkg.type);
+      if (!remoteSpecPackages?.has(name) && !emptySpecPackages?.has(name))
+        addProject(`${PATHS.SPEC}/${name}`, pkg.type);
     }
   } else addProject(PATHS.SPEC, projectType);
   return files;
@@ -359,13 +389,22 @@ async function createSpecTemplates(
   projectType: ProjectType,
   packages?: DetectedPackage[],
   remoteSpecPackages?: Set<string>,
+  emptySpecPackages?: Set<string>,
   protectSpecPaths = false,
 ): Promise<void> {
-  const files = specTemplates(projectType, packages, remoteSpecPackages);
+  const files = specTemplates(
+    projectType,
+    packages,
+    remoteSpecPackages,
+    emptySpecPackages,
+  );
   if (protectSpecPaths) {
     const workflowRoot = path.join(cwd, PATHS.WORKFLOW);
-    const directories = new Set(files.map(doc => path.dirname(path.join(cwd, doc.name))));
-    for (const dir of directories) await assertSafeTemplateDirectory(workflowRoot, dir);
+    const directories = new Set(
+      files.map((doc) => path.dirname(path.join(cwd, doc.name))),
+    );
+    for (const dir of directories)
+      await assertSafeTemplateDirectory(workflowRoot, dir);
   }
   for (const doc of files) {
     const target = path.join(cwd, doc.name);

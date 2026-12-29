@@ -47,6 +47,13 @@ its scope. Preserve the explicit task choice requirement for unbound resume.
 
 ## Data and ownership
 
+First-time Shared and Private setup point to `heap context list`. Leave
+document creation to an explicit request after setup. Never prompt for
+categories or document bodies, create placeholders, copy existing notes or
+queue writing tasks during init. With both `ROADMAP.md` and
+`docs/ROADMAP.md` present, verify that discovery still lists both sources
+and that setup leaves their bytes intact.
+
 Use logical paths in instructions. Repository root and docs files are
 read-only sources. Heap project documents live in the knowledge root under
 `context/`. Keep an existing private `AGENTS.md` at its original location.

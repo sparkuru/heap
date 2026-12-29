@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { stripVTControlCharacters } from "node:util";
 
 // === External dependency mocks (hoisted by vitest) ===
 
@@ -70,7 +71,11 @@ import {
 } from "../../src/templates/copilot/index.js";
 import { legacyHeapAgents } from "../fixtures/agents.js";
 import { agentsMdContent } from "../../src/templates/markdown/index.js";
-import { configYamlTemplate } from "../../src/templates/trellis/index.js";
+import {
+  configYamlTemplate,
+  tddWorkflowTemplate,
+} from "../../src/templates/trellis/index.js";
+import { replacePythonCommandLiterals } from "../../src/configurators/shared.js";
 import { execSync } from "node:child_process";
 
 // eslint-disable-next-line @typescript-eslint/no-empty-function
@@ -78,6 +83,31 @@ const noop = () => {};
 
 describe("init() integration", () => {
   let tmpDir: string;
+
+  function stripAnsi(value: string): string {
+    return stripVTControlCharacters(value);
+  }
+
+  async function withInteractiveTTY<T>(run: () => Promise<T>): Promise<T> {
+    const stdin = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+    const stdout = Object.getOwnPropertyDescriptor(process.stdout, "isTTY");
+    Object.defineProperty(process.stdin, "isTTY", {
+      configurable: true,
+      value: true,
+    });
+    Object.defineProperty(process.stdout, "isTTY", {
+      configurable: true,
+      value: true,
+    });
+    try {
+      return await run();
+    } finally {
+      if (stdin) Object.defineProperty(process.stdin, "isTTY", stdin);
+      else Reflect.deleteProperty(process.stdin, "isTTY");
+      if (stdout) Object.defineProperty(process.stdout, "isTTY", stdout);
+      else Reflect.deleteProperty(process.stdout, "isTTY");
+    }
+  }
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-init-int-"));
@@ -263,6 +293,471 @@ describe("init() integration", () => {
 
     expect(offeredEmpty).toBe(true);
     expect(fs.existsSync(path.join(tmpDir, ".heap/spec"))).toBe(false);
+  });
+
+  it("first interactive --frontend-tools keeps native workflow without Workflow prompt", async () => {
+    const inquirer = (await import("inquirer")).default;
+    const prompt = vi.mocked(inquirer.prompt);
+    prompt.mockClear();
+    prompt.mockRejectedValue(new Error("unexpected prompt"));
+
+    await withInteractiveTTY(() =>
+      init({
+        frontendTools: "impeccable",
+        coreOnly: true,
+        user: "reviewer",
+      }),
+    );
+
+    expect(prompt).not.toHaveBeenCalled();
+    expect(loadHashes(tmpDir)[PATHS.WORKFLOW_GUIDE_FILE]).toBeTruthy();
+    expect(fs.existsSync(path.join(tmpDir, ".heap/frontend-tools.md"))).toBe(true);
+  });
+
+  it("first interactive --frontend-tools still rejects explicit non-native workflow", async () => {
+    const inquirer = (await import("inquirer")).default;
+    const prompt = vi.mocked(inquirer.prompt);
+    prompt.mockClear();
+    prompt.mockRejectedValue(new Error("unexpected prompt"));
+
+    await expect(
+      withInteractiveTTY(() =>
+        init({
+          frontendTools: "impeccable",
+          coreOnly: true,
+          user: "reviewer",
+          workflow: "tdd",
+        }),
+      ),
+    ).rejects.toThrow(/requires local specs and the native workflow/);
+    expect(prompt).not.toHaveBeenCalled();
+    expect(fs.readdirSync(tmpDir)).toEqual([]);
+  });
+
+  it("first interactive Shared init asks hosts, Workflow, Spec and Pack in order once", async () => {
+    fs.mkdirSync(path.join(tmpDir, ".codex"));
+    const inquirer = (await import("inquirer")).default;
+    const events: string[] = [];
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    let toolChoices: unknown[] = [];
+    vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
+      const q = (Array.isArray(questions) ? questions[0] : questions) as {
+        name?: string;
+        message?: string;
+        choices?: unknown[];
+      };
+      if (q.name === "tools") {
+        events.push("hosts");
+        toolChoices = q.choices ?? [];
+        return Promise.resolve({ tools: [] });
+      }
+      if (q.name === "choice" && q.message?.includes("Workflow")) {
+        events.push("workflow");
+        return Promise.resolve({ choice: "native" });
+      }
+      if (q.name === "choice" && q.message?.includes("Spec")) {
+        events.push("spec");
+        return Promise.resolve({ choice: "builtin" });
+      }
+      if (q.name === "source" && q.message?.includes("Optional pack")) {
+        events.push("pack");
+        return Promise.resolve({ source: "__skip__" });
+      }
+      throw new Error(`Unexpected prompt: ${q.message ?? q.name}`);
+    }) as never);
+
+    await withInteractiveTTY(() => init({ user: "alice" }));
+
+    expect(events).toEqual(["hosts", "workflow", "spec", "pack"]);
+    expect(JSON.stringify(toolChoices)).toContain("Codex");
+    expect(JSON.stringify(toolChoices)).toContain("(detected)");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec/backend/index.md"))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, ".claude"))).toBe(false);
+    expect(loadHashes(tmpDir)[PATHS.WORKFLOW_GUIDE_FILE]).toBeTruthy();
+    const output = stripAnsi(
+      vi.mocked(console.log).mock.calls.flat().map(String).join("\n"),
+    );
+    expect(output).toContain("Shared project ready");
+    expect(
+      output.match(/Explore project documents with heap context list/g),
+    ).toHaveLength(1);
+    expect(output).not.toContain("Project purpose");
+  });
+
+  it("skips host setup and keeps a selected TDD workflow user-managed with an empty spec", async () => {
+    const inquirer = (await import("inquirer")).default;
+    vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
+      const q = (Array.isArray(questions) ? questions[0] : questions) as {
+        name?: string;
+        message?: string;
+      };
+      if (q.name === "tools") return Promise.resolve({ tools: [] });
+      if (q.name === "choice" && q.message?.includes("Workflow"))
+        return Promise.resolve({ choice: "tdd" });
+      if (q.name === "choice" && q.message?.includes("Spec"))
+        return Promise.resolve({ choice: "empty" });
+      if (q.name === "source" && q.message?.includes("Optional pack"))
+        return Promise.resolve({ source: "__skip__" });
+      throw new Error(`Unexpected prompt: ${q.message ?? q.name}`);
+    }) as never);
+
+    await withInteractiveTTY(() => init({ user: "alice" }));
+
+    expect(
+      fs.readFileSync(path.join(tmpDir, PATHS.WORKFLOW_GUIDE_FILE), "utf-8"),
+    ).toBe(replacePythonCommandLiterals(tddWorkflowTemplate));
+    expect(loadHashes(tmpDir)[PATHS.WORKFLOW_GUIDE_FILE]).toBeUndefined();
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec"))).toBe(false);
+    expect([...getConfiguredPlatforms(tmpDir)]).toEqual([]);
+    expect(fs.existsSync(path.join(tmpDir, ".claude"))).toBe(false);
+  });
+
+  it("unified Spec custom flow downloads after selection and persists its source", async () => {
+    const index = {
+      version: 1,
+      templates: [
+        { id: "remote", type: "spec", name: "Remote", path: "spec" },
+      ],
+    };
+    registryDownload.files.set("index.md", "# custom spec\n");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        text: () => Promise.resolve(JSON.stringify(index)),
+        json: () => Promise.resolve(index),
+      }),
+    );
+    const inquirer = (await import("inquirer")).default;
+    const events: string[] = [];
+    let projectsExistedDuringChoice = false;
+    vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
+      const q = (Array.isArray(questions) ? questions[0] : questions) as {
+        name?: string;
+        message?: string;
+      };
+      if (q.name === "tools") return Promise.resolve({ tools: [] });
+      if (q.name === "choice" && q.message?.includes("Workflow")) {
+        events.push("workflow");
+        return Promise.resolve({ choice: "native" });
+      }
+      if (q.name === "choice" && q.message?.includes("Spec")) {
+        events.push("spec");
+        return Promise.resolve({ choice: "custom" });
+      }
+      if (q.name === "source" && q.message?.includes("Registry source")) {
+        events.push("source");
+        projectsExistedDuringChoice = fs.existsSync(path.join(tmpDir, ".heap"));
+        return Promise.resolve({ source: "gh:example/specs" });
+      }
+      if (q.name === "choice" && q.message?.includes("Which guidelines")) {
+        events.push("template");
+        return Promise.resolve({ choice: "remote" });
+      }
+      if (q.name === "source" && q.message?.includes("Optional pack")) {
+        events.push("pack");
+        return Promise.resolve({ source: "__skip__" });
+      }
+      throw new Error(`Unexpected prompt: ${q.message ?? q.name}`);
+    }) as never);
+
+    await withInteractiveTTY(() => init({ user: "alice" }));
+
+    expect(events).toEqual(["workflow", "spec", "source", "template", "pack"]);
+    expect(projectsExistedDuringChoice).toBe(false);
+    expect(
+      fs.readFileSync(path.join(tmpDir, ".heap/spec/index.md"), "utf-8"),
+    ).toBe("# custom spec\n");
+    const config = fs.readFileSync(
+      path.join(tmpDir, ".heap/config.yaml"),
+      "utf-8",
+    );
+    expect(config).toContain("source: gh:example/specs");
+    expect(config).toContain("template: remote");
+  });
+
+  it("first interactive monorepo supports per-package empty and built-in specs with matching default_package", async () => {
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/web", name: "@app/web" },
+      { rel: "packages/api", name: "@app/api" },
+    ]);
+    const inquirer = (await import("inquirer")).default;
+    vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
+      const q = (Array.isArray(questions) ? questions[0] : questions) as {
+        name?: string;
+        message?: string;
+      };
+      if (q.name === "tools") return Promise.resolve({ tools: [] });
+      if (q.name === "choice" && q.message?.includes("Workflow"))
+        return Promise.resolve({ choice: "native" });
+      if (q.name === "useMonorepo")
+        return Promise.resolve({ useMonorepo: true });
+      if (q.name === "choice" && q.message?.includes("Spec setup for web"))
+        return Promise.resolve({ choice: "empty" });
+      if (q.name === "choice" && q.message?.includes("Spec setup for api"))
+        return Promise.resolve({ choice: "builtin" });
+      if (q.name === "choice" && q.message?.includes("Spec"))
+        return Promise.resolve({ choice: "packages" });
+      if (q.name === "source" && q.message?.includes("Optional pack"))
+        return Promise.resolve({ source: "__skip__" });
+      throw new Error(`Unexpected prompt: ${q.message ?? q.name}`);
+    }) as never);
+
+    await withInteractiveTTY(() => init({ user: "alice" }));
+
+    const config = fs.readFileSync(
+      path.join(tmpDir, ".heap/config.yaml"),
+      "utf-8",
+    );
+    expect(config).toMatch(/^\s{2}web:$/m);
+    expect(config).toMatch(/^\s{2}api:$/m);
+    const defaultMatch = /^default_package: (.+)$/m.exec(config);
+    expect(defaultMatch).not.toBeNull();
+    expect(["web", "api"]).toContain(defaultMatch?.[1]);
+    expect(config).not.toContain("@app/");
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec/web"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec/api/frontend/index.md"))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec/guides/index.md"))).toBe(true);
+  });
+
+  it("first interactive monorepo per-package custom specs keep separate sources and baselines", async () => {
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/web", name: "@app/web" },
+      { rel: "packages/api", name: "@app/api" },
+    ]);
+    registryDownload.files.set("index.md", "# web custom\n");
+    registryDownload.filesBySource.set(
+      "gh:example/specs#main",
+      new Map([["index.md", "# web custom\n"]]),
+    );
+    const index = {
+      version: 1,
+      templates: [
+        { id: "web-spec", type: "spec", name: "Web Spec", path: "specs/web" },
+      ],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        text: () => Promise.resolve(JSON.stringify(index)),
+        json: () => Promise.resolve(index),
+      }),
+    );
+    const inquirer = (await import("inquirer")).default;
+    vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
+      const q = (Array.isArray(questions) ? questions[0] : questions) as {
+        name?: string;
+        message?: string;
+      };
+      if (q.name === "tools") return Promise.resolve({ tools: [] });
+      if (q.name === "choice" && q.message?.includes("Workflow"))
+        return Promise.resolve({ choice: "native" });
+      if (q.name === "useMonorepo")
+        return Promise.resolve({ useMonorepo: true });
+      if (q.name === "choice" && q.message?.includes("Spec setup for web"))
+        return Promise.resolve({ choice: "custom" });
+      if (q.name === "choice" && q.message?.includes("Spec setup for api"))
+        return Promise.resolve({ choice: "empty" });
+      if (q.name === "choice" && q.message?.includes("Spec"))
+        return Promise.resolve({ choice: "packages" });
+      if (q.name === "source" && q.message?.includes("Registry source"))
+        return Promise.resolve({ source: "gh:example/specs" });
+      if (q.name === "choice" && q.message?.includes("Which guidelines"))
+        return Promise.resolve({ choice: "web-spec" });
+      if (q.name === "source" && q.message?.includes("Optional pack"))
+        return Promise.resolve({ source: "__skip__" });
+      throw new Error(`Unexpected prompt: ${q.message ?? q.name}`);
+    }) as never);
+
+    await withInteractiveTTY(() => init({ user: "alice" }));
+
+    expect(
+      fs.readFileSync(path.join(tmpDir, ".heap/spec/web/index.md"), "utf-8"),
+    ).toBe("# web custom\n");
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec/api"))).toBe(false);
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec/guides/index.md"))).toBe(true);
+    const config = fs.readFileSync(
+      path.join(tmpDir, ".heap/config.yaml"),
+      "utf-8",
+    );
+    expect(config).not.toMatch(/^registry\s*:/m);
+    expect(loadHashes(tmpDir)[".heap/spec/web/index.md"]).toBe(
+      computeHash("# web custom\n"),
+    );
+  });
+
+  it("first interactive monorepo supports all-empty per-package specs without guides", async () => {
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/web", name: "@app/web" },
+      { rel: "packages/api", name: "@app/api" },
+    ]);
+    const inquirer = (await import("inquirer")).default;
+    vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
+      const q = (Array.isArray(questions) ? questions[0] : questions) as {
+        name?: string;
+        message?: string;
+      };
+      if (q.name === "tools") return Promise.resolve({ tools: [] });
+      if (q.name === "choice" && q.message?.includes("Workflow"))
+        return Promise.resolve({ choice: "native" });
+      if (q.name === "useMonorepo")
+        return Promise.resolve({ useMonorepo: true });
+      if (q.name === "choice" && q.message?.includes("Spec setup"))
+        return Promise.resolve({ choice: "empty" });
+      if (q.name === "choice" && q.message?.includes("Spec"))
+        return Promise.resolve({ choice: "packages" });
+      if (q.name === "source" && q.message?.includes("Optional pack"))
+        return Promise.resolve({ source: "__skip__" });
+      throw new Error(`Unexpected prompt: ${q.message ?? q.name}`);
+    }) as never);
+
+    await withInteractiveTTY(() => init({ user: "alice" }));
+
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec"))).toBe(false);
+    const config = fs.readFileSync(
+      path.join(tmpDir, ".heap/config.yaml"),
+      "utf-8",
+    );
+    expect(config).toMatch(/^packages\s*:/m);
+  });
+
+  it("first interactive monorepo can opt out to a single-repo spec", async () => {
+    setupPnpmWorkspace(tmpDir, [
+      { rel: "packages/web", name: "@app/web" },
+    ]);
+    const inquirer = (await import("inquirer")).default;
+    vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
+      const q = (Array.isArray(questions) ? questions[0] : questions) as {
+        name?: string;
+        message?: string;
+      };
+      if (q.name === "tools") return Promise.resolve({ tools: [] });
+      if (q.name === "choice" && q.message?.includes("Workflow"))
+        return Promise.resolve({ choice: "native" });
+      if (q.name === "useMonorepo")
+        return Promise.resolve({ useMonorepo: false });
+      if (q.name === "choice" && q.message?.includes("Spec"))
+        return Promise.resolve({ choice: "builtin" });
+      if (q.name === "source" && q.message?.includes("Optional pack"))
+        return Promise.resolve({ source: "__skip__" });
+      throw new Error(`Unexpected prompt: ${q.message ?? q.name}`);
+    }) as never);
+
+    await withInteractiveTTY(() => init({ user: "alice" }));
+
+    const config = fs.readFileSync(
+      path.join(tmpDir, ".heap/config.yaml"),
+      "utf-8",
+    );
+    expect(config).not.toMatch(/^packages\s*:/m);
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec/backend/index.md"))).toBe(true);
+    expect(fs.existsSync(path.join(tmpDir, ".heap/spec/web"))).toBe(false);
+  });
+
+  it("explicit options skip their prompts and preview Pack last before publishing it", async () => {
+    const packDir = fs.mkdtempSync(path.join(os.tmpdir(), "heap-init-pack-"));
+    fs.writeFileSync(
+      path.join(packDir, "pack.yaml"),
+      "schema: 1\nid: demo\nversion: 1.0.0\ndescription: Demo\nworkflow: workflow.md\ncapabilities: []\nfiles: []\n",
+    );
+    fs.writeFileSync(path.join(packDir, "workflow.md"), "# Demo pack\n");
+    try {
+      const inquirer = (await import("inquirer")).default;
+      const events: string[] = [];
+      vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
+        const q = (Array.isArray(questions) ? questions[0] : questions) as {
+          name?: string;
+          message?: string;
+        };
+        if (q.name === "tools") {
+          events.push("hosts");
+          return Promise.resolve({ tools: [] });
+        }
+        if (q.name === "action" && q.message?.includes("Pack action")) {
+          events.push("pack");
+          return Promise.resolve({ action: "configure-only" });
+        }
+        throw new Error(`Unexpected prompt: ${q.message ?? q.name}`);
+      }) as never);
+
+      await withInteractiveTTY(() =>
+        init({
+          user: "alice",
+          workflow: "native",
+          emptySpec: true,
+          pack: packDir,
+        }),
+      );
+
+      expect(events).toEqual(["hosts", "pack"]);
+      expect(fs.existsSync(path.join(tmpDir, ".heap/spec"))).toBe(false);
+      expect(
+        fs.readFileSync(
+          path.join(tmpDir, ".heap/packs/demo/workflow.md"),
+          "utf-8",
+        ),
+      ).toBe("# Demo pack\n");
+    } finally {
+      fs.rmSync(packDir, { recursive: true, force: true });
+    }
+  });
+
+  it("cancelling an interactive choice leaves no project files", async () => {
+    const inquirer = (await import("inquirer")).default;
+    vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
+      const q = (Array.isArray(questions) ? questions[0] : questions) as {
+        name?: string;
+        message?: string;
+      };
+      if (q.name === "tools") return Promise.resolve({ tools: [] });
+      if (q.name === "choice" && q.message?.includes("Workflow"))
+        return Promise.reject(new Error("cancelled"));
+      return Promise.resolve({});
+    }) as never);
+
+    await expect(
+      withInteractiveTTY(() => init({ user: "alice" })),
+    ).rejects.toThrow("cancelled");
+    expect(fs.readdirSync(tmpDir)).toEqual([]);
+  });
+
+  it("cancelling Pack selection leaves no project files", async () => {
+    const inquirer = (await import("inquirer")).default;
+    vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
+      const q = (Array.isArray(questions) ? questions[0] : questions) as {
+        name?: string;
+        message?: string;
+      };
+      if (q.name === "tools") return Promise.resolve({ tools: [] });
+      if (q.name === "choice" && q.message?.includes("Workflow"))
+        return Promise.resolve({ choice: "native" });
+      if (q.name === "choice" && q.message?.includes("Spec"))
+        return Promise.resolve({ choice: "builtin" });
+      if (q.name === "source" && q.message?.includes("Optional pack"))
+        return Promise.reject(new Error("cancelled"));
+      return Promise.resolve({});
+    }) as never);
+
+    await expect(
+      withInteractiveTTY(() => init({ user: "alice" })),
+    ).rejects.toThrow("cancelled");
+    expect(fs.readdirSync(tmpDir)).toEqual([]);
+  });
+
+  it("-y keeps defaults without new prompts and prints the discovery hint once", async () => {
+    const inquirer = (await import("inquirer")).default;
+    vi.mocked(inquirer.prompt).mockClear();
+    await init({ yes: true, user: "alice" });
+    expect(inquirer.prompt).not.toHaveBeenCalled();
+    const output = stripAnsi(
+      vi.mocked(console.log).mock.calls.flat().map(String).join("\n"),
+    );
+    expect(
+      output.match(/Explore project documents with heap context list/g),
+    ).toHaveLength(1);
   });
 
   it.each(["marketplace", "direct", "offline"] as const)("offers empty spec with a %s registry", async (mode) => {
@@ -1934,51 +2429,77 @@ describe("init() integration", () => {
     expect(fs.readFileSync(path.join(tmpDir, unrelated), "utf-8")).toBe("# user only\n");
   });
 
-  it("records only the final files when package names share a destination and overwrite is explicit", async () => {
+  it("rejects normalized package name collisions before downloads or writes", async () => {
     setupPnpmWorkspace(tmpDir, [
       { rel: "packages/a", name: "@a/shared" },
       { rel: "packages/b", name: "@b/shared" },
     ]);
-    registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/specs/first#main", new Map([["old.md", "# first\n"]]));
-    registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/specs/second#main", new Map([["new.md", "# second\n"]]));
-    registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/specs/first", new Map([["old.md", "# first\n"]]));
-    registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/specs/second", new Map([["new.md", "# second\n"]]));
-    const index = { version: 1, templates: [
-      { id: "first", type: "spec", name: "First", path: "specs/first" },
-      { id: "second", type: "spec", name: "Second", path: "specs/second" },
-    ] };
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(JSON.stringify(index)), json: () => Promise.resolve(index) }));
-    const inquirer = (await import("inquirer")).default;
-    vi.mocked(inquirer.prompt).mockImplementation(((questions: unknown) => {
-      const question = (Array.isArray(questions) ? questions[0] : questions) as { name?: string; message?: string };
-      if (question.name === "specMode") return Promise.resolve({ specMode: "packages" });
-      if (question.name === "specSource") return Promise.resolve({ specSource: "remote" });
-      if (question.name === "registrySource") return Promise.resolve({ registrySource: "gh:mindfold-ai/marketplace" });
-      if (question.name === "templateId") return Promise.resolve({ templateId: question.message?.includes("@a/") ? "first" : "second" });
-      throw new Error(`Unexpected prompt: ${question.name}`);
-    }) as never);
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
 
-    await init({ codex: true, user: "alice", monorepo: true, overwrite: true });
+    await expect(
+      init({
+        yes: true,
+        codex: true,
+        user: "alice",
+        monorepo: true,
+        registry: "gh:mindfold-ai/marketplace",
+        template: "example",
+        overwrite: true,
+      }),
+    ).rejects.toThrow(/Conflicting package name/);
 
-    expect(fs.existsSync(path.join(tmpDir, ".heap/spec/shared/old.md"))).toBe(false);
-    expect(loadHashes(tmpDir)).not.toHaveProperty(".heap/spec/shared/old.md");
-    expect(loadHashes(tmpDir)[".heap/spec/shared/new.md"]).toBe(computeHash("# second\n"));
+    expect(fetch).not.toHaveBeenCalled();
+    expect(fs.existsSync(path.join(tmpDir, ".heap"))).toBe(false);
   });
 
-  it.skipIf(process.platform === "win32" || process.platform === "darwin")("retains both baselines for case-distinct package directories on a case-sensitive filesystem", async () => {
+  it("rejects case-insensitive package name collisions before downloads", async () => {
     setupPnpmWorkspace(tmpDir, [
       { rel: "packages/a", name: "Web" },
       { rel: "packages/b", name: "web" },
     ]);
-    registryDownload.files.set("index.md", "# remote\n");
-    registryDownload.filesBySource.set("gh:mindfold-ai/marketplace/backend#main", new Map([["index.md", "# remote\n"]]));
-    const index = { version: 1, templates: [{ id: "example", type: "spec", name: "Example", path: "backend" }] };
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(JSON.stringify(index)), json: () => Promise.resolve(index) }));
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
 
-    await init({ yes: true, codex: true, user: "alice", monorepo: true, registry: "gh:mindfold-ai/marketplace", template: "example", overwrite: true });
+    await expect(
+      init({
+        yes: true,
+        codex: true,
+        user: "alice",
+        monorepo: true,
+        registry: "gh:mindfold-ai/marketplace",
+        template: "example",
+        overwrite: true,
+      }),
+    ).rejects.toThrow(/Conflicting package name/);
 
-    expect(loadHashes(tmpDir)[".heap/spec/Web/index.md"]).toBe(computeHash("# remote\n"));
-    expect(loadHashes(tmpDir)[".heap/spec/web/index.md"]).toBe(computeHash("# remote\n"));
+    expect(fetch).not.toHaveBeenCalled();
+    expect(fs.existsSync(path.join(tmpDir, ".heap"))).toBe(false);
+  });
+
+  it.each([
+    { name: "../escape" },
+    { name: "guides" },
+    { name: "@scope/" },
+  ])("rejects unsafe package metadata %j before downloads", async (pkg) => {
+    setupPnpmWorkspace(tmpDir, [{ rel: "packages/web", name: "@app/web" }]);
+    const manifest = path.join(tmpDir, "packages/web/package.json");
+    fs.writeFileSync(manifest, JSON.stringify(pkg));
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(
+      init({
+        yes: true,
+        codex: true,
+        user: "alice",
+        monorepo: true,
+        registry: "gh:mindfold-ai/marketplace",
+        template: "example",
+      }),
+    ).rejects.toThrow(/Unsafe|Conflicting/);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(fs.existsSync(path.join(tmpDir, ".heap"))).toBe(false);
   });
 
   it("rejects malformed package source metadata before an overwrite downloads anything", async () => {

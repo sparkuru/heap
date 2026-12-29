@@ -35,6 +35,7 @@ For an existing Trellis project, read the [migration guide](MIGRATION.md) first.
 Heap
 ├── Project setup
 │   ├── `heap`                             Show the current project and suggested commands
+│   ├── `heap init`                        Choose tools, workflow, guidelines and an optional pack
 │   ├── `heap init --codex`                Set up a shared project for Codex
 │   ├── `heap platforms`                   List configured agents
 │   └── `heap setup`                       Configure agent hooks

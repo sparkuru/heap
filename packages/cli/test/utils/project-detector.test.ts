@@ -602,6 +602,147 @@ describe("detectMonorepo polyrepo fallback", () => {
   });
 });
 
+// =============================================================================
+// detectMonorepo — path and symlink safety
+// =============================================================================
+
+describe("project detection path safety", () => {
+  let tmpDir: string;
+  let repoDir: string;
+  let outsideDir: string;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-detect-safe-"));
+    repoDir = path.join(tmpDir, "repo");
+    outsideDir = path.join(tmpDir, "outside");
+    fs.mkdirSync(repoDir, { recursive: true });
+    fs.mkdirSync(outsideDir, { recursive: true });
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it("rejects an explicitly listed package directory symlinked outside the repo", () => {
+    fs.writeFileSync(
+      path.join(outsideDir, "package.json"),
+      JSON.stringify({ name: "@outside/api" }),
+    );
+    fs.writeFileSync(
+      path.join(repoDir, "pnpm-workspace.yaml"),
+      "packages:\n  - 'packages/api'\n",
+    );
+    fs.mkdirSync(path.join(repoDir, "packages"), { recursive: true });
+    fs.symlinkSync(outsideDir, path.join(repoDir, "packages", "api"), "dir");
+
+    expect(() => detectMonorepo(repoDir)).toThrow(
+      /resolves outside the repository root/i,
+    );
+  });
+
+  it("rejects traversal and absolute workspace paths, including Windows-style", () => {
+    const unsafePaths = [
+      "../outside",
+      "/tmp/outside",
+      "C:\\outside\\pkg",
+      "..\\outside",
+    ];
+    for (const raw of unsafePaths) {
+      fs.writeFileSync(
+        path.join(repoDir, "pnpm-workspace.yaml"),
+        `packages:\n  - '${raw}'\n`,
+      );
+      expect(() => detectMonorepo(repoDir)).toThrow(/Unsafe workspace path/);
+    }
+  });
+
+  it("rejects a glob whose workspace parent directory links outside the repo", () => {
+    fs.writeFileSync(
+      path.join(repoDir, "pnpm-workspace.yaml"),
+      "packages:\n  - 'packages/*'\n",
+    );
+    fs.mkdirSync(path.join(outsideDir, "api"), { recursive: true });
+    fs.writeFileSync(
+      path.join(outsideDir, "api", "package.json"),
+      JSON.stringify({ name: "api" }),
+    );
+    fs.symlinkSync(outsideDir, path.join(repoDir, "packages"), "dir");
+
+    expect(() => detectMonorepo(repoDir)).toThrow(
+      /resolves outside the repository root/i,
+    );
+  });
+
+  it("rejects a submodule path that escapes the repository", () => {
+    fs.writeFileSync(
+      path.join(repoDir, ".gitmodules"),
+      '[submodule "outside"]\n\tpath = ../outside\n\turl = https://example.com/outside.git\n',
+    );
+
+    expect(() => detectMonorepo(repoDir)).toThrow(/Unsafe workspace path/);
+  });
+
+  it("does not read package descriptors linked outside the repo", () => {
+    fs.writeFileSync(
+      path.join(outsideDir, "package.json"),
+      JSON.stringify({
+        name: "@outside/api",
+        dependencies: { react: "^18.0.0" },
+      }),
+    );
+    fs.writeFileSync(
+      path.join(repoDir, "pnpm-workspace.yaml"),
+      "packages:\n  - 'packages/*'\n",
+    );
+    const apiDir = path.join(repoDir, "packages", "api");
+    fs.mkdirSync(apiDir, { recursive: true });
+    fs.symlinkSync(
+      path.join(outsideDir, "package.json"),
+      path.join(apiDir, "package.json"),
+      "file",
+    );
+
+    const result = assertPackages(detectMonorepo(repoDir));
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      path: "packages/api",
+      name: "api",
+      type: "unknown",
+    });
+  });
+
+  it("does not read a single-repo package descriptor linked outside the repo", () => {
+    fs.writeFileSync(
+      path.join(outsideDir, "package.json"),
+      JSON.stringify({
+        name: "react-app",
+        dependencies: { react: "^18.0.0" },
+      }),
+    );
+    fs.symlinkSync(
+      path.join(outsideDir, "package.json"),
+      path.join(repoDir, "package.json"),
+      "file",
+    );
+
+    expect(detectProjectType(repoDir)).toBe("unknown");
+  });
+
+  it("does not read workspace configuration linked outside the repo", () => {
+    fs.writeFileSync(
+      path.join(outsideDir, "pnpm-workspace.yaml"),
+      "packages:\n  - '../outside'\n",
+    );
+    fs.symlinkSync(
+      path.join(outsideDir, "pnpm-workspace.yaml"),
+      path.join(repoDir, "pnpm-workspace.yaml"),
+      "file",
+    );
+
+    expect(detectMonorepo(repoDir)).toBeNull();
+  });
+});
+
 describe("sanitizePkgName", () => {
   it("strips npm scope prefix", () => {
     expect(sanitizePkgName("@zhubao/desktop")).toBe("desktop");

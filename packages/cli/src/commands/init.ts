@@ -20,7 +20,16 @@ import readline from "node:readline";
 import { Chalk } from "chalk";
 import figlet from "figlet";
 import inquirer from "inquirer";
-import { promptInitialContext, saveInitialContext } from "./init-context.js";
+import {
+  checkedRegistrySource,
+  chooseMonorepo,
+  choosePackageSpecMode,
+  chooseSpecMode,
+  chooseWorkflow,
+  detectedToolLabel,
+} from "./init-prompts.js";
+import { validateInitPackages } from "./init-packages.js";
+import { command, wrap } from "../installer/display.js";
 import {
   buildMonorepoConfigAppend,
   createWorkflowStructure,
@@ -112,6 +121,82 @@ const MIN_PYTHON_MAJOR = 3;
 const MIN_PYTHON_MINOR = 9;
 const PYTHON_VERSION_RE = /Python (\d+)\.(\d+)/;
 const EMPTY_SPEC_VALUE = "__empty_spec__";
+
+interface CustomRegistrySelection {
+  registry: RegistrySource;
+  registrySource: string;
+  backend?: RegistryBackend;
+  direct: boolean;
+  template?: SpecTemplate;
+}
+
+/**
+ * Select a custom Spec source and template without writing project files.
+ * Downloads happen only after every interactive decision has completed.
+ */
+async function selectCustomRegistrySpec(): Promise<CustomRegistrySelection> {
+  const { source } = await inquirer.prompt<{ source?: string }>([
+    {
+      type: "input",
+      name: "source",
+      message: "Registry source to fetch (e.g. gh:org/repo):",
+    },
+  ]);
+  const registrySource = source?.trim();
+  if (!registrySource) throw new Error("Registry source is required.");
+  let registry: RegistrySource;
+  try {
+    registry = checkedRegistrySource(registrySource);
+  } catch (error) {
+    throw error instanceof Error ? error : new Error("Invalid registry source");
+  }
+  const probe = await probeRegistryIndex(
+    `${registry.rawBaseUrl}/index.json`,
+    registry,
+  );
+  if (probe.error) throw probe.error;
+  if (probe.isNotFound) {
+    return { registry, registrySource, backend: probe.backend, direct: true };
+  }
+  const templates = probe.templates.filter((t) => t.type === "spec");
+  if (!templates.length)
+    throw new Error("No spec templates available in that registry.");
+  const { choice } = await inquirer.prompt<{ choice?: string }>([
+    {
+      type: "list",
+      name: "choice",
+      message: "Which guidelines should Heap download?",
+      choices: templates.map((t) => ({ name: t.name, value: t.id })),
+    },
+  ]);
+  const template = templates.find((t) => t.id === choice);
+  if (!template) throw new Error("Initialization cancelled.");
+  return {
+    registry,
+    registrySource,
+    backend: probe.backend,
+    direct: false,
+    template,
+  };
+}
+
+interface PackageDownloadTask {
+  pkg: DetectedPackage;
+  destDir: string;
+  root: string;
+  kind: "template" | "direct";
+  registry: RegistrySource;
+  backend?: RegistryBackend;
+  templateId?: string;
+  template?: SpecTemplate;
+}
+
+function showSharedReady(mode: "Shared" | "Private" = "Shared"): void {
+  console.log(chalk.green(`✓ ${mode} project ready`));
+  console.log(
+    wrap(`Explore project documents with ${command("heap context list")}`, 0),
+  );
+}
 
 export function isSupportedPythonVersion(versionOutput: string): boolean {
   const match = versionOutput.match(PYTHON_VERSION_RE);
@@ -657,7 +742,7 @@ async function handleReinit(
             name: "tools",
             message: "Select platforms to add:",
             choices: unconfigured.map((t) => ({
-              name: t.name,
+              name: detectedToolLabel(t.key, t.name),
               value: t.key,
             })),
           },
@@ -921,7 +1006,7 @@ async function selectTools(options: InitOptions): Promise<string[]> {
         name: "tools",
         message: "Select AI tools to configure:",
         choices: TOOLS.map((t) => ({
-          name: t.name,
+          name: detectedToolLabel(t.key, t.name),
           value: t.key,
           checked: t.defaultChecked,
         })),
@@ -1056,7 +1141,15 @@ export async function init(options: InitOptions): Promise<void> {
         ? await prepareInitPack(options, packInteractive)
         : undefined;
     const output = initializeRuntime(cwd, true, user, plan);
-    if (publishPack) await publishPack();
+    if (publishPack) {
+      try {
+        await publishPack();
+      } catch (error) {
+        throw new Error(
+          `Private initialization succeeded. Pack setup failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
     finish(cwd, root, output);
     return;
   }
@@ -1067,24 +1160,12 @@ export async function init(options: InitOptions): Promise<void> {
   }
   const isFirstInit = !fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW));
   const packInteractive = Boolean(
-    process.stdin.isTTY && process.stdout.isTTY && !options.yes,
+    !options.yes && process.stdin.isTTY && process.stdout.isTTY,
   );
-  const publishPack =
-    options.pack || (isFirstInit && packInteractive && !options.frontendTools)
-      ? await prepareInitPack(options, packInteractive)
-      : undefined;
+  const firstInteractive = isFirstInit && packInteractive;
+  let publishPack: (() => Promise<void>) | undefined;
   initializeRuntime(cwd, false);
   const saveFrontendGuide = prepareFrontendGuide(cwd, options.frontendTools);
-  const workflow = options.workflow?.trim();
-  if (
-    saveFrontendGuide &&
-    ((!emptySpec && (options.template || options.registry)) ||
-      (workflow && workflow !== NATIVE_WORKFLOW_ID))
-  ) {
-    throw new Error(
-      "--frontend-tools requires local specs and the native workflow.",
-    );
-  }
   options = {
     ...options,
     private: legacy,
@@ -1174,6 +1255,9 @@ export async function init(options: InitOptions): Promise<void> {
     !creatorSetup &&
     !hasTemplateRequest
   ) {
+    if (options.pack) {
+      publishPack = await prepareInitPack(options, packInteractive);
+    }
     const reinitDone = await handleReinit(
       cwd,
       options,
@@ -1185,7 +1269,16 @@ export async function init(options: InitOptions): Promise<void> {
       // Git checkouts can omit the empty tasks directory.
       fs.mkdirSync(tasksDir, { recursive: true });
       saveFrontendGuide?.();
-      if (publishPack) await publishPack();
+      if (publishPack) {
+        try {
+          await publishPack();
+        } catch (error) {
+          throw new Error(
+            `Project initialization succeeded. Pack setup failed: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      }
+      showSharedReady(options.private ? "Private" : "Shared");
       return;
     }
     // reinitDone === false means user chose "full re-initialize" → fall through
@@ -1213,15 +1306,9 @@ export async function init(options: InitOptions): Promise<void> {
     console.log(chalk.blue("👤 Developer:"), chalk.gray(developerName));
   }
 
-  const contextDrafts =
-    isFirstInit &&
-    !options.private &&
-    writeMode === "ask" &&
-    !options.yes &&
-    process.stdin.isTTY &&
-    process.stdout.isTTY
-      ? await promptInitialContext("Shared")
-      : [];
+  if (firstInteractive && !options.private) {
+    console.log(chalk.bold("\nHeap · Shared · Project files in .heap/\n"));
+  }
 
   // Detect project type (silent - no output)
   const detectedType = detectProjectType(cwd);
@@ -1260,10 +1347,9 @@ export async function init(options: InitOptions): Promise<void> {
 
   const projectType: ProjectType =
     detectedType === "unknown" ? "fullstack" : detectedType;
-  // Package downloads can write before the usual platform prompt.
-  const earlyTools = skipped.length ? await selectTools(options) : undefined;
-  if (earlyTools) {
-    protectInit(cwd, options, earlyTools, skipped, [
+  const tools = await selectTools(options);
+  if (skipped.length) {
+    protectInit(cwd, options, tools, skipped, [
       FILE_NAMES.AGENTS,
       ".heap/.version",
       ".heap/.template-hashes.json",
@@ -1339,12 +1425,34 @@ export async function init(options: InitOptions): Promise<void> {
   };
 
   // ==========================================================================
-  // Monorepo Detection
+  // First-time interactive order: hosts -> Workflow -> Spec -> Pack
   // ==========================================================================
+
+  let workflowIdInput = options.workflow?.trim();
+  let workflowSourceInput = options.workflowSource;
+  if (
+    firstInteractive &&
+    !workflowIdInput &&
+    !workflowSourceInput &&
+    !saveFrontendGuide
+  ) {
+    const selected = await chooseWorkflow(options);
+    if (selected.workflow !== undefined)
+      workflowIdInput = selected.workflow.trim();
+    if (selected.workflowSource !== undefined)
+      workflowSourceInput = selected.workflowSource;
+  }
 
   let monorepoPackages: DetectedPackage[] | undefined;
   let remoteSpecPackages: Set<string> | undefined;
+  let emptySpecPackages: Set<string> | undefined;
   let protectSpecPaths = false;
+  let selectedTemplate: string | null = null;
+  let fetchedTemplates: SpecTemplate[] = [];
+  let registryBackend: RegistryBackend | undefined;
+  let registryIndexIsMissing = false;
+  let specSelectionHandled = false;
+  const packageTasks: PackageDownloadTask[] = [];
 
   if (options.monorepo !== false) {
     // options.monorepo: true = --monorepo, false = --no-monorepo, undefined = auto
@@ -1384,303 +1492,311 @@ export async function init(options: InitOptions): Promise<void> {
       if (options.monorepo === true || options.yes) {
         enableMonorepo = true;
       } else {
-        // Show detected packages and ask
-        console.log(chalk.blue("\n🔍 Detected monorepo packages:"));
-        for (const pkg of detected) {
-          const tag = pkg.isSubmodule
-            ? chalk.gray(" (submodule)")
-            : pkg.isGitRepo
-              ? chalk.gray(" (git repo)")
-              : "";
-          console.log(
-            chalk.gray(`   - ${pkg.name}`) +
-              chalk.gray(` (${pkg.path})`) +
-              chalk.gray(` [${pkg.type}]`) +
-              tag,
-          );
-        }
-        console.log("");
-
-        const { useMonorepo } = await inquirer.prompt<{
-          useMonorepo: boolean;
-        }>([
-          {
-            type: "confirm",
-            name: "useMonorepo",
-            message: "Enable monorepo mode?",
-            default: true,
-          },
-        ]);
-        enableMonorepo = useMonorepo;
+        enableMonorepo = await chooseMonorepo(detected);
       }
 
       if (enableMonorepo) {
-        if (options.private) {
-          const names = new Set<string>();
-          for (const pkg of detected) {
-            const name = sanitizePkgName(pkg.name);
-            const key = name.normalize("NFC").toLowerCase();
-            if (names.has(key) || name.includes("/") || key === "guides") {
-              throw new Error(`Conflicting private package spec path: ${name}`);
-            }
-            packageSpecRoot(path.join(cwd, PATHS.SPEC, name));
-            names.add(key);
-          }
-        }
-        monorepoPackages = detected;
+        monorepoPackages = validateInitPackages(detected);
         remoteSpecPackages = new Set<string>();
+        emptySpecPackages = new Set<string>();
+        for (const pkg of monorepoPackages) {
+          packageSpecRoot(
+            path.join(cwd, PATHS.SPEC, sanitizePkgName(pkg.name)),
+          );
+        }
         if (!isFirstInit) preflightMonorepoConfig(cwd, writeMode);
+      }
+    }
+  }
 
-        if (
-          !emptySpec &&
-          !options.yes &&
-          !options.template &&
-          !saveFrontendGuide
-        ) {
-          const { specMode } = await inquirer.prompt<{ specMode: string }>([
-            {
-              type: "list",
-              name: "specMode",
-              message: "Spec setup for this monorepo:",
-              choices: [
-                { name: "Choose a source for each package", value: "packages" },
-                {
-                  name: "Empty spec (skip all spec scaffolding)",
-                  value: EMPTY_SPEC_VALUE,
-                },
-              ],
-              default: "packages",
-            },
-          ]);
-          emptySpec = specMode === EMPTY_SPEC_VALUE;
+  const packageDest = (pkg: DetectedPackage): string =>
+    path.join(cwd, PATHS.SPEC, sanitizePkgName(pkg.name));
+  const queuePackageSelection = (
+    pkg: DetectedPackage,
+    selection: CustomRegistrySelection,
+  ): void => {
+    protectSpecPaths = true;
+    remoteSpecPackages?.add(sanitizePkgName(pkg.name));
+    const destDir = packageDest(pkg);
+    const root = packageSpecRoot(destDir);
+    packageTasks.push(
+      selection.direct
+        ? {
+            pkg,
+            destDir,
+            root,
+            kind: "direct",
+            registry: selection.registry,
+            backend: selection.backend,
+          }
+        : {
+            pkg,
+            destDir,
+            root,
+            kind: "template",
+            registry: selection.registry,
+            backend: selection.backend,
+            templateId: selection.template?.id,
+            template: selection.template,
+          },
+    );
+  };
+
+  const hasExplicitSpec =
+    options.emptySpec !== undefined ||
+    options.template !== undefined ||
+    options.registry !== undefined ||
+    Boolean(options.append) ||
+    Boolean(options.overwrite);
+  const configuredRegistry = loadSpecRegistryConfig(cwd);
+  const useNewSpecFlow =
+    firstInteractive &&
+    !hasExplicitSpec &&
+    !configuredRegistry &&
+    !saveFrontendGuide;
+
+  if (useNewSpecFlow) {
+    specSelectionHandled = true;
+    if (monorepoPackages) {
+      const specMode = await chooseSpecMode(true);
+      if (specMode === "empty") {
+        emptySpec = true;
+      } else if (specMode === "custom") {
+        const selection = await selectCustomRegistrySpec();
+        for (const pkg of monorepoPackages) {
+          queuePackageSelection(pkg, selection);
         }
-
-        if (skipped.length && !emptySpec) {
-          // Registry contents are unknown until installation. Reserve only
-          // package destinations that may receive a downloaded tree.
-          const remote =
-            !!options.template || (!options.yes && !saveFrontendGuide);
-          checkSparseOutputs(skipped, [
-            ...localSpecTemplates(projectType, detected).map((doc) => doc.name),
-            ...(remote
-              ? detected.map(
-                  (pkg) => `${PATHS.SPEC}/${sanitizePkgName(pkg.name)}`,
-                )
-              : []),
-          ]);
+      } else if (specMode === "packages") {
+        const choices = new Map<string, "builtin" | "empty" | "custom">();
+        for (const pkg of monorepoPackages) {
+          const choice = await choosePackageSpecMode(pkg.name, pkg.path);
+          choices.set(pkg.name, choice);
+          const name = sanitizePkgName(pkg.name);
+          if (choice === "empty") {
+            emptySpecPackages?.add(name);
+          } else if (choice === "custom") {
+            const selection = await selectCustomRegistrySpec();
+            remoteSpecPackages?.add(name);
+            queuePackageSelection(pkg, selection);
+          }
         }
-
-        // Per-package template selection (unless -y mode: all use blank spec)
-        if (
-          !emptySpec &&
-          !options.yes &&
-          !options.template &&
-          !saveFrontendGuide
-        ) {
-          for (const pkg of detected) {
-            const { specSource } = await inquirer.prompt<{
-              specSource: string;
-            }>([
-              {
-                type: "list",
-                name: "specSource",
-                message: `Spec source for ${pkg.name} (${pkg.path}):`,
-                choices: [
-                  { name: "From scratch (heap default)", value: "blank" },
-                  { name: "Download remote template", value: "remote" },
-                ],
-                default: "blank",
-              },
-            ]);
-
-            if (specSource === "remote") {
-              if (options.private)
-                throw new Error(
-                  "Private init cannot preflight remote package spec writes. Choose local specs.",
-                );
-              protectSpecPaths = true;
-              // Use existing template download flow, targeting spec/<name>/
-              const destDir = path.join(
-                cwd,
-                PATHS.SPEC,
-                sanitizePkgName(pkg.name),
-              );
-              const root = packageSpecRoot(destDir);
-              console.log(chalk.blue(`📦 Select template for ${pkg.name}...`));
-              let pkgRegistry = registry;
-              if (!pkgRegistry) {
-                const { registrySource: customSource } = await inquirer.prompt<{
-                  registrySource: string;
-                }>([
-                  {
-                    type: "input",
-                    name: "registrySource",
-                    message:
-                      "Enter registry source (e.g., gh:myorg/myrepo/specs), or press Enter to skip:",
-                  },
-                ]);
-                const source = customSource?.trim();
-                if (!source) {
-                  console.log(
-                    chalk.gray("   Skipping spec generation for this package."),
-                  );
-                  continue;
-                }
-                try {
-                  pkgRegistry = parseRegistrySource(source);
-                } catch (error) {
-                  console.log(
-                    chalk.red(
-                      error instanceof Error
-                        ? error.message
-                        : "Invalid registry source",
-                    ),
-                  );
-                  console.log(
-                    chalk.gray("   Skipping spec generation for this package."),
-                  );
-                  continue;
-                }
-              }
-              const probeResult = await probeRegistryIndex(
-                `${pkgRegistry.rawBaseUrl}/index.json`,
-                pkgRegistry,
-              );
-              if (probeResult.error) {
-                console.log(chalk.yellow(`   ${probeResult.error.message}`));
-                console.log(
-                  chalk.gray("   Skipping spec generation for this package."),
-                );
-                continue;
-              }
-              if (probeResult.isNotFound) {
-                const existed = fs.existsSync(destDir);
-                guardPackageAppend(destDir);
-                const result = await downloadRegistryDirect(
-                  cwd,
-                  pkgRegistry,
-                  templateStrategy,
-                  destDir,
-                  probeResult.backend,
-                );
-                if (result.unsafe) throw new Error(result.message);
-                recordPackageDownload(destDir, root, existed, result);
-                if (result.success) {
-                  console.log(chalk.green(`   ${result.message}`));
-                  remoteSpecPackages.add(sanitizePkgName(pkg.name));
-                } else {
-                  console.log(chalk.yellow(`   ${result.message}`));
-                  console.log(
-                    chalk.gray("   Skipping spec generation for this package."),
-                  );
-                  remoteSpecPackages.add(sanitizePkgName(pkg.name));
-                }
-                continue;
-              }
-              const templates = probeResult.templates;
-              const specTemplates = templates
-                .filter((t) => t.type === "spec")
-                .map((t) => ({
-                  name: `${t.id} (${t.name})`,
-                  value: t.id,
-                }));
-
-              if (specTemplates.length > 0) {
-                const { templateId } = await inquirer.prompt<{
-                  templateId: string;
-                }>([
-                  {
-                    type: "list",
-                    name: "templateId",
-                    message: `Select template for ${pkg.name}:`,
-                    choices: specTemplates,
-                  },
-                ]);
-
-                const existed = fs.existsSync(destDir);
-                guardPackageAppend(destDir);
-                const result = await downloadTemplateById(
-                  cwd,
-                  templateId,
-                  templateStrategy,
-                  templates.find((t) => t.id === templateId),
-                  pkgRegistry,
-                  destDir,
-                  probeResult.backend,
-                );
-                if (result.unsafe) throw new Error(result.message);
-                recordPackageDownload(destDir, root, existed, result);
-                if (result.success) {
-                  console.log(chalk.green(`   ${result.message}`));
-                  remoteSpecPackages.add(sanitizePkgName(pkg.name));
-                } else {
-                  console.log(chalk.yellow(`   ${result.message}`));
-                  console.log(
-                    chalk.gray("   Skipping spec generation for this package."),
-                  );
-                  remoteSpecPackages.add(sanitizePkgName(pkg.name));
-                }
-              } else {
-                console.log(
-                  chalk.gray(
-                    "   No spec templates available in that registry. Skipping.",
-                  ),
-                );
-              }
-            }
-          }
-        } else if (!emptySpec && options.template) {
-          if (!registry) {
-            throw new Error(
-              `Template "${options.template}" requires an explicit registry source. Use --registry <source> --template ${options.template} to download it.`,
-            );
-          }
-          protectSpecPaths = true;
-          // --template as default for all packages
-          for (const pkg of detected) {
-            const destDir = path.join(
-              cwd,
-              PATHS.SPEC,
-              sanitizePkgName(pkg.name),
-            );
-            const root = packageSpecRoot(destDir);
-            const existed = fs.existsSync(destDir);
-            guardPackageAppend(destDir);
-            const result = await downloadTemplateById(
-              cwd,
-              options.template,
-              templateStrategy,
-              undefined,
-              registry,
-              destDir,
-            );
-            if (result.unsafe) throw new Error(result.message);
-            recordPackageDownload(destDir, root, existed, result);
-            if (!result.success) {
-              console.log(chalk.yellow(`   ${result.message}`));
-              console.log(
-                chalk.gray(`   Skipping spec generation for ${pkg.name}.`),
-              );
-            }
-            remoteSpecPackages.add(sanitizePkgName(pkg.name));
-          }
+        if ([...choices.values()].every((choice) => choice === "empty")) {
+          emptySpec = true;
+        }
+      }
+    } else {
+      const specMode = await chooseSpecMode(false);
+      if (specMode === "packages")
+        throw new Error("Packages require monorepo mode.");
+      if (specMode === "empty") {
+        emptySpec = true;
+      } else if (specMode === "custom") {
+        const selection = await selectCustomRegistrySpec();
+        registry = selection.registry;
+        registrySourceForConfig = selection.registrySource;
+        registryBackend = selection.backend;
+        if (selection.direct) {
+          registryIndexIsMissing = true;
+        } else if (selection.template) {
+          selectedTemplate = selection.template.id;
+          fetchedTemplates = [selection.template];
         }
       }
     }
   }
 
-  const tools = earlyTools ?? (await selectTools(options));
+  if (monorepoPackages && !useNewSpecFlow) {
+    if (!emptySpec && !options.yes && !options.template && !saveFrontendGuide) {
+      const { specMode } = await inquirer.prompt<{ specMode: string }>([
+        {
+          type: "list",
+          name: "specMode",
+          message: "Spec setup for this monorepo:",
+          choices: [
+            { name: "Choose a source for each package", value: "packages" },
+            {
+              name: "Empty spec (skip all spec scaffolding)",
+              value: EMPTY_SPEC_VALUE,
+            },
+          ],
+          default: "packages",
+        },
+      ]);
+      emptySpec = specMode === EMPTY_SPEC_VALUE;
+    }
+
+    // Old per-package template selection (preserved for explicit flags and
+    // successful re-initialization flows). Downloads are queued until all
+    // remaining choices have completed.
+    if (!emptySpec && !options.yes && !options.template && !saveFrontendGuide) {
+      for (const pkg of monorepoPackages) {
+        const { specSource } = await inquirer.prompt<{
+          specSource: string;
+        }>([
+          {
+            type: "list",
+            name: "specSource",
+            message: `Spec source for ${pkg.name} (${pkg.path}):`,
+            choices: [
+              { name: "From scratch (heap default)", value: "blank" },
+              { name: "Download remote template", value: "remote" },
+            ],
+            default: "blank",
+          },
+        ]);
+
+        if (specSource === "remote") {
+          if (options.private)
+            throw new Error(
+              "Private init cannot preflight remote package spec writes. Choose local specs.",
+            );
+          protectSpecPaths = true;
+          const destDir = packageDest(pkg);
+          const root = packageSpecRoot(destDir);
+          console.log(chalk.blue(`📦 Select template for ${pkg.name}...`));
+          let pkgRegistry = registry;
+          if (!pkgRegistry) {
+            const { registrySource: customSource } = await inquirer.prompt<{
+              registrySource: string;
+            }>([
+              {
+                type: "input",
+                name: "registrySource",
+                message:
+                  "Enter registry source (e.g., gh:myorg/myrepo/specs), or press Enter to skip:",
+              },
+            ]);
+            const source = customSource?.trim();
+            if (!source) {
+              console.log(
+                chalk.gray("   Skipping spec generation for this package."),
+              );
+              continue;
+            }
+            try {
+              pkgRegistry = parseRegistrySource(source);
+            } catch (error) {
+              console.log(
+                chalk.red(
+                  error instanceof Error
+                    ? error.message
+                    : "Invalid registry source",
+                ),
+              );
+              console.log(
+                chalk.gray("   Skipping spec generation for this package."),
+              );
+              continue;
+            }
+          }
+          const probeResult = await probeRegistryIndex(
+            `${pkgRegistry.rawBaseUrl}/index.json`,
+            pkgRegistry,
+          );
+          if (probeResult.error) {
+            console.log(chalk.yellow(`   ${probeResult.error.message}`));
+            console.log(
+              chalk.gray("   Skipping spec generation for this package."),
+            );
+            continue;
+          }
+          if (probeResult.isNotFound) {
+            packageTasks.push({
+              pkg,
+              destDir,
+              root,
+              kind: "direct",
+              registry: pkgRegistry,
+              backend: probeResult.backend,
+            });
+            remoteSpecPackages?.add(sanitizePkgName(pkg.name));
+            continue;
+          }
+          const templates = probeResult.templates;
+          const specTemplates = templates
+            .filter((t) => t.type === "spec")
+            .map((t) => ({
+              name: `${t.id} (${t.name})`,
+              value: t.id,
+            }));
+
+          if (specTemplates.length > 0) {
+            const { templateId } = await inquirer.prompt<{
+              templateId: string;
+            }>([
+              {
+                type: "list",
+                name: "templateId",
+                message: `Select template for ${pkg.name}:`,
+                choices: specTemplates,
+              },
+            ]);
+
+            packageTasks.push({
+              pkg,
+              destDir,
+              root,
+              kind: "template",
+              registry: pkgRegistry,
+              backend: probeResult.backend,
+              templateId,
+              template: templates.find((t) => t.id === templateId),
+            });
+            remoteSpecPackages?.add(sanitizePkgName(pkg.name));
+          } else {
+            console.log(
+              chalk.gray(
+                "   No spec templates available in that registry. Skipping.",
+              ),
+            );
+          }
+        }
+      }
+    } else if (!emptySpec && options.template) {
+      if (!registry) {
+        throw new Error(
+          `Template "${options.template}" requires an explicit registry source. Use --registry <source> --template ${options.template} to download it.`,
+        );
+      }
+      protectSpecPaths = true;
+      // --template as default for all packages
+      for (const pkg of monorepoPackages) {
+        const destDir = packageDest(pkg);
+        packageTasks.push({
+          pkg,
+          destDir,
+          root: packageSpecRoot(destDir),
+          kind: "template",
+          registry,
+          templateId: options.template,
+        });
+        remoteSpecPackages?.add(sanitizePkgName(pkg.name));
+      }
+    }
+  }
+
+  if (monorepoPackages && skipped.length && !emptySpec) {
+    // Registry contents are unknown until installation. Reserve only package
+    // destinations that may receive a downloaded tree.
+    const remote = !!options.template || (!options.yes && !saveFrontendGuide);
+    checkSparseOutputs(skipped, [
+      ...localSpecTemplates(
+        projectType,
+        monorepoPackages,
+        undefined,
+        emptySpecPackages,
+      ).map((doc) => doc.name),
+      ...(remote
+        ? monorepoPackages.map(
+            (pkg) => `${PATHS.SPEC}/${sanitizePkgName(pkg.name)}`,
+          )
+        : []),
+    ]);
+  }
 
   // ==========================================================================
   // Template Selection (single-repo only; monorepo handles templates above)
   // ==========================================================================
-
-  let selectedTemplate: string | null = null;
-
-  // Pre-fetched templates list (used to pass selected SpecTemplate to downloadTemplateById)
-  let fetchedTemplates: SpecTemplate[] = [];
-  let registryBackend: RegistryBackend | undefined;
-  let registryIndexIsMissing = false;
 
   if (emptySpec || monorepoPackages) {
     // Monorepo: template selection already handled above
@@ -1707,7 +1823,7 @@ export async function init(options: InitOptions): Promise<void> {
       }
       fetchedTemplates = probeResult.templates;
     }
-  } else if (!options.yes && !saveFrontendGuide) {
+  } else if (!options.yes && !saveFrontendGuide && !specSelectionHandled) {
     // Interactive mode: show template selection
     let templates: SpecTemplate[] = [];
     let registryProbeNotFound = false;
@@ -2057,8 +2173,77 @@ export async function init(options: InitOptions): Promise<void> {
     }
   }
 
+  if (
+    !emptySpec &&
+    !selectedTemplate &&
+    registry &&
+    registryIndexIsMissing &&
+    fetchedTemplates.length === 0 &&
+    !options.yes &&
+    !options.overwrite &&
+    !options.append &&
+    fs.existsSync(path.join(cwd, PATHS.SPEC))
+  ) {
+    const actionAnswer = await inquirer.prompt<{
+      action: TemplateStrategy;
+    }>([
+      {
+        type: "list",
+        name: "action",
+        message: `Directory ${PATHS.SPEC} already exists. What do you want to do?`,
+        choices: [
+          { name: "Skip (keep existing)", value: "skip" },
+          { name: "Overwrite (replace all)", value: "overwrite" },
+          { name: "Append (add missing files only)", value: "append" },
+        ],
+        default: "skip",
+      },
+    ]);
+    templateStrategy = actionAnswer.action;
+  }
+
+  const workflowId =
+    workflowIdInput && workflowIdInput.length > 0
+      ? workflowIdInput
+      : NATIVE_WORKFLOW_ID;
+  if (
+    saveFrontendGuide &&
+    ((!emptySpec &&
+      (options.template ||
+        options.registry ||
+        selectedTemplate ||
+        registry ||
+        Boolean(remoteSpecPackages?.size))) ||
+      (workflowIdInput && workflowIdInput !== NATIVE_WORKFLOW_ID))
+  ) {
+    throw new Error(
+      "--frontend-tools requires local specs and the native workflow.",
+    );
+  }
+
+  // Pack is the final first-time decision, after hosts, Workflow and Spec.
+  if (
+    !publishPack &&
+    (options.pack || (isFirstInit && packInteractive && !options.frontendTools))
+  ) {
+    publishPack = await prepareInitPack(options, packInteractive);
+  }
+
+  let workflowMdOverride: string | undefined;
+  if (workflowId !== NATIVE_WORKFLOW_ID || workflowSourceInput) {
+    const resolved = await resolveWorkflowTemplate(workflowId, {
+      source: workflowSourceInput,
+    });
+    if (resolved.id !== NATIVE_WORKFLOW_ID) {
+      workflowMdOverride = resolved.content;
+      console.log(
+        chalk.blue(`🧭 Using workflow template: ${chalk.cyan(resolved.id)}`),
+      );
+    }
+  }
+
   // ==========================================================================
-  // Download Remote Template (if selected or direct registry download)
+  // Download Remote Templates (after all interactive choices)
   // ==========================================================================
 
   if (options.private && !emptySpec && (selectedTemplate || registry)) {
@@ -2077,6 +2262,37 @@ export async function init(options: InitOptions): Promise<void> {
   let useRemoteTemplate = false;
   let skipAllSpecTemplates = false;
   let registrySpecConfigToPersist: SpecRegistryConfig | null = null;
+
+  for (const task of packageTasks) {
+    const existed = fs.existsSync(task.destDir);
+    guardPackageAppend(task.destDir);
+    const result =
+      task.kind === "direct"
+        ? await downloadRegistryDirect(
+            cwd,
+            task.registry,
+            templateStrategy,
+            task.destDir,
+            task.backend,
+          )
+        : await downloadTemplateById(
+            cwd,
+            task.templateId ?? "",
+            templateStrategy,
+            task.template,
+            task.registry,
+            task.destDir,
+            task.backend,
+          );
+    if (result.unsafe) throw new Error(result.message);
+    recordPackageDownload(task.destDir, task.root, existed, result);
+    if (result.success) {
+      console.log(chalk.green(`   ${result.message}`));
+    } else {
+      console.log(chalk.yellow(`   ${result.message}`));
+      console.log(chalk.gray("   Skipping spec generation for this package."));
+    }
+  }
 
   if (!emptySpec && selectedTemplate) {
     protectSpecPaths = true;
@@ -2141,29 +2357,6 @@ export async function init(options: InitOptions): Promise<void> {
     );
     console.log(chalk.gray("   This may take a moment on slow connections."));
 
-    // Ask about existing spec dir in interactive mode
-    if (!options.yes && !options.overwrite && !options.append) {
-      const specDir = path.join(cwd, PATHS.SPEC);
-      if (fs.existsSync(specDir)) {
-        const actionAnswer = await inquirer.prompt<{
-          action: TemplateStrategy;
-        }>([
-          {
-            type: "list",
-            name: "action",
-            message: `Directory ${PATHS.SPEC} already exists. What do you want to do?`,
-            choices: [
-              { name: "Skip (keep existing)", value: "skip" },
-              { name: "Overwrite (replace all)", value: "overwrite" },
-              { name: "Append (add missing files only)", value: "append" },
-            ],
-            default: "skip",
-          },
-        ]);
-        templateStrategy = actionAnswer.action;
-      }
-    }
-
     const specDirExisted = fs.existsSync(path.join(cwd, PATHS.SPEC));
     const result = await downloadRegistryDirect(
       cwd,
@@ -2204,28 +2397,6 @@ export async function init(options: InitOptions): Promise<void> {
   }
 
   // ==========================================================================
-  // Resolve workflow template (default: native bundled)
-  // ==========================================================================
-
-  const workflowIdInput = options.workflow?.trim();
-  const workflowId =
-    workflowIdInput && workflowIdInput.length > 0
-      ? workflowIdInput
-      : NATIVE_WORKFLOW_ID;
-  let workflowMdOverride: string | undefined;
-  if (workflowId !== NATIVE_WORKFLOW_ID || options.workflowSource) {
-    const resolved = await resolveWorkflowTemplate(workflowId, {
-      source: options.workflowSource,
-    });
-    if (resolved.id !== NATIVE_WORKFLOW_ID) {
-      workflowMdOverride = resolved.content;
-      console.log(
-        chalk.blue(`🧭 Using workflow template: ${chalk.cyan(resolved.id)}`),
-      );
-    }
-  }
-
-  // ==========================================================================
   // Create Workflow Structure
   // ==========================================================================
 
@@ -2251,6 +2422,7 @@ export async function init(options: InitOptions): Promise<void> {
       protectSpecPaths,
       packages: monorepoPackages,
       remoteSpecPackages,
+      emptySpecPackages,
       workflowMdOverride,
       configIncludesMonorepo: isFirstInit && !!monorepoPackages?.length,
     });
@@ -2397,8 +2569,16 @@ export async function init(options: InitOptions): Promise<void> {
     }
   }
   saveFrontendGuide?.();
-  if (publishPack) await publishPack();
-  saveInitialContext(cwd, "Shared", contextDrafts);
+  if (publishPack) {
+    try {
+      await publishPack();
+    } catch (error) {
+      throw new Error(
+        `Shared project initialized. Pack setup failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+  showSharedReady(options.private ? "Private" : "Shared");
 }
 
 /**
