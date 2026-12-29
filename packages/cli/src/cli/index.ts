@@ -15,6 +15,7 @@ import { migrate } from "../commands/migrate.js";
 import { frontendToolsHelp } from "../commands/frontend-tools.js";
 import { init } from "../commands/init.js";
 import { registerPackCommands } from "../commands/pack.js";
+import { registerExtensionCommands } from "../commands/extension.js";
 import { update } from "../commands/update.js";
 import { upgrade } from "../commands/upgrade.js";
 import { uninstall } from "../commands/uninstall.js";
@@ -148,11 +149,11 @@ program
   )
   .option(
     "--workflow <id>",
-    "Workflow template id for .heap/workflow.md (default: native; e.g., tdd, channel-driven-subagent-dispatch)",
+    "Workflow template id for .heap/workflow.md (default: native; e.g., tdd, or personal extension ext:<id>/<entry>)",
   )
   .option(
     "--workflow-source <source>",
-    "Custom marketplace source for the --workflow lookup (e.g., gh:myorg/myrepo/marketplace)",
+    "Custom marketplace source for the --workflow lookup (e.g., gh:myorg/myrepo/marketplace; mutually exclusive with ext: entries)",
   )
   .action(async (options: Record<string, unknown>) => {
     try {
@@ -381,11 +382,11 @@ program
   )
   .option(
     "-t, --template <id>",
-    "Workflow template id (e.g., native, tdd, channel-driven-subagent-dispatch)",
+    "Workflow template id (e.g., native, tdd, or personal extension ext:<id>/<entry>)",
   )
   .option(
     "-m, --marketplace <source>",
-    "Custom marketplace source (e.g., gh:myorg/myrepo/marketplace)",
+    "Custom marketplace source (e.g., gh:myorg/myrepo/marketplace; mutually exclusive with ext: entries)",
   )
   .option("--list", "List available workflow templates and exit")
   .option(
@@ -489,6 +490,7 @@ program
   .action(runDebug);
 
 registerPackCommands(program);
+registerExtensionCommands(program);
 registerRuntimeCommands(program, argv);
 registerChannelCommand(program);
 
@@ -505,6 +507,7 @@ if (!argv.length) {
       "setup",
       "debug",
       "migrate",
+      "extension",
       "help",
       "-v",
       "--version",

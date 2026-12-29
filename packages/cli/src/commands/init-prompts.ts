@@ -12,8 +12,13 @@ import {
 } from "../utils/template-fetcher.js";
 import type { DetectedPackage } from "../utils/project-detector.js";
 import {
+  assertWorkflowListingMatches,
+  isExtensionWorkflowReference,
+  listExtensionWorkflowTemplates,
   listWorkflowTemplates,
+  resolveWorkflowTemplate,
   NATIVE_WORKFLOW_ID,
+  type ResolvedWorkflowTemplate,
   type WorkflowTemplateListing,
 } from "../utils/workflow-resolver.js";
 
@@ -35,12 +40,57 @@ function workflowLabel(template: WorkflowTemplateListing): string {
     template.source === "bundled"
       ? WORKFLOW_DESCRIPTIONS[template.id]
       : undefined;
+  if (template.source === "extension") {
+    return template.description
+      ? `${template.id} — ${template.description}`
+      : template.id;
+  }
   return (
     builtinDescription ??
     (template.description
       ? `${template.name} — ${template.description}`
       : template.name)
   );
+}
+
+interface WorkflowPromptChoice {
+  name?: string;
+  value?: string;
+  type?: "separator";
+  line?: string;
+}
+
+function workflowChoices(
+  templates: WorkflowTemplateListing[],
+): WorkflowPromptChoice[] {
+  const choices: WorkflowPromptChoice[] = [];
+  const bundled = templates.filter((t) => t.source === "bundled");
+  const extensions = templates.filter((t) => t.source === "extension");
+  const marketplace = templates.filter((t) => t.source === "marketplace");
+  for (const template of bundled) {
+    choices.push({ name: workflowLabel(template), value: template.id });
+  }
+  let currentExtension: string | undefined;
+  for (const template of extensions) {
+    const group = `${template.extensionId ?? "extension"}@${template.extensionVersion ?? "?"}`;
+    if (group !== currentExtension) {
+      choices.push({
+        type: "separator",
+        line: `Personal extension: ${group}`,
+      });
+      currentExtension = group;
+    }
+    choices.push({ name: workflowLabel(template), value: template.id });
+  }
+  if (marketplace.length) {
+    if (extensions.length || bundled.length) {
+      choices.push({ type: "separator", line: "Marketplace registry" });
+    }
+    for (const template of marketplace) {
+      choices.push({ name: workflowLabel(template), value: template.id });
+    }
+  }
+  return choices;
 }
 
 function checkedPath(value: string): string {
@@ -90,11 +140,21 @@ async function promptWorkflowChoice(
   return choice;
 }
 
-export async function chooseWorkflow(
-  options: InitOptions,
-): Promise<{ workflow?: string; workflowSource?: string }> {
+export async function chooseWorkflow(options: InitOptions): Promise<{
+  workflow?: string;
+  workflowSource?: string;
+  workflowTemplate?: ResolvedWorkflowTemplate;
+}> {
   const explicit = options.workflow?.trim();
   if (explicit) {
+    if (
+      isExtensionWorkflowReference(explicit) &&
+      options.workflowSource !== undefined
+    ) {
+      throw new Error(
+        `Workflow extension reference "${explicit}" cannot be combined with --workflow-source. Omit --workflow-source to use the personal extension entry.`,
+      );
+    }
     return {
       workflow: explicit,
       ...(options.workflowSource
@@ -104,17 +164,18 @@ export async function chooseWorkflow(
   }
 
   const bundled = await listWorkflowTemplates();
-  const builtinChoices = bundled.templates.map((template) => ({
-    name: workflowLabel(template),
-    value: template.id,
-  }));
+  const personal = listExtensionWorkflowTemplates();
+  for (const warning of personal.warnings) {
+    console.log(`Warning: ${warning}`);
+  }
+  const allTemplates = [...bundled.templates, ...personal.templates];
   const { choice } = await inquirer.prompt<{ choice: string }>([
     {
       type: "list",
       name: "choice",
       message: "How should Heap guide each task (Workflow)?",
       choices: [
-        ...builtinChoices,
+        ...workflowChoices(allTemplates),
         {
           name: "Fetch from your own registry (online)",
           value: CUSTOM_SOURCE,
@@ -122,13 +183,24 @@ export async function chooseWorkflow(
       ],
     },
   ]);
-  if (
-    !choice ||
-    (choice !== CUSTOM_SOURCE &&
-      !bundled.templates.some((template) => template.id === choice))
-  )
+  const selectedListing = allTemplates.find(
+    (template) => template.id === choice,
+  );
+  if (!choice || (choice !== CUSTOM_SOURCE && !selectedListing))
     return invalidChoice();
-  if (choice !== CUSTOM_SOURCE) return { workflow: choice };
+  if (choice !== CUSTOM_SOURCE) {
+    if (selectedListing?.source === "extension") {
+      let locked: ResolvedWorkflowTemplate;
+      try {
+        locked = await resolveWorkflowTemplate(choice);
+      } catch (error) {
+        throw new Error(error instanceof Error ? error.message : String(error));
+      }
+      assertWorkflowListingMatches(selectedListing, locked);
+      return { workflow: choice, workflowTemplate: locked };
+    }
+    return { workflow: choice };
+  }
 
   let source = options.workflowSource?.trim();
   if (!source) {

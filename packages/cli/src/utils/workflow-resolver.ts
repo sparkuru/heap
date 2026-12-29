@@ -18,6 +18,10 @@ import path from "node:path";
 
 import { assertSourcePath } from "./remote-template-installer.js";
 import {
+  listExtensionSnapshots,
+  readExtensionEntry,
+} from "../extensions/registry.js";
+import {
   channelDrivenSubagentDispatchWorkflowTemplate,
   tddWorkflowTemplate,
   workflowMdTemplate,
@@ -51,6 +55,8 @@ export const NATIVE_WORKFLOW_ID = "native";
  * `path` is the marketplace-relative path for remote entries, or
  *   `bundled:trellis/workflow.md` for the native virtual entry.
  */
+export type WorkflowTemplateSource = "bundled" | "marketplace" | "extension";
+
 export interface ResolvedWorkflowTemplate {
   id: string;
   type: "workflow";
@@ -59,7 +65,11 @@ export interface ResolvedWorkflowTemplate {
   path: string;
   content: string;
   /** Where the content came from (for error messages). */
-  source: "bundled" | "marketplace";
+  source: WorkflowTemplateSource;
+  /** Verified snapshot fingerprint for personal extension entries. */
+  fingerprint?: string;
+  extensionId?: string;
+  extensionVersion?: string;
 }
 
 /**
@@ -71,7 +81,11 @@ export interface WorkflowTemplateListing {
   name: string;
   description?: string;
   path: string;
-  source: "bundled" | "marketplace";
+  source: WorkflowTemplateSource;
+  extensionId?: string;
+  extensionVersion?: string;
+  /** Snapshot fingerprint recorded when the entry was listed for selection. */
+  extensionFingerprint?: string;
 }
 
 export interface WorkflowResolveOptions {
@@ -86,6 +100,159 @@ export class WorkflowResolveError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "WorkflowResolveError";
+  }
+}
+
+/** Whether a workflow id is an explicitly qualified personal extension reference. */
+export function isExtensionWorkflowReference(id: string): boolean {
+  return id.startsWith("ext:");
+}
+
+/**
+ * Enumerate personal workflow entries with their listed snapshot version and
+ * fingerprint. Broken entries are reported as warnings and do not hide healthy ones.
+ */
+export function listExtensionWorkflowTemplates(): {
+  templates: WorkflowTemplateListing[];
+  warnings: string[];
+} {
+  try {
+    const { extensions, warnings } = listExtensionSnapshots();
+    const templates: WorkflowTemplateListing[] = [];
+    for (const manifest of extensions) {
+      for (const entry of manifest.entries) {
+        if (entry.kind !== "workflow") continue;
+        templates.push({
+          id: `ext:${manifest.id}/${entry.id}`,
+          type: "workflow",
+          name: `${manifest.id}/${entry.id}`,
+          description: manifest.description,
+          path: entry.path,
+          source: "extension",
+          extensionId: manifest.id,
+          extensionVersion: manifest.version,
+          extensionFingerprint: manifest.fingerprint,
+        });
+      }
+    }
+    return { templates, warnings };
+  } catch (error) {
+    return {
+      templates: [],
+      warnings: [
+        `Personal extension workflows could not be read: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      ],
+    };
+  }
+}
+
+function extensionTemplateFromRead(
+  id: string,
+  result: ReturnType<typeof readExtensionEntry>,
+): ResolvedWorkflowTemplate {
+  const { manifest, entry, files, fingerprint } = result;
+  if (entry.kind !== "workflow") {
+    throw new WorkflowResolveError(
+      `Workflow extension reference "${id}" does not point to a workflow entry.`,
+    );
+  }
+  validateWorkflowPath(entry.path);
+  if (!entry.path.toLowerCase().endsWith(".md")) {
+    throw new WorkflowResolveError(
+      `Workflow extension reference "${id}" has invalid path "${entry.path}" — must point to a Markdown file.`,
+    );
+  }
+  const content = files[entry.path];
+  if (
+    typeof content !== "string" ||
+    !content.trim() ||
+    content.includes("\0")
+  ) {
+    throw new WorkflowResolveError(
+      `Workflow extension reference "${id}" has a missing, empty, or invalid body.`,
+    );
+  }
+  return {
+    id: `ext:${manifest.id}/${entry.id}`,
+    type: "workflow",
+    name: `${manifest.id}/${entry.id}`,
+    description: manifest.description,
+    path: entry.path,
+    content,
+    source: "extension",
+    fingerprint,
+    extensionId: manifest.id,
+    extensionVersion: manifest.version,
+  };
+}
+
+function resolveExtensionWorkflow(id: string): ResolvedWorkflowTemplate {
+  let result: ReturnType<typeof readExtensionEntry>;
+  try {
+    result = readExtensionEntry("workflow", id);
+  } catch (error) {
+    throw new WorkflowResolveError(
+      `Workflow extension reference "${id}" could not be resolved: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+  return extensionTemplateFromRead(id, result);
+}
+
+/**
+ * Verify that a resolved extension still matches the version/fingerprint shown
+ * in the selection listing. Prevents a replacement during the menu prompt
+ * from being silently accepted.
+ */
+export function assertWorkflowListingMatches(
+  listing: WorkflowTemplateListing | undefined,
+  template: ResolvedWorkflowTemplate,
+): void {
+  if (listing?.source !== "extension") return;
+  if (
+    template.source !== "extension" ||
+    template.id !== listing.id ||
+    !listing.extensionFingerprint ||
+    template.fingerprint !== listing.extensionFingerprint ||
+    template.extensionVersion !== listing.extensionVersion
+  ) {
+    throw new WorkflowResolveError(
+      `Workflow extension "${listing.id}" changed after it was listed. Aborting without applying changed content; rerun the selection.`,
+    );
+  }
+}
+
+/**
+ * Re-read a personal extension entry and refuse writes if it changed after
+ * preview/resolution. Bundled and marketplace templates have no local
+ * snapshot to re-verify.
+ */
+export function assertWorkflowTemplateFresh(
+  template: ResolvedWorkflowTemplate,
+): void {
+  if (template.source !== "extension") return;
+  let fresh: ReturnType<typeof readExtensionEntry>;
+  try {
+    fresh = readExtensionEntry("workflow", template.id);
+  } catch (error) {
+    throw new WorkflowResolveError(
+      `Workflow extension "${template.id}" changed or is no longer available after preview: ${
+        error instanceof Error ? error.message : String(error)
+      }. Aborting without writing changed content.`,
+    );
+  }
+  const freshContent = fresh.files[fresh.entry.path];
+  if (
+    !template.fingerprint ||
+    fresh.fingerprint !== template.fingerprint ||
+    freshContent !== template.content
+  ) {
+    throw new WorkflowResolveError(
+      `Workflow extension "${template.id}" changed after preview. Aborting without writing changed content; rerun to preview the updated workflow.`,
+    );
   }
 }
 
@@ -260,6 +427,14 @@ export async function resolveWorkflowTemplate(
   id: string,
   options: WorkflowResolveOptions = {},
 ): Promise<ResolvedWorkflowTemplate> {
+  if (isExtensionWorkflowReference(id)) {
+    if (options.source) {
+      throw new WorkflowResolveError(
+        `Workflow extension reference "${id}" cannot be combined with an explicit marketplace source. Omit --workflow-source/--marketplace to use the personal extension entry.`,
+      );
+    }
+    return resolveExtensionWorkflow(id);
+  }
   const bundled = findBundledWorkflow(id);
   if (!options.source) {
     if (bundled) return bundled;

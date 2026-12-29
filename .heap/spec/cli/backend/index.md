@@ -19,6 +19,7 @@ This directory contains guidelines for backend development. Fill in each file wi
 | [Error Handling](./error-handling.md) | Error types, handling strategies | Done |
 | [Quality Guidelines](./quality-guidelines.md) | Code standards, forbidden patterns | Done |
 | [Heap Packs](./commands-pack.md) | Catalog, consent, workspace ownership and startup checks | Done |
+| [Local content extensions](./content-extensions.md) | Bundle discovery, typed references and project copies | Active |
 | [Project Context](./project-context.md) | Document sources, per-copy guidance, private history and host discovery | Done |
 | [Logging Guidelines](./logging-guidelines.md) | Structured logging, log levels | Done |
 | [Migrations](./migrations.md) | Version migration system for template files | Done |

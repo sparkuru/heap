@@ -53,6 +53,7 @@ import { DIR_NAMES, FILE_NAMES, PATHS } from "../constants/paths.js";
 import { prepareFrontendGuide } from "./frontend-tools.js";
 import { prepareInitPack } from "./pack.js";
 import { preparePrivateInit } from "./private-init.js";
+import { assertPrivateAssetsFresh } from "./private-assets.js";
 import { inspectProject } from "./project-stage.js";
 import { VERSION } from "../constants/version.js";
 import { findHeapBlock } from "../utils/managed-paths.js";
@@ -83,7 +84,9 @@ import {
 } from "../utils/template-hash.js";
 import {
   NATIVE_WORKFLOW_ID,
+  assertWorkflowTemplateFresh,
   resolveWorkflowTemplate,
+  type ResolvedWorkflowTemplate,
 } from "../utils/workflow-resolver.js";
 import {
   isCwdHomedir,
@@ -1140,6 +1143,7 @@ export async function init(options: InitOptions): Promise<void> {
       options.pack || (first && packInteractive && !options.frontendTools)
         ? await prepareInitPack(options, packInteractive)
         : undefined;
+    assertPrivateAssetsFresh(assets);
     const output = initializeRuntime(cwd, true, user, plan);
     if (publishPack) {
       try {
@@ -1430,6 +1434,7 @@ export async function init(options: InitOptions): Promise<void> {
 
   let workflowIdInput = options.workflow?.trim();
   let workflowSourceInput = options.workflowSource;
+  let selectedWorkflowTemplate: ResolvedWorkflowTemplate | undefined;
   if (
     firstInteractive &&
     !workflowIdInput &&
@@ -1441,7 +1446,39 @@ export async function init(options: InitOptions): Promise<void> {
       workflowIdInput = selected.workflow.trim();
     if (selected.workflowSource !== undefined)
       workflowSourceInput = selected.workflowSource;
+    selectedWorkflowTemplate = selected.workflowTemplate;
   }
+
+  // Lock the selected workflow snapshot before any Spec/Pack prompt or
+  // external download can run. Explicit selections are locked here too.
+  const workflowId =
+    workflowIdInput && workflowIdInput.length > 0
+      ? workflowIdInput
+      : NATIVE_WORKFLOW_ID;
+  if (
+    !selectedWorkflowTemplate &&
+    (workflowId !== NATIVE_WORKFLOW_ID || workflowSourceInput)
+  ) {
+    selectedWorkflowTemplate = await resolveWorkflowTemplate(workflowId, {
+      source: workflowSourceInput,
+    });
+  }
+  let workflowMdOverride: string | undefined;
+  if (selectedWorkflowTemplate) {
+    if (selectedWorkflowTemplate.id !== NATIVE_WORKFLOW_ID) {
+      workflowMdOverride = selectedWorkflowTemplate.content;
+      console.log(
+        chalk.blue(
+          `🧭 Using workflow template: ${chalk.cyan(selectedWorkflowTemplate.id)}`,
+        ),
+      );
+    }
+  }
+  const assertSelectedWorkflowFresh = (): void => {
+    if (selectedWorkflowTemplate) {
+      assertWorkflowTemplateFresh(selectedWorkflowTemplate);
+    }
+  };
 
   let monorepoPackages: DetectedPackage[] | undefined;
   let remoteSpecPackages: Set<string> | undefined;
@@ -2202,10 +2239,6 @@ export async function init(options: InitOptions): Promise<void> {
     templateStrategy = actionAnswer.action;
   }
 
-  const workflowId =
-    workflowIdInput && workflowIdInput.length > 0
-      ? workflowIdInput
-      : NATIVE_WORKFLOW_ID;
   if (
     saveFrontendGuide &&
     ((!emptySpec &&
@@ -2229,18 +2262,7 @@ export async function init(options: InitOptions): Promise<void> {
     publishPack = await prepareInitPack(options, packInteractive);
   }
 
-  let workflowMdOverride: string | undefined;
-  if (workflowId !== NATIVE_WORKFLOW_ID || workflowSourceInput) {
-    const resolved = await resolveWorkflowTemplate(workflowId, {
-      source: workflowSourceInput,
-    });
-    if (resolved.id !== NATIVE_WORKFLOW_ID) {
-      workflowMdOverride = resolved.content;
-      console.log(
-        chalk.blue(`🧭 Using workflow template: ${chalk.cyan(resolved.id)}`),
-      );
-    }
-  }
+  assertSelectedWorkflowFresh();
 
   // ==========================================================================
   // Download Remote Templates (after all interactive choices)

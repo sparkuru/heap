@@ -29,6 +29,10 @@ const sections: Section[] = [
         "pack register, list, unregister":
           "Manage personal pack snapshots in Heap home",
       },
+      Extensions: {
+        "extension register, list, unregister":
+          "Manage personal extension snapshots in Heap home",
+      },
     },
   },
   {
@@ -103,6 +107,7 @@ scopes.set("uninstall", "Project by default, User with --global");
 scopes.set("project", "Project (user registry of private projects)");
 scopes.set("mem", "User (current project by default, --global for all)");
 scopes.set("pack", "User (register/list/unregister), Project (add/status)");
+scopes.set("extension", "User (register/list/unregister)");
 
 export function scopeLabel(name: string): string {
   return `Scope: ${scopes.get(name)}`;

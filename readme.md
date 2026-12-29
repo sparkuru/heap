@@ -67,6 +67,9 @@ Heap
 ├── Workflows
 │   ├── `heap context --mode phase`        Show the selected workflow phases
 │   ├── `heap workflow --save-as <name>`   Save a reusable workflow
+│   ├── `heap extension register ./bundle` Save a local collection for offline reuse
+│   ├── `heap extension list`              Find registered entries and their references
+│   ├── `heap init --workflow ext:rust/review`  Select a registered workflow
 │   ├── `heap init --pack frontend-design`  Set up a project with a pack (`--install-deps` for deps)
 │   ├── `heap pack register ./my-pack`     Save a personal copy for reuse across projects
 │   ├── `heap pack list`                   List official and personal packs

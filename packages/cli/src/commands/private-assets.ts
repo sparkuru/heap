@@ -13,9 +13,12 @@ import {
   type SpecTemplate,
 } from "../utils/template-fetcher.js";
 import {
+  assertWorkflowTemplateFresh,
+  isExtensionWorkflowReference,
   listWorkflowTemplates,
   NATIVE_WORKFLOW_ID,
   resolveWorkflowTemplate,
+  type ResolvedWorkflowTemplate,
 } from "../utils/workflow-resolver.js";
 import {
   detectMonorepo,
@@ -53,6 +56,13 @@ export interface PrivateAssetSummary {
 export interface PrivateAssetResolution {
   assets: PrivateAssets;
   summary: PrivateAssetSummary;
+}
+
+const assetFreshness = new WeakMap<PrivateAssets, () => void>();
+
+/** Refuse writes if a selected personal extension changed after preview. */
+export function assertPrivateAssetsFresh(assets: PrivateAssets): void {
+  assetFreshness.get(assets)?.();
 }
 
 interface ResolveContext {
@@ -215,14 +225,21 @@ function bundledWorkflowLabel(id: string): string {
 async function resolvePrivateWorkflow(
   options: InitOptions,
   interactive: boolean,
-): Promise<{ workflow?: string; label: string }> {
+): Promise<{ workflow?: string; label: string; verify?: () => void }> {
   let id = options.workflow?.trim();
   let source = options.workflowSource;
+  let lockedTemplate: ResolvedWorkflowTemplate | undefined;
   if (!id && !source) {
     if (!interactive) return { label: "Native" };
     const selected = await chooseWorkflow(options);
     id = selected.workflow?.trim();
     source = selected.workflowSource;
+    lockedTemplate = selected.workflowTemplate;
+  }
+  if (id && isExtensionWorkflowReference(id) && source !== undefined) {
+    throw new Error(
+      `Workflow extension reference "${id}" cannot be combined with --workflow-source.`,
+    );
   }
   if (source) checkedRegistrySource(source);
   if (id === NATIVE_WORKFLOW_ID && !source) return { label: "Native" };
@@ -238,19 +255,46 @@ async function resolvePrivateWorkflow(
     );
   }
   if (!id) throw new Error("Workflow template is required.");
-  const label = source
-    ? `custom (${id} from ${source})`
-    : bundledWorkflowLabel(id);
-  const workflow = await resolveWorkflowTemplate(
-    id,
-    source ? { source } : undefined,
-  );
+  let workflow: ResolvedWorkflowTemplate;
+  if (lockedTemplate) {
+    workflow = lockedTemplate;
+  } else {
+    try {
+      workflow = await resolveWorkflowTemplate(
+        id,
+        source ? { source } : undefined,
+      );
+    } catch (error) {
+      throw new Error(error instanceof Error ? error.message : String(error));
+    }
+  }
   if (workflow.source !== "bundled") {
     checkedPath(workflow.path);
   }
   if (!workflow.content.trim() || workflow.content.includes("\0"))
     throw new Error("Invalid or empty Workflow.");
-  return { workflow: workflow.content, label };
+  const label = source
+    ? `custom (${id} from ${source})`
+    : workflow.source === "extension"
+      ? `personal (${workflow.id})`
+      : bundledWorkflowLabel(id);
+  return {
+    workflow: workflow.content,
+    label,
+    ...(workflow.source === "extension"
+      ? {
+          verify: () => {
+            try {
+              assertWorkflowTemplateFresh(workflow);
+            } catch (error) {
+              throw new Error(
+                error instanceof Error ? error.message : String(error),
+              );
+            }
+          },
+        }
+      : {}),
+  };
 }
 
 async function detectPrivatePackages(
@@ -398,6 +442,13 @@ export async function resolvePrivateAssetsWithSummary(
     );
   if (
     options.workflowSource &&
+    isExtensionWorkflowReference(options.workflow?.trim() ?? "")
+  )
+    throw new Error(
+      "--workflow-source cannot be combined with a personal extension workflow reference.",
+    );
+  if (
+    options.workflowSource &&
     (options.workflow?.trim() === NATIVE_WORKFLOW_ID ||
       (!interactive && !options.workflow))
   )
@@ -434,23 +485,27 @@ export async function resolvePrivateAssetsWithSummary(
       cwd,
       validated,
     );
+    const assets: PrivateAssets = {
+      ...workflowField,
+      spec: selected.spec,
+      packages: validated.packages,
+      defaultPackage: validated.defaultPackage,
+    };
+    if (workflow.verify) assetFreshness.set(assets, workflow.verify);
     return {
-      assets: {
-        ...workflowField,
-        spec: selected.spec,
-        packages: validated.packages,
-        defaultPackage: validated.defaultPackage,
-      },
+      assets,
       summary: { spec: selected.summary, workflow: workflow.label },
     };
   }
 
   const selected = await resolveSingleSpec(options, interactive);
+  const assets: PrivateAssets = {
+    ...workflowField,
+    ...(selected.spec !== undefined ? { spec: selected.spec } : {}),
+  };
+  if (workflow.verify) assetFreshness.set(assets, workflow.verify);
   return {
-    assets: {
-      ...workflowField,
-      ...(selected.spec !== undefined ? { spec: selected.spec } : {}),
-    },
+    assets,
     summary: { spec: selected.summary, workflow: workflow.label },
   };
 }

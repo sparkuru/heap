@@ -1,5 +1,15 @@
 # `heap workflow` Command
 
+## Local extension workflows
+
+Follow the [bundle contract](content-extensions.md). A workflow entry points
+to a nonempty Markdown file. Use `heap init --workflow ext:heap-rust/review`
+or `heap workflow --template ext:heap-rust/review`. Reject an explicit remote
+source with a qualified extension reference. Preserve the native default,
+offline built-in listing and existing conflict checks. A saved definition
+must be usable by `heap task create --workflow` without consulting the personal
+catalog. Private destinations belong in external knowledge.
+
 `heap workflow` lists and switches the project's active `.heap/workflow.md`
 template. It is the only command that deliberately replaces an existing
 workflow variant in-place after init.

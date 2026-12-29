@@ -40,7 +40,7 @@ function lstatOrNull(targetPath: string): fs.Stats | null {
   }
 }
 
-function ensureLocksDirectory(root: string): string {
+function ensureLocksDirectory(root: string, label: string): string {
   const locksDir = path.join(root, PERSONAL_LOCKS_DIR);
   let stat = lstatOrNull(locksDir);
   if (!stat) {
@@ -53,12 +53,12 @@ function ensureLocksDirectory(root: string): string {
   }
   if (stat.isSymbolicLink()) {
     throw new Error(
-      `Refusing symlink personal pack lock directory: ${locksDir}`,
+      `Refusing symlink personal ${label} lock directory: ${locksDir}`,
     );
   }
   if (!stat.isDirectory()) {
     throw new Error(
-      `Personal pack lock directory is not a directory: ${locksDir}`,
+      `Personal ${label} lock directory is not a directory: ${locksDir}`,
     );
   }
   return locksDir;
@@ -100,7 +100,7 @@ function createLockFile(lockPath: string, token: string): boolean {
   }
 }
 
-function readLockFile(lockPath: string): string | undefined {
+function readLockFile(lockPath: string, label: string): string | undefined {
   const stat = lstatOrNull(lockPath);
   if (!stat) return undefined;
   if (
@@ -109,20 +109,23 @@ function readLockFile(lockPath: string): string | undefined {
     stat.nlink !== 1 ||
     stat.size > MAX_LOCK_FILE_BYTES
   ) {
-    throw new Error(`Unsafe personal pack lock path: ${lockPath}`);
+    throw new Error(`Unsafe personal ${label} lock path: ${lockPath}`);
   }
   return fs.readFileSync(lockPath, "utf-8");
 }
 
-function inspectLockState(lockPath: string): "missing" | "held" | "stale" {
+function inspectLockState(
+  lockPath: string,
+  label: string,
+): "missing" | "held" | "stale" {
   const stat = lstatOrNull(lockPath);
   if (!stat) return "missing";
   if (stat.isSymbolicLink() || !stat.isFile() || stat.nlink !== 1) {
-    throw new Error(`Unsafe personal pack lock path: ${lockPath}`);
+    throw new Error(`Unsafe personal ${label} lock path: ${lockPath}`);
   }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readLockFile(lockPath) ?? "") as unknown;
+    parsed = JSON.parse(readLockFile(lockPath, label) ?? "") as unknown;
   } catch {
     parsed = undefined;
   }
@@ -140,18 +143,18 @@ function inspectLockState(lockPath: string): "missing" | "held" | "stale" {
     }
   }
   if (stat.size > MAX_LOCK_FILE_BYTES) {
-    throw new Error(`Unsafe personal pack lock path: ${lockPath}`);
+    throw new Error(`Unsafe personal ${label} lock path: ${lockPath}`);
   }
   if (Date.now() - stat.mtimeMs > EMPTY_LOCK_STALE_MS) return "stale";
   return "held";
 }
 
-function tryRemoveStaleLock(lockPath: string): void {
+function tryRemoveStaleLock(lockPath: string, label: string): void {
   const before = lstatOrNull(lockPath);
   if (!before) return;
   let state: "missing" | "held" | "stale";
   try {
-    state = inspectLockState(lockPath);
+    state = inspectLockState(lockPath, label);
   } catch {
     return;
   }
@@ -176,8 +179,9 @@ function tryRemoveStaleLock(lockPath: string): void {
 export function acquirePersonalPackLock(
   root: string,
   id: string,
+  label = "pack",
 ): PersonalPackLock {
-  const locksDir = ensureLocksDirectory(root);
+  const locksDir = ensureLocksDirectory(root, label);
   const lockPath = path.join(locksDir, `${id}.lock`);
   const token = crypto.randomBytes(16).toString("hex");
   const deadline = Date.now() + LOCK_TIMEOUT_MS;
@@ -187,7 +191,7 @@ export function acquirePersonalPackLock(
         release: () => {
           let text: string | undefined;
           try {
-            text = readLockFile(lockPath);
+            text = readLockFile(lockPath, label);
           } catch {
             return;
           }
@@ -207,15 +211,15 @@ export function acquirePersonalPackLock(
         },
       };
     }
-    const state = inspectLockState(lockPath);
+    const state = inspectLockState(lockPath, label);
     if (state === "missing") continue;
     if (state === "stale") {
-      tryRemoveStaleLock(lockPath);
+      tryRemoveStaleLock(lockPath, label);
       continue;
     }
     if (Date.now() >= deadline) {
       throw new Error(
-        `Timed out waiting for personal pack lock for '${sanitizeDiagnostic(id)}'`,
+        `Timed out waiting for personal ${label} lock for '${sanitizeDiagnostic(id)}'`,
       );
     }
     sleepSync(20);
