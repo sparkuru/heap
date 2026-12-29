@@ -1,0 +1,22 @@
+{
+  "history": [
+    {
+      "time": "2026-12-29T03:20:56.448222+00:00",
+      "task": "12-29-self-migrate",
+      "revision": "10be6671601201f8bd16c3087b1d77e3eb33a77c",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "Initial repository commit check found two stale live OpenCode fixture assumptions in research-guidance.integration.test.ts."
+    },
+    {
+      "time": "2026-12-29T03:23:37.312360+00:00",
+      "task": "12-29-self-migrate",
+      "revision": "927d78c18ddad5afa3939282648a4a7c0161dfad",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Full pre-commit suites passed (3149 passed, 1 skipped), scoped ESLint and CLI typecheck passed. Fresh offline clone verified all 335 prior tasks, 2010 historical files, runtime hashes, launchers, plans, supported host entries and roadmap."
+    }
+  ]
+}
