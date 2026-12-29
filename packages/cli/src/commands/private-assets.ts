@@ -32,7 +32,9 @@ import {
   choosePackageSpecChoice,
   chooseSpecChoice,
   chooseWorkflow,
+  getSpecDetectorMatches,
   type PackageSpecChoice,
+  type SpecDetectorMatch,
   type SpecChoice,
 } from "./init-prompts.js";
 import {
@@ -440,6 +442,7 @@ async function resolveSingleSpec(
   options: InitOptions,
   interactive: boolean,
   explicitExtension?: ResolvedExtensionSpec,
+  detectorMatches: readonly SpecDetectorMatch[] = [],
 ): Promise<{
   spec?: Record<string, string>;
   summary: string;
@@ -457,7 +460,7 @@ async function resolveSingleSpec(
       throw new Error("--append requires --template or --registry.");
     choice = { mode: "custom" };
   } else if (interactive) {
-    choice = await chooseSpecChoice(false);
+    choice = await chooseSpecChoice(false, detectorMatches);
     if (choice.mode === "packages")
       throw new Error("Packages require monorepo mode.");
   } else {
@@ -559,8 +562,11 @@ export async function resolvePrivateAssetsWithSummary(
       selection = { mode: "extension", spec: explicitExtension };
     else if (options.registry !== undefined || options.template !== undefined)
       selection = { mode: "custom" };
-    else if (interactive) selection = await chooseSpecChoice(true);
-    else {
+    else if (interactive) {
+      const detectorMatches =
+        first && !options.append ? getSpecDetectorMatches(cwd) : [];
+      selection = await chooseSpecChoice(true, detectorMatches);
+    } else {
       if (options.append)
         throw new Error("--append requires --template or --registry.");
       selection = { mode: "builtin" };
@@ -592,10 +598,21 @@ export async function resolvePrivateAssetsWithSummary(
     };
   }
 
+  const detectorMatches =
+    interactive &&
+    first &&
+    !options.emptySpec &&
+    explicitExtension === undefined &&
+    options.registry === undefined &&
+    options.template === undefined &&
+    !options.append
+      ? getSpecDetectorMatches(cwd)
+      : [];
   const selected = await resolveSingleSpec(
     options,
     interactive,
     explicitExtension,
+    detectorMatches,
   );
   const assets: PrivateAssets = {
     ...workflowField,

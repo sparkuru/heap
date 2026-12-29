@@ -29,6 +29,11 @@ import {
   type ExtensionPlatformRead,
 } from "./platform.js";
 import {
+  MAX_DETECTOR_DESCRIPTOR_BYTES,
+  MAX_DETECTORS_PER_EXTENSION,
+  parseDetectorDescriptor,
+} from "./detector.js";
+import {
   createManagedBundleStore,
   type ManagedBundleAdapter,
 } from "./managed-store.js";
@@ -197,6 +202,27 @@ const validateByKind: Record<
       );
     }
   },
+  detector: ({ content, entry, manifest }) => {
+    let descriptor;
+    try {
+      descriptor = parseDetectorDescriptor(content);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `Invalid detector entry '${entry.id}' in extension '${manifest.id}': ${message}`,
+      );
+    }
+    if (
+      !manifest.entries.some(
+        (candidate) =>
+          candidate.kind === "spec" && candidate.id === descriptor.spec,
+      )
+    ) {
+      throw new Error(
+        `Invalid detector entry '${entry.id}' in extension '${manifest.id}': referenced spec is missing from this extension`,
+      );
+    }
+  },
 };
 
 function validateExtensionDocuments(
@@ -230,6 +256,7 @@ const MAX_KIND_DOCUMENT_BYTES: Record<ExtensionEntryKind, number | undefined> =
     context: undefined,
     pack: undefined,
     platform: MAX_PLATFORM_DESCRIPTOR_BYTES,
+    detector: MAX_DETECTOR_DESCRIPTOR_BYTES,
   };
 const documentLimits = new WeakMap<ExtensionManifest, Map<string, number>>();
 
@@ -289,6 +316,14 @@ const extensionAdapter: ManagedBundleAdapter<ExtensionManifest> = {
     ) {
       throw new Error(
         `Extension '${manifest.id}' exceeds the ${MAX_PLATFORM_ENTRIES}-platform limit`,
+      );
+    }
+    if (
+      manifest.entries.filter((entry) => entry.kind === "detector").length >
+      MAX_DETECTORS_PER_EXTENSION
+    ) {
+      throw new Error(
+        `Extension '${manifest.id}' exceeds the ${MAX_DETECTORS_PER_EXTENSION}-detector limit`,
       );
     }
   },

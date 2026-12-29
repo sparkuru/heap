@@ -112,3 +112,23 @@ Test replacement while a preview is open and reuse after unregistering.
 
 See the [author guide](../../../../docs/creating-an-extension.md) and
 [combined example](../../../../examples/extensions/heap-rust/).
+
+## Project suggestions
+
+A `detector` entry points to a JSON descriptor. For example,
+`{"schema":1,"all":[{"file":"pubspec.yaml","key":["dependencies","flutter","sdk"],"equals":"flutter"}],"spec":"backend"}`
+suggests the same bundle's backend spec when the parsed value matches.
+A condition with only a file requires a regular project file. Each condition
+must pass. Reject missing references, executable expressions and paths
+outside the allowed project scope.
+
+Evaluate rules only for the initial interactive Spec choice. Keep the
+default focus and explicit selections. Display the qualified source and
+relative evidence without printing values. Group matches for one target
+and check the selected snapshot before publishing. Keep reads bounded
+and local to this operation. Invalid or missing evidence must leave the
+ordinary menu usable.
+
+Compare Shared and Private with an actual SDK dependency, a comment,
+an external link and invalid data. Check that startup and explicit or
+unattended choices skip detector evaluation.

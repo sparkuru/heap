@@ -27,6 +27,7 @@ import {
   choosePackageSpecChoice,
   chooseSpecChoice,
   chooseWorkflow,
+  getSpecDetectorMatches,
   detectedToolLabel,
 } from "./init-prompts.js";
 import { validateInitPackages } from "./init-packages.js";
@@ -1765,8 +1766,9 @@ export async function init(options: InitOptions): Promise<void> {
 
   if (useNewSpecFlow) {
     specSelectionHandled = true;
+    const detectorMatches = getSpecDetectorMatches(cwd);
     if (monorepoPackages) {
-      const specChoice = await chooseSpecChoice(true);
+      const specChoice = await chooseSpecChoice(true, detectorMatches);
       if (specChoice.mode === "empty") {
         emptySpec = true;
       } else if (specChoice.mode === "custom") {
@@ -1800,7 +1802,7 @@ export async function init(options: InitOptions): Promise<void> {
         }
       }
     } else {
-      const specChoice = await chooseSpecChoice(false);
+      const specChoice = await chooseSpecChoice(false, detectorMatches);
       if (specChoice.mode === "packages")
         throw new Error("Packages require monorepo mode.");
       if (specChoice.mode === "empty") {

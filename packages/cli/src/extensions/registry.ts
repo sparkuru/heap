@@ -11,6 +11,15 @@ export {
   unregisterExtension,
 } from "./store.js";
 export { validatePlatformDescriptor } from "./platform.js";
+export { listExtensionDetectors } from "./detector-registry.js";
+export type {
+  ExtensionDetector,
+  ExtensionDetectorListing,
+} from "./detector-registry.js";
+export type {
+  ExtensionDetectorCondition,
+  ExtensionDetectorDescriptor,
+} from "./detector.js";
 export type {
   ExtensionEntry,
   ExtensionEntryKind,

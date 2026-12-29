@@ -11,6 +11,7 @@ import {
   type RegistrySource,
 } from "../utils/template-fetcher.js";
 import type { DetectedPackage } from "../utils/project-detector.js";
+import { detectExtensionSpecs } from "../utils/detector-evidence.js";
 import {
   assertWorkflowListingMatches,
   isExtensionWorkflowReference,
@@ -245,6 +246,9 @@ export type PackageSpecChoice =
   | { mode: "builtin" | "empty" | "custom" }
   | { mode: "extension"; spec: ResolvedExtensionSpec };
 export type SpecModeResult = SpecModeName | ExtensionReference;
+export type SpecDetectorMatch = ReturnType<
+  typeof detectExtensionSpecs
+>["matches"][number];
 
 interface SpecPromptChoice {
   name?: string;
@@ -255,6 +259,7 @@ interface SpecPromptChoice {
 
 function extensionSpecChoices(
   templates: ExtensionSpecTemplate[],
+  detectorMatches: readonly SpecDetectorMatch[] = [],
 ): SpecPromptChoice[] {
   const choices: SpecPromptChoice[] = [];
   let current: string | undefined;
@@ -267,17 +272,33 @@ function extensionSpecChoices(
       });
       current = group;
     }
+    const evidence = [
+      ...new Set(
+        detectorMatches
+          .filter(
+            (match) =>
+              match.reference === template.reference &&
+              match.fingerprint === template.fingerprint,
+          )
+          .flatMap((match) => match.evidence),
+      ),
+    ];
+    const label = template.description
+      ? `${template.reference} — ${template.description}`
+      : template.reference;
     choices.push({
-      name: template.description
-        ? `${template.reference} — ${template.description}`
-        : template.reference,
+      name: evidence.length
+        ? `${label} — suggested: ${evidence.join("; ")}`
+        : label,
       value: template.reference,
     });
   }
   return choices;
 }
 
-function listedExtensionSpecs(): {
+function listedExtensionSpecs(
+  detectorMatches: readonly SpecDetectorMatch[] = [],
+): {
   templates: ExtensionSpecTemplate[];
   choices: SpecPromptChoice[];
 } {
@@ -287,8 +308,22 @@ function listedExtensionSpecs(): {
   }
   return {
     templates: listing.templates,
-    choices: extensionSpecChoices(listing.templates),
+    choices: extensionSpecChoices(listing.templates, detectorMatches),
   };
+}
+
+/** Evaluate local detector evidence only when the caller reaches the first Spec menu. */
+export function getSpecDetectorMatches(cwd: string): SpecDetectorMatch[] {
+  try {
+    const result = detectExtensionSpecs(cwd);
+    for (const warning of result.warnings) {
+      console.log(`Warning: ${warning}`);
+    }
+    return result.matches;
+  } catch {
+    console.log("Warning: Project Spec suggestions could not be evaluated.");
+    return [];
+  }
 }
 
 function resolveChosenSpec(
@@ -309,8 +344,11 @@ function resolveChosenSpec(
   return invalidChoice();
 }
 
-export async function chooseSpecChoice(monorepo: boolean): Promise<SpecChoice> {
-  const listed = listedExtensionSpecs();
+export async function chooseSpecChoice(
+  monorepo: boolean,
+  detectorMatches: readonly SpecDetectorMatch[] = [],
+): Promise<SpecChoice> {
+  const listed = listedExtensionSpecs(detectorMatches);
   const choices: SpecPromptChoice[] = [
     {
       name: "Built-in guidelines — templates to fill in (offline)",
