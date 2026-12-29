@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2026-12-29T12:20:12.146310+00:00",
+      "task": "12-29-adapter-registry",
+      "revision": "35f5481a697cbe4e2598d1ec0a1d092eac11b63e",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "3586 passed, 1 skipped. Verified packaged offline indexes, alias isolation, selection drift, upgrade rejection and copies after unregister in both modes."
+    }
+  ]
+}

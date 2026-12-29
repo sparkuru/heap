@@ -1,0 +1,28 @@
+{
+  "id": "adapter-registry",
+  "name": "adapter-registry",
+  "title": "P4.2d 离线资源目录",
+  "description": "通过显式注册的本地资源索引离线选择工作流与规范。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-29",
+  "completedAt": "2026-12-29",
+  "branch": "feature/declarative-adapters",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-29-declarative-adapters",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "roadmap": "P4.2"
+  }
+}
