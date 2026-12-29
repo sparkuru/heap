@@ -14,7 +14,7 @@ import {
 const MAX_POINTER_BYTES = 8 * 1024;
 const MAX_MANIFEST_BYTES = 256 * 1024;
 
-function assertKnownCapabilities(manifest: PackManifest): void {
+export function assertKnownPackCapabilities(manifest: PackManifest): void {
   const known = new Set(capabilityIds);
   const unknown = manifest.capabilities.filter((id) => !known.has(id));
   if (unknown.length > 0) {
@@ -46,7 +46,7 @@ const packAdapter: ManagedBundleAdapter<PackManifest> = {
   serializeManifest: serializePackManifest,
   documentPaths: (manifest) => [manifest.workflow, ...manifest.files],
   assertSafeId: assertSafePackId,
-  validateManifest: assertKnownCapabilities,
+  validateManifest: assertKnownPackCapabilities,
   cloneManifest: clonePackManifest,
 };
 

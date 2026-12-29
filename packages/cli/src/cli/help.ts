@@ -31,7 +31,7 @@ const sections: Section[] = [
       },
       Extensions: {
         "extension register, list, unregister":
-          "Manage personal extension snapshots in Heap home",
+          "Manage personal content extension bundles in Heap home",
       },
     },
   },
@@ -45,7 +45,7 @@ const sections: Section[] = [
         workflow: "View or change the project workflow",
         pack: "Apply or inspect project packs (add/status)",
         "extension apply":
-          "Apply a personal extension spec, agent or context entry to the project",
+          "Apply a personal extension spec, agent or context entry to the project (Pack entries use heap pack add ext:<id>/<entry>)",
         update: "Update project files and commands",
         uninstall:
           "Remove local Heap files or detach this External Private copy",
@@ -109,7 +109,10 @@ scopes.set("uninstall", "Project by default, User with --global");
 scopes.set("project", "Project (user registry of private projects)");
 scopes.set("mem", "User (current project by default, --global for all)");
 scopes.set("pack", "User (register/list/unregister), Project (add/status)");
-scopes.set("extension", "User (register/list/unregister), Project (apply)");
+scopes.set(
+  "extension",
+  "User (register/list/unregister), Project (apply spec/agent/context)",
+);
 
 export function scopeLabel(name: string): string {
   return `Scope: ${scopes.get(name)}`;

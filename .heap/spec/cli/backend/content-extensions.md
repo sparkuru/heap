@@ -96,3 +96,19 @@ Only explicit list, show and doctor queries discover custom types.
 Use `heap context show adr --source docs/adr/001.md` when multiple documents
 match. Changes to the source are live. Keep the built-in write, memory,
 hook and startup paths independent of this discovery mechanism.
+
+## Nested Packs
+
+A `pack` entry names a contained pack.yaml. The entry and Pack ids must
+match. Resolve the workflow and file list relative to the nested manifest.
+Validate the audited capability list at registration. A broken declaration
+rejects the entire replacement and leaves the old snapshot available.
+
+Use `heap pack add ext:heap-rust/rust-guide` or the Pack selector during
+initialization. Keep the [Pack consent rules](commands-pack.md#resolution-and-consent)
+and verify the selected snapshot before publishing. Do not write a second
+personal Pack registration. The project receives only the selected Pack.
+Test replacement while a preview is open and reuse after unregistering.
+
+See the [author guide](../../../../docs/creating-an-extension.md) and
+[combined example](../../../../examples/extensions/heap-rust/).

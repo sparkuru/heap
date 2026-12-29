@@ -1,0 +1,5 @@
+{
+  "schema": 1,
+  "name": "adr",
+  "paths": ["docs/adr/*.md"]
+}

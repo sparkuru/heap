@@ -75,6 +75,8 @@ function runExtensionRegister(
       nextLines.push(`  - heap extension apply agent ${reference}`);
     } else if (entry.kind === "context") {
       nextLines.push(`  - heap extension apply context ${reference}`);
+    } else if (entry.kind === "pack") {
+      nextLines.push(`  - heap pack add ${reference} (in a Heap project)`);
     } else {
       nextLines.push("  - heap extension list");
     }
@@ -146,17 +148,17 @@ export function registerExtensionCommands(program: Command): void {
   const extension = program
     .command("extension")
     .description(
-      "Register, list, unregister, and apply personal content extensions",
+      "Register, list, unregister, and apply personal content extension bundles",
     );
 
   extension
     .command("register")
     .description(
-      "Validate and snapshot a local extension directory into your personal extension registry (offline; does not apply it)",
+      "Validate and snapshot a local extension bundle into your personal extension registry (offline; does not apply it)",
     )
     .argument(
       "<path>",
-      "Explicit local extension directory path (for example ./my-extension)",
+      "Explicit local extension bundle directory path (for example ./heap-rust)",
     )
     .option(
       "--replace",
@@ -200,9 +202,12 @@ export function registerExtensionCommands(program: Command): void {
   extension
     .command("apply")
     .description(
-      "Apply one registered personal extension entry to the current Heap project (offline; no agent or host side effects)",
+      "Apply one registered personal extension entry (spec, agent, or context) to the current Heap project (offline; no agent or host side effects). Pack entries use heap pack add ext:<id>/<entry>.",
     )
-    .argument("<kind>", "Entry kind to apply (spec, agent, or context)")
+    .argument(
+      "<kind>",
+      "Entry kind to apply (spec, agent, or context); apply Pack entries with heap pack add ext:<id>/<entry>",
+    )
     .argument(
       "<reference>",
       "Qualified personal extension reference ext:<id>/<entry>",

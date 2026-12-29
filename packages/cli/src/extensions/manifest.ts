@@ -20,6 +20,7 @@ export const SUPPORTED_EXTENSION_KINDS = [
   "spec",
   "agent",
   "context",
+  "pack",
 ] as const;
 
 export type ExtensionEntryKind = (typeof SUPPORTED_EXTENSION_KINDS)[number];
@@ -168,6 +169,12 @@ function assertSafeEntryPath(
     if (!lower.endsWith(".json")) {
       throw new Error(
         `Invalid ${field}: context entries must point to a JSON descriptor`,
+      );
+    }
+  } else if (kind === "pack") {
+    if (path.posix.basename(lower) !== "pack.yaml") {
+      throw new Error(
+        `Invalid ${field}: pack entries must point to a pack.yaml descriptor`,
       );
     }
   } else if (!lower.endsWith(".md")) {

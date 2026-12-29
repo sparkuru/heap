@@ -1,3 +1,4 @@
+import * as path from "node:path";
 import {
   assertSafeExtensionId,
   cloneExtensionManifest,
@@ -25,6 +26,12 @@ import {
   createManagedBundleStore,
   type ManagedBundleAdapter,
 } from "./managed-store.js";
+import { assertKnownPackCapabilities } from "../packs/registry.js";
+import {
+  parsePackManifestYaml,
+  type PackContent,
+  type PackManifest,
+} from "../packs/store.js";
 
 export type { ExtensionAgentProvider, ExtensionAgentRead, ExtensionSpecRead };
 export type { ExtensionContextRead } from "./context.js";
@@ -48,6 +55,39 @@ function withSanitizedErrors<T>(operation: () => T): T {
     if (error instanceof Error && clean === message) throw error;
     throw new Error(clean);
   }
+}
+
+function packDocumentLabel(entryId: string, extensionId: string): string {
+  return `pack entry '${entryId}' in extension '${extensionId}'`;
+}
+
+function parseExtensionPackManifest(
+  entry: ExtensionEntry,
+  extensionId: string,
+  content: string,
+): PackManifest {
+  return parsePackManifestYaml(
+    content,
+    `${packDocumentLabel(entry.id, extensionId)} descriptor`,
+  );
+}
+
+function packBundleDocumentPath(entryPath: string, packFile: string): string {
+  const directory = path.posix.dirname(entryPath);
+  return directory === "." ? packFile : `${directory}/${packFile}`;
+}
+
+function packBundleDocumentPaths(
+  entry: ExtensionEntry,
+  extensionId: string,
+  documents: Record<string, string>,
+): string[] {
+  const content = documents[entry.path];
+  if (content === undefined) return [];
+  const packManifest = parseExtensionPackManifest(entry, extensionId, content);
+  return [packManifest.workflow, ...packManifest.files].map((packFile) =>
+    packBundleDocumentPath(entry.path, packFile),
+  );
 }
 
 function validateExtensionDocuments(
@@ -111,6 +151,29 @@ function validateExtensionDocuments(
         entry.id,
         `context entry '${entry.id}' in extension '${manifest.id}'`,
       );
+    } else if (entry.kind === "pack") {
+      const label = packDocumentLabel(entry.id, manifest.id);
+      const packManifest = parseExtensionPackManifest(
+        entry,
+        manifest.id,
+        content,
+      );
+      if (packManifest.id !== entry.id) {
+        throw new Error(
+          `Invalid ${label}: pack id '${packManifest.id}' must match entry id '${entry.id}'`,
+        );
+      }
+      assertKnownPackCapabilities(packManifest);
+      for (const bundlePath of packBundleDocumentPaths(
+        entry,
+        manifest.id,
+        documents,
+      )) {
+        if (documents[bundlePath] === undefined) {
+          throw new Error(`Missing pack document '${bundlePath}' for ${label}`);
+        }
+        documentPaths.push(bundlePath);
+      }
     }
   }
   assertDistinctDocumentPaths(documentPaths, `extension '${manifest.id}'`);
@@ -128,15 +191,18 @@ const extensionAdapter: ManagedBundleAdapter<ExtensionManifest> = {
   additionalDocumentPaths: (manifest, documents) => {
     const paths: string[] = [];
     for (const entry of manifest.entries) {
-      if (entry.kind !== "spec") continue;
-      const descriptorText = documents[entry.path];
-      if (descriptorText === undefined) continue;
-      const descriptor = parseSpecDescriptor(
-        descriptorText,
-        `spec entry '${entry.id}' in extension '${manifest.id}'`,
-      );
-      for (const specFile of descriptor.files) {
-        paths.push(specDocumentBundlePath(entry.path, specFile));
+      if (entry.kind === "spec") {
+        const descriptorText = documents[entry.path];
+        if (descriptorText === undefined) continue;
+        const descriptor = parseSpecDescriptor(
+          descriptorText,
+          `spec entry '${entry.id}' in extension '${manifest.id}'`,
+        );
+        for (const specFile of descriptor.files) {
+          paths.push(specDocumentBundlePath(entry.path, specFile));
+        }
+      } else if (entry.kind === "pack") {
+        paths.push(...packBundleDocumentPaths(entry, manifest.id, documents));
       }
     }
     return paths;
@@ -326,6 +392,48 @@ export function readExtensionContext(reference: string): ExtensionContextRead {
     return {
       name: descriptor.name,
       content,
+      fingerprint: result.fingerprint,
+    };
+  });
+}
+
+export function readExtensionPack(
+  reference: string,
+): PackContent & { fingerprint: string } {
+  return withSanitizedErrors(() => {
+    const result = readExtensionEntry("pack", reference);
+    const content = result.files[result.entry.path];
+    if (content === undefined) {
+      throw new Error(
+        `Extension '${sanitizeDiagnostic(result.manifest.id)}' is missing descriptor for pack entry '${sanitizeDiagnostic(result.entry.id)}'`,
+      );
+    }
+    const label = packDocumentLabel(result.entry.id, result.manifest.id);
+    const packManifest = parseExtensionPackManifest(
+      result.entry,
+      result.manifest.id,
+      content,
+    );
+    if (packManifest.id !== result.entry.id) {
+      throw new Error(
+        `Invalid ${label}: pack id '${packManifest.id}' must match entry id '${result.entry.id}'`,
+      );
+    }
+    assertKnownPackCapabilities(packManifest);
+    const documents: Record<string, string> = {};
+    for (const packFile of [packManifest.workflow, ...packManifest.files]) {
+      const bundlePath = packBundleDocumentPath(result.entry.path, packFile);
+      const body = result.files[bundlePath];
+      if (body === undefined) {
+        throw new Error(
+          `Extension '${sanitizeDiagnostic(result.manifest.id)}' is missing pack document '${sanitizeDiagnostic(bundlePath)}' for pack entry '${sanitizeDiagnostic(result.entry.id)}'`,
+        );
+      }
+      documents[packFile] = body;
+    }
+    return {
+      manifest: packManifest,
+      documents,
       fingerprint: result.fingerprint,
     };
   });

@@ -105,7 +105,7 @@ program
   )
   .option(
     "--pack <source>",
-    "Apply an optional pack (official id, user:<id> personal pack, or local directory path like ./my-pack)",
+    "Apply an optional pack (official id, user:<id> personal pack, ext:<id>/<entry> extension pack entry, or local directory path like ./my-pack)",
   )
   .option(
     "--install-deps",

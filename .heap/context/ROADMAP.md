@@ -26,5 +26,6 @@ These are candidate directions for discussion. Each feature needs a separate sco
 ## P4 — Declarative extensions
 
 - P4.0 introduces the [personal Pack catalog](../spec/cli/backend/commands-pack.md#8-personal-catalog). Register a local pack once, then select it offline across projects. Applied copies remain independent.
-- P4.1–P4.2 explore reusable workflows, conventions, agents, context types, host integrations, project detection, workspaces and registries.
+- P4.1 adds [content extensions](../../docs/creating-an-extension.md) for workflows, specs, Channel roles, read-only context rules and Packs. Register a collection once and apply individual entries offline.
+- P4.2 explores host integrations, project detection, workspaces and registries.
 - P4.3–P4.5 cover capabilities, policy, lifecycle hooks, worker providers, session readers and contributor guidance. Coordinate with P1–P3 on preferences. Preserve native instructions and Private isolation. Require separate authorization for executable adapters, dependency installation and host changes.

@@ -1,0 +1,109 @@
+# Creating a Heap Extension
+
+A content extension is one versioned `manifest.yaml` plus the files it declares. One bundle can provide a workflow, spec, Channel role, read-only context rule, and Pack. Registration stores a personal snapshot in Heap home. Each project selects entries explicitly.
+
+The complete example is in [`examples/extensions/heap-rust/`](../examples/extensions/heap-rust/).
+
+## Quick start
+
+From the Heap source root, register the example and create a new empty project with the commands below.
+
+```bash
+heap extension register ./examples/extensions/heap-rust
+heap extension list
+project="$(mktemp -d)"
+cd "$project"
+git init -q
+heap init --core-only -y -u reviewer --empty-spec --workflow ext:heap-rust/review
+```
+
+If you copied the examples directory elsewhere, pass that explicit path to `heap extension register` and continue from the project directory.
+
+Registration validates every entry before publishing the personal snapshot. The source directory can be removed after registration. Registration does not apply entries, install dependencies, start agents, or edit host settings.
+
+Optionally apply the other entries to the same project and query the results with the commands below.
+
+```bash
+heap extension apply spec ext:heap-rust/backend
+heap extension apply agent ext:heap-rust/reviewer
+heap extension apply context ext:heap-rust/adr
+mkdir -p docs/adr
+printf '# 0001 Use typed errors\n' > docs/adr/0001-typed-errors.md
+heap context list adr
+heap context show adr --source docs/adr/0001-typed-errors.md
+heap pack add ext:heap-rust/rust-guide -y
+heap pack status
+heap context --mode phase
+heap context --mode phase --step 2.1
+```
+
+`heap extension apply` supports `spec`, `agent`, and `context`. Select a workflow during init or with `heap workflow --template ext:heap-rust/review`. Apply a Pack with `heap pack add ext:heap-rust/rust-guide`. Each command changes only its own entry and leaves other project content alone.
+
+Applying the agent writes only the role definition. To use it, run `heap channel create review` followed by `heap channel spawn review --agent reviewer`. This starts an idle supervisor. The provider receives no task until you send one.
+
+Applying context writes only the descriptor. It does not copy ADR bodies, and normal startup or Q&A does not scan the pattern. Queries discover matching documents only when requested.
+
+## New-project init options
+
+For other new-project selections, use the same empty project setup and replace the init command with one of these commands.
+
+```bash
+heap init --core-only -y -u reviewer --template ext:heap-rust/backend
+heap init --core-only -y -u reviewer --empty-spec --pack ext:heap-rust/rust-guide
+heap init --private -y -u reviewer --empty-spec --workflow ext:heap-rust/review
+```
+
+The `--private` layout writes applied entries to the external knowledge root and leaves the business checkout unchanged. Use `heap probe` to inspect the active roots. The same apply commands work in Private projects.
+
+## Manifest and entries
+
+The root `manifest.yaml` declares `schema: 1`, `id`, `version`, `description`, and `entries`. Unknown fields are rejected. Every entry has `kind`, `id`, and a relative `path`. Paths must stay inside the bundle and must not use links or traversal. Entry ids are unique per kind.
+
+| Kind | Path and rules |
+| --- | --- |
+| workflow | Path to a non-empty Markdown file. The example workflow includes `## Phase Index`, `## Phase 1: Plan`, and loadable `#### 1.1`, `#### 2.1`, `#### 3.1`, and `#### 4.1` sections. |
+| spec | Path to a YAML descriptor with `schema: 1` and a non-empty `files` list. The example descriptor lists `backend/index.md` and `backend/api.md` relative to the descriptor. |
+| agent | Path to a Markdown role with YAML frontmatter. `name` must equal the entry id. `provider` may be `codex` or `claude`, and `model` is optional. The example uses `provider: codex` with no model. |
+| context | Path to a JSON descriptor with `schema: 1`, lowercase `name` equal to the entry id, and repository-relative `paths`. The example uses `{"schema":1,"name":"adr","paths":["docs/adr/*.md"]}`. |
+| pack | Path to a contained `pack.yaml` whose `id` equals the entry id. The nested Pack keeps its own valid `version`, while switching the registered extension follows the bundle `version`. Pack workflow and `files` resolve relative to the nested `pack.yaml`. Unknown capabilities are rejected. The example is docs-only with `capabilities: []`. |
+
+## Upgrade, conflicts, and unregister
+
+Content changes require a new bundle `version`. From the Heap source root, validate and switch the personal snapshot after updating the example.
+
+```bash
+heap extension register ./examples/extensions/heap-rust --replace
+```
+
+Changing content with the same version is refused even with `--replace`. A broken replacement leaves the previous snapshot registered. Project copies do not update automatically, and `heap update` does not refresh applied extension copies. Reapply the entry explicitly after registering the new version.
+
+`heap extension apply` preserves differing project files. Resolve conflicts manually before reapplying. Identical files are reported as unchanged. Existing symlinks, hard links, and case collisions are refused. For workflows, review local edits and use the explicit `--create-new` or `--force` option when appropriate.
+
+Remove the personal snapshot with the command below.
+
+```bash
+heap extension unregister heap-rust
+```
+
+Source files, applied project copies, saved definitions, and task workflow snapshots remain unchanged and continue to work offline.
+
+## Project copies and compatibility
+
+Personal registration lives in Heap home. Applied copies live in the project knowledge root, under `.heap/` for Shared and under the external root for Private. A clean Shared checkout can use committed copies without the author's personal registration. A Private project keeps business files, the Git index, and ignored paths unchanged.
+
+Older CLIs can still read applied Markdown. They cannot register or resolve extension kinds they do not know and report an unsupported entry or unknown reference instead of falling back to another source. Use an updated CLI for extension commands. Older project scripts may ignore `context-types/` descriptors and explicit context queries.
+
+In a monorepo, configure `packages:` and optional `default_package:` in `.heap/config.yaml`. Apply a spec to one package with `heap extension apply spec ext:heap-rust/backend --package api`. In a single-repository project omit `--package`. Unattended monorepo init with `--monorepo --template ext:heap-rust/backend` applies the spec to each discovered package.
+
+## Explicit authorization
+
+Registration, listing, and apply never install dependencies, start agents, edit host configuration, or modify unrelated files.
+
+Pack `capabilities` are declarations. Installing dependencies requires explicit authorization. An interactive Pack flow can authorize a dependency install when prompted. The `-y` flag skips prompts and is not install consent. Use `--install-deps` to authorize dependency installation non-interactively. The example Pack declares `capabilities: []` and needs no install.
+
+Selecting `--agent reviewer` is an explicit runtime choice. Applying context writes only a descriptor, and reading matching documents requires an explicit query.
+
+## Related
+
+- [Creating a Heap Pack](creating-a-pack.md)
+- [Rust extension example](../examples/extensions/heap-rust/manifest.yaml)

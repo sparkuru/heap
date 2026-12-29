@@ -1,0 +1,8 @@
+schema: 1
+id: rust-guide
+version: 1.0.0
+description: Docs-only Rust project guidance with a short workflow and source notes.
+workflow: workflow.md
+capabilities: []
+files:
+  - docs/sources.md

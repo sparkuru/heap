@@ -4,6 +4,7 @@ export {
   readExtensionAgent,
   readExtensionContext,
   readExtensionEntry,
+  readExtensionPack,
   readExtensionSpec,
   registerExtension,
   unregisterExtension,

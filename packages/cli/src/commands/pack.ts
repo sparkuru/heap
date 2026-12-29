@@ -7,6 +7,10 @@ import type { Command } from "commander";
 import inquirer from "inquirer";
 import { probePackLocation, resolvePackTarget } from "../cli/runtime.js";
 import {
+  listExtensionSnapshots,
+  readExtensionPack,
+} from "../extensions/registry.js";
+import {
   capabilityIds,
   describeCapability,
   installCapability,
@@ -36,23 +40,32 @@ const chalk = new Chalk(
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-type PackOrigin = "local" | "official" | "user";
+type PackOrigin = "local" | "official" | "user" | "extension";
 
 interface ResolvedPackSource {
   sourceDir: string;
   origin: PackOrigin;
   displaySource: string;
   personalId?: string;
+  extensionReference?: string;
+  extensionFingerprint?: string;
   pack?: PackContent;
 }
 
-type CatalogOrigin = "official" | "user";
+type CatalogOrigin = "official" | "user" | "extension";
 
 interface PackCatalogEntry {
   origin: CatalogOrigin;
   id: string;
   version: string;
   description: string;
+  reference?: string;
+  extensionFingerprint?: string;
+}
+
+interface PackSourceSelection {
+  source: string;
+  expectedExtensionFingerprint?: string;
 }
 
 interface CapabilityPlan {
@@ -70,6 +83,8 @@ interface PackPlan {
   origin: PackOrigin;
   displaySource: string;
   personalId?: string;
+  extensionReference?: string;
+  extensionFingerprint?: string;
   knowledgeRoot: string;
   businessRoot: string;
   projectStatus: "shared" | "private" | "unmanaged";
@@ -181,6 +196,37 @@ function loadPersonalCatalog(): { packs: PackManifest[]; warnings: string[] } {
   }
 }
 
+function loadExtensionPackCatalog(): {
+  entries: PackCatalogEntry[];
+  warnings: string[];
+} {
+  try {
+    const listed = listExtensionSnapshots();
+    const entries: PackCatalogEntry[] = [];
+    for (const manifest of listed.extensions) {
+      for (const entry of manifest.entries) {
+        if (entry.kind !== "pack") continue;
+        const reference = `ext:${manifest.id}/${entry.id}`;
+        entries.push({
+          origin: "extension",
+          id: reference,
+          version: manifest.version,
+          description: manifest.description,
+          reference,
+          extensionFingerprint: manifest.fingerprint,
+        });
+      }
+    }
+    return { entries, warnings: listed.warnings };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    return {
+      entries: [],
+      warnings: [`Extension pack catalog could not be read: ${detail}`],
+    };
+  }
+}
+
 function loadPackCatalog(): {
   entries: PackCatalogEntry[];
   warnings: string[];
@@ -200,7 +246,12 @@ function loadPackCatalog(): {
       description: pack.description,
     });
   }
-  return { entries, warnings: personal.warnings };
+  const extensions = loadExtensionPackCatalog();
+  entries.push(...extensions.entries);
+  return {
+    entries,
+    warnings: [...personal.warnings, ...extensions.warnings],
+  };
 }
 
 export function resolvePackSource(
@@ -221,6 +272,34 @@ export function resolvePackSource(
       displaySource: `user:${id}`,
       personalId: id,
       pack,
+    };
+  }
+
+  if (trimmed.startsWith("ext:")) {
+    let content: PackContent & { fingerprint: string };
+    try {
+      content = readExtensionPack(trimmed);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      err(
+        `Extension pack reference '${sanitizeTerminal(trimmed)}' could not be resolved: ${detail}`,
+      );
+    }
+    if (
+      typeof content.fingerprint !== "string" ||
+      content.fingerprint.length === 0
+    ) {
+      err(
+        `Extension pack reference '${sanitizeTerminal(trimmed)}' is missing a snapshot fingerprint.`,
+      );
+    }
+    return {
+      sourceDir: trimmed,
+      origin: "extension",
+      displaySource: trimmed,
+      extensionReference: trimmed,
+      extensionFingerprint: content.fingerprint,
+      pack: { manifest: content.manifest, documents: content.documents },
     };
   }
 
@@ -258,6 +337,10 @@ function readResolvedPack(resolved: ResolvedPackSource): PackContent {
   if (resolved.origin === "user") {
     if (!resolved.personalId) err("Personal pack id is missing.");
     return resolved.pack ?? readPersonalPack(resolved.personalId);
+  }
+  if (resolved.origin === "extension") {
+    if (!resolved.pack) err("Extension pack content is missing.");
+    return resolved.pack;
   }
   return readPack(resolved.sourceDir);
 }
@@ -322,9 +405,21 @@ async function buildPlan(
     businessRoot: string;
     status: "shared" | "private" | "unmanaged";
   },
-  opts?: { privateInit?: boolean },
+  opts?: {
+    privateInit?: boolean;
+    expectedExtensionFingerprint?: string;
+  },
 ): Promise<PackPlan> {
   const resolved = resolvePackSource(source, cwd);
+  if (
+    opts?.expectedExtensionFingerprint !== undefined &&
+    (resolved.origin !== "extension" ||
+      resolved.extensionFingerprint !== opts.expectedExtensionFingerprint)
+  ) {
+    err(
+      `Pack extension source '${sanitizeTerminal(source)}' changed after it was listed. Aborting without applying changed content; rerun the selection.`,
+    );
+  }
   const pack = readResolvedPack(resolved);
   assertKnownCapabilities(pack.manifest);
   const location = target ?? resolvePackTarget(cwd);
@@ -348,6 +443,12 @@ async function buildPlan(
     origin: resolved.origin,
     displaySource: resolved.displaySource,
     personalId: resolved.personalId,
+    ...(resolved.extensionReference !== undefined
+      ? { extensionReference: resolved.extensionReference }
+      : {}),
+    ...(resolved.extensionFingerprint !== undefined
+      ? { extensionFingerprint: resolved.extensionFingerprint }
+      : {}),
     knowledgeRoot,
     businessRoot: location.businessRoot,
     projectStatus: location.status,
@@ -539,13 +640,35 @@ async function recheckCapabilities(
   return planCapabilities(manifest);
 }
 
-function rereadPlanSource(captured: PackPlan): PackContent {
+interface RereadPlanSource {
+  pack: PackContent;
+  extensionFingerprint?: string;
+}
+
+function rereadPlanSource(captured: PackPlan): RereadPlanSource {
+  if (captured.origin === "extension") {
+    if (!captured.extensionReference) {
+      err("Extension pack reference is missing.");
+    }
+    try {
+      const fresh = readExtensionPack(captured.extensionReference);
+      return {
+        pack: { manifest: fresh.manifest, documents: fresh.documents },
+        extensionFingerprint: fresh.fingerprint,
+      };
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      err(
+        `Pack source changed after preview/approval or could not be re-verified: ${detail}`,
+      );
+    }
+  }
   if (captured.origin !== "user") {
-    return readPack(captured.sourceDir);
+    return { pack: readPack(captured.sourceDir) };
   }
   if (!captured.personalId) err("Personal pack id is missing.");
   try {
-    return readPersonalPack(captured.personalId);
+    return { pack: readPersonalPack(captured.personalId) };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     err(
@@ -556,13 +679,17 @@ function rereadPlanSource(captured: PackPlan): PackContent {
 
 function assertCapturedPackUnchanged(captured: PackPlan): PackContent {
   const current = rereadPlanSource(captured);
-  const currentFingerprint = packFingerprint(current);
-  if (currentFingerprint !== captured.sourceFingerprint) {
+  const currentFingerprint = packFingerprint(current.pack);
+  const extensionChanged =
+    captured.origin === "extension" &&
+    (!captured.extensionFingerprint ||
+      current.extensionFingerprint !== captured.extensionFingerprint);
+  if (extensionChanged || currentFingerprint !== captured.sourceFingerprint) {
     err(
       "Pack source changed after preview/approval. Aborting without applying changed materials; rerun preview.",
     );
   }
-  return current;
+  return current.pack;
 }
 
 async function buildApplyPlanFromCaptured(
@@ -840,6 +967,7 @@ function runPackList(): void {
   const sections: { origin: CatalogOrigin; label: string }[] = [
     { origin: "official", label: "Official" },
     { origin: "user", label: "Personal" },
+    { origin: "extension", label: "Extensions" },
   ];
   for (const { origin, label } of sections) {
     const entries = catalog.entries.filter((entry) => entry.origin === origin);
@@ -847,13 +975,20 @@ function runPackList(): void {
       const suffix =
         origin === "user"
           ? " (register with `heap pack register ./<path>`)"
-          : "";
+          : origin === "extension"
+            ? " (register with `heap extension register ./<path>`)"
+            : "";
       console.log(`  ${label}: none${suffix}`);
       continue;
     }
     console.log(`  ${label}:`);
     for (const entry of entries) {
-      const ref = origin === "user" ? `user:${entry.id}` : entry.id;
+      const ref =
+        origin === "user"
+          ? `user:${entry.id}`
+          : origin === "extension"
+            ? (entry.reference ?? entry.id)
+            : entry.id;
       console.log(
         `    - ${sanitizeTerminal(ref)}@${sanitizeTerminal(entry.version)} — ${sanitizeTerminal(entry.description)}`,
       );
@@ -879,7 +1014,7 @@ function runPackUnregister(reference: string): void {
 
 async function promptPackSource(
   interactive: boolean,
-): Promise<string | undefined> {
+): Promise<PackSourceSelection | undefined> {
   if (!interactive) return undefined;
   const catalog = loadPackCatalog();
   const choices: { name: string; value: string }[] = [
@@ -891,10 +1026,16 @@ async function promptPackSource(
         name: `Official: ${entry.id}@${entry.version} — ${entry.description}`,
         value: `__official__:${entry.id}`,
       });
-    } else {
+    } else if (entry.origin === "user") {
       choices.push({
         name: `Personal: user:${entry.id}@${entry.version} — ${entry.description}`,
         value: `__personal__:${entry.id}`,
+      });
+    } else {
+      const reference = entry.reference ?? entry.id;
+      choices.push({
+        name: `Extension: ${reference}@${entry.version} — ${entry.description}`,
+        value: `__extension__:${reference}`,
       });
     }
   }
@@ -913,10 +1054,33 @@ async function promptPackSource(
 
   if (answer.source === "__skip__") return undefined;
   if (answer.source.startsWith("__official__:")) {
-    return answer.source.slice("__official__:".length);
+    return { source: answer.source.slice("__official__:".length) };
   }
   if (answer.source.startsWith("__personal__:")) {
-    return `user:${answer.source.slice("__personal__:".length)}`;
+    return { source: `user:${answer.source.slice("__personal__:".length)}` };
+  }
+  if (
+    answer.source.startsWith("__extension__:") ||
+    answer.source.startsWith("ext:")
+  ) {
+    const raw = answer.source.startsWith("__extension__:")
+      ? answer.source.slice("__extension__:".length)
+      : answer.source;
+    const reference = raw.startsWith("ext:") ? raw : `ext:${raw}`;
+    const selected = catalog.entries.find(
+      (entry) =>
+        entry.origin === "extension" &&
+        (entry.reference ?? entry.id) === reference,
+    );
+    if (!selected) {
+      err(`Unknown extension pack selection '${sanitizeTerminal(reference)}'.`);
+    }
+    return {
+      source: reference,
+      ...(selected.extensionFingerprint !== undefined
+        ? { expectedExtensionFingerprint: selected.extensionFingerprint }
+        : {}),
+    };
   }
   if (answer.source === "__local__") {
     const local = await inquirer.prompt<{ path: string }>([
@@ -927,7 +1091,7 @@ async function promptPackSource(
       },
     ]);
     const trimmed = local.path.trim();
-    return trimmed || undefined;
+    return trimmed ? { source: trimmed } : undefined;
   }
   return undefined;
 }
@@ -946,18 +1110,21 @@ export async function prepareInitPack(
   const hasOtherExplicitPreset = Boolean(options.frontendTools);
   const canPrompt = interactive && !options.yes;
 
-  let source = explicitPack;
-  if (!source) {
+  let selection: PackSourceSelection | undefined;
+  if (explicitPack) {
+    selection = { source: explicitPack };
+  } else {
     // No extra prompts when another explicit preset is selected, or when not interactive.
     if (hasOtherExplicitPreset || !canPrompt) return undefined;
-    source = await promptPackSource(true);
-    if (!source) return undefined;
+    selection = await promptPackSource(true);
+    if (!selection) return undefined;
   }
 
   const cwd = process.cwd();
   const target = resolvePackTarget(cwd);
-  const plan = await buildPlan(source, cwd, target, {
+  const plan = await buildPlan(selection.source, cwd, target, {
     privateInit: Boolean(options.private),
+    expectedExtensionFingerprint: selection.expectedExtensionFingerprint,
   });
   printPlan(plan);
 
@@ -1023,6 +1190,10 @@ export async function prepareInitPack(
       : [];
   }
 
+  if (plan.origin === "extension") {
+    assertCapturedPackUnchanged(plan);
+  }
+
   const captured = plan;
   return async () => {
     const realPlan = await buildApplyPlanFromCaptured(captured, process.cwd());
@@ -1065,11 +1236,11 @@ export function registerPackCommands(program: Command): void {
   pack
     .command("add")
     .description(
-      "Preview and apply a pack from an official id, user:<id>, or local directory",
+      "Preview and apply a pack from an official id, user:<id>, ext:<id>/<entry>, or local directory",
     )
     .argument(
       "<source>",
-      "Official pack id, user:<id> personal pack, or local pack directory path",
+      "Official pack id, user:<id> personal pack, ext:<id>/<entry> extension pack, or local pack directory path",
     )
     .option(
       "--install-deps",
@@ -1129,7 +1300,7 @@ export function registerPackCommands(program: Command): void {
   pack
     .command("list")
     .description(
-      "List available official and personal packs without requiring a Heap project",
+      "List available official, personal, and extension packs without requiring a Heap project",
     )
     .action(() => {
       try {

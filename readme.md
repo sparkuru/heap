@@ -69,10 +69,11 @@ Heap
 │   ├── `heap workflow --save-as <name>`   Save a reusable workflow
 │   ├── `heap extension register ./bundle` Save a local collection for offline reuse
 │   ├── `heap extension list`              Find registered entries and their references
-│   ├── `heap init --workflow ext:rust/review`  Select a registered workflow
+│   ├── `heap init --workflow ext:heap-rust/review`  Select a registered workflow
+│   ├── `heap extension apply --help`      Add a spec, Channel role or read-only context rule
 │   ├── `heap init --pack frontend-design`  Set up a project with a pack (`--install-deps` for deps)
 │   ├── `heap pack register ./my-pack`     Save a personal copy for reuse across projects
-│   ├── `heap pack list`                   List official and personal packs
+│   ├── `heap pack list`                   List official, personal and extension packs
 │   ├── `heap pack add user:my-pack`       Apply a personal pack, official id or local path
 │   ├── `heap pack status`                 Show installed packs and capability readiness
 │   ├── `heap task mode`                   Show the mode and completion criteria
@@ -95,6 +96,9 @@ Heap
     ├── `heap uninstall`                   Delete shared .heap/ or detach a private copy
     └── `heap uninstall --global`          Remove the installed CLI and keep user data
 ```
+
+Use the [Rust example](examples/extensions/heap-rust/) to try all five entry types.
+The [author guide](docs/creating-an-extension.md) explains how to combine them in one manifest and apply each independently.
 
 ## roadmap
 

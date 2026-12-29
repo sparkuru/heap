@@ -81,7 +81,7 @@ describe("extension command layer", () => {
 
   it("declares extension management as a user and project scope command", () => {
     expect(scopeLabel("extension")).toBe(
-      "Scope: User (register/list/unregister), Project (apply)",
+      "Scope: User (register/list/unregister), Project (apply spec/agent/context)",
     );
   });
 
@@ -128,6 +128,26 @@ describe("extension command layer", () => {
     expect(output()).not.toContain("--template");
   });
 
+  it("suggests heap pack add for pack entries without an extension apply bypass", async () => {
+    mocks.registerExtension.mockReturnValue({
+      schema: 1 as const,
+      id: "heap-rust",
+      version: "1.0.0",
+      description: "Rust project guidance",
+      entries: [
+        { kind: "workflow", id: "review", path: "workflows/review.md" },
+        {
+          kind: "pack",
+          id: "rust-guide",
+          path: "packs/rust-guide/pack.yaml",
+        },
+      ],
+    });
+    await runCli(["extension", "register", "./heap-rust"]);
+    expect(output()).toContain("heap pack add ext:heap-rust/rust-guide");
+    expect(output()).not.toContain("extension apply pack");
+  });
+
   it("passes --replace through to the registry", async () => {
     mocks.registerExtension.mockReturnValue(sampleManifest);
     await runCli(["extension", "register", "./my-extension", "--replace"]);
@@ -147,12 +167,25 @@ describe("extension command layer", () => {
 
   it("lists registered extensions, entries, and warnings", async () => {
     mocks.listExtensions.mockReturnValue({
-      extensions: [sampleManifest],
+      extensions: [
+        {
+          ...sampleManifest,
+          entries: [
+            ...sampleManifest.entries,
+            {
+              kind: "pack",
+              id: "rust-guide",
+              path: "packs/rust-guide/pack.yaml",
+            },
+          ],
+        },
+      ],
       warnings: ["broken entry ignored"],
     });
     await runCli(["extension", "list"]);
     expect(output()).toContain("heap-rust@1.0.0 — Rust project guidance");
     expect(output()).toContain("ext:heap-rust/review [workflow]");
+    expect(output()).toContain("ext:heap-rust/rust-guide [pack]");
     expect(output()).toContain("broken entry ignored");
   });
 

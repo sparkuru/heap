@@ -78,9 +78,44 @@ it("distinguishes user and project pack scope", () => {
   expect(project).toContain("Apply or inspect project packs");
   expect(project).toContain("(add/status)");
   expect(project).not.toContain("register");
-  expect(run("pack", "--help")).toContain(
+  const packHelp = run("pack", "--help");
+  expect(packHelp).toContain(
     "Scope: User (register/list/unregister), Project (add/status)",
   );
+  const packHelpFlat = packHelp.replace(/\s+/g, " ");
+  expect(packHelpFlat).toContain("ext:<id>/<entry>");
+  expect(packHelpFlat).toContain("extension packs");
+});
+
+it("distinguishes user and project extension scope and pack handoff", () => {
+  const flat = (text: string) => text.replace(/\s+/g, " ");
+  const all = flat(run("--help"));
+  expect(all).toContain("extension register, list, unregister");
+  expect(all).toContain(
+    "Manage personal content extension bundles in Heap home",
+  );
+  expect(all).toContain(
+    "Apply a personal extension spec, agent or context entry to the project (Pack entries use heap pack add ext:<id>/<entry>)",
+  );
+  const user = flat(run("--help", "--user"));
+  expect(user).toContain("extension register, list, unregister");
+  expect(user).not.toContain("extension apply");
+  const project = flat(run("--help", "--project"));
+  expect(project).toContain("extension apply");
+  expect(project).not.toContain("extension register");
+  const extensionHelp = flat(run("extension", "--help"));
+  expect(extensionHelp).toContain(
+    "Scope: User (register/list/unregister), Project (apply spec/agent/context)",
+  );
+  expect(extensionHelp).toContain("heap pack add ext:<id>/<entry>");
+  const applyHelp = flat(run("extension", "apply", "--help"));
+  expect(applyHelp).toContain("spec, agent, or context");
+  expect(applyHelp).toContain("heap pack add ext:<id>/<entry>");
+});
+
+it("mentions extension pack entries in init pack usage", () => {
+  const initHelp = run("init", "--help").replace(/\s+/g, " ");
+  expect(initHelp).toContain("ext:<id>/<entry> extension pack entry");
 });
 
 it("opens the overview by default and keeps machine output parseable", () => {

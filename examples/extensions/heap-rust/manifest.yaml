@@ -1,0 +1,20 @@
+schema: 1
+id: heap-rust
+version: 1.0.0
+description: Rust project guidance with a review workflow, backend spec, reviewer role, ADR discovery, and a docs-only pack.
+entries:
+  - kind: workflow
+    id: review
+    path: workflows/review.md
+  - kind: spec
+    id: backend
+    path: specs/spec.yaml
+  - kind: agent
+    id: reviewer
+    path: agents/reviewer.md
+  - kind: context
+    id: adr
+    path: contexts/adr.json
+  - kind: pack
+    id: rust-guide
+    path: packs/rust-guide/pack.yaml

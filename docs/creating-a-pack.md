@@ -81,3 +81,7 @@ Capability notes:
 ## Official example
 
 See `marketplace/packs/frontend-design/` for a complete example. To create your own pack, copy that directory, change `id`/`version`/`description`, update capabilities and docs, then install it with `heap pack add ./path`.
+
+## Packs inside content extensions
+
+A content extension bundle can include a Pack entry (`kind: pack`) that points to a contained `pack.yaml`. Register the bundle with `heap extension register ./my-extension`, then apply only that Pack in a project with `heap pack add ext:my-extension/my-pack` or `heap init --pack ext:my-extension/my-pack`. The entry id must match the nested Pack id; see [Creating a Heap Extension](creating-an-extension.md) and the [Rust example](../examples/extensions/heap-rust/) for a working docs-only Pack (`capabilities: []`).

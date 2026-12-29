@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => ({
   personalPacks: vi.fn(),
   readPersonalPack: vi.fn(),
   personalPackDir: vi.fn(),
+  listExtensionSnapshots: vi.fn(),
+  readExtensionPack: vi.fn(),
   capabilityIds: [
     "awesome-design-md",
     "ui-ux-pro-max",
@@ -53,6 +55,11 @@ vi.mock("../../src/packs/registry.js", () => ({
   personalPacks: mocks.personalPacks,
   readPersonalPack: mocks.readPersonalPack,
   personalPackDir: mocks.personalPackDir,
+}));
+
+vi.mock("../../src/extensions/registry.js", () => ({
+  listExtensionSnapshots: mocks.listExtensionSnapshots,
+  readExtensionPack: mocks.readExtensionPack,
 }));
 
 vi.mock("../../src/packs/capabilities.js", () => ({
@@ -117,6 +124,8 @@ describe("pack command layer", () => {
     mocks.personalPacks.mockReset();
     mocks.readPersonalPack.mockReset();
     mocks.personalPackDir.mockReset();
+    mocks.listExtensionSnapshots.mockReset();
+    mocks.readExtensionPack.mockReset();
     mocks.describeCapability.mockReset();
     mocks.probeCapability.mockReset();
     mocks.installCapability.mockReset();
@@ -132,6 +141,10 @@ describe("pack command layer", () => {
     mocks.personalPackDir.mockImplementation((id: string) =>
       path.join(tmpDir, "home", ".heap", "extensions", "packs", id),
     );
+    mocks.listExtensionSnapshots.mockReturnValue({
+      extensions: [],
+      warnings: [],
+    });
     mocks.describeCapability.mockImplementation((id: string) => ({
       version: `${id}@1`,
       source: `https://example.test/${id}`,

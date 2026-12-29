@@ -41,6 +41,7 @@ only. Leave source material, applied copies, dependencies and host settings inta
 | --- | --- |
 | `frontend-design` | Bundled catalog only |
 | `user:frontend-design` | Validated personal snapshot only |
+| `ext:heap-rust/rust-guide` | The named Pack in a [content extension](content-extensions.md#nested-packs) |
 | `./frontend-design` or absolute path | Explicit local directory |
 
 Use one catalog for listing and interactive selection. Show the source and
