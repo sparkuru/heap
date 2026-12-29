@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "displayName": "Demo",
+  "configDir": ".demo",
+  "instructions": "RULES.md"
+}

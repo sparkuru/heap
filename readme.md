@@ -70,7 +70,7 @@ Heap
 │   ├── `heap extension register ./bundle` Save a local collection for offline reuse
 │   ├── `heap extension list`              Find registered entries and their references
 │   ├── `heap init --workflow ext:heap-rust/review`  Select a registered workflow
-│   ├── `heap extension apply --help`      Add a spec, Channel role or read-only context rule
+│   ├── `heap extension apply --help`      Add a spec, role, context rule or project platform
 │   ├── `heap init --pack frontend-design`  Set up a project with a pack (`--install-deps` for deps)
 │   ├── `heap pack register ./my-pack`     Save a personal copy for reuse across projects
 │   ├── `heap pack list`                   List official, personal and extension packs
@@ -97,8 +97,8 @@ Heap
     └── `heap uninstall --global`          Remove the installed CLI and keep user data
 ```
 
-Use the [Rust example](examples/extensions/heap-rust/) to try all five entry types.
-The [author guide](docs/creating-an-extension.md) explains how to combine them in one manifest and apply each independently.
+Use the [Rust example](examples/extensions/heap-rust/) for the original five entry types and the [adapter example](examples/extensions/heap-tools/) for platform, detector, workspace, and offline registry entries.
+The [author guide](docs/creating-an-extension.md) explains how to combine and apply entries independently.
 
 ## roadmap
 

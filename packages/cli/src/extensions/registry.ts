@@ -1,5 +1,10 @@
 import { listExtensionSnapshots, readExtensionEntry } from "./store.js";
 import {
+  parseExtensionRegistryDescriptor,
+  validateExtensionRegistryTargets,
+  type ExtensionRegistryResourceKind,
+} from "./registry-index.js";
+import {
   MAX_WORKSPACES_PER_EXTENSION,
   parseExtensionWorkspaceDescriptor,
   type ExtensionWorkspaceDescriptor,
@@ -30,6 +35,19 @@ export interface ExtensionWorkspaceListing {
   warnings: string[];
 }
 
+export interface ExtensionRegistryResourceRead {
+  kind: ExtensionRegistryResourceKind;
+  alias: string;
+  entry: string;
+  name: string;
+  reference: `ext:${string}`;
+}
+
+export interface ExtensionRegistryRead {
+  fingerprint: string;
+  resources: ExtensionRegistryResourceRead[];
+}
+
 function compareText(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
@@ -51,6 +69,30 @@ export function readExtensionWorkspace(
     format: descriptor.format,
     path: descriptor.path,
     fingerprint: result.fingerprint,
+  };
+}
+
+/** Read one explicitly selected offline resource index from its snapshot. */
+export function readExtensionRegistry(
+  reference: string,
+): ExtensionRegistryRead {
+  const result = readExtensionEntry("registry", reference);
+  const content = result.files[result.entry.path];
+  if (content === undefined) {
+    throw new Error(
+      `Extension '${result.manifest.id}' is missing registry descriptor '${result.entry.path}'`,
+    );
+  }
+  const descriptor = parseExtensionRegistryDescriptor(content);
+  validateExtensionRegistryTargets(descriptor, result.manifest.entries);
+  return {
+    fingerprint: result.fingerprint,
+    resources: descriptor.resources.map(
+      (resource): ExtensionRegistryResourceRead => ({
+        ...resource,
+        reference: `ext:${result.manifest.id}/${resource.entry}`,
+      }),
+    ),
   };
 }
 

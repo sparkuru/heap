@@ -316,3 +316,16 @@ Wrong: select a task workflow by replacing the shared `.heap/workflow.md` or by 
 The product workflow checks for .heap/fork/ only after opt-in. Capture after each confirmed work commit. An annotation belongs to HEAD alone. Users may keep manual notes alongside the numbered event files. Never rewrite events or interpret them as permission. Review inspects complete local Git history and refs without fetching, integrating or advancing the synchronized pair. Preserve prior removals and associated decisions across review cycles. Identifier overlap is a review hint only. Recheck actual behavior, tests and earlier vetoes. Require separate approval and evidence for each result. Keep open items visible and reject premature or stale sync points.
 
 Protect fork records as user data during update and uninstall, including ignored private records. Test repeated review, dirty and staged files, divergent branches, partial decisions, binary changes and a second review of a previously rejected feature.
+
+## Offline registry workflow aliases
+
+Use `heap workflow --marketplace ext:tools/offline --list` in a project and
+`heap workflow --marketplace ext:tools/offline --template review` to select
+an alias. List workflows only. A qualified offline source uses exact
+same-bundle lookup even for aliases named native or tdd. The native hash
+contract applies only to bundled native content. A registry alias must
+never make an extension file eligible for silent updates.
+
+Check explicit and interactive selections, changing the snapshot between
+preview and apply, saving a definition and reusing it after unregistration.
+Keep the current Git marketplace and bundled-only offline modes independent.

@@ -27,6 +27,7 @@ import {
   chooseMonorepo,
   chooseSpecChoice,
   chooseWorkflow,
+  chooseOfflineRegistrySpec,
   getSpecDetectorMatches,
   detectedToolLabel,
 } from "./init-prompts.js";
@@ -47,13 +48,16 @@ import {
 import { listConfiguredProjectPlatforms } from "../platforms/project.js";
 import {
   assertExtensionSpecFresh,
+  assertOfflineRegistryResourceFresh,
   extensionSpecPlanPaths,
   isExtensionReference,
+  resolveOfflineRegistryResource,
   planExtensionSpecWrites,
   resolveExplicitExtensionSpec,
   writeExtensionSpecFiles,
   type ExtensionSpecTarget,
   type ExtensionSpecWritePlan,
+  type ResolvedOfflineRegistryResource,
   type ResolvedExtensionSpec,
 } from "./init-extension-specs.js";
 import { command, wrap } from "../installer/display.js";
@@ -1182,6 +1186,10 @@ function validatePrivateDeveloper(name: string | undefined): void {
 }
 
 export async function init(options: InitOptions): Promise<void> {
+  const offlineRegistrySelections: ResolvedOfflineRegistryResource[] = [];
+  const canPrompt = Boolean(
+    !options.yes && process.stdin.isTTY && process.stdout.isTTY,
+  );
   // Refuse to run in $HOME — running here would scoop platform runtime data
   // (Claude/Codex/OpenCode session histories etc.) into the heap hash
   // manifest, and a subsequent `heap uninstall` would wipe it.
@@ -1203,6 +1211,74 @@ export async function init(options: InitOptions): Promise<void> {
   }
   if (options.workspace !== undefined && !options.workspace.trim()) {
     throw new Error("--workspace requires an ext:<bundle>/<entry> reference.");
+  }
+  if (!options.private) {
+    const registrySource = options.registry?.trim();
+    const templateAlias = options.template?.trim();
+    if (registrySource?.startsWith("ext:")) {
+      if (templateAlias && isExtensionReference(templateAlias)) {
+        throw new Error(
+          `Spec extension reference "${templateAlias}" cannot be combined with --registry; personal extension specs are local and offline.`,
+        );
+      }
+      if (options.template !== undefined && !templateAlias) {
+        throw new Error("--template requires a non-empty Spec alias.");
+      }
+      if (options.emptySpec) {
+        throw new Error("--empty-spec cannot be combined with --registry.");
+      }
+      options = { ...options, registry: registrySource };
+      if (templateAlias) {
+        const selection = resolveOfflineRegistryResource(
+          registrySource,
+          "spec",
+          templateAlias,
+        );
+        offlineRegistrySelections.push(selection);
+        options = {
+          ...options,
+          registry: undefined,
+          template: selection.reference,
+        };
+      } else if (!canPrompt) {
+        throw new Error(
+          `Offline Spec registry "${registrySource}" requires --template <alias> in non-interactive init.`,
+        );
+      }
+    }
+
+    const workflowSource = options.workflowSource?.trim();
+    const workflowAlias = options.workflow?.trim();
+    if (workflowSource?.startsWith("ext:")) {
+      if (workflowAlias && isExtensionReference(workflowAlias)) {
+        throw new Error(
+          `Workflow extension reference "${workflowAlias}" cannot be combined with --workflow-source.`,
+        );
+      }
+      if (options.workflow !== undefined && !workflowAlias) {
+        throw new Error("--workflow requires a non-empty Workflow alias.");
+      }
+      options = { ...options, workflowSource };
+      if (workflowAlias) {
+        const selection = resolveOfflineRegistryResource(
+          workflowSource,
+          "workflow",
+          workflowAlias,
+        );
+        offlineRegistrySelections.push(selection);
+        options = {
+          ...options,
+          workflow: selection.reference,
+          workflowSource: undefined,
+        };
+      } else if (!canPrompt || options.frontendTools) {
+        throw new Error(
+          options.frontendTools
+            ? `Offline Workflow registry "${workflowSource}" cannot be combined with --frontend-tools.`
+            : `Offline Workflow registry "${workflowSource}" requires --workflow <alias> in non-interactive init.`,
+        );
+      }
+    }
   }
   if (options.platform !== undefined) {
     if (!options.platform.trim()) {
@@ -1232,7 +1308,7 @@ export async function init(options: InitOptions): Promise<void> {
       "--core-only cannot be combined with a platform flag or --with-statusline.",
     );
   }
-  const extensionSpecTemplate =
+  let extensionSpecTemplate =
     options.template !== undefined &&
     isExtensionReference(options.template.trim())
       ? options.template.trim()
@@ -1322,9 +1398,7 @@ export async function init(options: InitOptions): Promise<void> {
       "Existing workspace configuration is preserved. Omit --workspace.",
     );
   }
-  const packInteractive = Boolean(
-    !options.yes && process.stdin.isTTY && process.stdout.isTTY,
-  );
+  const packInteractive = canPrompt;
   const firstInteractive = isFirstInit && packInteractive;
   let publishPack: (() => Promise<void>) | undefined;
   initializeRuntime(cwd, false);
@@ -1416,6 +1490,8 @@ export async function init(options: InitOptions): Promise<void> {
   const hasTemplateRequest =
     !!options.template ||
     !!options.registry ||
+    !!options.workflow ||
+    isExtensionReference(options.workflowSource) ||
     emptySpec ||
     options.workspace !== undefined;
 
@@ -1488,7 +1564,11 @@ export async function init(options: InitOptions): Promise<void> {
   // Parse custom registry source early (needed by both monorepo + single-repo flows)
   let registry: RegistrySource | undefined;
   let registrySourceForConfig: string | undefined;
-  if (options.registry && !emptySpec) {
+  if (
+    options.registry &&
+    !emptySpec &&
+    !isExtensionReference(options.registry)
+  ) {
     try {
       registry = parseRegistrySource(options.registry);
       registrySourceForConfig = options.registry;
@@ -1613,16 +1693,18 @@ export async function init(options: InitOptions): Promise<void> {
   let workflowSourceInput = options.workflowSource;
   let selectedWorkflowTemplate: ResolvedWorkflowTemplate | undefined;
   if (
-    firstInteractive &&
     !workflowIdInput &&
-    !workflowSourceInput &&
-    !saveFrontendGuide
+    !saveFrontendGuide &&
+    ((firstInteractive && !workflowSourceInput) ||
+      (packInteractive && isExtensionReference(workflowSourceInput)))
   ) {
     const selected = await chooseWorkflow(options);
     if (selected.workflow !== undefined)
       workflowIdInput = selected.workflow.trim();
     if (selected.workflowSource !== undefined)
       workflowSourceInput = selected.workflowSource;
+    else if (isExtensionReference(workflowSourceInput))
+      workflowSourceInput = undefined;
     selectedWorkflowTemplate = selected.workflowTemplate;
   }
 
@@ -1642,7 +1724,10 @@ export async function init(options: InitOptions): Promise<void> {
   }
   let workflowMdOverride: string | undefined;
   if (selectedWorkflowTemplate) {
-    if (selectedWorkflowTemplate.id !== NATIVE_WORKFLOW_ID) {
+    if (
+      selectedWorkflowTemplate.id !== NATIVE_WORKFLOW_ID ||
+      selectedWorkflowTemplate.source !== "bundled"
+    ) {
       workflowMdOverride = selectedWorkflowTemplate.content;
       console.log(
         chalk.blue(
@@ -1654,6 +1739,10 @@ export async function init(options: InitOptions): Promise<void> {
   const assertSelectedWorkflowFresh = (): void => {
     if (selectedWorkflowTemplate) {
       assertWorkflowTemplateFresh(selectedWorkflowTemplate);
+    }
+    for (const selection of offlineRegistrySelections) {
+      if (selection.kind === "workflow")
+        assertOfflineRegistryResourceFresh(selection);
     }
   };
 
@@ -1729,6 +1818,29 @@ export async function init(options: InitOptions): Promise<void> {
       packageSpecRoot(path.join(cwd, PATHS.SPEC, sanitizePkgName(pkg.name)));
     }
     if (!isFirstInit) preflightMonorepoConfig(cwd, writeMode);
+  }
+
+  if (isExtensionReference(options.registry)) {
+    const registryReference = options.registry;
+    if (options.template !== undefined) {
+      throw new Error(
+        "An offline Spec registry source cannot be combined with a direct template after resolution.",
+      );
+    }
+    if (!packInteractive) {
+      throw new Error(
+        `Offline Spec registry "${registryReference}" requires --template <alias> in non-interactive init.`,
+      );
+    }
+    const selection = await chooseOfflineRegistrySpec(registryReference);
+    offlineRegistrySelections.push(selection);
+    extensionSpecTemplate = selection.reference;
+    explicitExtensionSpec = resolveExplicitExtensionSpec(selection.reference);
+    options = {
+      ...options,
+      registry: undefined,
+      template: selection.reference,
+    };
   }
 
   const packageDest = (pkg: DetectedPackage): string =>
@@ -2498,6 +2610,10 @@ export async function init(options: InitOptions): Promise<void> {
     for (const target of extensionSpecTargets) {
       assertExtensionSpecFresh(target.spec);
     }
+    for (const selection of offlineRegistrySelections) {
+      if (selection.kind === "spec")
+        assertOfflineRegistryResourceFresh(selection);
+    }
   };
   assertSelectedSpecsFresh();
   let extensionWritePlan: ExtensionSpecWritePlan | undefined;
@@ -2671,6 +2787,7 @@ export async function init(options: InitOptions): Promise<void> {
   // Create Workflow Structure
   // ==========================================================================
 
+  assertSelectedWorkflowFresh();
   assertSelectedSpecsFresh();
   verifyInitPlatforms(cwd, projectPlatforms);
   const previousRegistry = emptySpec ? loadSpecRegistryConfig(cwd) : null;

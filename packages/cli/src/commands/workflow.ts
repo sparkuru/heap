@@ -338,9 +338,11 @@ function printListing(templates: WorkflowTemplateListing[]): void {
         ? chalk.gray(" (bundled)")
         : t.source === "extension"
           ? chalk.gray(
-              ` (personal extension ${
-                t.extensionId ?? t.id
-              }@${t.extensionVersion ?? "?"})`,
+              t.registryReference
+                ? ` (offline registry ${t.registryReference})`
+                : ` (personal extension ${
+                    t.extensionId ?? t.id
+                  }@${t.extensionVersion ?? "?"})`,
             )
           : chalk.gray(" (marketplace)");
     console.log(`  ${chalk.green(t.id)}${tag} — ${t.name}`);
@@ -382,6 +384,9 @@ function classifyExistingWorkflow(
 
 function templateChoiceLabel(template: WorkflowTemplateListing): string {
   if (template.source === "extension") {
+    if (template.registryReference) {
+      return `${template.id} — ${template.name}`;
+    }
     return template.description
       ? `${template.id} — ${template.description}`
       : template.id;
@@ -400,7 +405,12 @@ async function chooseTemplateInteractively(
     | { type: "separator"; line: string }
   )[] = [];
   const bundled = templates.filter((t) => t.source === "bundled");
-  const extensions = templates.filter((t) => t.source === "extension");
+  const extensions = templates.filter(
+    (t) => t.source === "extension" && !t.registryReference,
+  );
+  const registryTemplates = templates.filter(
+    (t) => t.source === "extension" && t.registryReference,
+  );
   const marketplace = templates.filter((t) => t.source === "marketplace");
   for (const template of bundled) {
     choices.push({ name: templateChoiceLabel(template), value: template.id });
@@ -419,8 +429,20 @@ async function chooseTemplateInteractively(
     }
     choices.push({ name: templateChoiceLabel(template), value: template.id });
   }
+  let currentRegistry: string | undefined;
+  for (const template of registryTemplates) {
+    const group = template.registryReference ?? "offline registry";
+    if (group !== currentRegistry) {
+      choices.push({
+        type: "separator",
+        line: `Offline registry: ${group}`,
+      });
+      currentRegistry = group;
+    }
+    choices.push({ name: templateChoiceLabel(template), value: template.id });
+  }
   if (marketplace.length) {
-    if (extensions.length || bundled.length) {
+    if (extensions.length || registryTemplates.length || bundled.length) {
       choices.push({ type: "separator", line: "Marketplace registry" });
     }
     for (const template of marketplace) {
@@ -465,12 +487,12 @@ async function confirmOverwriteInteractively(): Promise<
 
 function applyHashContract(
   target: WorkflowTarget,
-  templateId: string,
+  template: Pick<ResolvedWorkflowTemplate, "id" | "source">,
   content?: string,
 ): void {
   if (target.external) return;
   const relPath = PATHS.WORKFLOW_GUIDE_FILE;
-  if (templateId === NATIVE_WORKFLOW_ID) {
+  if (template.source === "bundled" && template.id === NATIVE_WORKFLOW_ID) {
     const filePath = workflowFilePath(target);
     const current = content ?? readExistingWorkflow(target, filePath);
     if (current === null) {
@@ -533,7 +555,7 @@ async function writeWorkflow(
         }`,
       ),
     );
-    applyHashContract(target, template.id, finalContent);
+    applyHashContract(target, template, finalContent);
     return;
   }
 
@@ -576,7 +598,7 @@ async function writeWorkflow(
     requireExisting: existed,
   });
   console.log(chalk.green(`  ✓ Replaced ${displayPath} with "${template.id}"`));
-  applyHashContract(target, template.id, finalContent);
+  applyHashContract(target, template, finalContent);
 }
 
 /**
@@ -612,6 +634,11 @@ export async function runWorkflowCommand(
   if (options.offline && !options.list) {
     throw new WorkflowCommandError("--offline requires --list.");
   }
+  if (options.offline && options.marketplace?.startsWith("ext:")) {
+    throw new WorkflowCommandError(
+      "--offline selects bundled workflows and cannot be combined with an ext: registry source.",
+    );
+  }
 
   if (
     options.template !== undefined &&
@@ -645,6 +672,11 @@ export async function runWorkflowCommand(
   let interactiveTemplates: WorkflowTemplateListing[] | undefined;
   if (!templateId) {
     if (!isInteractive()) {
+      if (options.marketplace?.startsWith("ext:")) {
+        throw new WorkflowCommandError(
+          "An offline extension registry requires --template <alias> when stdin is not a TTY.",
+        );
+      }
       throw new WorkflowCommandError(
         "No --template specified and stdin is not a TTY. Pass --template <id> or run interactively.",
       );

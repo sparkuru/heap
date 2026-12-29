@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "resources": [
+    {
+      "kind": "workflow",
+      "alias": "review",
+      "entry": "review-flow",
+      "name": "Review"
+    },
+    {
+      "kind": "spec",
+      "alias": "backend",
+      "entry": "server",
+      "name": "Backend"
+    }
+  ]
+}

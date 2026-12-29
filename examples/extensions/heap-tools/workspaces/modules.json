@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "file": "pom.xml",
+  "format": "xml",
+  "path": ["project", "modules", "module"]
+}

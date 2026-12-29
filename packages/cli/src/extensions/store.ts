@@ -39,6 +39,11 @@ import {
   parseExtensionWorkspaceDescriptor,
 } from "./workspace.js";
 import {
+  MAX_EXTENSION_REGISTRY_BYTES,
+  parseExtensionRegistryDescriptor,
+  validateExtensionRegistryTargets,
+} from "./registry-index.js";
+import {
   createManagedBundleStore,
   type ManagedBundleAdapter,
 } from "./managed-store.js";
@@ -238,6 +243,17 @@ const validateByKind: Record<
       );
     }
   },
+  registry: ({ content, entry, manifest }) => {
+    try {
+      const descriptor = parseExtensionRegistryDescriptor(content);
+      validateExtensionRegistryTargets(descriptor, manifest.entries);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(
+        `Invalid registry entry '${entry.id}' in extension '${manifest.id}': ${message}`,
+      );
+    }
+  },
 };
 
 function validateExtensionDocuments(
@@ -273,6 +289,7 @@ const MAX_KIND_DOCUMENT_BYTES: Record<ExtensionEntryKind, number | undefined> =
     platform: MAX_PLATFORM_DESCRIPTOR_BYTES,
     detector: MAX_DETECTOR_DESCRIPTOR_BYTES,
     workspace: MAX_WORKSPACE_DESCRIPTOR_BYTES,
+    registry: MAX_EXTENSION_REGISTRY_BYTES,
   };
 const documentLimits = new WeakMap<ExtensionManifest, Map<string, number>>();
 

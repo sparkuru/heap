@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "spec": "server",
+  "all": [
+    {
+      "file": "pubspec.yaml",
+      "key": ["dependencies", "flutter", "sdk"],
+      "equals": "flutter"
+    }
+  ]
+}

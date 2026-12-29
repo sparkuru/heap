@@ -19,6 +19,7 @@ import path from "node:path";
 import { assertSourcePath } from "./remote-template-installer.js";
 import {
   listExtensionSnapshots,
+  readExtensionRegistry,
   readExtensionEntry,
 } from "../extensions/registry.js";
 import {
@@ -70,6 +71,11 @@ export interface ResolvedWorkflowTemplate {
   fingerprint?: string;
   extensionId?: string;
   extensionVersion?: string;
+  /** Offline registry metadata used to resolve an alias without remote lookup. */
+  registryReference?: string;
+  registryFingerprint?: string;
+  registryAlias?: string;
+  extensionReference?: string;
 }
 
 /**
@@ -86,6 +92,11 @@ export interface WorkflowTemplateListing {
   extensionVersion?: string;
   /** Snapshot fingerprint recorded when the entry was listed for selection. */
   extensionFingerprint?: string;
+  /** Offline registry metadata used to recheck a listed alias. */
+  registryReference?: string;
+  registryFingerprint?: string;
+  registryAlias?: string;
+  extensionReference?: string;
 }
 
 export interface WorkflowResolveOptions {
@@ -212,6 +223,21 @@ export function assertWorkflowListingMatches(
   template: ResolvedWorkflowTemplate,
 ): void {
   if (listing?.source !== "extension") return;
+  if (listing.registryReference !== undefined) {
+    if (
+      template.source !== "extension" ||
+      template.id !== listing.id ||
+      template.registryReference !== listing.registryReference ||
+      template.registryFingerprint !== listing.registryFingerprint ||
+      template.registryAlias !== listing.registryAlias ||
+      template.extensionReference !== listing.extensionReference
+    ) {
+      throw new WorkflowResolveError(
+        `Workflow registry alias "${listing.id}" changed after it was listed. Aborting without applying changed content; rerun the selection.`,
+      );
+    }
+    return;
+  }
   if (
     template.source !== "extension" ||
     template.id !== listing.id ||
@@ -234,9 +260,30 @@ export function assertWorkflowTemplateFresh(
   template: ResolvedWorkflowTemplate,
 ): void {
   if (template.source !== "extension") return;
+  const extensionReference = template.extensionReference ?? template.id;
+  if (template.registryReference !== undefined) {
+    try {
+      const registry = readExtensionRegistry(template.registryReference);
+      const resource = registry.resources.find(
+        (item) =>
+          item.kind === "workflow" &&
+          item.alias === template.registryAlias &&
+          item.reference === extensionReference,
+      );
+      if (registry.fingerprint !== template.registryFingerprint || !resource) {
+        throw new Error("offline registry snapshot changed");
+      }
+    } catch (error) {
+      throw new WorkflowResolveError(
+        `Workflow registry alias "${template.registryAlias ?? template.id}" changed or is no longer available after preview: ${
+          error instanceof Error ? error.message : String(error)
+        }. Aborting without writing changed content.`,
+      );
+    }
+  }
   let fresh: ReturnType<typeof readExtensionEntry>;
   try {
-    fresh = readExtensionEntry("workflow", template.id);
+    fresh = readExtensionEntry("workflow", extensionReference);
   } catch (error) {
     throw new WorkflowResolveError(
       `Workflow extension "${template.id}" changed or is no longer available after preview: ${
@@ -248,6 +295,8 @@ export function assertWorkflowTemplateFresh(
   if (
     !template.fingerprint ||
     fresh.fingerprint !== template.fingerprint ||
+    (template.registryFingerprint !== undefined &&
+      fresh.fingerprint !== template.registryFingerprint) ||
     freshContent !== template.content
   ) {
     throw new WorkflowResolveError(
@@ -392,6 +441,34 @@ export async function listWorkflowTemplates(
     return { templates: bundledListingEntries() };
   }
 
+  if (options.source.startsWith("ext:")) {
+    let registry: ReturnType<typeof readExtensionRegistry>;
+    try {
+      registry = readExtensionRegistry(options.source);
+    } catch (error) {
+      throw new WorkflowResolveError(
+        `Offline workflow registry "${options.source}" could not be read: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+    return {
+      templates: registry.resources
+        .filter((resource) => resource.kind === "workflow")
+        .map((resource) => ({
+          id: resource.alias,
+          type: "workflow" as const,
+          name: resource.name,
+          path: resource.reference,
+          source: "extension" as const,
+          registryReference: options.source,
+          registryFingerprint: registry.fingerprint,
+          registryAlias: resource.alias,
+          extensionReference: resource.reference,
+        })),
+    };
+  }
+
   const result: WorkflowTemplateListing[] = [nativeListingEntry()];
   const registry = parseSourceOrThrow(options.source);
   const indexUrl = `${registry.rawBaseUrl}/index.json`;
@@ -434,6 +511,54 @@ export async function resolveWorkflowTemplate(
       );
     }
     return resolveExtensionWorkflow(id);
+  }
+  if (options.source?.startsWith("ext:")) {
+    let registry: ReturnType<typeof readExtensionRegistry>;
+    try {
+      registry = readExtensionRegistry(options.source);
+    } catch (error) {
+      throw new WorkflowResolveError(
+        `Offline workflow registry "${options.source}" could not be read: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+    const resource = registry.resources.find(
+      (item) => item.kind === "workflow" && item.alias === id,
+    );
+    if (!resource) {
+      const available = registry.resources
+        .filter((item) => item.kind === "workflow")
+        .map((item) => item.alias);
+      const hint =
+        available.length > 0
+          ? ` Available workflow aliases: ${available.join(", ")}.`
+          : "";
+      throw new WorkflowResolveError(
+        `Workflow alias "${id}" was not found in offline registry "${options.source}".${hint}`,
+      );
+    }
+    const resolved = resolveExtensionWorkflow(resource.reference);
+    if (resolved.fingerprint !== registry.fingerprint) {
+      throw new WorkflowResolveError(
+        `Offline workflow registry "${options.source}" changed while resolving alias "${id}". Rerun the selection.`,
+      );
+    }
+    return {
+      id: resource.alias,
+      type: "workflow",
+      name: resource.name,
+      path: resolved.path,
+      content: resolved.content,
+      source: "extension",
+      fingerprint: resolved.fingerprint,
+      extensionId: resolved.extensionId,
+      extensionVersion: resolved.extensionVersion,
+      registryReference: options.source,
+      registryFingerprint: registry.fingerprint,
+      registryAlias: resource.alias,
+      extensionReference: resource.reference,
+    };
   }
   const bundled = findBundledWorkflow(id);
   if (!options.source) {

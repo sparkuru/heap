@@ -1,0 +1,23 @@
+schema: 1
+id: tools
+version: 1.0.0
+description: Minimal project adapters and a local workflow/spec index.
+entries:
+  - kind: workflow
+    id: review-flow
+    path: workflows/review-flow.md
+  - kind: spec
+    id: server
+    path: specs/server.yaml
+  - kind: platform
+    id: demo
+    path: platforms/demo.json
+  - kind: detector
+    id: flutter
+    path: detectors/flutter.json
+  - kind: workspace
+    id: modules
+    path: workspaces/modules.json
+  - kind: registry
+    id: offline
+    path: registries/offline.json

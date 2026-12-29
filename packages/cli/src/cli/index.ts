@@ -142,7 +142,7 @@ program
   )
   .option(
     "-t, --template <name>",
-    "Use a remote spec template (requires --registry or a configured registry) or a personal extension spec entry ext:<id>/<entry> (local source, offline)",
+    "Use a remote spec template, an offline registry alias with --registry ext:<bundle>/<entry>, or a direct personal extension entry ext:<id>/<entry>",
   )
   .option("--empty-spec", "Initialize without generic spec files")
   .option(
@@ -152,15 +152,15 @@ program
   .option("--append", "Only add missing files when using template")
   .option(
     "-r, --registry <source>",
-    "Use a custom template registry (e.g., gh:myorg/myrepo/specs)",
+    "Use a remote template registry or an offline extension registry entry (e.g., gh:myorg/myrepo/specs or ext:tools/offline)",
   )
   .option(
     "--workflow <id>",
-    "Workflow template id for .heap/workflow.md (default: native; e.g., tdd, or personal extension ext:<id>/<entry>)",
+    "Workflow template id for .heap/workflow.md (default: native; use an alias with --workflow-source ext:<bundle>/<entry> or a direct extension ext:<id>/<entry>)",
   )
   .option(
     "--workflow-source <source>",
-    "Custom marketplace source for the --workflow lookup (e.g., gh:myorg/myrepo/marketplace; mutually exclusive with ext: entries)",
+    "Marketplace or offline extension registry for the --workflow lookup (e.g., gh:myorg/myrepo/marketplace or ext:tools/offline; mutually exclusive with direct ext: workflow references)",
   )
   .action(async (options: Record<string, unknown>) => {
     try {
@@ -393,7 +393,7 @@ program
   )
   .option(
     "-m, --marketplace <source>",
-    "Custom marketplace source (e.g., gh:myorg/myrepo/marketplace; mutually exclusive with ext: entries)",
+    "Marketplace or offline extension registry (e.g., gh:myorg/myrepo/marketplace or ext:tools/offline; mutually exclusive with direct ext: workflow references)",
   )
   .option("--list", "List available workflow templates and exit")
   .option(

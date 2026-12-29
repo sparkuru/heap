@@ -151,3 +151,25 @@ package configuration so that context queries work after unregistration.
 Test an XML default namespace and two modules, per-package Spec selection,
 a conflicting built-in layout, Private isolation, malformed documents and
 a module replaced during the preview.
+
+## Offline resource indexes
+
+A `registry` entry points to a schema 1 JSON object with a resources array.
+Each item declares kind (workflow or spec), alias, entry and name.
+Validate the target within the same bundle and kind before registration.
+Reject duplicate aliases, recursive references and unsupported fields.
+A malformed replacement must preserve the last valid snapshot.
+
+Use `heap extension list --registry ext:tools/offline` to inspect the index.
+Select individual aliases with `heap init --registry ext:tools/offline --template backend`
+and `heap init --workflow-source ext:tools/offline --workflow review`.
+A qualified index selects only its own resources. Never pass it to a remote
+loader, save it as Git configuration or mix it with a direct entry reference.
+Recheck the original snapshot before publishing an interactive choice.
+Do not silently replace a missing alias with a built-in of the same name.
+
+Test from a packaged installation with the source directory moved aside.
+Compare Shared and Private, and check existing project workflows, invalid
+aliases, replacement while a selector is open, unregister and fresh clones.
+The [combined adapter example](../../../../examples/extensions/heap-tools/)
+also exercises [project instruction platforms](commands-platforms.md).

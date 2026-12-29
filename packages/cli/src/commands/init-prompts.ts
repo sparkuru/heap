@@ -24,10 +24,13 @@ import {
 } from "../utils/workflow-resolver.js";
 import {
   isExtensionReference,
+  listOfflineRegistryResources,
   listExtensionSpecTemplates,
+  resolveOfflineRegistryResource,
   resolveListedExtensionSpec,
   type ExtensionReference,
   type ExtensionSpecTemplate,
+  type ResolvedOfflineRegistryResource,
   type ResolvedExtensionSpec,
 } from "./init-extension-specs.js";
 
@@ -172,6 +175,35 @@ export async function chooseWorkflow(options: InitOptions): Promise<{
     };
   }
 
+  const explicitSource = options.workflowSource?.trim();
+  if (explicitSource?.startsWith("ext:")) {
+    const listing = await listWorkflowTemplates({ source: explicitSource });
+    const templates = listing.templates.filter(
+      (template) => template.source === "extension",
+    );
+    if (!templates.length) {
+      throw new Error(
+        `No workflow resources available in offline registry "${explicitSource}".`,
+      );
+    }
+    const choice = await promptWorkflowChoice(
+      "Which workflow should Heap use from this offline registry?",
+      templates,
+    );
+    const selectedListing = templates.find(
+      (template) => template.id === choice,
+    );
+    if (!selectedListing) return invalidChoice();
+    const workflowTemplate = await resolveWorkflowTemplate(choice, {
+      source: explicitSource,
+    });
+    assertWorkflowListingMatches(selectedListing, workflowTemplate);
+    return {
+      workflow: workflowTemplate.extensionReference ?? workflowTemplate.id,
+      workflowTemplate,
+    };
+  }
+
   const bundled = await listWorkflowTemplates();
   const personal = listExtensionWorkflowTemplates();
   for (const warning of personal.warnings) {
@@ -236,6 +268,38 @@ export async function chooseWorkflow(options: InitOptions): Promise<{
     marketplace,
   );
   return { workflow, workflowSource: source };
+}
+
+/** Select one Spec alias from only the explicitly requested offline registry. */
+export async function chooseOfflineRegistrySpec(
+  registryReference: string,
+): Promise<ResolvedOfflineRegistryResource> {
+  const listing = listOfflineRegistryResources(registryReference, "spec");
+  if (!listing.resources.length) {
+    throw new Error(
+      `No Spec resources available in offline registry "${registryReference}".`,
+    );
+  }
+  const choices = listing.resources.map((resource) => ({
+    name: `${resource.name} (${resource.alias})`,
+    value: resource.alias,
+  }));
+  const { choice } = await inquirer.prompt<{ choice: string }>([
+    {
+      type: "list",
+      name: "choice",
+      message: "Which Spec should Heap use from this offline registry?",
+      choices,
+    },
+  ]);
+  if (!choice || !choices.some((item) => item.value === choice))
+    return invalidChoice();
+  return resolveOfflineRegistryResource(
+    registryReference,
+    "spec",
+    choice,
+    listing.fingerprint,
+  );
 }
 
 export type SpecModeName = "builtin" | "empty" | "custom" | "packages";

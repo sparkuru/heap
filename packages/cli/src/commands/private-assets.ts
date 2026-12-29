@@ -30,6 +30,7 @@ import {
   checkedRegistrySource,
   choosePackageSpecChoice,
   chooseSpecChoice,
+  chooseOfflineRegistrySpec,
   chooseWorkflow,
   getSpecDetectorMatches,
   type PackageSpecChoice,
@@ -41,9 +42,12 @@ import {
   selectExplicitWorkspace,
 } from "./init-workspace.js";
 import {
+  assertOfflineRegistryResourceFresh,
   assertExtensionSpecFresh,
   isExtensionReference,
+  resolveOfflineRegistryResource,
   resolveExplicitExtensionSpec,
+  type ResolvedOfflineRegistryResource,
   type ResolvedExtensionSpec,
 } from "./init-extension-specs.js";
 import {
@@ -242,8 +246,15 @@ async function resolvePrivateWorkflow(
   let id = options.workflow?.trim();
   let source = options.workflowSource;
   let lockedTemplate: ResolvedWorkflowTemplate | undefined;
-  if (!id && !source) {
-    if (!interactive) return { label: "Native" };
+  if (!id && (!source || source.startsWith("ext:"))) {
+    if (!interactive) {
+      if (source?.startsWith("ext:")) {
+        throw new Error(
+          `Offline Workflow registry "${source}" requires --workflow <alias> in non-interactive init.`,
+        );
+      }
+      return { label: "Native" };
+    }
     const selected = await chooseWorkflow(options);
     id = selected.workflow?.trim();
     source = selected.workflowSource;
@@ -254,7 +265,7 @@ async function resolvePrivateWorkflow(
       `Workflow extension reference "${id}" cannot be combined with --workflow-source.`,
     );
   }
-  if (source) checkedRegistrySource(source);
+  if (source && !source.startsWith("ext:")) checkedRegistrySource(source);
   if (id === NATIVE_WORKFLOW_ID && !source) return { label: "Native" };
   if (!id) {
     if (!interactive) throw new Error("Workflow template is required.");
@@ -521,6 +532,7 @@ export async function resolvePrivateAssetsWithSummary(
   interactive: boolean,
   context: ResolveContext = {},
 ): Promise<PrivateAssetResolution> {
+  const offlineRegistrySelections: ResolvedOfflineRegistryResource[] = [];
   if (options.overwrite)
     throw new Error("--overwrite is unsupported for private knowledge.");
   for (const [flag, value] of Object.entries({
@@ -539,6 +551,61 @@ export async function resolvePrivateAssetsWithSummary(
     throw new Error(
       "--empty-spec conflicts with --template, --registry and --append.",
     );
+  const registryReference = options.registry?.trim();
+  const templateAlias = options.template?.trim();
+  if (registryReference?.startsWith("ext:")) {
+    options = { ...options, registry: registryReference };
+    if (templateAlias && isExtensionReference(templateAlias)) {
+      throw new Error(
+        `Spec extension reference "${templateAlias}" cannot be combined with --registry; personal extension specs are local and offline.`,
+      );
+    }
+    if (templateAlias) {
+      const selection = resolveOfflineRegistryResource(
+        registryReference,
+        "spec",
+        templateAlias,
+      );
+      offlineRegistrySelections.push(selection);
+      options = {
+        ...options,
+        registry: undefined,
+        template: selection.reference,
+      };
+    } else if (!interactive) {
+      throw new Error(
+        `Offline Spec registry "${registryReference}" requires --template <alias> in non-interactive init.`,
+      );
+    }
+  }
+
+  const workflowSource = options.workflowSource?.trim();
+  const workflowAlias = options.workflow?.trim();
+  if (workflowSource?.startsWith("ext:")) {
+    options = { ...options, workflowSource };
+    if (workflowAlias && isExtensionWorkflowReference(workflowAlias)) {
+      throw new Error(
+        `Workflow extension reference "${workflowAlias}" cannot be combined with --workflow-source.`,
+      );
+    }
+    if (workflowAlias) {
+      const selection = resolveOfflineRegistryResource(
+        workflowSource,
+        "workflow",
+        workflowAlias,
+      );
+      offlineRegistrySelections.push(selection);
+      options = {
+        ...options,
+        workflow: selection.reference,
+        workflowSource: undefined,
+      };
+    } else if (!interactive) {
+      throw new Error(
+        `Offline Workflow registry "${workflowSource}" requires --workflow <alias> in non-interactive init.`,
+      );
+    }
+  }
   if (
     options.workflowSource &&
     isExtensionWorkflowReference(options.workflow?.trim() ?? "")
@@ -548,6 +615,7 @@ export async function resolvePrivateAssetsWithSummary(
     );
   if (
     options.workflowSource &&
+    !options.workflowSource.startsWith("ext:") &&
     (options.workflow?.trim() === NATIVE_WORKFLOW_ID ||
       (!interactive && !options.workflow))
   )
@@ -579,6 +647,17 @@ export async function resolvePrivateAssetsWithSummary(
     cwd,
   );
   const validated = workspace?.validated;
+
+  if (isExtensionReference(options.registry)) {
+    const selection = await chooseOfflineRegistrySpec(options.registry);
+    offlineRegistrySelections.push(selection);
+    explicitExtension = resolveExplicitExtensionSpec(selection.reference);
+    options = {
+      ...options,
+      registry: undefined,
+      template: selection.reference,
+    };
+  }
 
   if (validated) {
     let selection: SpecChoice;
@@ -613,6 +692,9 @@ export async function resolvePrivateAssetsWithSummary(
       workflow.verify,
       workspace?.verify,
       selected.verify,
+      ...offlineRegistrySelections.map(
+        (selection) => () => assertOfflineRegistryResourceFresh(selection),
+      ),
     ].filter((verify): verify is () => void => verify !== undefined);
     if (verifies.length) {
       assetFreshness.set(assets, () => {
@@ -645,9 +727,13 @@ export async function resolvePrivateAssetsWithSummary(
     ...workflowField,
     ...(selected.spec !== undefined ? { spec: selected.spec } : {}),
   };
-  const verifies = [workflow.verify, selected.verify].filter(
-    (verify): verify is () => void => verify !== undefined,
-  );
+  const verifies = [
+    workflow.verify,
+    selected.verify,
+    ...offlineRegistrySelections.map(
+      (selection) => () => assertOfflineRegistryResourceFresh(selection),
+    ),
+  ].filter((verify): verify is () => void => verify !== undefined);
   if (verifies.length) {
     assetFreshness.set(assets, () => {
       for (const verify of verifies) verify();

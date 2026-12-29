@@ -3,6 +3,7 @@ import { Chalk } from "chalk";
 import type { Command } from "commander";
 import {
   listExtensions,
+  readExtensionRegistry,
   registerExtension,
   unregisterExtension,
 } from "../extensions/registry.js";
@@ -81,6 +82,14 @@ function runExtensionRegister(
       );
     } else if (entry.kind === "pack") {
       nextLines.push(`  - heap pack add ${reference} (in a Heap project)`);
+    } else if (entry.kind === "workspace") {
+      nextLines.push(`  - heap init --workspace ${reference}`);
+    } else if (entry.kind === "registry") {
+      nextLines.push(`  - heap extension list --registry ${reference}`);
+    } else if (entry.kind === "detector") {
+      nextLines.push(
+        "  - a detector can suggest its linked spec during the first interactive Spec choice in `heap init`",
+      );
     } else {
       nextLines.push("  - heap extension list");
     }
@@ -93,7 +102,41 @@ function runExtensionRegister(
   }
 }
 
-function runExtensionList(): void {
+function runExtensionRegistryList(reference: string): void {
+  if (!reference.startsWith("ext:")) {
+    err("Extension registry list requires an ext:<bundle>/<entry> reference.");
+  }
+  const registry = readExtensionRegistry(reference);
+  console.log(
+    chalk.bold(`Heap extension registry ${sanitizeTerminal(reference)}`),
+  );
+
+  const kinds = [
+    { kind: "workflow", label: "Workflows" },
+    { kind: "spec", label: "Specs" },
+  ] as const;
+  for (const { kind, label } of kinds) {
+    const resources = registry.resources.filter(
+      (resource) => resource.kind === kind,
+    );
+    if (resources.length === 0) continue;
+    console.log(`  ${label}:`);
+    for (const resource of resources) {
+      console.log(
+        `    - ${sanitizeTerminal(resource.alias)} — ${sanitizeTerminal(resource.name)} (${sanitizeTerminal(resource.reference)})`,
+      );
+    }
+  }
+  if (registry.resources.length === 0) {
+    console.log("  No workflow or spec resources are registered.");
+  }
+}
+
+function runExtensionList(registryReference?: string): void {
+  if (registryReference !== undefined) {
+    runExtensionRegistryList(registryReference);
+    return;
+  }
   const catalog = listExtensions();
   console.log(chalk.bold("Heap extensions"));
 
@@ -181,9 +224,13 @@ export function registerExtensionCommands(program: Command): void {
     .description(
       "List registered personal extensions and their entries without requiring a Heap project",
     )
-    .action(() => {
+    .option(
+      "--registry <reference>",
+      "List resources from one personal offline registry entry (ext:<bundle>/<entry>)",
+    )
+    .action((options: { registry?: string }) => {
       try {
-        runExtensionList();
+        runExtensionList(options.registry);
       } catch (error) {
         reportExtensionError(error);
       }

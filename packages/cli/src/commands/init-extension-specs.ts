@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   listExtensionSnapshots,
+  readExtensionRegistry,
   readExtensionSpec,
 } from "../extensions/registry.js";
 import { writeFileAtomic } from "../utils/atomic-write.js";
@@ -28,6 +29,93 @@ export interface ResolvedExtensionSpec {
   reference: ExtensionReference;
   fingerprint: string;
   files: Record<string, string>;
+}
+
+export type OfflineRegistryResourceKind = "workflow" | "spec";
+
+export interface ResolvedOfflineRegistryResource {
+  kind: OfflineRegistryResourceKind;
+  alias: string;
+  entry: string;
+  name: string;
+  reference: ExtensionReference;
+  registryReference: ExtensionReference;
+  fingerprint: string;
+}
+
+export interface OfflineRegistryResourceListing {
+  fingerprint: string;
+  resources: Omit<ResolvedOfflineRegistryResource, "registryReference">[];
+}
+
+/** Read only one explicit local registry and filter it to the requested kind. */
+export function listOfflineRegistryResources(
+  registryReference: string,
+  kind: OfflineRegistryResourceKind,
+): OfflineRegistryResourceListing {
+  const registry = readExtensionRegistry(registryReference);
+  return {
+    fingerprint: registry.fingerprint,
+    resources: registry.resources
+      .filter((resource) => resource.kind === kind)
+      .map((resource) => ({ ...resource, fingerprint: registry.fingerprint })),
+  };
+}
+
+/** Resolve an exact alias from one captured listing, refusing a changed index. */
+export function resolveOfflineRegistryResource(
+  registryReference: string,
+  kind: OfflineRegistryResourceKind,
+  alias: string,
+  expectedFingerprint?: string,
+): ResolvedOfflineRegistryResource {
+  const registry = readExtensionRegistry(registryReference);
+  const label = kind === "workflow" ? "Workflow" : "Spec";
+  if (
+    expectedFingerprint !== undefined &&
+    registry.fingerprint !== expectedFingerprint
+  ) {
+    throw new Error(
+      `${label} registry "${registryReference}" changed after it was listed. Rerun the selection.`,
+    );
+  }
+  const resources = registry.resources.filter(
+    (resource) => resource.kind === kind,
+  );
+  const matching = resources.filter((resource) => resource.alias === alias);
+  const resource = matching.at(0);
+  if (matching.length !== 1 || !resource) {
+    const available = resources.map((resource) => resource.alias);
+    const hint =
+      available.length > 0
+        ? ` Available ${label.toLowerCase()} aliases: ${available.join(", ")}.`
+        : "";
+    throw new Error(
+      `${label} alias "${alias}" was not found in offline registry "${registryReference}".${hint}`,
+    );
+  }
+  return {
+    ...resource,
+    registryReference: registryReference as ExtensionReference,
+    fingerprint: registry.fingerprint,
+  };
+}
+
+/** Recheck that the selected alias still points at the same local entry. */
+export function assertOfflineRegistryResourceFresh(
+  selection: ResolvedOfflineRegistryResource,
+): void {
+  const fresh = resolveOfflineRegistryResource(
+    selection.registryReference,
+    selection.kind,
+    selection.alias,
+    selection.fingerprint,
+  );
+  if (fresh.reference !== selection.reference) {
+    throw new Error(
+      `${selection.kind === "workflow" ? "Workflow" : "Spec"} registry alias "${selection.alias}" changed after preview. Aborting without writing changed content.`,
+    );
+  }
 }
 
 function errorMessage(error: unknown): string {
