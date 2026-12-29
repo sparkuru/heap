@@ -1,6 +1,6 @@
 /* global process */
 /**
- * Trellis Session Start Plugin
+ * heap Session Start Plugin
  *
  * Injects compact SessionStart context into the copy of the latest user
  * message that OpenCode sends to the model, so TUI / Web / SQLite history
@@ -17,7 +17,7 @@
  * agent replies, not compaction summaries.
  */
 
-import { TrellisContext, debugLog, isTrellisSubagent } from "../lib/trellis-context.js"
+import { TrellisContext, debugLog, isTrellisSubagent } from "../lib/heap-context.js"
 import {
   MESSAGES_TRANSFORM_HOOK,
   platformInputFromMessages,
@@ -37,14 +37,14 @@ function stripFirstReplyNotice(context) {
 
 function hooksDisabled() {
   return (
-    process.env.TRELLIS_HOOKS === "0" ||
-    process.env.TRELLIS_DISABLE_HOOKS === "1" ||
+    (process.env.HEAP_HOOKS ?? process.env.TRELLIS_HOOKS) === "0" ||
+    (process.env.HEAP_DISABLE_HOOKS ?? process.env.TRELLIS_DISABLE_HOOKS) === "1" ||
     process.env.OPENCODE_NON_INTERACTIVE === "1"
   )
 }
 
 const plugin = {
-  id: "trellis-session-start",
+  id: "heap-session-start",
 
   // OpenCode v1: `server()` returns the v1 hook map.
   async server({ directory }) {
@@ -60,7 +60,7 @@ const plugin = {
           debugLog("session", "messages.transform called, agent:", agent)
 
           if (isTrellisSubagent(platformInput)) {
-            debugLog("session", "Skipping trellis subagent turn:", agent)
+            debugLog("session", "Skipping heap subagent turn:", agent)
             return
           }
 
@@ -101,7 +101,7 @@ const plugin = {
         debugLog("session", "session context hook called, agent:", agent)
 
         if (isTrellisSubagent(event)) {
-          debugLog("session", "Skipping trellis subagent turn:", agent)
+          debugLog("session", "Skipping heap subagent turn:", agent)
           return
         }
 

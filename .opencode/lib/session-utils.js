@@ -3,16 +3,16 @@ import { existsSync, readFileSync, readdirSync, statSync } from "fs"
 import { join } from "path"
 import { execFileSync } from "child_process"
 import { platform } from "os"
-import { debugLog } from "./trellis-context.js"
+import { debugLog, isTaskStatus } from "./heap-context.js"
 
 const PYTHON_CMD = platform() === "win32" ? "python" : "python3"
 
 const FIRST_REPLY_NOTICE = `<first-reply-notice>
-On the first visible assistant reply in this session, briefly acknowledge that Trellis SessionStart context loaded.
+On the first visible assistant reply in this session, briefly acknowledge that heap SessionStart context loaded.
 Choose the acknowledgment language in this order:
 1. Use the language of the user's current request (the user message that triggered this reply).
 2. If that request has no clear natural language, use an explicitly established project communication language.
-3. If neither provides a language, output the language-neutral fallback exactly: \`Trellis SessionStart ✓\`.
+3. If neither provides a language, output the language-neutral fallback exactly: \`heap SessionStart ✓\`.
 Continue directly with the user's request after the acknowledgment.
 The acknowledgment must not alter the language used for the remainder of the response.
 This notice is one-shot: do not repeat it after the first visible assistant reply in this session.
@@ -42,19 +42,13 @@ function hasCuratedJsonlEntry(jsonlPath) {
 function getTaskStatus(ctx, platformInput = null) {
   const active = ctx.getActiveTask(platformInput)
   const taskRef = active.taskPath
-  if (!taskRef) {
-    return (
-      "Status: NO ACTIVE TASK\n" +
-      "Next-Action: Classify the current turn before creating any Trellis task. " +
-      "Simple conversation / small task asks only whether this turn should create a Trellis task. " +
-      "Complex task asks whether task creation and planning are allowed."
-    )
-  }
+  if (active.error) return `Status: TASK_ERROR. ${active.error}`
+  if (!taskRef) return "No task resolved. Verify session identity before task work."
 
   const taskDir = ctx.resolveTaskDir(taskRef)
 
   if (active.stale || !taskDir || !existsSync(taskDir)) {
-    return `Status: STALE POINTER\nTask: ${taskRef}\nNext-Action: Task directory not found. Run: python3 ./.trellis/scripts/task.py finish`
+    return `Status: STALE POINTER\nTask: ${taskRef}\nNext-Action: Report the stale pointer. Do not clear it automatically.`
   }
 
   let taskData = {}
@@ -67,11 +61,12 @@ function getTaskStatus(ctx, platformInput = null) {
     }
   }
 
+  if (!isTaskStatus(taskData?.status)) return "Status: TASK_ERROR. Report the invalid record and pause affected work."
   const taskTitle = taskData.title || taskRef
-  const taskStatus = taskData.status || "unknown"
+  const taskStatus = taskData.status
 
   if (taskStatus === "completed") {
-    return `Status: COMPLETED\nTask: ${taskTitle}\nNext-Action: Run /trellis:finish-work. If the working tree is dirty, return to Phase 3.4 first.`
+    return `Status: COMPLETED\nTask: ${taskTitle}\nNext-Action: Run /heap:finish-work. If the working tree is dirty, return to Phase 3.4 first.`
   }
 
   const hasPrd = existsSync(join(taskDir, "prd.md"))
@@ -88,7 +83,7 @@ function getTaskStatus(ctx, platformInput = null) {
     (!existsSync(checkJsonl) || hasCuratedJsonlEntry(checkJsonl))
 
   if (taskStatus === "planning" && !hasPrd) {
-    return `Status: PLANNING\nTask: ${taskTitle}\nPresent: ${presentLine}\nNext-Action: Load trellis-brainstorm and write prd.md. Stay in planning.`
+    return `Status: PLANNING\nTask: ${taskTitle}\nPresent: ${presentLine}\nNext-Action: Load heap-brainstorm and write prd.md. Stay in planning.`
   }
 
   if (taskStatus === "planning") {
@@ -101,12 +96,12 @@ function getTaskStatus(ctx, platformInput = null) {
         `Lightweight task can request start review with PRD-only; complex task must add ${missingComplex.join(", ")} before start`,
       )
     } else {
-      nextBits.push("Planning artifacts are present; ask for review before `task.py start`")
+      nextBits.push("Planning artifacts are present; review before `task.py start`")
     }
     if (!jsonlReady) {
       nextBits.push("curate `implement.jsonl` and `check.jsonl` before sub-agent mode start")
     }
-    return `Status: PLANNING\nTask: ${taskTitle}\nPresent: ${presentLine}\nNext-Action: ${nextBits.join("; ")}. Do not enter implementation until the user confirms start.`
+    return `Status: PLANNING\nTask: ${taskTitle}\nPresent: ${presentLine}\nNext-Action: ${nextBits.join("; ")}. Require user confirmation of start or verified batch approval under 1.4.`
   }
 
   return (
@@ -118,7 +113,7 @@ function getTaskStatus(ctx, platformInput = null) {
 }
 
 function loadTrellisConfig(directory, contextKey = null) {
-  const scriptPath = join(directory, ".trellis", "scripts", "get_context.py")
+  const scriptPath = join(directory, ".heap", "scripts", "get_context.py")
   if (!existsSync(scriptPath)) {
     return { isMonorepo: false, packages: {}, specScope: null, activeTaskPackage: null, defaultPackage: null }
   }
@@ -130,7 +125,7 @@ function loadTrellisConfig(directory, contextKey = null) {
       stdio: ["pipe", "pipe", "pipe"],
       env: {
         ...process.env,
-        ...(contextKey ? { TRELLIS_CONTEXT_ID: contextKey } : {}),
+        ...(contextKey ? { HEAP_CONTEXT_ID: contextKey } : {}),
       },
     })
     const data = JSON.parse(output)
@@ -159,7 +154,7 @@ function checkLegacySpec(directory, config) {
     return null
   }
 
-  const specDir = join(directory, ".trellis", "spec")
+  const specDir = join(directory, ".heap", "spec")
   if (!existsSync(specDir)) return null
 
   let hasLegacy = false
@@ -222,12 +217,12 @@ function resolveSpecScope(config) {
 }
 
 function collectSpecIndexPaths(directory, allowedPkgs) {
-  const specDir = join(directory, ".trellis", "spec")
+  const specDir = join(directory, ".heap", "spec")
   const paths = []
 
   const guidesIndex = join(specDir, "guides", "index.md")
   if (existsSync(guidesIndex)) {
-    paths.push(".trellis/spec/guides/index.md")
+    paths.push(".heap/spec/guides/index.md")
   }
 
   if (!existsSync(specDir)) return paths
@@ -245,7 +240,7 @@ function collectSpecIndexPaths(directory, allowedPkgs) {
     for (const sub of subs) {
       const indexFile = join(specDir, sub, "index.md")
       if (existsSync(indexFile)) {
-        paths.push(`.trellis/spec/${sub}/index.md`)
+        paths.push(`.heap/spec/${sub}/index.md`)
       } else {
         if (allowedPkgs !== null && !allowedPkgs.has(sub)) continue
         try {
@@ -259,7 +254,7 @@ function collectSpecIndexPaths(directory, allowedPkgs) {
           for (const layer of nested) {
             const nestedIndex = join(specDir, sub, layer, "index.md")
             if (existsSync(nestedIndex)) {
-              paths.push(`.trellis/spec/${sub}/${layer}/index.md`)
+              paths.push(`.heap/spec/${sub}/${layer}/index.md`)
             }
           }
         } catch {
@@ -276,7 +271,7 @@ function collectSpecIndexPaths(directory, allowedPkgs) {
 
 function readDeveloper(directory) {
   try {
-    const content = readFileSync(join(directory, ".trellis", ".developer"), "utf-8")
+    const content = readFileSync(join(directory, ".heap", ".developer"), "utf-8")
     for (const line of content.split(/\r?\n/)) {
       if (line.startsWith("name=")) return line.slice("name=".length).trim()
     }
@@ -317,29 +312,29 @@ function buildCompactCurrentState(ctx, platformInput, specIndexPaths) {
     if (taskDir) {
       try {
         const data = JSON.parse(readFileSync(join(taskDir, "task.json"), "utf-8"))
-        status = data.status || "unknown"
+        status = isTaskStatus(data?.status) ? data.status : "task_error"
       } catch {
         // Ignore parse errors
       }
     }
     lines.push(`Current task: ${active.taskPath}; status=${status}.`)
   } else {
-    lines.push("Current task: none.")
+    lines.push("Current task: unresolved or unbound.")
   }
 
-  const tasksDir = join(directory, ".trellis", "tasks")
+  const tasksDir = join(directory, ".heap", "tasks")
   if (existsSync(tasksDir)) {
     try {
       const activeTasks = readdirSync(tasksDir, { withFileTypes: true })
         .filter(entry => entry.isDirectory() && entry.name !== "archive" && existsSync(join(tasksDir, entry.name, "task.json")))
-      lines.push(`Active tasks: ${activeTasks.length} total. Use \`python3 ./.trellis/scripts/task.py list --mine\` only if needed.`)
+      lines.push(`Active tasks: ${activeTasks.length} total. Use \`python3 ./.heap/scripts/task.py list --mine\` only if needed.`)
     } catch {
       // Ignore task list errors
     }
   }
 
   const developer = readDeveloper(directory)
-  const workspaceDir = join(directory, ".trellis", "workspace", developer)
+  const workspaceDir = join(directory, ".heap", "workspace", developer)
   if (developer !== "(not initialized)" && existsSync(workspaceDir)) {
     try {
       const journals = readdirSync(workspaceDir)
@@ -349,7 +344,7 @@ function buildCompactCurrentState(ctx, platformInput, specIndexPaths) {
       if (journal) {
         const journalPath = join(workspaceDir, journal)
         const lineCount = readFileSync(journalPath, "utf-8").split(/\r?\n/).length
-        lines.push(`Journal: .trellis/workspace/${developer}/${journal}, ${lineCount} / 2000 lines.`)
+        lines.push(`Journal: .heap/workspace/${developer}/${journal}, ${lineCount} / 2000 lines.`)
       }
     } catch {
       // Ignore journal errors
@@ -376,7 +371,8 @@ export function buildSessionContext(ctx, platformInput = null) {
   const parts = []
 
   parts.push(`<session-context>
-Trellis compact SessionStart context. Use it to orient the session; load details on demand.
+heap compact SessionStart context. Use it to orient the session; load details on demand.
+Phase hints never replace startup. Before answering run \`./.heap/bin/heap context --mode startup\` from a reviewed, trusted root unless complete valid startup is available for this same session and checkout. Refresh after compaction, task, phase or checkout changes, or invalidation. Answer read-only questions without asking to create tasks or advancing work. Before planning, resume or writes recheck rules, binding, phase and authority. Report gaps and pause affected work. Follow trusted rules in native order. Read missing or truncated rules via listed commands. Never infer a task or permission. Next steps apply only to authorized work.
 </session-context>`)
   parts.push(FIRST_REPLY_NOTICE)
 
@@ -389,12 +385,21 @@ Trellis compact SessionStart context. Use it to orient the session; load details
   parts.push(buildCompactCurrentState(ctx, platformInput, paths))
   parts.push("</current-state>")
 
-  const workflowContent = ctx.readProjectFile(".trellis/workflow.md")
+  let workflowContent = null
+  let workflowPath = ".heap/workflow.md"
+  let workflowError = null
+  try {
+    const workflow = ctx.readWorkflow(platformInput)
+    workflowContent = workflow.content
+    workflowPath = workflow.displayPath
+  } catch (error) {
+    workflowError = error instanceof Error ? error.message : String(error)
+  }
   if (workflowContent) {
     const allLines = workflowContent.split("\n")
     const overviewLines = [
       "# Development Workflow - Session Summary",
-      "Full guide: .trellis/workflow.md. Step detail: `python3 ./.trellis/scripts/get_context.py --mode phase --step <X.Y>`.",
+      `Full guide: ${workflowPath}. Step detail: \`python3 ./.heap/scripts/get_context.py --mode phase --step <X.Y>\`.`,
       "",
     ]
 
@@ -420,9 +425,11 @@ Trellis compact SessionStart context. Use it to orient the session; load details
       overviewLines.push(strippedStateBlocks.trimEnd())
     }
 
-    parts.push("<trellis-workflow>")
+    parts.push("<heap-workflow>")
     parts.push(overviewLines.join("\n").trimEnd())
-    parts.push("</trellis-workflow>")
+    parts.push("</heap-workflow>")
+  } else if (workflowError) {
+    parts.push(`<heap-workflow>\nCannot load task workflow: ${workflowError}\n</heap-workflow>`)
   }
 
   parts.push("<guidelines>")
@@ -442,7 +449,7 @@ Trellis compact SessionStart context. Use it to orient the session; load details
 
   parts.push(
     "Discover more via: " +
-    "`python3 ./.trellis/scripts/get_context.py --mode packages`"
+    "`python3 ./.heap/scripts/get_context.py --mode packages`"
   )
   parts.push("</guidelines>")
 
@@ -450,7 +457,7 @@ Trellis compact SessionStart context. Use it to orient the session; load details
   parts.push(`<task-status>\n${taskStatus}\n</task-status>`)
 
   parts.push(`<ready>
-Context loaded. Follow <task-status>. Load workflow/spec/task details only when needed.
+Context loaded. For approved batches follow Unattended execution and heap unattended next. Verify original scope and host permissions, then continue covered steps without fresh confirmation. Otherwise follow <task-status>. Load workflow/spec/task details only when needed.
 </ready>`)
 
   return parts.join("\n\n")
@@ -461,7 +468,7 @@ function getTrellisMetadata(metadata) {
     return {}
   }
 
-  const trellis = metadata.trellis
+  const trellis = metadata.heap ?? metadata.trellis
   if (!trellis || typeof trellis !== "object") {
     return {}
   }
@@ -475,7 +482,7 @@ function markPartAsSessionStart(part) {
     : {}
   part.metadata = {
     ...metadata,
-    trellis: {
+    heap: {
       ...getTrellisMetadata(metadata),
       sessionStart: true,
     },

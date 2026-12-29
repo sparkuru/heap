@@ -1,6 +1,6 @@
 ---
 name: create-manifest
-description: "Create a Trellis migration manifest for a target release by analyzing commits since the previous release. Use when preparing a patch, beta, rc, or minor release manifest."
+description: "Create a Heap migration manifest for a target release by analyzing commits since the previous release. Use when preparing a patch, beta, rc, or minor release manifest."
 ---
 
 # Create Migration Manifest
@@ -9,18 +9,20 @@ Create a migration manifest for a new patch, beta, rc, or minor release based on
 
 ## Arguments
 
-- `$ARGUMENTS` - Target version, for example `0.5.15` or `0.6.0-beta.14`. If omitted, ask the user.
+- `$ARGUMENTS` - Target version, for example `0.6.17` or `0.7.0-beta.3`. If omitted, ask the user.
 
 ## Package release model
 
-Trellis currently publishes two npm packages from the same git tag:
+Heap currently publishes two npm packages from the same git tag:
 
-- `@mindfoldhq/trellis`
-- `@mindfoldhq/trellis-core`
+- `@sparkuru/heap`
+- `@sparkuru/heap-core`
 
 Both packages must always share the exact same version and npm dist-tag. Source uses `workspace:*`; the packed CLI must depend on the exact published core version.
 
 Official npm publishing is CI-only. Never use local `npm publish` or `pnpm publish` to compensate for a failed or partial release. Local verification may use `pnpm pack`, `release-preflight`, tests, lint, typecheck, and `npm view`.
+
+This repository is `sparkuru/heap`. Keep release checks and publishing pointed at the Heap packages and origin; do not publish or verify against the upstream Trellis packages.
 
 ## Step 1: Identify Last Release
 
@@ -28,7 +30,7 @@ Official npm publishing is CI-only. Never use local `npm publish` or `pnpm publi
 git tag --sort=-v:refname | head -5
 ```
 
-Pick the most recent release tag on the current release line, for example `v0.5.14` or `v0.6.0-beta.13`.
+Pick the most recent release tag on the current release line, for example `v0.6.16` or `v0.7.0-beta.2`.
 
 ## Step 2: Gather Changes
 
@@ -87,14 +89,14 @@ Manifest `changelog` field:
 
 - Use one string with real `\n` separators.
 - Group with bold prefixes: `**Enhancements:**`, `**Bug Fixes:**`, `**Internal:**`.
-- Keep it concise because it prints in the terminal during `trellis update`.
+- Keep it concise because it prints in the terminal during `heap update`.
 
 ## Step 5: Determine Manifest Fields
 
 | Field | How to decide |
 |---|---|
 | `breaking` | Any breaking API or behavior change. Default `false` for patch/prerelease fixes. |
-| `recommendMigrate` | Any rename/delete migration the user should run. Default `false` for patch fixes. When `breaking=true` and `recommendMigrate=true`, `trellis update` exits 1 without `--migrate`. |
+| `recommendMigrate` | Any rename/delete migration the user should run. Default `false` for patch fixes. When `breaking=true` and `recommendMigrate=true`, `heap update` exits 1 without `--migrate`. |
 | `migrations` | List of `rename`, `rename-dir`, `delete`, or `safe-file-delete` actions. Usually `[]` for patch fixes. |
 | `migrationGuide` | Mandatory when `breaking=true` and `recommendMigrate=true`. Human migration guide inserted into the generated migration task PRD. |
 | `aiInstructions` | Strongly recommended with `migrationGuide`. Instructions for AI migration assistance. |
@@ -113,7 +115,7 @@ Breaking releases without `migrationGuide` produce a broken upgrade experience. 
 | `reason` | Version-specific context for modified-file prompts | optional |
 | `allowed_hashes` | Known-pristine SHA256 hashes for safe deletion | required for `safe-file-delete` |
 
-`rename` uses the project-local `.trellis/.template-hashes.json`; it does not use manifest `allowed_hashes`.
+`rename` uses the project-local `.heap/.template-hashes.json`; it does not use manifest `allowed_hashes`. Existing historical manifests and compatibility entries keep their legacy `.trellis/` paths; do not rewrite them.
 
 Use:
 
@@ -146,6 +148,7 @@ For breaking releases with many rename entries, generate the entries with a smal
 Run local verification only; do not publish locally.
 
 ```bash
+node packages/cli/scripts/check-manifest-continuity.js
 node packages/cli/scripts/release-preflight.js check-versions
 node packages/cli/scripts/release-preflight.js verify-packed-cli
 node packages/cli/scripts/release-preflight.js publish-plan
@@ -160,7 +163,7 @@ Verify:
 
 1. `packages/cli/src/migrations/manifests/<version>.json` exists and has valid JSON.
 2. Manifest `changelog` renders as real newlines.
-3. `@mindfoldhq/trellis` and `@mindfoldhq/trellis-core` versions still match.
+3. `@sparkuru/heap` and `@sparkuru/heap-core` versions still match.
 
 ## Step 9: Publish Through CI
 
@@ -173,11 +176,11 @@ pnpm release:rc
 pnpm release:promote
 ```
 
-After CI succeeds, verify public npm:
+Keep publishing CI-only; do not publish locally or target upstream Trellis packages. After CI succeeds, verify public npm:
 
 ```bash
-npm view @mindfoldhq/trellis@<version> version dist-tags --json --registry=https://registry.npmjs.org/
-npm view @mindfoldhq/trellis-core@<version> version dist-tags --json --registry=https://registry.npmjs.org/
+npm view @sparkuru/heap@<version> version dist-tags --json --registry=https://registry.npmjs.org/
+npm view @sparkuru/heap-core@<version> version dist-tags --json --registry=https://registry.npmjs.org/
 ```
 
 If CI fails or npm visibility is wrong, fix the workflow/scripts and re-run the CI path. Do not use local publish to fill the gap.
@@ -188,10 +191,9 @@ Breaking releases must run end-to-end migration in a throwaway directory:
 
 ```bash
 mkdir /tmp/migrate-test && cd /tmp/migrate-test && git init -q .
-npx -y @mindfoldhq/trellis@<last-ga> init -y -u test --claude --cursor --<platforms>
-node <repo>/packages/cli/dist/cli/index.js update --migrate --dry-run
-yes | node <repo>/packages/cli/dist/cli/index.js update --migrate --force
-yes | node <repo>/packages/cli/dist/cli/index.js update
+npx -y @sparkuru/heap@<last-ga> init -y -u test --claude --codex
+node <repo>/packages/cli/bin/heap.js update --migrate -y
+node <repo>/packages/cli/bin/heap.js update -y
 ```
 
-Watch for orphan files, idempotency churn, and backup bloat.
+Trellis 0.6.17 to Heap conversion uses `heap migrate` (see `MIGRATION.md`), not the release-update dogfooding above. Watch for orphan files, idempotency churn, and backup bloat.

@@ -194,11 +194,11 @@ describe("research output and tools", () => {
   });
 
   it.skipIf(process.platform === "win32")("keeps the live OpenCode v2 adapter and validates research symlinks", async () => {
-    // The repository's live adapter still manages its own .trellis workspace.
-    const liveTask = ".trellis/tasks/research-task";
+    // The repository's live adapter manages the migrated .heap workspace.
+    const liveTask = ".heap/tasks/research-task";
     fs.mkdirSync(path.join(root, liveTask), { recursive: true });
-    session(root, "opencode_parent", liveTask, ".trellis");
-    vi.stubEnv("TRELLIS_OPENCODE_MAJOR", "2");
+    session(root, "opencode_parent", liveTask);
+    vi.stubEnv("HEAP_OPENCODE_MAJOR", "2");
     const live = await import("../../../../.opencode/plugins/inject-subagent-context.js") as {
       default: { setup(ctx: object): Promise<void> };
     };
@@ -208,25 +208,29 @@ describe("research output and tools", () => {
       tool: { hook: (_name: string, fn: typeof handler) => { handler = fn; } },
     });
     expect(handler).toBeDefined();
-    const event = { tool: "subagent", sessionID: "parent", input: { agent: "trellis-research", prompt: "Find relevant sources" } };
+    const event = { tool: "subagent", sessionID: "parent", input: { agent: "heap-research", prompt: "Find relevant sources" } };
     await handler?.(event);
     expect(event.input.prompt).toContain(`${liveTask}/research/`);
     fs.mkdirSync(path.join(root, "outside"));
     fs.symlinkSync(path.join(root, "outside"), path.join(root, liveTask, "research"), "dir");
-    const invalid = { tool: "subagent", sessionID: "parent", input: { agent: "trellis-research", prompt: "Find relevant sources" } };
+    const invalid = { tool: "subagent", sessionID: "parent", input: { agent: "heap-research", prompt: "Find relevant sources" } };
     await handler?.(invalid);
     expect(invalid.input.prompt).toContain("No validated active task");
   });
 
   it("removes obsolete Exa permissions while retaining existing tool permissions", () => {
-    for (const agent of ["trellis-implement", "trellis-check", "trellis-research"]) {
-      for (const folder of ["packages/cli/src/templates/opencode/agents", ".opencode/agents"]) {
-        const content = fs.readFileSync(path.join(repoRoot, folder, `${agent}.md`), "utf-8");
+    const agentFolders = [
+      { folder: "packages/cli/src/templates/opencode/agents", prefix: "trellis-" },
+      { folder: ".opencode/agents", prefix: "heap-" },
+    ];
+    for (const { folder, prefix } of agentFolders) {
+      for (const role of ["implement", "check", "research"]) {
+        const content = fs.readFileSync(path.join(repoRoot, folder, `${prefix}${role}.md`), "utf-8");
         const frontmatter = content.split("---\n")[1] ?? "";
         expect(frontmatter).not.toContain("mcp__exa__");
         expect(frontmatter).toMatch(/^\s*read:\s*allow\s*$/m);
         expect(frontmatter).not.toMatch(/^\s*mcp__\*:\s*allow\s*$/m);
-        if (agent === "trellis-research") {
+        if (role === "research") {
           expect(frontmatter).toMatch(/^\s*write:\s*allow\s*$/m);
           expect(frontmatter).toMatch(/^\s*edit:\s*allow\s*$/m);
           expect(frontmatter).toContain("mcp__chrome-devtools__*: allow");

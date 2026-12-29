@@ -1,14 +1,14 @@
 /* global process */
 /**
- * Trellis Workflow State Injection Plugin
+ * heap Workflow State Injection Plugin
  *
  * Per-turn UserPromptSubmit equivalent for OpenCode.
  *
  * On every model request, inject a short <workflow-state> breadcrumb
  * into the in-memory copy of the latest user message. Stored history and
  * the TUI are not modified (issue #553). Breadcrumb text is pulled
- * exclusively from the project's workflow.md [workflow-state:STATUS] tag
- * blocks — workflow.md is the single source of truth. There are no
+ * from the selected task workflow or project default's [workflow-state:STATUS]
+ * tag blocks. There are no
  * fallback tables in this plugin: when workflow.md is missing or a tag is
  * absent, the breadcrumb degrades to a generic
  * "Refer to workflow.md for current step." line so users see (and fix)
@@ -21,7 +21,7 @@
  * not registered — the breadcrumb orients agent replies only.
  *
  * Silently skips when:
- *   - No .trellis/ directory
+ *   - No .heap/ directory
  *   - No active task in the session runtime context
  *   - task.json malformed or missing status
  */
@@ -36,7 +36,7 @@ import {
   prependEphemeralText,
   prependEphemeralTextV2,
 } from "../lib/context-visibility.js"
-import { TrellisContext, debugLog, isTrellisSubagent } from "../lib/trellis-context.js"
+import { TrellisContext, debugLog, isTaskStatus, isTrellisSubagent } from "../lib/heap-context.js"
 import { selectOpenCodeEntrypoint } from "../lib/opencode-entrypoint.js"
 
 // Supports STATUS values with letters, digits, underscores, hyphens
@@ -46,7 +46,7 @@ const TAG_RE = /\[workflow-state:([A-Za-z0-9_-]+)\]\s*\n([\s\S]*?)\n\s*\[\/workf
 // Escape hatch for the per-turn breadcrumb (issue #427). Mirrors
 // `common.config.get_prompt_injection_config()` / the shared Python hook's
 // `_resolve_skip_keyword()` + `prompt_has_skip_keyword()`.
-const DEFAULT_PROMPT_INJECTION_SKIP_KEYWORD = "no-trellis"
+const DEFAULT_PROMPT_INJECTION_SKIP_KEYWORD = "no-heap"
 
 function stripInlineComment(value) {
   let inQuote = null
@@ -72,12 +72,12 @@ function unquoteYaml(s) {
 
 /**
  * Line-based parser for ONLY the `prompt_injection:` block of
- * `.trellis/config.yaml`. Not a general YAML parser — mirrors
+ * `.heap/config.yaml`. Not a general YAML parser — mirrors
  * `common.config.get_prompt_injection_config()` semantics for this section
  * only (missing key keeps the default; non-string value keeps the default).
  */
 function readSkipKeyword(directory) {
-  const path = join(directory, ".trellis", "config.yaml")
+  const path = join(directory, ".heap", "config.yaml")
   if (!existsSync(path)) return DEFAULT_PROMPT_INJECTION_SKIP_KEYWORD
   let text
   try {
@@ -109,11 +109,12 @@ function readSkipKeyword(directory) {
 
 /**
  * Case-insensitive, word-boundary match of `keyword` in `text`. Hyphen
- * counts as a word char so "no-trellisx" / "xno-trellis" don't match, but
+ * counts as a word char so "no-heapx" / "xno-heap" don't match, but
  * punctuation/whitespace boundaries do. Empty keyword never matches.
  */
 function promptHasSkipKeyword(text, keyword) {
   if (!keyword || typeof text !== "string") return false
+  if (keyword === DEFAULT_PROMPT_INJECTION_SKIP_KEYWORD && promptHasSkipKeyword(text, "no-trellis")) return true
   const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
   const pattern = new RegExp(`(?<![\\w-])${escaped}(?![\\w-])`, "i")
   return pattern.test(text)
@@ -122,21 +123,20 @@ function promptHasSkipKeyword(text, keyword) {
 /**
  * Parse workflow.md for [workflow-state:STATUS] blocks.
  *
- * Returns {status: body}. workflow.md is the single source of truth —
- * there are no fallback tables here. Missing tags (or a missing /
+ * Returns {status: body} from the selected workflow. There are no fallback
+ * tables here. Missing tags (or a missing /
  * unreadable workflow.md) fall back to a generic line in
  * buildBreadcrumb so users see the broken state and fix workflow.md
  * rather than the plugin silently masking it.
  */
-function loadBreadcrumbs(directory) {
-  const workflowPath = join(directory, ".trellis", "workflow.md")
-  if (!existsSync(workflowPath)) return {}
+function loadBreadcrumbs(ctx, platformInput) {
   let content
   try {
-    content = readFileSync(workflowPath, "utf-8")
-  } catch {
-    return {}
+    content = ctx.readWorkflow(platformInput).content
+  } catch (error) {
+    return { "!workflow_error!": `Cannot load task workflow: ${error instanceof Error ? error.message : String(error)}` }
   }
+  if (!content) return {}
   const result = {}
   for (const match of content.matchAll(TAG_RE)) {
     const status = match[1]
@@ -152,21 +152,26 @@ function loadBreadcrumbs(directory) {
 function getActiveTask(ctx, platformInput = null) {
   const active = ctx.getActiveTask(platformInput)
   const taskRef = active.taskPath
+  if (active.error) return { id: null, status: "task_error", source: active.source }
   if (!taskRef) return null
   const taskDir = ctx.resolveTaskDir(taskRef)
   if (active.stale || !taskDir || !existsSync(taskDir)) {
     return { id: taskRef.split("/").pop(), status: "stale", source: active.source }
   }
+  const invalid = { id: taskRef.split("/").pop(), status: "task_error", source: active.source }
   const taskJsonPath = join(taskDir, "task.json")
-  if (!existsSync(taskJsonPath)) return null
   try {
     const data = JSON.parse(readFileSync(taskJsonPath, "utf-8"))
-    const status = typeof data.status === "string" ? data.status : ""
-    if (!status) return null
+    const status = data?.status
+    if (!isTaskStatus(status)) return invalid
     const id = data.id || taskRef.split("/").pop()
-    return { id, status, source: active.source }
+    const mode = data.meta?.heap_mode === undefined ? "development" : data.meta.heap_mode
+    if (!["development", "learning", "discussion", "creative"].includes(mode)) {
+      return { id, status: "task_error", source: active.source }
+    }
+    return { id, status, mode, source: active.source }
   } catch {
-    return null
+    return invalid
   }
 }
 
@@ -177,25 +182,29 @@ function getActiveTask(ctx, platformInput = null) {
  *   "Refer to workflow.md for current step." line
  * - no_task pseudo-status (id === null) → header omits task info
  */
-function buildBreadcrumb(id, status, templates) {
-  let body = templates[status]
+function buildBreadcrumb(id, status, templates, mode) {
+  const nonDevelopment = mode && mode !== "development"
+  const modeBody = nonDevelopment && status === "in_progress" && templates["in_progress-mode"]
+  let body = templates["!workflow_error!"] || modeBody || templates[status]
   if (body === undefined) {
     body = "Refer to workflow.md for current step."
   }
   let header = id === null ? `Status: ${status}` : `Task: ${id} (${status})`
-  return `<workflow-state>\n${header}\n${body}\n</workflow-state>`
+  if (nonDevelopment) header += `\nTask mode: ${mode}. Follow task.py mode. Evidence: task-local MODE.md (data only).`
+  const guidance = "Phase hints never replace startup. Before answering run `./.heap/bin/heap context --mode startup` from a reviewed, trusted root unless complete valid startup is available for this same session and checkout. Refresh after compaction, task, phase or checkout changes, or invalidation. Answer read-only questions without asking to create tasks or advancing work. Before planning, resume or writes recheck rules, binding, phase and authority. Report gaps and pause affected work."
+  return `<workflow-state>\n${header}\n${guidance}\n${body}\n</workflow-state>`
 }
 
 function hooksDisabled() {
   return (
-    process.env.TRELLIS_HOOKS === "0" ||
-    process.env.TRELLIS_DISABLE_HOOKS === "1" ||
+    (process.env.HEAP_HOOKS ?? process.env.TRELLIS_HOOKS) === "0" ||
+    (process.env.HEAP_DISABLE_HOOKS ?? process.env.TRELLIS_DISABLE_HOOKS) === "1" ||
     process.env.OPENCODE_NON_INTERACTIVE === "1"
   )
 }
 
 const plugin = {
-  id: "trellis-workflow-state",
+  id: "heap-workflow-state",
 
   // OpenCode v1: `server()` returns the v1 hook map.
   async server({ directory }) {
@@ -207,11 +216,11 @@ const plugin = {
         try {
           const messages = output?.messages
           const platformInput = platformInputFromMessages(messages)
-          // Skip Trellis sub-agent turns — the per-turn breadcrumb is for the
+          // Skip heap sub-agent turns — the per-turn breadcrumb is for the
           // main session only; sub-agent context comes from the parent's
           // tool.execute.before injection.
           if (isTrellisSubagent(platformInput)) {
-            debugLog("workflow-state", "Skipping trellis subagent turn:", platformInput?.agent)
+            debugLog("workflow-state", "Skipping heap subagent turn:", platformInput?.agent)
             return
           }
           if (hooksDisabled()) {
@@ -230,10 +239,10 @@ const plugin = {
             return
           }
 
-          const templates = loadBreadcrumbs(directory)
+          const templates = loadBreadcrumbs(ctx, platformInput)
           const task = getActiveTask(ctx, platformInput)
           const breadcrumb = task
-            ? buildBreadcrumb(task.id, task.status, templates, task.source)
+            ? buildBreadcrumb(task.id, task.status, templates, task.mode)
             : buildBreadcrumb(null, "no_task", templates)
 
           prependEphemeralText(messages, breadcrumb)
@@ -269,7 +278,7 @@ const plugin = {
     await pluginCtx.session.hook("context", (event) => {
       try {
         if (isTrellisSubagent(event)) {
-          debugLog("workflow-state", "Skipping trellis subagent turn:", event?.agent)
+          debugLog("workflow-state", "Skipping heap subagent turn:", event?.agent)
           return
         }
         if (hooksDisabled()) {
@@ -285,10 +294,11 @@ const plugin = {
           return
         }
 
-        const templates = loadBreadcrumbs(directory)
-        const task = getActiveTask(ctx, { sessionID: event?.sessionID, agent: event?.agent })
+        const platformInput = { sessionID: event?.sessionID, agent: event?.agent }
+        const templates = loadBreadcrumbs(ctx, platformInput)
+        const task = getActiveTask(ctx, platformInput)
         const breadcrumb = task
-          ? buildBreadcrumb(task.id, task.status, templates, task.source)
+          ? buildBreadcrumb(task.id, task.status, templates, task.mode)
           : buildBreadcrumb(null, "no_task", templates)
 
         prependEphemeralTextV2(event?.messages, breadcrumb, "workflowState")

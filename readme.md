@@ -92,6 +92,8 @@ Heap
 
 ## roadmap
 
+See [broader roadmap proposals](.heap/context/ROADMAP.md).
+
 Private workspace support
 
 - [x] Install user hooks for Codex, Claude Code and OpenCode
@@ -119,7 +121,7 @@ To make `heap` follow the latest successful local build, see the [development se
 - [External Private walkthrough](PROJECT/EXTERNAL/README.md)
 - [Installation, upgrades and diagnostics](debug/README.md)
 - [Trellis migration and rollback](MIGRATION.md)
-- [Milestones and acceptance records](.trellis/tasks/archive/2026-12/12-25-heap-close/HANDOFF.md)
+- [Milestones and acceptance records](.heap/tasks/archive/2026-12/12-25-heap-close/HANDOFF.md)
 
 Heap is a fork of [Trellis v0.6.17](trellis-v0.6.17-readme.md) from [mindfold-ai/Trellis](https://github.com/mindfold-ai/Trellis).
 
