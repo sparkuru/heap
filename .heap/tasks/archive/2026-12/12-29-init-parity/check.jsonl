@@ -1,0 +1,5 @@
+{"file":".heap/spec/cli/backend/commands-workflow.md","reason":"工作流来源、切换及初始化所有权"}
+{"file":".heap/spec/cli/backend/project-context.md","reason":"现有资料发现、跨模式读写及作用域"}
+{"file":".heap/spec/cli/backend/commands-pack.md","reason":"可选安装与依赖授权"}
+{"file":".heap/spec/cli/backend/filesystem-safety.md","reason":"分包路径、现有文件及事务安全"}
+{"file":".heap/spec/cli/unit-test/conventions.md","reason":"隔离环境和行为回归"}
