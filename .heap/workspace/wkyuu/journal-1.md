@@ -1026,3 +1026,38 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 39: P4.1 声明式内容扩展与离线复用
+<!-- heap-session: v=2 fp=a533e4b5ec606467 -->
+
+**Date**: 2026-12-29
+**Task**: P4.1 声明式内容扩展与离线复用
+**Branch**: `feature/content-extensions`
+
+### Summary
+
+一个本地清单组合 Workflow、Spec、Channel 角色、只读 Context 和 Pack，按条目应用并保留项目副本。
+
+### Main Changes
+
+- 共享注册快照、显式来源和版本校验，保留原个人 Pack。
+- 支持首次与已有项目、分包选择、私有历史和按需资料发现。提供 Rust 示例及作者指南。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `880d074b` | feat: register local content extensions and reuse workflow snapshots |
+| `e1707695` | feat: apply reusable spec trees and Channel roles in Shared and Private projects |
+| `cb06eb59` | feat: discover read-only extension context sources on demand |
+| `3fc6d6aa` | feat: select nested Packs and demonstrate a five-entry Rust extension |
+
+### Testing
+
+- [OK] pnpm lint、typecheck、build 通过。pnpm test 3399 项通过，1 项跳过。独立 Python 管道断言在基线也失败。
+- [OK] 临时 Git 项目、TTY 版本变化、启动访问跟踪、Shared 新克隆、Private 隔离及安装器接管通过。
+
+### Status
+
+[OK] **Completed**
