@@ -932,3 +932,37 @@ Delivered scoped guidance, 16 context types, private history, host discovery, op
 ### Status
 
 [OK] **Completed**
+
+
+## Session 36: Migrate Heap development to Shared
+<!-- heap-session: v=2 fp=da64c7ffb7cb6aef -->
+
+**Date**: 2026-12-29
+**Task**: Migrate Heap development to Shared
+**Branch**: `chore/self-migrate`
+
+### Summary
+
+Migrated the development checkout to Heap Shared with a verified rollback and fresh clone. Recorded the engineering roadmap and preserved the five planning tasks.
+
+### Main Changes
+
+- Aligned local host entries, guidance, and live OpenCode integration tests with the Heap launcher and paths.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `927d78c1` | chore: migrate the development repository to Heap Shared |
+
+### Testing
+
+- [OK] Full suite passed with 3149 passed and 1 skipped. Verified runtime, historical files, Shared and Private fixtures, agent startup and CLI typecheck.
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- Review changed Codex project hooks through the native trust interface before relying on automatic hints.

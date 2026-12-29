@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 35
-- **Last Active**: 2026-12-28
+- **Total Sessions**: 36
+- **Last Active**: 2026-12-29
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~934 | Active |
+| `journal-1.md` | ~968 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 36 | 2026-12-29 | Migrate Heap development to Shared | `927d78c1` | `chore/self-migrate` |
 | 35 | 2026-12-28 | 完善 Shared 迁移后的 Git、宿主与项目文档衔接 | `96d7f711` | `fix/migrate-continuity` |
 | 34 | 2026-12-28 | 统一 Shared 收尾提交授权 | `7a725583` | `fix/finish-permissions` |
 | 33 | 2026-12-28 | 修复 Trellis 0.6.17 迁移与回滚 | `99b9de69` | `fix/migrate-baseline` |
