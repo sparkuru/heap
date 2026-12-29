@@ -1061,3 +1061,37 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 40: P4.2 声明式项目适配器
+<!-- heap-session: v=2 fp=9b46cc97b3fde139 -->
+
+**Date**: 2026-12-29
+**Task**: P4.2 声明式项目适配器
+**Branch**: `feature/declarative-adapters`
+
+### Summary
+
+支持注册项目指令平台、规范建议、工作区识别和离线资源目录，新增 heap-tools 作者示例。
+
+### Main Changes
+
+- 项目按选择应用内容，启动时不扫描个人资源，注销后保留项目副本。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `5ce8c681` | feat: register project instruction platforms with reversible ownership |
+| `702a155e` | feat: suggest registered specs from bounded project evidence |
+| `a3cb81b4` | fix: narrow unavailable evidence roots before reading files |
+| `e8ad75ee` | feat: discover verified XML workspaces during project initialization |
+| `35f5481a` | feat: resolve offline spec and workflow indexes from local extension bundles |
+
+### Testing
+
+- [OK] 3586 项通过，1 项跳过。发行包验证双模式、同名资源、版本漂移、团队克隆及安装接管。
+
+### Status
+
+[OK] **Completed**
