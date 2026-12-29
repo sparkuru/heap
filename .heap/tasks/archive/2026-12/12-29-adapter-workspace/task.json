@@ -1,0 +1,28 @@
+{
+  "id": "adapter-workspace",
+  "name": "adapter-workspace",
+  "title": "P4.2c 工作区发现规则",
+  "description": "发现多模块包，复用安全路径、包名和逐包规范选择。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-29",
+  "completedAt": "2026-12-29",
+  "branch": "feature/declarative-adapters",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "12-29-declarative-adapters",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "roadmap": "P4.2"
+  }
+}

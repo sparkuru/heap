@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2026-12-29T11:38:23.355232+00:00",
+      "task": "12-29-adapter-workspace",
+      "revision": "e8ad75ee803b8aa884c5c9c3a85fb42e584f5fde",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Both modes, per-package spec and invalid workspace layouts verified. XML checks, lint, types and build passed. Full 3558 passed, 1 skipped."
+    }
+  ]
+}
