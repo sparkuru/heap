@@ -26,6 +26,11 @@ const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const CONTROL_CHARS = /[\u0000-\u001f\u007f\u0080-\u009f]/;
 const RESERVED_SEGMENTS = new Set([".git", ".heap"]);
 
+function sanitizeControlChars(value: string): string {
+  // eslint-disable-next-line no-control-regex -- intentional terminal control-char sanitization
+  return value.replace(/[\u0000-\u001f\u007f\u0080-\u009f]/g, "?");
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -39,13 +44,28 @@ function assertNoControlChars(value: string, field: string): string {
 
 function assertSafeId(id: string): string {
   if (!SAFE_ID.test(id) || id === "." || id === ".." || id.includes("..")) {
-    throw new Error(`Invalid pack id: ${id}`);
+    throw new Error(`Invalid pack id: ${sanitizeControlChars(id)}`);
   }
   assertNoControlChars(id, "id");
   if (RESERVED_SEGMENTS.has(id.toLowerCase())) {
-    throw new Error(`Invalid pack id: reserved name '${id}'`);
+    throw new Error(
+      `Invalid pack id: reserved name '${sanitizeControlChars(id)}'`,
+    );
   }
   return id;
+}
+
+export function assertSafePackId(id: string): string {
+  return assertSafeId(id);
+}
+
+export function isSafePackId(id: string): boolean {
+  try {
+    assertSafeId(id);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function assertSafeRelativeMarkdownPath(value: string, field: string): string {
@@ -163,7 +183,9 @@ function parseManifest(raw: unknown): PackManifest {
   ]);
   for (const key of Object.keys(raw)) {
     if (!allowed.has(key)) {
-      throw new Error(`Invalid pack manifest: unknown field '${key}'`);
+      throw new Error(
+        `Invalid pack manifest: unknown field '${sanitizeControlChars(key)}'`,
+      );
     }
   }
   if (raw.schema !== 1) {
@@ -192,7 +214,9 @@ function parseManifest(raw: unknown): PackManifest {
   const seen = new Set<string>();
   for (const file of [workflow, ...files]) {
     if (seen.has(file)) {
-      throw new Error(`Invalid pack manifest: duplicate file '${file}'`);
+      throw new Error(
+        `Invalid pack manifest: duplicate file '${sanitizeControlChars(file)}'`,
+      );
     }
     seen.add(file);
   }
@@ -207,20 +231,35 @@ function parseManifest(raw: unknown): PackManifest {
   };
 }
 
-function readManifestFile(manifestPath: string): PackManifest {
-  const stat = assertNoSymlinkExisting(manifestPath, "pack manifest");
-  if (!stat.isFile()) {
-    throw new Error(`Pack manifest is not a file: ${manifestPath}`);
-  }
-  const text = fs.readFileSync(manifestPath, "utf-8");
+export function parsePackManifestYaml(
+  text: string,
+  label = "pack manifest",
+): PackManifest {
   let parsed: unknown;
   try {
     parsed = parseYaml(text);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`Invalid YAML in ${manifestPath}: ${message}`);
+    throw new Error(
+      `Invalid YAML in ${sanitizeControlChars(label)}: ${sanitizeControlChars(message)}`,
+    );
   }
   return parseManifest(parsed);
+}
+
+export function serializePackManifest(manifest: PackManifest): string {
+  return manifestToYaml(manifest);
+}
+
+function readManifestFile(manifestPath: string): PackManifest {
+  const stat = assertNoSymlinkExisting(manifestPath, "pack manifest");
+  if (!stat.isFile()) {
+    throw new Error(
+      `Pack manifest is not a file: ${sanitizeControlChars(manifestPath)}`,
+    );
+  }
+  const text = fs.readFileSync(manifestPath, "utf-8");
+  return parsePackManifestYaml(text, manifestPath);
 }
 
 function readPackDocuments(

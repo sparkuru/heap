@@ -25,6 +25,10 @@ const sections: Section[] = [
       "Conversation history": {
         mem: "Search local AI sessions (current project by default)",
       },
+      Packs: {
+        "pack register, list, unregister":
+          "Manage personal pack snapshots in Heap home",
+      },
     },
   },
   {
@@ -35,7 +39,7 @@ const sections: Section[] = [
         probe: "Inspect project identity as JSON",
         platforms: "List configured AI platforms",
         workflow: "View or change the project workflow",
-        pack: "Inspect or apply optional packs",
+        pack: "Apply or inspect project packs (add/status)",
         update: "Update project files and commands",
         uninstall:
           "Remove local Heap files or detach this External Private copy",
@@ -98,6 +102,7 @@ for (const { scope, legacy, groups } of sections) {
 scopes.set("uninstall", "Project by default, User with --global");
 scopes.set("project", "Project (user registry of private projects)");
 scopes.set("mem", "User (current project by default, --global for all)");
+scopes.set("pack", "User (register/list/unregister), Project (add/status)");
 
 export function scopeLabel(name: string): string {
   return `Scope: ${scopes.get(name)}`;

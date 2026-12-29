@@ -15,6 +15,13 @@ import {
 } from "../packs/capabilities.js";
 import { getCacheRoot } from "../packs/capability-common.js";
 import {
+  personalPackDir,
+  personalPacks,
+  readPersonalPack,
+  registerPack,
+  unregisterPack,
+} from "../packs/registry.js";
+import {
   installedPacks,
   officialPacks,
   readPack,
@@ -29,12 +36,23 @@ const chalk = new Chalk(
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
-type PackOrigin = "local" | "official";
+type PackOrigin = "local" | "official" | "user";
 
 interface ResolvedPackSource {
   sourceDir: string;
   origin: PackOrigin;
   displaySource: string;
+  personalId?: string;
+  pack?: PackContent;
+}
+
+type CatalogOrigin = "official" | "user";
+
+interface PackCatalogEntry {
+  origin: CatalogOrigin;
+  id: string;
+  version: string;
+  description: string;
 }
 
 interface CapabilityPlan {
@@ -51,6 +69,7 @@ interface PackPlan {
   sourceFingerprint: string;
   origin: PackOrigin;
   displaySource: string;
+  personalId?: string;
   knowledgeRoot: string;
   businessRoot: string;
   projectStatus: "shared" | "private" | "unmanaged";
@@ -87,11 +106,6 @@ function assertKnownCapabilities(manifest: PackManifest): void {
         `Known audited capabilities: ${(capabilityIds as readonly string[]).join(", ")}`,
     );
   }
-}
-
-function isExistingDirectory(target: string): boolean {
-  const stat = fs.lstatSync(target, { throwIfNoEntry: false });
-  return !!stat && stat.isDirectory() && !stat.isSymbolicLink();
 }
 
 function isSafeDirectory(target: string): boolean {
@@ -142,6 +156,53 @@ function resolveOfficialPackDir(id: string): string | undefined {
   return undefined;
 }
 
+function parsePersonalPackId(reference: string): string {
+  const trimmed = reference.trim();
+  if (!trimmed) err("Personal pack reference is required.");
+  if (!trimmed.startsWith("user:")) {
+    err(
+      `Expected a personal pack reference like user:<id> (got '${sanitizeTerminal(trimmed)}').`,
+    );
+  }
+  const id = trimmed.slice("user:".length);
+  if (!id) err("Personal pack reference requires an id: user:<id>.");
+  return id;
+}
+
+function loadPersonalCatalog(): { packs: PackManifest[]; warnings: string[] } {
+  try {
+    return personalPacks();
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    return {
+      packs: [],
+      warnings: [`Personal pack catalog could not be read: ${detail}`],
+    };
+  }
+}
+
+function loadPackCatalog(): {
+  entries: PackCatalogEntry[];
+  warnings: string[];
+} {
+  const entries: PackCatalogEntry[] = officialPacks().map((pack) => ({
+    origin: "official" as const,
+    id: pack.id,
+    version: pack.version,
+    description: pack.description,
+  }));
+  const personal = loadPersonalCatalog();
+  for (const pack of personal.packs) {
+    entries.push({
+      origin: "user",
+      id: pack.id,
+      version: pack.version,
+      description: pack.description,
+    });
+  }
+  return { entries, warnings: personal.warnings };
+}
+
 export function resolvePackSource(
   source: string,
   cwd: string,
@@ -149,11 +210,25 @@ export function resolvePackSource(
   const trimmed = source.trim();
   if (!trimmed) err("Pack source is required.");
 
+  // Explicit personal references always use the verified snapshot reader; never
+  // interpret them as local paths, even when the id contains path separators.
+  if (trimmed.startsWith("user:")) {
+    const id = parsePersonalPackId(trimmed);
+    const pack = readPersonalPack(id);
+    return {
+      sourceDir: personalPackDir(id),
+      origin: "user",
+      displaySource: `user:${id}`,
+      personalId: id,
+      pack,
+    };
+  }
+
   if (isPathLikeSource(trimmed)) {
     const asPath = path.isAbsolute(trimmed)
       ? trimmed
       : path.resolve(cwd, trimmed);
-    if (!isExistingDirectory(asPath)) {
+    if (!isSafeDirectory(asPath)) {
       err(`Pack source directory not found: ${asPath}`);
     }
     return { sourceDir: asPath, origin: "local", displaySource: asPath };
@@ -175,8 +250,16 @@ export function resolvePackSource(
       ? ` Known official packs: ${known.join(", ")}`
       : " No official packs are bundled.";
   err(
-    `Unknown official pack id '${trimmed}'. Use ./<path> for a local directory.${hint}`,
+    `Unknown official pack id '${trimmed}'. Use ./<path> for a local directory or user:<id> for a registered personal pack.${hint}`,
   );
+}
+
+function readResolvedPack(resolved: ResolvedPackSource): PackContent {
+  if (resolved.origin === "user") {
+    if (!resolved.personalId) err("Personal pack id is missing.");
+    return resolved.pack ?? readPersonalPack(resolved.personalId);
+  }
+  return readPack(resolved.sourceDir);
 }
 
 function knownCapability(id: string): boolean {
@@ -242,7 +325,7 @@ async function buildPlan(
   opts?: { privateInit?: boolean },
 ): Promise<PackPlan> {
   const resolved = resolvePackSource(source, cwd);
-  const pack = readPack(resolved.sourceDir);
+  const pack = readResolvedPack(resolved);
   assertKnownCapabilities(pack.manifest);
   const location = target ?? resolvePackTarget(cwd);
   const privateExternal = Boolean(
@@ -264,6 +347,7 @@ async function buildPlan(
     sourceFingerprint: packFingerprint(pack),
     origin: resolved.origin,
     displaySource: resolved.displaySource,
+    personalId: resolved.personalId,
     knowledgeRoot,
     businessRoot: location.businessRoot,
     projectStatus: location.status,
@@ -455,32 +539,49 @@ async function recheckCapabilities(
   return planCapabilities(manifest);
 }
 
-async function buildApplyPlanFromCaptured(
-  captured: PackPlan,
-  cwd: string,
-): Promise<PackPlan> {
-  const current = readPack(captured.sourceDir);
+function rereadPlanSource(captured: PackPlan): PackContent {
+  if (captured.origin !== "user") {
+    return readPack(captured.sourceDir);
+  }
+  if (!captured.personalId) err("Personal pack id is missing.");
+  try {
+    return readPersonalPack(captured.personalId);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    err(
+      `Pack source changed after preview/approval or could not be re-verified: ${detail}`,
+    );
+  }
+}
+
+function assertCapturedPackUnchanged(captured: PackPlan): PackContent {
+  const current = rereadPlanSource(captured);
   const currentFingerprint = packFingerprint(current);
   if (currentFingerprint !== captured.sourceFingerprint) {
     err(
       "Pack source changed after preview/approval. Aborting without applying changed materials; rerun preview.",
     );
   }
-  assertKnownCapabilities(captured.pack.manifest);
+  return current;
+}
+
+async function buildApplyPlanFromCaptured(
+  captured: PackPlan,
+  cwd: string,
+): Promise<PackPlan> {
+  const current = assertCapturedPackUnchanged(captured);
+  assertKnownCapabilities(current.manifest);
   const location = probePackLocation(cwd);
   if (location.status !== captured.approvedScope) {
     err(
       `Pack approved for ${captured.approvedScope} scope but effective project is ${location.status}. Aborting without writes; rerun preview.`,
     );
   }
-  const installed = findInstalled(
-    location.knowledgeRoot,
-    captured.pack.manifest.id,
-  );
-  const capabilities = await planCapabilities(captured.pack.manifest);
+  const installed = findInstalled(location.knowledgeRoot, current.manifest.id);
+  const capabilities = await planCapabilities(current.manifest);
   return {
     ...captured,
-    pack: captured.pack,
+    pack: current,
     knowledgeRoot: location.knowledgeRoot,
     businessRoot: location.businessRoot,
     projectStatus: location.status,
@@ -607,6 +708,7 @@ async function runPackAdd(
     const selectedIds = installDeps
       ? selectableCapabilities(plan).map((cap) => cap.id)
       : [];
+    assertCapturedPackUnchanged(plan);
     const result = await applyPackPlan(plan, {
       installDeps,
       selectedCapabilityIds: selectedIds,
@@ -647,6 +749,7 @@ async function runPackAdd(
     // The action picker is the single authorization; no redundant confirmation.
   }
 
+  assertCapturedPackUnchanged(plan);
   const result = await applyPackPlan(plan, {
     installDeps,
     selectedCapabilityIds: selectedIds,
@@ -710,19 +813,90 @@ async function runPackStatus(cwd = process.cwd()): Promise<void> {
   }
 }
 
+function runPackRegister(
+  source: string,
+  options: { replace?: boolean },
+  cwd = process.cwd(),
+): void {
+  const trimmed = source.trim();
+  if (!trimmed) err("Pack source is required.");
+  if (!isPathLikeSource(trimmed)) {
+    err(
+      "Pack register requires an explicit local directory path (for example ./my-pack).",
+    );
+  }
+  const sourceDir = path.resolve(cwd, trimmed);
+  const manifest = registerPack(sourceDir, Boolean(options.replace));
+  const id = sanitizeTerminal(manifest.id);
+  const version = sanitizeTerminal(manifest.version);
+  console.log(chalk.green(`Registered personal pack user:${id}@${version}.`));
+  console.log(`Next: heap pack add user:${id} (in a project to apply it)`);
+}
+
+function runPackList(): void {
+  const catalog = loadPackCatalog();
+  console.log(chalk.bold("Heap packs"));
+
+  const sections: { origin: CatalogOrigin; label: string }[] = [
+    { origin: "official", label: "Official" },
+    { origin: "user", label: "Personal" },
+  ];
+  for (const { origin, label } of sections) {
+    const entries = catalog.entries.filter((entry) => entry.origin === origin);
+    if (entries.length === 0) {
+      const suffix =
+        origin === "user"
+          ? " (register with `heap pack register ./<path>`)"
+          : "";
+      console.log(`  ${label}: none${suffix}`);
+      continue;
+    }
+    console.log(`  ${label}:`);
+    for (const entry of entries) {
+      const ref = origin === "user" ? `user:${entry.id}` : entry.id;
+      console.log(
+        `    - ${sanitizeTerminal(ref)}@${sanitizeTerminal(entry.version)} — ${sanitizeTerminal(entry.description)}`,
+      );
+    }
+  }
+
+  if (catalog.warnings.length > 0) {
+    console.log(chalk.yellow("  Warnings:"));
+    for (const warning of catalog.warnings) {
+      console.log(`    - ${sanitizeTerminal(warning)}`);
+    }
+  }
+}
+
+function runPackUnregister(reference: string): void {
+  const id = parsePersonalPackId(reference);
+  unregisterPack(id);
+  console.log(
+    chalk.green(`Unregistered personal pack ${sanitizeTerminal(id)}.`),
+  );
+  console.log("  Project copies, sources, and dependencies are unchanged.");
+}
+
 async function promptPackSource(
   interactive: boolean,
 ): Promise<string | undefined> {
   if (!interactive) return undefined;
-  const official = officialPacks();
+  const catalog = loadPackCatalog();
   const choices: { name: string; value: string }[] = [
     { name: "Skip (no pack)", value: "__skip__" },
   ];
-  for (const pack of official) {
-    choices.push({
-      name: `Official: ${pack.id}@${pack.version} — ${pack.description}`,
-      value: `__official__:${pack.id}`,
-    });
+  for (const entry of catalog.entries) {
+    if (entry.origin === "official") {
+      choices.push({
+        name: `Official: ${entry.id}@${entry.version} — ${entry.description}`,
+        value: `__official__:${entry.id}`,
+      });
+    } else {
+      choices.push({
+        name: `Personal: user:${entry.id}@${entry.version} — ${entry.description}`,
+        value: `__personal__:${entry.id}`,
+      });
+    }
   }
   choices.push({ name: "Local path...", value: "__local__" });
 
@@ -740,6 +914,9 @@ async function promptPackSource(
   if (answer.source === "__skip__") return undefined;
   if (answer.source.startsWith("__official__:")) {
     return answer.source.slice("__official__:".length);
+  }
+  if (answer.source.startsWith("__personal__:")) {
+    return `user:${answer.source.slice("__personal__:".length)}`;
   }
   if (answer.source === "__local__") {
     const local = await inquirer.prompt<{ path: string }>([
@@ -865,19 +1042,35 @@ export async function prepareInitPack(
   };
 }
 
+function reportPackError(error: unknown): void {
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(chalk.red("Error:"), sanitizeTerminal(message));
+  if (process.env.DEBUG || process.env.TRELLIS_DEBUG) {
+    console.error(
+      error instanceof Error && error.stack
+        ? sanitizeTerminal(error.stack)
+        : error,
+    );
+  }
+  process.exitCode = 1;
+}
+
 export function registerPackCommands(program: Command): void {
   const pack = program
     .command("pack")
     .description(
-      "Inspect and apply optional Heap packs (domain workflows/docs + isolated capabilities)",
+      "Inspect, register, and apply optional Heap packs (domain workflows/docs + isolated capabilities)",
     );
 
   pack
     .command("add")
     .description(
-      "Preview and apply a pack from an official id or local directory",
+      "Preview and apply a pack from an official id, user:<id>, or local directory",
     )
-    .argument("<source>", "Official pack id or local pack directory path")
+    .argument(
+      "<source>",
+      "Official pack id, user:<id> personal pack, or local pack directory path",
+    )
     .option(
       "--install-deps",
       "Explicitly authorize saving the pack and installing its declared isolated dependencies (non-interactive)",
@@ -894,14 +1087,7 @@ export function registerPackCommands(program: Command): void {
         try {
           await runPackAdd(source, options);
         } catch (error) {
-          console.error(
-            chalk.red("Error:"),
-            error instanceof Error ? error.message : error,
-          );
-          if (process.env.DEBUG || process.env.TRELLIS_DEBUG) {
-            console.error(error instanceof Error ? error.stack : error);
-          }
-          process.exitCode = 1;
+          reportPackError(error);
         }
       },
     );
@@ -915,14 +1101,55 @@ export function registerPackCommands(program: Command): void {
       try {
         await runPackStatus();
       } catch (error) {
-        console.error(
-          chalk.red("Error:"),
-          error instanceof Error ? error.message : error,
-        );
-        if (process.env.DEBUG || process.env.TRELLIS_DEBUG) {
-          console.error(error instanceof Error ? error.stack : error);
-        }
-        process.exitCode = 1;
+        reportPackError(error);
+      }
+    });
+
+  pack
+    .command("register")
+    .description(
+      "Validate and snapshot a local pack directory into your personal pack registry (offline; does not apply it)",
+    )
+    .argument(
+      "<path>",
+      "Explicit local pack directory path (for example ./my-pack)",
+    )
+    .option(
+      "--replace",
+      "Explicitly replace the registered version for the same pack id (project copies are unchanged)",
+    )
+    .action((source: string, options: { replace?: boolean }) => {
+      try {
+        runPackRegister(source, options);
+      } catch (error) {
+        reportPackError(error);
+      }
+    });
+
+  pack
+    .command("list")
+    .description(
+      "List available official and personal packs without requiring a Heap project",
+    )
+    .action(() => {
+      try {
+        runPackList();
+      } catch (error) {
+        reportPackError(error);
+      }
+    });
+
+  pack
+    .command("unregister")
+    .description(
+      "Remove a personal pack registration and its unmodified managed snapshot",
+    )
+    .argument("<source>", "Personal pack reference (user:<id>)")
+    .action((source: string) => {
+      try {
+        runPackUnregister(source);
+      } catch (error) {
+        reportPackError(error);
       }
     });
 }

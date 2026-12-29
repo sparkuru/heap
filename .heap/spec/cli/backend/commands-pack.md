@@ -23,3 +23,49 @@ Run targeted Pack and startup tests. Exercise a copied, renamed pack, same-name 
 
 ## 7. Pitfalls
 Shared project launchers serve runtime operations. Use the global CLI for pack status. Keep an explicit custom registry separate from Pack sources. Preserve legacy offline frontend guidance without enabling dependency installation.
+
+## 8. Personal catalog
+
+### Commands and scope
+
+Use the installed CLI even outside a project. `heap pack register ./rust-engineering`
+copies the selected schema 1 manifest and declared Markdown into Heap Home.
+`heap pack list` enumerates available official and personal packs offline.
+`heap pack status` continues to describe the current project's applied copies.
+`heap pack unregister user:rust-engineering` removes the personal registration
+only. Leave source material, applied copies, dependencies and host settings intact.
+
+### Resolution and consent
+
+| Input to `heap init --pack` or `heap pack add` | Authority |
+| --- | --- |
+| `frontend-design` | Bundled catalog only |
+| `user:frontend-design` | Validated personal snapshot only |
+| `./frontend-design` or absolute path | Explicit local directory |
+
+Use one catalog for listing and interactive selection. Show the source and
+version. Skip remains the default. Read bounded metadata for discovery and
+validate all selected documents before use. No discovery in startup or
+ordinary Q&A. Registration grants no permission to install dependencies.
+Preserve the existing preview fingerprint and scope checks. A changed source
+requires another preview. Never write the registration path into the project.
+
+### Ownership, errors and regression checks
+
+Use `~/.heap/extensions/packs/` for personal registrations. Read only the
+manifest and declared documents from a source directory. Ignore unrelated
+source files such as README.md and Git metadata. Limit personal pack.yaml
+to 256 KiB and current.json to 8 KiB. Publish a verified snapshot before
+atomically switching the per-ID pointer under a writer lock. Match versions
+by equality. Re-registering identical content succeeds. Refuse changed
+content at the same version and require `--replace` for a version change.
+An interrupted replacement must leave a recoverable complete snapshot.
+Refuse unknown capabilities, link traversal, modified files and unowned
+content before destructive changes. A broken personal entry must not hide
+healthy entries or prevent skipping Pack setup.
+
+Test with an isolated home and a source removed after registration.
+Check collisions across all three origins and failure during replacement.
+Apply the same ID in Shared and Private, then unregister it. Verify a clean
+team clone can read the applied documents without personal registration,
+and check Private business files, index and ignored paths for changes.

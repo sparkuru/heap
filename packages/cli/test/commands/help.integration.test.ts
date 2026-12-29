@@ -66,6 +66,23 @@ it("distinguishes command flags and nested help from root filters", () => {
   expect(run("mem", "help")).toContain("Scope: User");
 });
 
+it("distinguishes user and project pack scope", () => {
+  const all = run("--help");
+  expect(all).toContain("pack register, list, unregister");
+  expect(all).toContain("Apply or inspect project packs");
+  expect(all).toContain("(add/status)");
+  const user = run("--help", "--user");
+  expect(user).toContain("pack register, list, unregister");
+  expect(user).not.toContain("add/status");
+  const project = run("--help", "--project");
+  expect(project).toContain("Apply or inspect project packs");
+  expect(project).toContain("(add/status)");
+  expect(project).not.toContain("register");
+  expect(run("pack", "--help")).toContain(
+    "Scope: User (register/list/unregister), Project (add/status)",
+  );
+});
+
 it("opens the overview by default and keeps machine output parseable", () => {
   expect(run()).toContain("heap status");
   expect(JSON.parse(run("platforms", "--json"))).toHaveProperty("platforms");

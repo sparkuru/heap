@@ -22,3 +22,9 @@ These are candidate directions for discussion. Each feature needs a separate sco
 
 - Define how project and personal preferences interact with Workflow, Spec, Context and Pack. Explore reusable presets with transparent precedence.
 - Keep independent decisions configurable after initialization. Ask up front only when the choice affects setup, needs consent or is expensive to reverse.
+
+## P4 — Declarative extensions
+
+- P4.0 introduces the [personal Pack catalog](../spec/cli/backend/commands-pack.md#8-personal-catalog). Register a local pack once, then select it offline across projects. Applied copies remain independent.
+- P4.1–P4.2 explore reusable workflows, conventions, agents, context types, host integrations, project detection, workspaces and registries.
+- P4.3–P4.5 cover capabilities, policy, lifecycle hooks, worker providers, session readers and contributor guidance. Coordinate with P1–P3 on preferences. Preserve native instructions and Private isolation. Require separate authorization for executable adapters, dependency installation and host changes.
