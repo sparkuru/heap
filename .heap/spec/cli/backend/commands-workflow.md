@@ -162,6 +162,14 @@ Both must retain the common guidance while only the latter shows dispatch
 instructions for the delegated branch. Preserve Channel native fallback
 limits. No new startup reads, permissions or evidence format.
 
+Render 3.4 and 3.5 separately under both platforms for all three workflows.
+2.1 checks live Git placement and ownership before writes. Branch fields never
+switch checkouts. 3.4 requires the entire staged diff to match the current approved
+batch exactly, excluding later batches. Verify actual commits after hooks.
+3.5 reconciles partial effects and checks target content before cleanup
+for every strategy. Ancestry alone cannot prove delivery.
+Keep finish-work permissions independent and Private metadata out of business Git.
+
 Main checks actual scope, final diff, verification results and gaps.
 A reviewer who edits a change cannot independently approve that edit.
 Missing required independence holds only affected acceptance. Label optional

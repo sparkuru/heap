@@ -115,6 +115,19 @@ results and checks already passed. After an interruption verify that work has
 stopped and inspect partial edits before assigning any remaining scope.
 Changing providers or taking over requires authorization.
 
+## Local delivery and workflow updates
+
+Task branch fields do not switch checkouts. Follow project conventions for
+low-risk changes on the current branch, independent review on a separate
+branch or parallel work in an isolated worktree. Check the live branch,
+HEAD and ownership first. The full staged diff must match the current approved batch exactly.
+If a later batch is staged too, preserve the index and pause.
+
+Check permission for work commits, archive, journal, merge, cleanup and
+remote actions separately. Private records stay local. If interrupted,
+verify which commits and records exist before retrying. Before cleanup, verify target
+content for every merge strategy. Ancestry alone cannot prove delivery.
+
 After upgrading the global CLI, run `heap workflow --template tdd --create-new`
 from the project root in either mode. Substitute `native` or
 `channel-driven-subagent-dispatch` as needed. This writes a review copy beside

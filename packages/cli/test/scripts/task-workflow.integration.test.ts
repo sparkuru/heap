@@ -80,6 +80,7 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
         expect(shared).not.toContain("task.py testing");
         expect(shared).toContain("--record");
         expect(shared).toMatch(step === "2.1" ? /owner/i : /independent review/i);
+        if (step === "2.1") expect(shared).toMatch(/worktree.*HEAD.*untracked/i);
         for (const platform of ["codex-inline", "codex-sub-agent"]) {
           const filtered = run(repo, "worker", "get_context", "--mode", "phase",
             "--task", task.stdout.trim(), "--step", step, "--platform", platform);
@@ -92,6 +93,22 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
             .toBe(platform === "codex-sub-agent");
         }
         if (file === "workflows/tdd.md") expect(shared).toMatch(/skip.*red.*green/i);
+      }
+      for (const platform of ["codex-inline", "codex-sub-agent"]) {
+        for (const step of ["3.4", "3.5"]) {
+          const result = run(repo, "worker", "get_context", "--mode", "phase",
+            "--task", task.stdout.trim(), "--step", step, "--platform", platform);
+          expect(result.status, result.stderr).toBe(0);
+          if (step === "3.4") {
+            expect(result.stdout).toMatch(/unrelated staged.*pause/i);
+            expect(result.stdout).toMatch(/entire index.*exactly match.*current approved batch/i);
+            expect(result.stdout).toMatch(/commit ID.*diff against.*hook effects/i);
+            expect(result.stdout).not.toContain("#### 3.5");
+          } else {
+            expect(result.stdout).toMatch(/Private.*--no-commit/i);
+            expect(result.stdout).toMatch(/every strategy.*target HEAD content.*ancestry alone is insufficient.*cleanup/i);
+          }
+        }
       }
     },
   );

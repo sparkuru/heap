@@ -485,6 +485,8 @@ Goal: turn reviewed planning artifacts into code that passes quality checks.
 
 #### 2.1 Implement `[required · repeatable]`
 
+In Git projects follow local naming and placement rules. Use the current branch for low-risk compatible work, a separate branch for independent review or rollback, or an isolated worktree for parallel checkouts. Task branch fields only record intent. Before writing, verify the actual root, branch, HEAD, target, other worktrees and active owners. Inspect staged, unstaged and untracked changes by hunk or path. Serialize overlapping edits. On mixed ownership, conflicts or drift preserve the state and pause affected writes. Never switch or clear others' work without authority. Keep Private knowledge outside business Git.
+
 Main and worker each run `heap task testing --task <task-directory-name>` for policy, source and recent evidence. Shared may invoke `./.heap/bin/heap` from the project root. Private uses global `heap`. Pass the same directory name, applicable results and gaps in the brief. Never rebind.
 `normal` checks relevant behavior. `focused` narrows by risk. `skip` omits only optional automated tests. Keep explicit requirements, workflow and project checks, review, lint, type-check and external CI. If forbidden, report the conflict and pause only the affected work.
 Reuse passes only for covered scope with unchanged inputs (including dirty files). Check task `testing.json` for unresolved failures. Record new outcomes with the same command plus `--record passed|failed|skipped --reason "<scope, command, reason>"`. Missing evidence stays unverified. Skips never clear failures. Even under `skip`, require red then green for each behavior slice. Include this requirement in dispatch.
@@ -631,55 +633,17 @@ Update the docs under `.heap/spec/` accordingly. Even if the conclusion is "noth
 
 **Spec-sync preamble**: before drafting commits, ask: did this task fix a bug or surface non-obvious knowledge that should land in `.heap/spec/` so future-you (or future-AI) doesn't repeat the mistake? If yes, return to Phase 3.3 first — spec writes belong in the same task's commit batch, not as a forgotten follow-up.
 
-The AI drives a batched commit of this task's code changes so `/heap:finish-work` can run cleanly afterwards. Goal: produce work commits FIRST, then bookkeeping (archive + journal) commits land after — never interleaved.
+For Git work the main session groups task changes by purpose before bookkeeping. Follow local history for messages. In interactive work reuse clear in-scope commit authorization. Otherwise present messages, paths and exclusions once for confirmation. On rejection leave commits to the user and wait for confirmation before wrap-up.
 
-**Step-by-step**:
+Before each commit recheck root, branch, HEAD, target and concurrent owners. Inspect staged and unstaged diffs plus untracked files. On unrelated staged changes, mixed ownership, conflict or drift preserve everything and pause affected operations. Stage only the current batch. Before committing, the entire index diff must exactly match the current approved batch. On any mismatch, including later batches of this task, preserve the index and pause. Never stage Private metadata. Do not amend. Do not push.
 
-1. **Inspect dirty state**:
-   ```bash
-   git status --porcelain
-   ```
-   Snapshot every dirty path. If the working tree is clean, skip to 3.5.
-
-2. **Learn commit style** from recent history (so drafted messages blend in):
-   ```bash
-   git log --oneline -5
-   ```
-   Note the prefix convention (`feat:` / `fix:` / `chore:` / `docs:` ...), language (中文/English), and length style.
-
-3. **Classify dirty files into two groups**:
-   - **AI-edited this session** — files you wrote/edited via Edit/Write/Bash tool calls in this session. You know what changed and why.
-   - **Unrecognized** — dirty files you did NOT touch this session (could be the user's manual edits, leftover WIP from a previous session, or unrelated work). Do NOT silently include these.
-
-4. **Draft a commit plan**. Group AI-edited files into logical commits (1 commit per coherent change unit, not 1 commit per file). Each entry: `<commit message>` + file list. List unrecognized files separately at the bottom.
-
-5. **Present the plan once**. If the user already gave clear in-scope commit authorization for this task, execute it directly. Otherwise ask for one-shot confirmation. Format:
-   ```
-   Proposed commits (in order):
-     1. <message>
-        - <file>
-        - <file>
-     2. <message>
-        - <file>
-
-   Unrecognized dirty files (NOT in any commit — confirm include/exclude):
-     - <file>
-     - <file>
-
-   Reply 'ok' / '行' to execute. Reply with edits, or '我自己来' / 'manual' to abort.
-   ```
-
-6. **On confirmation or clear in-scope authorization**: run `git add <files>` + `git commit -m "<msg>"` for each batch in order. Do not amend. Do not push.
-
-7. **On rejection** (user replies "不行" / "我自己来" / "manual" / any pushback on the plan): stop. Do not attempt a second plan. The user will commit by hand; you skip ahead to 3.5 once they confirm.
-
-**Rules**:
-- No `git commit --amend` anywhere — three-stage three-commit flow (work commits → archive commit → journal commit).
-- Never push to remote in this step.
-- If the user wants different message wording but accepts the file grouping, edit the message and re-confirm once — but if they reject the grouping, exit to manual mode.
-- The batched plan is one prompt; do not prompt per commit.
+Verify each commit ID, actual diff against that batch, hook effects and remaining changes before proceeding. After interruption reconcile history, index and files first. Skip verified commits and report uncertain results.
 
 #### 3.5 Wrap-up reminder
+
+Check work commits, archive, journal, merge, cleanup and remote actions separately against existing authority and finish-work rules. Local approval grants no remote access. Keep Private records local with `--no-commit`. Before retrying verify files, history, archive and journal. Report completed and blocked effects without repeating them.
+
+For authorized Git integration recheck both tips, ownership and worktrees. Preserve conflicts or drift and pause affected actions. Follow project policy. For every strategy (merge, squash or rebase), verify the actual target HEAD content includes the intended changes. Ancestry alone is insufficient. Before cleanup confirm delivery, no unique work, dirty files or active users in the affected checkout. Remove only authorized task resources and verify the result.
 
 If the user already gave clear in-scope authorization to commit and archive this same task, run `/heap:finish-work` directly to close out (no extra confirmation). Otherwise remind the user they can run `/heap:finish-work` to wrap up (archive the task, record the session).
 

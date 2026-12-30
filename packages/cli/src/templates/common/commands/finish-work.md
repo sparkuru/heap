@@ -28,29 +28,15 @@ For each archive candidate, run `python3 .heap/scripts/task.py testing --task <t
 
 ## Step 2: Sanity check — classify dirty paths
 
-Run:
+In Git projects only, run:
 
 ```bash
-git status --porcelain
+git status --porcelain -uall
 ```
 
-Filter out paths under `.heap/workspace/` and `.heap/tasks/` — those are managed by `add_session.py` and `task.py archive` auto-commits and will appear dirty as part of this skill's own work.
+For Git, verify root, branch, HEAD, staged and unstaged diffs and untracked files, including task and journal paths. Leave unrelated work untouched. On unrelated staged changes, mixed ownership, conflicts or drift preserve the state and block affected operations. If task code remains uncommitted, return to Phase 3.4 before retrying `{{CMD_REF:finish-work}}`. Do NOT run `git commit` here.
 
-For each remaining dirty path, decide whether it belongs to **the current task** or to **other parallel work** (e.g., another terminal window editing the same repo). Heuristics:
-
-- Paths referenced in the current task's `prd.md` / `implement.jsonl` / `check.jsonl` → current task
-- Paths in code areas matching the task's stated scope, or that you remember editing this session → current task
-- Paths in unrelated areas you have no recollection of touching this session → other parallel work
-
-Then route:
-
-- **Any remaining path looks like current-task work** — bail out with:
-  > "Working tree has uncommitted code changes from this task: `<list>`. Return to workflow Phase 3.4 to commit them before running `{{CMD_REF:finish-work}}`."
-
-  Do NOT run `git commit` here. Do NOT prompt the user to commit. The user goes back to Phase 3.4 and the AI drives the batched commit there.
-- **All remaining paths look unrelated** (other parallel-window work) — report them once and continue to Step 3:
-  > "FYI, dirty files outside this task's scope — leaving them for the other window: `<list>`."
-- **Genuinely unsure** — ask the user once: "Are `<list>` this task's work I forgot to commit, or another window's? (commit / ignore)" — then route per their answer.
+Before retrying reconcile archive and journal writes with actual commits, changed paths and hook effects. Skip completed effects and report uncertainty. Follow Phase 3.5 for separately authorized integration and cleanup.
 
 ### Before archive (only when `.heap/fork/` exists)
 
