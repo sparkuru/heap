@@ -1395,3 +1395,25 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 53: P3.4 无人值守阶段与验收核对
+<!-- heap-session: v=2 fp=2a43e2c44183dcd5 -->
+
+**Date**: 2026-12-30
+**Task**: P3.4 无人值守阶段与验收核对
+**Branch**: `feat/unattended-verification`
+
+### Summary
+
+核对任务启动、模式成果、测试来源及 Git 内容基线。保留历史和已完成动作，支持获准重验。隔离发行包、旧批次恢复和真实 Codex 验收通过。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `d840ae9a` | feat: recheck task readiness and verified inputs before unattended delivery |
+
+### Status
+
+[OK] **Completed**
