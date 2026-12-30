@@ -1,0 +1,3 @@
+{"file":".heap/spec/cli/backend/commands-config.md","reason":"核对六项现有设置及修改边界"}
+{"file":".heap/spec/cli/backend/workflow-state-contract.md","reason":"核对状态、宿主提示及授权边界"}
+{"file":".heap/tasks/archive/2026-12/12-29-defaults-inventory/research/inventory.md","reason":"核对当前行为和既有证据"}

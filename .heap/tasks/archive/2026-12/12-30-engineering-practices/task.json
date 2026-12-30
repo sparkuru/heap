@@ -1,0 +1,28 @@
+{
+  "id": "engineering-practices",
+  "name": "engineering-practices",
+  "title": "P2.0 工程实践分类与策略设计",
+  "description": "对照现有工作流与 P1 配置，明确工程实践、宿主能力、约束与授权的边界，提出 P2.1 候选范围。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-30",
+  "completedAt": "2026-12-30",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "heap_mode": "discussion"
+  }
+}
