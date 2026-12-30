@@ -1,0 +1,31 @@
+{
+  "history": [
+    {
+      "time": "2026-12-30T03:07:57.681330+00:00",
+      "task": "12-30-user-preferences",
+      "revision": "90429f735c74165951f1c128729036e1b11d08d4",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "发行包隔离测试发现用户目录 .heap 自身为 Git 工作树时仍可写入个人库，待修正"
+    },
+    {
+      "time": "2026-12-30T03:15:44.581766+00:00",
+      "task": "12-30-user-preferences",
+      "revision": "90429f735c74165951f1c128729036e1b11d08d4",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "隔离包 HEAP_DEBUG=1 查询在 HOME 工作树留下事件；独立审查发现元数据 Python 来源与非 Git 项目边界问题，接续原作业修复"
+    },
+    {
+      "time": "2026-12-30T03:24:49.410957+00:00",
+      "task": "12-30-user-preferences",
+      "revision": "90429f735c74165951f1c128729036e1b11d08d4",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "完整回归 core 347 通过 1 跳过、CLI 3345 通过，lint/typecheck/build 通过。隔离发行包升级及工作树、debug、解释器、双用户、并发、Shared/Private、真实 Codex 只读复验通过。"
+    }
+  ]
+}

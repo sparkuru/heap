@@ -1,0 +1,6 @@
+{"file":".heap/spec/cli/backend/commands-config.md","reason":"项目配置读写、任务来源、兼容及错误契约"}
+{"file":".heap/spec/cli/backend/filesystem-safety.md","reason":"路径边界、原子更新、并发与失败恢复"}
+{"file":".heap/spec/cli/backend/index.md","reason":"按 Quality Check 手动完整阅读 quality-guidelines.md，避免注入截断"}
+{"file":".heap/spec/cli/unit-test/index.md","reason":"测试层次与范围"}
+{"file":".heap/tasks/archive/2026-12/12-30-preference-design/research/preferences.md","reason":"P3.0 取舍，以评审后的约束和当前任务范围为准"}
+{"file":".heap/tasks/archive/2026-12/12-30-preference-design/research/evidence.md","reason":"同值、团队交接、目录冲突和证据往返实测"}
