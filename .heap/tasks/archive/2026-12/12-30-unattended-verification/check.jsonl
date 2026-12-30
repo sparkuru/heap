@@ -1,0 +1,3 @@
+{"file": ".heap/spec/cli/backend/workflow-state-contract.md", "reason": "任务阶段、批次领取、验收与恢复"}
+{"file": ".heap/spec/cli/backend/filesystem-safety.md", "reason": "安全读取、历史兼容、私有状态隔离"}
+{"file": ".heap/spec/cli/unit-test/integration-patterns.md", "reason": "真实项目路径和命令级回归"}

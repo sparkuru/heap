@@ -1,0 +1,22 @@
+{
+  "history": [
+    {
+      "time": "2026-12-30T06:57:23.223918+00:00",
+      "task": "12-30-unattended-verification",
+      "revision": "36bf5e48fea90f5a22b5b5d5d24fc27b1f4a17de",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Full regression across Core, CLI and isolated preferences, 3736 passed and 1 skipped after rerunning the three corrected fixture suites. lint, typecheck and updated fixture checks passed. Packaged acceptance follows the work commit."
+    },
+    {
+      "time": "2026-12-30T07:03:35.577220+00:00",
+      "task": "12-30-unattended-verification",
+      "revision": "d840ae9a553e2cd442fcac33e9c7fe13a84873b7",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Verified work tree and commit d840ae9a. Full regression 3736 passed, 1 skipped. Lint, types, root build, isolated package takeover and upgrade, Shared and Private recovery, startup traces and real Codex review passed. See verification.md."
+    }
+  ]
+}
