@@ -1417,3 +1417,25 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 54: 原生压缩与子代理实机验收
+<!-- heap-session: v=2 fp=a55397532911b042 -->
+
+**Date**: 2026-12-30
+**Task**: 原生压缩与子代理实机验收
+**Branch**: `work/p11-acceptance`
+
+### Summary
+
+真实 Codex 压缩后读到新绑定，Codex 和 Claude Code 各两组原生子代理接收及父指针摘要通过，详见 verification.md
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `10344319` | test: verify native compaction and subagent isolation |
+
+### Status
+
+[OK] **Completed**
