@@ -60,7 +60,9 @@ describe("testing guidance in installed templates", () => {
       const body = workflowMdTemplate
         .split(`#### ${step} `)[1]
         ?.split("\n#### ")[0];
-      expect(body).toContain(".heap/scripts/task.py testing");
+      expect(body).toContain(
+        step === "3.4" ? ".heap/scripts/task.py testing" : "heap task testing --task",
+      );
     }
   });
 });

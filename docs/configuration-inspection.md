@@ -78,3 +78,39 @@ as defaults. JSON errors contain one object with an error code and message.
 
 For a project-local runtime that predates `heap config`, update the project
 runtime with `heap update`, then run the command again.
+
+## Testing during implementation and review
+
+From the project root, query the effective policy, its source and recent
+evidence. Pass the same task directory name to workers.
+
+| Project | Query | Active task evidence, when present |
+| --- | --- | --- |
+| Shared | `./.heap/bin/heap task testing --task <directory-name>` | `.heap/tasks/<directory-name>/testing.json` |
+| External Private | Global `heap task testing --task <directory-name>` | `<knowledge-root>/tasks/<directory-name>/testing.json` |
+
+Append `--set inherit` to the corresponding command to clear a task override.
+External Private keeps its knowledge outside the business repository. It
+requires no local launcher or repository `.heap/` directory.
+
+Native, TDD and Channel apply the policy in steps 2.1 and 2.2. `normal` checks
+relevant behavior, `focused` narrows by risk and `skip` omits only optional
+automated tests. Explicit requirements, mandatory project and workflow checks
+and external CI still apply. TDD requires a failing test followed by a pass for
+each behavior even under `skip`. If the user forbids a required check, report
+the conflict and pause the affected step.
+
+Reuse a pass only when its scope covers the work and relevant inputs, including
+local edits, are unchanged. Review task `testing.json` for open failures.
+A reasoned skip leaves failures open. Missing evidence remains unverified.
+
+After upgrading the global CLI, run `heap workflow --template tdd --create-new`
+from the project root in either mode. Substitute `native` or
+`channel-driven-subagent-dispatch` as needed. This writes a review copy beside
+the active project workflow and leaves that workflow unchanged.
+
+- Shared writes `.heap/workflow.md.new` in the project.
+- External Private writes `<knowledge-root>/workflow.md.new` in external knowledge.
+
+To adopt the changes, merge the desired guidance into the adjacent `workflow.md`.
+Saved task snapshots and separate custom workflow definitions remain unchanged.

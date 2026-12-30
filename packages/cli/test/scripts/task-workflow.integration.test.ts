@@ -65,6 +65,25 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
 
   afterEach(() => fs.rmSync(repo, { recursive: true, force: true }));
 
+  it.each(["workflow.md", "workflows/tdd.md", "workflows/channel-driven-subagent-dispatch.md"])(
+    "exposes task-scoped testing in each isolated execution step of %s",
+    (file) => {
+      fs.copyFileSync(path.join(TEMPLATES, "trellis", file), path.join(definitions, "feature.md"));
+      const task = create(repo, "main", "policy", "feature");
+      expect(task.status, task.stderr).toBe(0);
+      for (const step of ["2.1", "2.2"]) {
+        const result = run(repo, "worker", "get_context", "--mode", "phase",
+          "--task", task.stdout.trim(), "--step", step);
+        expect(result.status, result.stderr).toBe(0);
+        const shared = result.stdout.split(/^\[(?:Claude Code|codex-inline)/m)[0];
+        expect(shared).toContain("heap task testing --task <task-directory-name>");
+        expect(shared).not.toContain("task.py testing");
+        expect(shared).toContain("--record");
+        if (file === "workflows/tdd.md") expect(shared).toMatch(/skip.*red.*green/i);
+      }
+    },
+  );
+
   it("keeps each session on its task snapshot after source and project workflows change", () => {
     const a = create(repo, "session-a", "feature-task", "feature");
     const b = create(repo, "session-b", "bugfix-task", "bugfix");

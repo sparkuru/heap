@@ -570,7 +570,9 @@ Goal: turn reviewed planning artifacts into code that passes quality checks.
 
 #### 2.1 Implement `[required · repeatable]`
 
-Read **Testing policy** in this workflow and run `python3 .heap/scripts/task.py testing`. When dispatching, pass the task directory and applicable verification evidence to the implementer.
+Main and worker each run `heap task testing --task <task-directory-name>` for policy, source and recent evidence. Shared may invoke `./.heap/bin/heap` from the project root. Private uses global `heap`. Pass the same directory name, applicable results and gaps in the brief. Never rebind.
+`normal` checks relevant behavior. `focused` narrows by risk. `skip` omits only optional automated tests. Keep explicit requirements, workflow and project checks, review, lint, type-check and external CI. If forbidden, report the conflict and pause only the affected work.
+Reuse passes only for covered scope with unchanged inputs (including dirty files). Check task `testing.json` for unresolved failures. Record new outcomes with the same command plus `--record passed|failed|skipped --reason "<scope, command, reason>"`. Missing evidence stays unverified. Skips never clear failures. Read **Testing policy** for details.
 
 [Claude Code, OpenCode, codex-sub-agent, Oh My Pi]
 
@@ -614,7 +616,9 @@ The pull-based sub-agent definition auto-handles the context load requirement:
 
 #### 2.2 Quality check `[required · repeatable]`
 
-Read **Testing policy** in this workflow and run `python3 .heap/scripts/task.py testing`. Review the entire diff. Reuse valid implementation evidence and check remaining gaps under the effective policy.
+Main and worker each run `heap task testing --task <task-directory-name>` for policy, source and recent evidence. Shared may invoke `./.heap/bin/heap` from the project root. Private uses global `heap`. Pass the same directory name, applicable results and gaps in the brief. Never rebind.
+`normal` checks relevant behavior. `focused` narrows by risk. `skip` omits only optional automated tests. Keep explicit requirements, workflow and project checks, review, lint, type-check and external CI. If forbidden, report the conflict and pause only the affected work.
+Reuse passes only for covered scope with unchanged inputs (including dirty files). Check task `testing.json` for unresolved failures. Record new outcomes with the same command plus `--record passed|failed|skipped --reason "<scope, command, reason>"`. Missing evidence stays unverified. Skips never clear failures. Read **Testing policy** for details. Review the entire diff and check remaining gaps.
 
 [Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
 
@@ -760,7 +764,7 @@ Before writing or running tests, use `python3 .heap/scripts/task.py testing` for
 
 - `normal` checks relevant behavior. `focused` minimizes test generation and execution by risk. Avoid mirror tests for reversible low-impact edits. Broaden only for shared changes, changed inputs, failures or new risks.
 - Reuse passed evidence across agents only for covered scope with unchanged relevant inputs, including dirty files. Matching HEAD alone is insufficient.
-- `skip` suppresses automatic test generation and execution. Record intentional omissions as `skipped` with a reason. Check task `testing.json` history for unresolved failures across scopes. Never mask a failure with a skip or treat missing evidence as success.
+- `skip` suppresses only optional automated test generation and execution. Record intentional omissions as `skipped` with a reason. Check task `testing.json` history for unresolved failures across scopes. Never mask a failure with a skip or treat missing evidence as success.
 
 For new outcomes on a known task use `task.py testing --record passed|failed|skipped --reason "scope, command and reason"`. Report actual results, reused evidence and unverified gaps to the main session. Without a task or on older installs lacking this command, report manually. For a missing command use normal project checks. Surface resolver errors and never infer skip.
 

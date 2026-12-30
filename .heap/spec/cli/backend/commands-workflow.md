@@ -147,6 +147,19 @@ Runtime parser contract:
   otherwise the current `.heap/workflow.md`; do not duplicate
   variant-specific behavior in hook scripts or skills.
 
+For built-in development workflows, render 2.1 and 2.2 independently with
+`context --mode phase --step <step>`. Before platform branches, expose
+`heap task testing --task <task-directory-name>`, evidence reuse and recording,
+and preserve mandatory checks under `skip`. Private uses global `heap`. Shared
+may use `./.heap/bin/heap`. Native Private rendering rewrites that launcher
+to `heap`, so keep the primary command portable across all variants.
+TDD requires red then green per slice. Channel briefs and results carry task identity, relevant evidence and
+gaps. Keep these rules out of startup logic and user-owned snapshots.
+Compare each marketplace entry with its bundled Markdown under
+`packages/cli/src/templates/trellis/` (variants in `workflows/<id>.md`).
+The CLI reads these files directly. Building copies templates without
+regenerating them from marketplace entries.
+
 Native source-of-truth contract:
 
 - `packages/cli/src/templates/trellis/workflow.md` is the source of truth for
@@ -160,7 +173,7 @@ Native source-of-truth contract:
 |---|---|
 | `heap workflow --template <id>` and current workflow is modified | Exit 1 with guidance to use `--force` or `--create-new`; do not prompt, even on a TTY |
 | Interactive `heap workflow` picker and current workflow is modified | Prompt for overwrite, create-new, or skip |
-| `--create-new` | Write a generated `workflow.md.new` file beside `.heap/workflow.md`; do not change active workflow or hash file |
+| `--create-new` | Write a generated `workflow.md.new` file beside the active workflow in Shared `.heap/` or the External Private knowledge root; leave the active workflow and hashes unchanged |
 | `--force` | Overwrite active workflow and apply the native/non-native hash contract |
 | Missing workflow id | Throw `WorkflowResolveError` / command error; CLI exits non-zero |
 | Marketplace index fetch fails | List can still show bundled native with warning; resolve fails with workflow-specific error |
@@ -199,8 +212,9 @@ Integration tests:
   hash.
 - Explicit `--template` with modified workflow fails even when `stdin.isTTY` is
   true.
-- `--create-new` writes a generated `workflow.md.new` file beside `.heap/workflow.md` and does not touch the active
-  workflow or hash.
+- `--create-new` writes a generated `workflow.md.new` file in Shared `.heap/` or
+  the External Private knowledge root. Preserve the active workflow and hashes.
+  External Private must leave the business repository untouched.
 - `heap update` after switching to non-native does not restore native.
 - Marketplace native mirror matches bundled native workflow when the mirror file
   exists.

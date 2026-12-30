@@ -484,6 +484,10 @@ Goal: turn reviewed planning artifacts into code that passes quality checks.
 
 #### 2.1 Implement `[required · repeatable]`
 
+Main and worker each run `heap task testing --task <task-directory-name>` for policy, source and recent evidence. Shared may invoke `./.heap/bin/heap` from the project root. Private uses global `heap`. Pass the same directory name, applicable results and gaps in the brief. Never rebind.
+`normal` checks relevant behavior. `focused` narrows by risk. `skip` omits only optional automated tests. Keep explicit requirements, workflow and project checks, review, lint, type-check and external CI. If forbidden, report the conflict and pause only the affected work.
+Reuse passes only for covered scope with unchanged inputs (including dirty files). Check task `testing.json` for unresolved failures. Record new outcomes with the same command plus `--record passed|failed|skipped --reason "<scope, command, reason>"`. Missing evidence stays unverified. Skips never clear failures. Even under `skip`, require red then green for each behavior slice. Include this requirement in dispatch.
+
 Run one behavior slice at a time. Do not write all tests first and do not implement multiple behaviors before seeing a failing test.
 
 For each behavior:
@@ -543,6 +547,10 @@ The Codex sub-agent definition auto-handles the context load requirement:
 [/codex-inline, DeepSeek Harness]
 
 #### 2.2 Quality check `[required · repeatable]`
+
+Main and worker each run `heap task testing --task <task-directory-name>` for policy, source and recent evidence. Shared may invoke `./.heap/bin/heap` from the project root. Private uses global `heap`. Pass the same directory name, applicable results and gaps in the brief. Never rebind.
+`normal` checks relevant behavior. `focused` narrows by risk. `skip` omits only optional automated tests. Keep explicit requirements, workflow and project checks, review, lint, type-check and external CI. If forbidden, report the conflict and pause only the affected work.
+Reuse passes only for covered scope with unchanged inputs (including dirty files). Check task `testing.json` for unresolved failures. Record new outcomes with the same command plus `--record passed|failed|skipped --reason "<scope, command, reason>"`. Missing evidence stays unverified. Skips never clear failures. Even under `skip`, verify red then green evidence for each behavior slice. Report missing stages as gaps.
 
 [Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
 
