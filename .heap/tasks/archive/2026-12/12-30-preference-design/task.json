@@ -1,0 +1,28 @@
+{
+  "id": "preference-design",
+  "name": "preference-design",
+  "title": "P3.0 个人偏好与跨项目复用设计",
+  "description": "明确偏好合并、默认值来源、兼容性与首期边界，调研并独立评审。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-30",
+  "completedAt": "2026-12-30",
+  "branch": "docs/preference-design",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "heap_mode": "discussion"
+  }
+}

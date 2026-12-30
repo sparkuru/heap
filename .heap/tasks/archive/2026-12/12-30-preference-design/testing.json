@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2026-12-30T02:47:14.627229+00:00",
+      "task": "12-30-preference-design",
+      "revision": "feddbd86952461c2e30977c48fb6a013ef22a332",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Discussion only. Checked six sources, same-value intent, reset, inherit, snapshot, local clone, HOME collision and verification round trip. Independent review reconciled. Root build and links verified. No product code changed."
+    }
+  ]
+}
