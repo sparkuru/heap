@@ -1,0 +1,2 @@
+{"file": ".heap/spec/cli/backend/filesystem-safety.md", "reason": "Private 身份、根目录和写入隔离"}
+{"file": ".heap/spec/cli/backend/workflow-state-contract.md", "reason": "批次、授权和恢复语义"}

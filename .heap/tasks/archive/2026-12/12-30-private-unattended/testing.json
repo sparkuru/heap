@@ -1,0 +1,31 @@
+{
+  "history": [
+    {
+      "time": "2026-12-30T06:02:48.144490+00:00",
+      "task": "12-30-private-unattended",
+      "revision": "f23a2150fdefa7f0f0927b7ba8cd8439d0784830",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "Initial full run: stale compiled CLI caused 8 parity mismatches, /tmp Git boundary rejected preference stores. Rebuilt CLI and isolated the affected suites for verification."
+    },
+    {
+      "time": "2026-12-30T06:04:45.112283+00:00",
+      "task": "12-30-private-unattended",
+      "revision": "f23a2150fdefa7f0f0927b7ba8cd8439d0784830",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Core 347 passed, 1 skipped. CLI 3360 passed: rebuilt CLI 197 files 3287, preferences 65 isolated outside Git ancestor, unchanged preferences-command 8. Final runtime and test hashes checked. Lint, typecheck, lint-staged and staged diff checks passed."
+    },
+    {
+      "time": "2026-12-30T06:10:50.302876+00:00",
+      "task": "12-30-private-unattended",
+      "revision": "ffa826e5c35ea82dd38968c9ca0d5e92f9460331",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "ffa826e5 root build and link verified. Offline Linux installer takeover and upgrade, private isolation, approved steps, real Codex read-only recovery, expiry, relocation, conversion and archive reconciliation verified. See verification.md."
+    }
+  ]
+}
