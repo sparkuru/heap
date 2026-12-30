@@ -63,7 +63,7 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
 
 it("preserves legacy claims until their effects are reconciled and the batch closed", () => {
-  fs.writeFileSync(path.join(local, "tasks/one/task.json"), '{"id":"one"}');
+  fs.writeFileSync(path.join(local, "tasks/one/task.json"), '{"id":"one","status":"planning"}');
   const start = [
     "init", "--task", "one", "--source", "approval", "--scope", "test",
     "--allow", "plan",
@@ -89,7 +89,7 @@ it("preserves legacy claims until their effects are reconciled and the batch clo
 });
 
 it("refuses damaged legacy checkpoints without moving the source", () => {
-  fs.writeFileSync(path.join(local, "tasks/one/task.json"), '{"id":"one"}');
+  fs.writeFileSync(path.join(local, "tasks/one/task.json"), '{"id":"one","status":"planning"}');
   unattended("init", "--task", "one", "--source", "approval", "--scope", "test", "--allow", "plan");
   unattended("revoke", "--reason", "closed");
   const checkpoint = path.join(local, ".runtime/unattended/000000000001.json");
@@ -104,7 +104,7 @@ it("refuses damaged legacy checkpoints without moving the source", () => {
 });
 
 it("blocks legacy resume over an unfinished batch while allowing rollback", () => {
-  fs.writeFileSync(path.join(local, "tasks/one/task.json"), '{"id":"one"}');
+  fs.writeFileSync(path.join(local, "tasks/one/task.json"), '{"id":"one","status":"planning"}');
   unattended("init", "--task", "one", "--source", "approval", "--scope", "test", "--allow", "plan");
   unattended("begin", "one", "plan");
   const checkpoint = path.join(local, ".runtime/unattended/000000000002.json");

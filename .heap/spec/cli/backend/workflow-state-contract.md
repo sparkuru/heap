@@ -471,3 +471,69 @@ Learning, discussion and creative work use MODE.md. Check for filled sections be
 The active agent verifies current user authority, permissions and target. Approval references and HANDOFF.md supply context only. A claimed step must be reconciled after interruption. Advise independent work only after checking scope, dependencies, ownership and actual side effects. Preserve explicit stops and the normal interactive flow.
 
 Use immutable checkpoints under ignored `.heap/.runtime/unattended/` for Shared and legacy Private. For External Private follow [the project-level checkpoint contract](filesystem-safety.md#external-private-batches). Verify with a fresh scoped task.py testing result. Under skip the latest matching result may be passed or skipped; normal and focused require passed. Keep skipped distinct from passed, and keep the existing task, policy, source, time and history-digest checks. Neither result resolves unrelated failures or proves all required checks ran. Commit and archive require explicit coverage. Avoid implicit metadata commits. Preserve the same rules across breadcrumbs, session hooks, inline skills and the native workflow mirror.
+
+### Unattended verification
+
+#### 1. Scope
+
+Check readiness when recommending, claiming and completing approved
+work in Shared, legacy Private and External Private. Preserve the original
+approval boundaries. Never start, switch or bind a task on behalf of a batch.
+
+#### 2. Signatures
+
+Use the existing `unattended next`, `begin DIR ACTION` and
+`finish DIR ACTION --evidence TEXT` commands. The input reader takes the
+business root, knowledge root and actual task folder. Return only a
+versioned checkpoint with digests, never a copy of business input bytes.
+Capture the Git revision at verify claim (or the unborn or manual marker).
+Compare later committed changes against that baseline even if the working
+files have been restored. Keep the revision with its original verification.
+Report the reason for a recommended recheck in the optional `reason` field.
+
+#### 3. Contracts
+
+For `verify`, compare the claimed input with the current input and require
+fresh task testing evidence. Resolve the task's actual mode. Reuse the
+archive section validator on non-development outcomes and retain a digest
+of the evaluated text. Check both input and outcome again before delivery.
+Keep original testing records and completed actions when verifying again.
+Changed inputs must not grant additional actions, reset an exhausted
+retry budget, or override expiry or revocation.
+Read version 1 without rewriting it. On the next successful mutation write
+version 2, retain legacy evidence as such and preserve earlier verifications
+in `previousVerify` when replacing the current proof. Refuse unknown formats.
+
+#### 4. Validation and errors
+
+| Condition | Expected behavior |
+| --- | --- |
+| Planning task | Permit planning. Withhold implementation, verification and delivery until start succeeds. |
+| Missing or malformed lifecycle state | Reject unsafe progress. Keep independent tasks eligible. |
+| Missing outcome or placeholder sections | No successful verification even if testing passed. |
+| Changed business input or outcome | Withhold delivery. Reverify only when covered by current approval. |
+| Real non-Git project | Explain the manual business-content check. Preserve policy and mode checks. |
+| Unreadable Git state or unsafe input | Never silently treat the project as non-Git. |
+| Pending side effect | Reconcile first. Accept an archive only at the confirmed destination of the same task. |
+
+#### 5. Cases
+
+Good: stage and commit the verified text without triggering verification
+solely because the content moved from worktree to index to commit.
+Base: a completed legacy batch stays closed. A missing legacy input digest
+cannot certify a pending delivery. Bad: restore a previous policy value
+after editing a file and reuse the old testing digest alone.
+
+#### 6. Tests
+
+Exercise real repositories with staged differences, same-size edits,
+deletions and untracked files. Check generated project entry points and
+the installed private runtime, including interrupted claims and old data.
+Assert that startup does not inspect verification inputs. Confirm no
+project-configured executable runs during content checks.
+
+#### 7. Wrong vs correct
+
+A matching HEAD and clean status do not identify the bytes that were
+verified. Compare the visible business and task inputs and retain the
+agent's independent review of check scope and actual Git effects.

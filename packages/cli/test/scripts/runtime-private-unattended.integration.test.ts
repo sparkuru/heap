@@ -36,6 +36,7 @@ beforeEach(() => {
     "GIT_COMMON_DIR",
     "GIT_OBJECT_DIRECTORY",
     "GIT_CONFIG_COUNT",
+    "GIT_CONFIG_GLOBAL",
     "HEAP_CONTEXT_ID",
     "TRELLIS_CONTEXT_ID",
     "DSH_SESSION_ID",
@@ -45,7 +46,6 @@ beforeEach(() => {
   vi.stubEnv("HOME", home);
   vi.stubEnv("USERPROFILE", home);
   vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
-  vi.stubEnv("GIT_CONFIG_GLOBAL", path.join(home, "gitconfig"));
   vi.stubEnv("CODEX_THREAD_ID", "test-session");
   vi.spyOn(process, "cwd").mockImplementation(() => cwd);
   vi.spyOn(console, "log").mockImplementation(() => undefined);
@@ -56,7 +56,6 @@ beforeEach(() => {
     PATH: process.env.PATH,
     SystemRoot: process.env.SystemRoot,
     GIT_CONFIG_NOSYSTEM: "1",
-    GIT_CONFIG_GLOBAL: path.join(home, "gitconfig"),
     CODEX_THREAD_ID: "test-session",
     PYTHONUTF8: "1",
   };
@@ -180,6 +179,7 @@ it("keeps private lifecycle checkpoints out of business Git and knowledge histor
   fs.mkdirSync(path.join(root, "nested"));
   const project = await privateProject(root);
   const name = task(root);
+  heap(root, "task", "start", name, "--allow-empty-context");
   const business = () => [
     git(root, "status", "--porcelain=v2"),
     git(root, "rev-parse", "HEAD"),
@@ -240,6 +240,39 @@ it("keeps private lifecycle checkpoints out of business Git and knowledge histor
   );
   expect(business()).toEqual(before);
   expect(heap(root, "task", "current", "--json")).toBe(binding);
+}, 30000);
+
+it("reverifies private business inputs and private task requirements independently", async () => {
+  const root = cwd;
+  git(root, "init", "-q");
+  const business = path.join(root, "business.txt");
+  fs.writeFileSync(business, "before\n");
+  git(root, "add", "business.txt");
+  git(root, "commit", "-qm", "baseline");
+  const project = await privateProject(root);
+  const name = task(root);
+  heap(root, "task", "start", name, "--allow-empty-context");
+  const requirements = path.join(project.knowledge_root, "tasks", name, "prd.md");
+  const beginAndFinish = () => {
+    batch(root, "begin", name, "verify");
+    heap(root, "task", "testing", "--task", name, "--record", "passed", "--reason", "verified private inputs");
+    return batch(root, "finish", name, "verify", "--evidence", "reviewed");
+  };
+  batch(root, ...approval(name, "approval", "private verification", "verify,commit"));
+  expect(beginAndFinish()).toMatchObject({ next: { dir: name, action: "commit" } });
+  const head = git(root, "rev-parse", "HEAD");
+  const index = fs.readFileSync(path.join(root, ".git", "index"));
+
+  fs.writeFileSync(business, "after!\n");
+  expect(batch(root, "next")).toMatchObject({ next: { dir: name, action: "verify" } });
+  expect(beginAndFinish()).toMatchObject({ next: { dir: name, action: "commit" } });
+  fs.appendFileSync(requirements, "\nChanged private requirement.\n");
+  expect(batch(root, "next")).toMatchObject({ next: { dir: name, action: "verify" } });
+  expect(beginAndFinish()).toMatchObject({ next: { dir: name, action: "commit" } });
+  expect(git(root, "rev-parse", "HEAD")).toBe(head);
+  expect(fs.readFileSync(path.join(root, ".git", "index"))).toEqual(index);
+  expect(fs.readFileSync(business, "utf8")).toBe("after!\n");
+  expect(fs.existsSync(path.join(root, ".heap", "tasks", name))).toBe(false);
 }, 30000);
 
 it("serializes competing copies, redacts the owner and requires new approval", async () => {
@@ -332,6 +365,7 @@ it.each([
     const first = cwd;
     const project = await privateProject(first);
     const claimed = task(first, "owner-private-task");
+    heap(first, "task", "start", claimed, "--allow-empty-context");
     const nextTask = task(first, "new-approved-task");
     const second = path.join(home, "another private copy");
     fs.mkdirSync(second);

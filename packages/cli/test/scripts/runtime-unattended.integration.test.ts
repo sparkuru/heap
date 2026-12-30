@@ -1,4 +1,4 @@
-import { execFile, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -38,10 +38,21 @@ const start = [
   "plan",
 ];
 const evidence = ["--evidence", "checked effects"];
+function environment(): NodeJS.ProcessEnv {
+  return {
+    HOME: root,
+    USERPROFILE: root,
+    PATH: process.env.PATH,
+    SystemRoot: process.env.SystemRoot,
+    GIT_CONFIG_NOSYSTEM: "1",
+    PYTHONUTF8: "1",
+  };
+}
 function run(...args: string[]) {
   return spawnSync(python, ["-IS", script, ...args], {
     cwd: root,
     encoding: "utf8",
+    env: environment(),
   });
 }
 function ok(...args: string[]): unknown {
@@ -57,20 +68,84 @@ function refused(...args: string[]) {
   expect(p.stderr).not.toContain("Traceback");
   return p.stderr;
 }
-function taskTesting(...args: string[]) {
-  const p = spawnSync(python, ["-B", taskScript, "testing", "--task", "a", ...args], {
+function task(...args: string[]) {
+  const p = spawnSync(python, ["-B", taskScript, ...args], {
     cwd: root,
     encoding: "utf8",
-    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, PYTHONUTF8: "1" },
+    env: environment(),
   });
-  expect(p.status, p.stderr).toBe(0);
+  expect(p.status, p.stderr + p.stdout).toBe(0);
   return p.stdout;
+}
+function taskTesting(...args: string[]) {
+  return task("testing", "--task", "a", ...args);
+}
+function startTask(name = "a") {
+  task("start", name);
+  expect(
+    JSON.parse(fs.readFileSync(file("tasks", name, "task.json"), "utf8")),
+  ).toMatchObject({ status: "in_progress" });
+}
+function git(...args: string[]) {
+  return execFileSync(
+    "git",
+    [
+      "-c",
+      `core.hooksPath=${os.devNull}`,
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.invalid",
+      ...args,
+    ],
+    { cwd: root, encoding: "utf8", env: environment() },
+  );
+}
+function gitProject() {
+  git("init", "-q");
+  fs.writeFileSync(path.join(root, "business.txt"), "initial\n");
+  git("add", "business.txt");
+  git("commit", "-qm", "baseline");
+}
+function updateTask(change: (data: Record<string, unknown>) => void) {
+  const target = file("tasks", "a", "task.json");
+  const data = JSON.parse(fs.readFileSync(target, "utf8")) as Record<
+    string,
+    unknown
+  >;
+  change(data);
+  fs.writeFileSync(target, JSON.stringify(data));
+}
+function verifyApproval(allow = "verify,commit,archive") {
+  return [
+    "init",
+    "--task",
+    "a",
+    "--source",
+    "approval",
+    "--scope",
+    "checks",
+    "--allow",
+    allow,
+  ];
+}
+function verify() {
+  ok("begin", "a", "verify");
+  taskTesting("--record", "passed", "--reason", "checked current inputs");
+  return ok("finish", "a", "verify", ...evidence);
 }
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "heap-runtime-unattended-"));
   for (const id of ["a", "b", "c"]) {
     fs.mkdirSync(file("tasks", id), { recursive: true });
-    fs.writeFileSync(file("tasks", id, "task.json"), JSON.stringify({ id }));
+    fs.writeFileSync(
+      file("tasks", id, "task.json"),
+      JSON.stringify({ id, status: "planning" }),
+    );
+    fs.writeFileSync(
+      file("tasks", id, "prd.md"),
+      `# ${id}\n\nRequirements for ${id}.\n`,
+    );
   }
   fs.writeFileSync(
     path.join(root, "socket.py"),
@@ -86,6 +161,7 @@ it("publishes one claim, preserves it across isolation and releases dependencies
   const begin = () =>
     promisify(execFile)(python, ["-IS", script, "begin", "a", "plan"], {
       cwd: root,
+      env: environment(),
     });
   const results = await Promise.allSettled([begin(), begin()]);
   expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
@@ -108,6 +184,11 @@ it("publishes one claim, preserves it across isolation and releases dependencies
 });
 
 it("requires fresh testing and the same moved directory, preserving JSON digests", () => {
+  gitProject();
+  startTask();
+  startTask("b");
+  startTask("c");
+  fs.writeFileSync(path.join(root, "business.txt"), "edited!\n");
   const testing = file("tasks", "a", "testing.json");
   const record = (revision: string) => {
     const entry = {
@@ -148,14 +229,409 @@ it("requires fresh testing and the same moved directory, preserving JSON digests
   );
   expect(raw).toContain("normal:passed:" + hash);
   ok("begin", "a", "commit");
+  git("add", "business.txt");
+  git("commit", "-qm", "verified work");
   ok("finish", "a", "commit", ...evidence);
   ok("begin", "a", "archive");
   refused("finish", "a", "archive", ...evidence);
-  fs.mkdirSync(file("tasks", "archive", "2026-12"), { recursive: true });
-  fs.renameSync(file("tasks", "a"), file("tasks", "archive", "2026-12", "a"));
+  const falseArchive = file("tasks", "archive", "2000-01", "a");
+  fs.mkdirSync(path.dirname(falseArchive), { recursive: true });
+  fs.renameSync(file("tasks", "a"), falseArchive);
+  expect(refused("finish", "a", "archive", ...evidence)).toMatch(
+    /completed|archive/i,
+  );
+  expect(
+    JSON.parse(fs.readFileSync(path.join(falseArchive, "task.json"), "utf8")),
+  ).toMatchObject({ status: "in_progress" });
+  fs.renameSync(falseArchive, file("tasks", "a"));
+  const archived = task("archive", "a", "--no-commit").trim();
+  expect(
+    JSON.parse(fs.readFileSync(path.join(root, archived, "task.json"), "utf8")),
+  ).toMatchObject({ id: "a", status: "completed" });
   expect(ok("finish", "a", "archive", ...evidence)).toMatchObject({
     next: { dir: "b" },
   });
+});
+
+it("does not advance an unstarted task after plan, even when start fails", () => {
+  const manifest =
+    JSON.stringify({ file: ".heap/tasks/a/prd.md", reason: "requirements" }) +
+    "\n";
+  for (const name of ["implement.jsonl", "check.jsonl"]) {
+    fs.writeFileSync(file("tasks", "a", name), "");
+  }
+  ok(
+    "init",
+    "--task",
+    "a",
+    "--task",
+    "b",
+    "--source",
+    "approval",
+    "--scope",
+    "work",
+    "--allow",
+    "plan,implement",
+  );
+  ok("begin", "a", "plan");
+  const afterPlan = ok("finish", "a", "plan", ...evidence);
+  expect(afterPlan).toMatchObject({ next: { dir: "b", action: "plan" } });
+  expect(refused("begin", "a", "implement")).toMatch(
+    /eligible|start|planning/i,
+  );
+
+  const failedStart = spawnSync(python, ["-B", taskScript, "start", "a"], {
+    cwd: root,
+    encoding: "utf8",
+    env: environment(),
+  });
+  expect(failedStart.status, failedStart.stderr + failedStart.stdout).not.toBe(
+    0,
+  );
+  expect(failedStart.stderr + failedStart.stdout).toMatch(/curated entries/i);
+  expect(
+    JSON.parse(fs.readFileSync(file("tasks", "a", "task.json"), "utf8")),
+  ).toMatchObject({ status: "planning" });
+  expect(ok("next")).toMatchObject({ next: { dir: "b", action: "plan" } });
+  expect(refused("begin", "a", "implement")).toMatch(
+    /eligible|start|planning/i,
+  );
+
+  for (const name of ["implement.jsonl", "check.jsonl"]) {
+    fs.writeFileSync(file("tasks", "a", name), manifest);
+  }
+  startTask();
+  expect(ok("next")).toMatchObject({ next: { dir: "a", action: "implement" } });
+});
+
+it.each([undefined, "unknown", "planning"])(
+  "refuses verify when the task status becomes %s",
+  (status) => {
+    gitProject();
+    startTask();
+    ok(...verifyApproval("verify"));
+    updateTask((data) => {
+      if (status === undefined) delete data.status;
+      else data.status = status;
+    });
+    const next = ok("next");
+    expect(next).toMatchObject({ next: null, blocked: [{ dir: "a" }] });
+    expect(JSON.stringify(next)).toMatch(/status|start|planning/i);
+    expect(refused("begin", "a", "verify")).toMatch(/eligible|status|start/i);
+  },
+);
+
+it("rejects a status change during verify, preserving the pending claim", () => {
+  gitProject();
+  startTask();
+  ok(...verifyApproval("verify"));
+  ok("begin", "a", "verify");
+  updateTask((data) => {
+    data.status = "planning";
+  });
+  taskTesting("--record", "passed", "--reason", "checked after begin");
+  const generations = fs.readdirSync(ledger());
+  expect(refused("finish", "a", "verify", ...evidence)).toMatch(
+    /status|start|planning/i,
+  );
+  expect(fs.readdirSync(ledger())).toEqual(generations);
+  expect(ok("next")).toMatchObject({
+    state: { tasks: [{ claim: { action: "verify" } }] },
+  });
+});
+
+it.each([
+  ["learning", ["Goal", "Exercises", "Mastery evidence"]],
+  [
+    "discussion",
+    ["Issue", "Alternatives", "Conclusion", "Unresolved disagreements"],
+  ],
+  ["creative", ["Brief", "Iterations", "Output", "Review"]],
+] as const)(
+  "requires complete and unchanged %s deliverables",
+  (mode, sections) => {
+    updateTask((data) => {
+      data.meta = { heap_mode: mode };
+    });
+    const modeFile = file("tasks", "a", "MODE.md");
+    gitProject();
+    startTask();
+    ok(...verifyApproval("verify,commit"));
+    ok("begin", "a", "verify");
+    taskTesting("--record", "passed", "--reason", "reviewed outcome");
+    const generations = fs.readdirSync(ledger());
+    for (const content of [
+      undefined,
+      "",
+      sections.map((heading) => `## ${heading}\n\nTBD\n`).join("\n"),
+      sections
+        .slice(0, -1)
+        .map((heading) => `## ${heading}\n\nCompleted.\n`)
+        .join("\n"),
+    ]) {
+      if (content === undefined) fs.rmSync(modeFile, { force: true });
+      else fs.writeFileSync(modeFile, content);
+      expect(refused("finish", "a", "verify", ...evidence)).toMatch(
+        /MODE\.md|evidence/i,
+      );
+      expect(fs.readdirSync(ledger())).toEqual(generations);
+    }
+
+    const complete = sections
+      .map((heading) => `## ${heading}\n\nEvidence for ${heading}.\n`)
+      .join("\n");
+    fs.writeFileSync(modeFile, complete);
+    expect(ok("finish", "a", "verify", ...evidence)).toMatchObject({
+      next: { dir: "a", action: "commit" },
+    });
+    fs.writeFileSync(modeFile, complete.replace("Evidence", "Revision"));
+    expect(ok("next")).toMatchObject({ next: { dir: "a", action: "verify" } });
+    expect(refused("begin", "a", "commit")).toMatch(/eligible|verif/i);
+    expect(verify()).toMatchObject({ next: { dir: "a", action: "commit" } });
+  },
+);
+
+it("does not use development evidence after the task mode changes", () => {
+  gitProject();
+  startTask();
+  ok(...verifyApproval("verify,commit"));
+  verify();
+  updateTask((data) => {
+    data.meta = { heap_mode: "learning" };
+  });
+  fs.writeFileSync(
+    file("tasks", "a", "MODE.md"),
+    "## Goal\n\nLearn.\n\n## Exercises\n\nPracticed.\n\n## Mastery evidence\n\nDemonstrated.\n",
+  );
+  const next = ok("next") as { next: { action: string } | null };
+  expect(next.next?.action).not.toBe("commit");
+  expect(refused("begin", "a", "commit")).toMatch(/eligible|verif/i);
+});
+
+it("rejects a task mode change during verification", () => {
+  gitProject();
+  startTask();
+  ok(...verifyApproval("verify,commit"));
+  ok("begin", "a", "verify");
+  updateTask((data) => {
+    data.meta = { heap_mode: "learning" };
+  });
+  fs.writeFileSync(
+    file("tasks", "a", "MODE.md"),
+    "## Goal\n\nLearn.\n\n## Exercises\n\nPracticed.\n\n## Mastery evidence\n\nDemonstrated.\n",
+  );
+  taskTesting("--record", "passed", "--reason", "checked after mode change");
+  expect(refused("finish", "a", "verify", ...evidence)).toMatch(
+    /mode|reconcil|verif/i,
+  );
+  expect(ok("next")).toMatchObject({
+    state: { tasks: [{ claim: { action: "verify" } }] },
+  });
+});
+
+it("requires a new verify after a same-size change without replaying the commit", () => {
+  gitProject();
+  startTask();
+  fs.writeFileSync(path.join(root, "business.txt"), "ready!!\n");
+  ok(...verifyApproval());
+  expect(verify()).toMatchObject({ next: { dir: "a", action: "commit" } });
+  ok("begin", "a", "commit");
+  git("add", "business.txt");
+  git("commit", "-qm", "verified work");
+  ok("finish", "a", "commit", ...evidence);
+  const head = git("rev-parse", "HEAD");
+
+  fs.writeFileSync(path.join(root, "business.txt"), "changed\n");
+  expect(ok("next")).toMatchObject({ next: { dir: "a", action: "verify" } });
+  const checked = verify();
+  expect(checked).toMatchObject({ next: { dir: "a", action: "archive" } });
+  expect(refused("begin", "a", "commit")).toMatch(
+    /sequence|eligible|authorized/i,
+  );
+  expect(git("rev-parse", "HEAD")).toBe(head);
+  ok("begin", "a", "archive");
+  const archived = task("archive", "a", "--no-commit").trim();
+  expect(
+    JSON.parse(fs.readFileSync(path.join(root, archived, "task.json"), "utf8")),
+  ).toMatchObject({ status: "completed" });
+  const result = ok("finish", "a", "archive", ...evidence) as {
+    state: { tasks: { done: { action: string }[] }[] };
+  };
+  expect(
+    result.state.tasks[0].done.filter((row) => row.action === "commit"),
+  ).toHaveLength(1);
+  expect(
+    result.state.tasks[0].done.filter((row) => row.action === "archive"),
+  ).toHaveLength(1);
+  expect(git("rev-parse", "HEAD")).toBe(head);
+});
+
+it("rechecks index content even when the worktree bytes stay unchanged", () => {
+  gitProject();
+  startTask();
+  const business = path.join(root, "business.txt");
+  fs.writeFileSync(business, "staged!\n");
+  git("add", "business.txt");
+  fs.writeFileSync(business, "working\n");
+  ok(...verifyApproval("verify,commit"));
+  expect(verify()).toMatchObject({ next: { dir: "a", action: "commit" } });
+  git("add", "business.txt");
+  expect(fs.readFileSync(business, "utf8")).toBe("working\n");
+  expect(ok("next")).toMatchObject({ next: { dir: "a", action: "verify" } });
+  expect(refused("begin", "a", "commit")).toMatch(/eligible|verif/i);
+  expect(verify()).toMatchObject({ next: { dir: "a", action: "commit" } });
+});
+
+it("rejects an unverified commit even if the verified worktree is restored", () => {
+  gitProject();
+  startTask();
+  const business = path.join(root, "business.txt");
+  fs.writeFileSync(business, "six");
+  ok(...verifyApproval("verify,commit"));
+  expect(verify()).toMatchObject({ next: { dir: "a", action: "commit" } });
+  ok("begin", "a", "commit");
+
+  fs.writeFileSync(business, "bad");
+  git("add", "business.txt");
+  git("commit", "-qm", "unverified content");
+  const head = git("rev-parse", "HEAD");
+  expect(git("show", "HEAD:business.txt")).toBe("bad");
+  fs.writeFileSync(business, "six");
+  const generations = fs.readdirSync(ledger());
+
+  refused("finish", "a", "commit", ...evidence);
+  expect(fs.readdirSync(ledger())).toEqual(generations);
+  expect(ok("next")).toMatchObject({
+    next: null,
+    state: { tasks: [{ dir: "a", claim: { action: "commit" } }] },
+  });
+  expect(git("rev-parse", "HEAD")).toBe(head);
+  expect(fs.readFileSync(business, "utf8")).toBe("six");
+});
+
+it("does not reopen a complete or revoked approval after inputs change", () => {
+  gitProject();
+  startTask();
+  ok(...verifyApproval("verify"));
+  verify();
+  fs.writeFileSync(path.join(root, "business.txt"), "changed\n");
+  expect(ok("next")).toMatchObject({ stop: "Complete", next: null });
+  expect(refused("begin", "a", "verify")).toMatch(/closed|complete/i);
+
+  ok(...verifyApproval("verify,commit"));
+  verify();
+  ok("revoke", "--reason", "approval withdrawn");
+  fs.writeFileSync(path.join(root, "business.txt"), "initial\n");
+  expect(ok("next")).toMatchObject({ stop: "Revoked", next: null });
+  expect(refused("begin", "a", "verify")).toMatch(/closed|revoked/i);
+});
+
+it("does not invent verify authority for a commit-only approval", () => {
+  gitProject();
+  startTask();
+  const initial = ok(...verifyApproval("commit"));
+  expect(initial).toMatchObject({ next: null, blocked: [{ dir: "a" }] });
+  expect(JSON.stringify(initial)).toMatch(/verif|authoriz|scope/i);
+  expect(refused("begin", "a", "verify")).toMatch(
+    /eligible|authoriz|sequence/i,
+  );
+  expect(refused("begin", "a", "commit")).toMatch(/eligible|verif/i);
+});
+
+it("keeps an in-flight verify after input changes and offers a fail/retry path", () => {
+  gitProject();
+  startTask();
+  ok(...verifyApproval("verify,commit"));
+  ok("begin", "a", "verify");
+  fs.writeFileSync(path.join(root, "business.txt"), "changed\n");
+  taskTesting("--record", "passed", "--reason", "inputs changed during check");
+  const generations = fs.readdirSync(ledger());
+  expect(refused("finish", "a", "verify", ...evidence)).toMatch(
+    /fail|reconcil|retry|reverif/i,
+  );
+  expect(fs.readdirSync(ledger())).toEqual(generations);
+  expect(ok("next")).toMatchObject({
+    state: { tasks: [{ claim: { action: "verify" } }] },
+  });
+  ok("fail", "a", "verify", "--reason", "inputs changed", ...evidence);
+  ok("resume", "a", ...evidence);
+  expect(verify()).toMatchObject({ next: { dir: "a", action: "commit" } });
+});
+
+it("requires re-verification for a legacy batch without an input digest", () => {
+  gitProject();
+  startTask();
+  ok(...verifyApproval("verify,commit"));
+  verify();
+  const latest = path.join(
+    ledger(),
+    fs
+      .readdirSync(ledger())
+      .filter((name) => name.endsWith(".json"))
+      .sort()
+      .at(-1) as string,
+  );
+  const checkpoint = JSON.parse(fs.readFileSync(latest, "utf8")) as {
+    state: Record<string, unknown> & { tasks: Record<string, unknown>[] };
+    checksum: string;
+  };
+  checkpoint.state.version = 1;
+  const legacyTaskKeys = new Set([
+    "dir",
+    "id",
+    "identity",
+    "dependencies",
+    "done",
+    "claim",
+    "blocked",
+    "failures",
+  ]);
+  const legacyDoneKeys = new Set(["action", "evidence", "time", "testing"]);
+  checkpoint.state.tasks = checkpoint.state.tasks.map((item) => {
+    const legacy = Object.fromEntries(
+      Object.entries(item).filter(([key]) => legacyTaskKeys.has(key)),
+    );
+    legacy.done = (legacy.done as Record<string, unknown>[]).map((row) =>
+      Object.fromEntries(
+        Object.entries(row).filter(([key]) => legacyDoneKeys.has(key)),
+      ),
+    );
+    return legacy;
+  });
+  checkpoint.checksum = createHash("sha256")
+    .update(JSON.stringify(checkpoint.state))
+    .digest("hex");
+  fs.writeFileSync(latest, JSON.stringify(checkpoint));
+  expect(ok("next")).toMatchObject({ next: { dir: "a", action: "verify" } });
+  expect(refused("begin", "a", "commit")).toMatch(/sequence|eligible|verif/i);
+  expect(verify()).toMatchObject({ next: { dir: "a", action: "commit" } });
+});
+
+it("explains the manual boundary for a non-Git verification", () => {
+  startTask();
+  const initial = ok(...verifyApproval("verify,archive"));
+  const checked = verify();
+  expect(JSON.stringify([initial, checked])).toMatch(/manual|human/i);
+  expect(checked).toMatchObject({ next: { dir: "a", action: "archive" } });
+});
+
+it("does not blindly reverify an archive already moved when inputs change", () => {
+  gitProject();
+  startTask();
+  ok(...verifyApproval("verify,archive"));
+  verify();
+  ok("begin", "a", "archive");
+  task("archive", "a", "--no-commit");
+  fs.writeFileSync(path.join(root, "business.txt"), "changed\n");
+  expect(refused("finish", "a", "archive", ...evidence)).toMatch(
+    /chang|reconcil|verif/i,
+  );
+  const next = ok("next");
+  expect(next).toMatchObject({ next: null });
+  expect(JSON.stringify(next)).toMatch(/archive|reconcil/i);
+  expect(refused("begin", "a", "verify")).toMatch(
+    /claim|eligible|sequence|reconcil/i,
+  );
 });
 
 it("describes optional skips without waiving required checks", () => {
@@ -169,58 +645,113 @@ it.each([
   ["task", "passed"],
   ["task", "skipped"],
   ["project", "passed"],
-])("accepts fresh %s skip policy evidence as %s without changing its result", (source, result) => {
-  if (source === "task") taskTesting("--set", "skip");
-  else fs.writeFileSync(file("config.yaml"), "testing_policy: skip\n");
-  ok("init", "--task", "a", "--source", "approval", "--scope", "checks", "--allow", "verify,commit");
-  ok("begin", "a", "verify");
-  taskTesting("--record", "skipped", "--reason", "optional tests omitted");
-  if (result === "passed") {
-    taskTesting("--record", "passed", "--reason", "mandatory check passed");
-  }
+])(
+  "accepts fresh %s skip policy evidence as %s without changing its result",
+  (source, result) => {
+    gitProject();
+    startTask();
+    if (source === "task") taskTesting("--set", "skip");
+    else fs.writeFileSync(file("config.yaml"), "testing_policy: skip\n");
+    ok(
+      "init",
+      "--task",
+      "a",
+      "--source",
+      "approval",
+      "--scope",
+      "checks",
+      "--allow",
+      "verify,commit",
+    );
+    ok("begin", "a", "verify");
+    taskTesting("--record", "skipped", "--reason", "optional tests omitted");
+    if (result === "passed") {
+      taskTesting("--record", "passed", "--reason", "mandatory check passed");
+    }
 
-  expect(ok("finish", "a", "verify", ...evidence)).toMatchObject({
-    next: { dir: "a", action: "commit" },
-    state: { tasks: [{ done: [{ action: "verify", testing: expect.stringMatching(
-      new RegExp(`^skip:${result}:[a-f0-9]{64}$`),
-    ) }] }] },
-  });
-
-  if (result === "passed") {
-    const testing = file("tasks", "a", "testing.json");
-    const saved = JSON.parse(fs.readFileSync(testing, "utf8")) as {
-      history: { reason: string }[];
-    };
-    saved.history[0].reason = "optional tests changed";
-    fs.writeFileSync(testing, JSON.stringify(saved));
-    expect(ok("next")).toMatchObject({
-      next: null,
-      blocked: [{ dir: "a", reason: expect.stringMatching(/testing changed/i) }],
+    expect(ok("finish", "a", "verify", ...evidence)).toMatchObject({
+      next: { dir: "a", action: "commit" },
+      state: {
+        tasks: [
+          {
+            done: [
+              {
+                action: "verify",
+                testing: expect.stringMatching(
+                  new RegExp(`^skip:${result}:[a-f0-9]{64}$`),
+                ),
+              },
+            ],
+          },
+        ],
+      },
     });
-  }
-});
+
+    if (result === "passed") {
+      const testing = file("tasks", "a", "testing.json");
+      const saved = JSON.parse(fs.readFileSync(testing, "utf8")) as {
+        history: { reason: string }[];
+      };
+      saved.history[0].reason = "optional tests changed";
+      fs.writeFileSync(testing, JSON.stringify(saved));
+      expect(ok("next")).toMatchObject({
+        next: { dir: "a", action: "verify" },
+      });
+      expect(refused("begin", "a", "commit")).toMatch(/eligible|verif/i);
+    }
+  },
+);
 
 it.each([
   ["skip", "failed"],
   ["normal", "skipped"],
   ["focused", "skipped"],
-])("rejects a latest %s/%s result despite an earlier pass", (policy, result) => {
-  taskTesting("--set", policy);
-  ok("init", "--task", "a", "--source", "approval", "--scope", "checks", "--allow", "verify");
-  ok("begin", "a", "verify");
-  taskTesting("--record", "passed", "--reason", "earlier check");
-  taskTesting("--record", result, "--reason", "latest check");
-  const generations = fs.readdirSync(ledger());
-  expect(refused("finish", "a", "verify", ...evidence)).toMatch(/matching.*testing evidence/i);
-  expect(fs.readdirSync(ledger())).toEqual(generations);
-});
+])(
+  "rejects a latest %s/%s result despite an earlier pass",
+  (policy, result) => {
+    startTask();
+    taskTesting("--set", policy);
+    ok(
+      "init",
+      "--task",
+      "a",
+      "--source",
+      "approval",
+      "--scope",
+      "checks",
+      "--allow",
+      "verify",
+    );
+    ok("begin", "a", "verify");
+    taskTesting("--record", "passed", "--reason", "earlier check");
+    taskTesting("--record", result, "--reason", "latest check");
+    const generations = fs.readdirSync(ledger());
+    expect(refused("finish", "a", "verify", ...evidence)).toMatch(
+      /matching.*testing evidence/i,
+    );
+    expect(fs.readdirSync(ledger())).toEqual(generations);
+  },
+);
 
 it("keeps freshness, task, policy, source and future-time guards under skip", () => {
+  startTask();
   taskTesting("--set", "skip");
   taskTesting("--record", "passed", "--reason", "before verify");
-  ok("init", "--task", "a", "--source", "approval", "--scope", "checks", "--allow", "verify");
+  ok(
+    "init",
+    "--task",
+    "a",
+    "--source",
+    "approval",
+    "--scope",
+    "checks",
+    "--allow",
+    "verify",
+  );
   ok("begin", "a", "verify");
-  expect(refused("finish", "a", "verify", ...evidence)).toMatch(/fresh.*after begin/i);
+  expect(refused("finish", "a", "verify", ...evidence)).toMatch(
+    /fresh.*after begin/i,
+  );
   taskTesting("--record", "passed", "--reason", "required check");
 
   const testing = file("tasks", "a", "testing.json");
@@ -235,12 +766,16 @@ it("keeps freshness, task, policy, source and future-time guards under skip", ()
     const state = JSON.parse(valid) as { history: Record<string, unknown>[] };
     Object.assign(state.history[state.history.length - 1], change);
     fs.writeFileSync(testing, JSON.stringify(state));
-    expect(refused("finish", "a", "verify", ...evidence)).toMatch(/matching.*testing evidence/i);
+    expect(refused("finish", "a", "verify", ...evidence)).toMatch(
+      /matching.*testing evidence/i,
+    );
     expect(fs.readdirSync(ledger())).toEqual(generations);
   }
   fs.writeFileSync(testing, valid);
   expect(ok("finish", "a", "verify", ...evidence)).toMatchObject({
-    state: { tasks: [{ done: [{ testing: expect.stringMatching(/^skip:passed:/) }] }] },
+    state: {
+      tasks: [{ done: [{ testing: expect.stringMatching(/^skip:passed:/) }] }],
+    },
   });
 });
 

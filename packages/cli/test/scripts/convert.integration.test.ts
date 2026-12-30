@@ -67,7 +67,7 @@ function refused(...args: string[]) {
 
 function startLocalBatch() {
   fs.mkdirSync(file(".heap/tasks/example"), { recursive: true });
-  fs.writeFileSync(file(".heap/tasks/example/task.json"), '{"id":"example"}');
+  fs.writeFileSync(file(".heap/tasks/example/task.json"), '{"id":"example","status":"planning"}');
   const start = [
     "init", "--task", "example", "--source", "approval", "--scope", "test",
     "--allow", "plan",

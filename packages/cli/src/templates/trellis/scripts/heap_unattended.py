@@ -41,9 +41,13 @@ SECRET = re.compile(
 )
 
 
+class SafeError(ValueError):
+    """A diagnostic constructed without filesystem paths or input contents."""
+
+
 def check(ok, message=INVALID):
     if not ok:
-        raise ValueError(message)
+        raise SafeError(message)
 
 
 def now():
@@ -106,7 +110,7 @@ def timestamp(value):
         )
         return int(dt.timestamp()) * 1000 + int(((fraction or "") + "000")[:3])
     except (ValueError, OverflowError, OSError):
-        raise ValueError(INVALID) from None
+        raise SafeError(INVALID) from None
 
 
 def number(value):
@@ -159,10 +163,39 @@ def fields(schema, *, strict=True):
 
 
 action = choice(*ACTIONS)
-done = fields(dict(action=action, evidence=note, time=number, **{"testing?": string}))
-claim = fields(dict(action=action, time=number, baseline=number))
-item = fields(
-    {
+mode_value = choice("development", "learning", "discussion", "creative")
+
+
+def input_digest(value):
+    check(re.fullmatch(r"(?:git|manual):[0-9a-f]{64}", string(value)), "Invalid verification input digest")
+    return value
+
+
+def outcome_digest(value):
+    check(value == "development" or re.fullmatch(r"[0-9a-f]{64}", string(value)),
+          "Invalid mode evidence digest")
+    return value
+
+
+def revision_value(value):
+    check(isinstance(value, str) and (value in ("manual", "unborn")
+          or re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", value)),
+          "Invalid verification baseline")
+    return value
+
+
+def schemas(version):
+    done_fields = dict(action=action, evidence=note, time=number, **{"testing?": string})
+    claim_fields = dict(action=action, time=number, baseline=number)
+    if version == 2:
+        done_fields.update({"input?": input_digest, "mode?": mode_value, "outcome?": outcome_digest,
+                            "revision?": revision_value,
+                            "testingSource?": choice("task", "project", "default"), "legacy?": boolean})
+        claim_fields.update({"input?": input_digest, "mode?": mode_value,
+                             "revision?": revision_value, "legacy?": boolean})
+    done = fields(done_fields)
+    claim = fields(claim_fields)
+    item_fields = {
         "dir": dirname,
         "id": note,
         "identity": string,
@@ -172,10 +205,16 @@ item = fields(
         "blocked?": note,
         "failures": count,
     }
-)
+    if version == 2:
+        item_fields["previousVerify?"] = array(done)
+    return fields(item_fields)
+
+
 event = fields({"operation": note, "time": number, "dir?": dirname, "evidence?": note})
-batch = fields(
-    {
+
+
+def batch_schema(version):
+    return fields({
         "version": count,
         "batch": string,
         "root": note,
@@ -187,24 +226,59 @@ batch = fields(
         "expires?": number,
         "retries": count,
         "allow": array(action),
-        "tasks": array(item),
+        "tasks": array(schemas(version)),
         "revoked?": note,
         "event": event,
         "ownerProject?": string,
         "ownerCopy?": string,
-    }
-)
+    })
 
 
 def validate(value):
-    state = batch(value)
+    check(isinstance(value, dict) and type(value.get("version")) is int
+          and value["version"] in (1, 2), "Unsupported checkpoint version")
+    state = batch_schema(value["version"])(value)
     check(("ownerProject" in state) == ("ownerCopy" in state))
     check(
-        state["version"] == 1
-        and state["allow"]
+        state["allow"]
         and state["tasks"]
         and state["retries"] <= 10
     )
+    if state["version"] == 2:
+        check(state["allow"] == [action for action in ACTIONS if action in state["allow"]])
+        for task in state["tasks"]:
+            completed = [entry["action"] for entry in task["done"]]
+            check(completed == state["allow"][:len(completed)])
+            active = task.get("claim", {})
+            if active:
+                next_action = state["allow"][len(completed)] if len(completed) < len(state["allow"]) else None
+                check(active["action"] == next_action or (
+                    active["action"] == "verify" and "verify" in completed
+                    and next_action in ("commit", "archive")
+                ))
+            if active:
+                keys = ("input", "mode", "revision")
+                if active["action"] == "verify":
+                    if active.get("legacy") is True:
+                        check(not any(key in active for key in keys))
+                    else:
+                        check("legacy" not in active and all(key in active for key in keys))
+                        check((active["revision"] == "manual") == active["input"].startswith("manual:"))
+                else:
+                    check("legacy" not in active and not any(key in active for key in keys))
+            for entry in task["done"] + task.get("previousVerify", []):
+                keys = ("input", "mode", "outcome", "revision", "testingSource")
+                if entry["action"] == "verify" and entry.get("legacy") is True:
+                    check(not any(key in entry for key in keys))
+                elif entry["action"] == "verify":
+                    check("legacy" not in entry and all(key in entry for key in keys) and "testing" in entry)
+                    check(re.fullmatch(r"(?:normal|focused|skip):(?:passed|skipped):[0-9a-f]{64}", entry["testing"]))
+                    check(not entry["testing"].startswith(("normal:skipped:", "focused:skipped:")))
+                    check((entry["mode"] == "development") == (entry["outcome"] == "development"))
+                    check((entry["revision"] == "manual") == entry["input"].startswith("manual:"))
+                else:
+                    check("legacy" not in entry and not any(key in entry for key in keys))
+            check(all(entry["action"] == "verify" for entry in task.get("previousVerify", [])))
     check(
         re.fullmatch(
             r"(?:[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}|0{8}-0{4}-0{4}-0{4}-0{12}|f{8}-f{4}-f{4}-f{4}-f{12})",
@@ -251,7 +325,10 @@ def read(path):
             os.path.samestat(meta, actual) and actual.st_nlink == 1,
             "Missing or unsafe file",
         )
-        return stream.read().decode("utf8")
+        content = stream.read()
+        check(file_identity(actual) == file_identity(os.fstat(stream.fileno())),
+              "File changed while reading")
+        return content.decode("utf8")
 
 
 def record(path):
@@ -259,7 +336,7 @@ def record(path):
     try:
         return json.loads(raw, parse_constant=lambda _: check(False))
     except (ValueError, RecursionError):
-        raise ValueError("Invalid JSON record") from None
+        raise SafeError("Invalid JSON record") from None
 
 
 class Store:
@@ -343,7 +420,7 @@ class Store:
         try:
             meta = inspect_path(self.folder, private=True)
         except (OSError, ValueError):
-            raise ValueError(PRIVATE_RECOVERY) from None
+            raise SafeError(PRIVATE_RECOVERY) from None
         if not meta:
             return
         self.parents[self.folder] = directory(self.folder)
@@ -364,7 +441,7 @@ class Store:
         actual = os.fstat(fd)
         if not stat.S_ISDIR(actual.st_mode) or f"{actual.st_dev}-{actual.st_ino}" != self.parents[path]:
             os.close(fd)
-            raise ValueError("Private state changed. Preserve it and inspect the original copy.")
+            raise SafeError("Private state changed. Preserve it and inspect the original copy.")
         return fd
 
     def load_private(self, names, fd):
@@ -384,7 +461,7 @@ class Store:
                           PRIVATE_RECOVERY)
                 self.markers[name] = file_identity(meta)
             except (OSError, ValueError):
-                raise ValueError(PRIVATE_RECOVERY) from None
+                raise SafeError(PRIVATE_RECOVERY) from None
         self.target = self.folder / f"{len(files) + 1:012}.json"
         if not files:
             return
@@ -402,18 +479,18 @@ class Store:
                 raw = stream.read().decode("utf8")
                 check(file_identity(actual) == file_identity(os.fstat(stream.fileno())), PRIVATE_RECOVERY)
         except (OSError, ValueError):
-            raise ValueError(PRIVATE_RECOVERY) from None
+            raise SafeError(PRIVATE_RECOVERY) from None
         try:
             last = fields(dict(state=validate, checksum=string))(
                 json.loads(raw, object_pairs_hook=unique, parse_constant=lambda _: check(False))
             )
         except (ValueError, RecursionError):
-            raise ValueError("Invalid private checkpoint. Preserve it for recovery.") from None
+            raise SafeError("Invalid private checkpoint. Preserve it for recovery.") from None
         state = last["state"]
         try:
             owner_valid = valid_id(state.get("ownerCopy"))
         except ValueError:
-            raise ValueError(PRIVATE_RECOVERY) from None
+            raise SafeError(PRIVATE_RECOVERY) from None
         check(digest(state) == last["checksum"] and state.get("privateMode")
               and state.get("ownerProject") == self.project.project_id
               and owner_valid, PRIVATE_RECOVERY)
@@ -436,7 +513,7 @@ class Store:
                     meta = inspect_path(self.folder / name, directory=False, private=True)
                     check(meta and file_identity(meta) == expected, PRIVATE_RECOVERY)
             except (OSError, ValueError):
-                raise ValueError(PRIVATE_RECOVERY) from None
+                raise SafeError(PRIVATE_RECOVERY) from None
             if self.verify_binding:
                 check(probe(self.root) == self.project, "Private project binding changed")
             return
@@ -465,14 +542,15 @@ class Store:
             try:
                 os.link(temp, self.target)
             except FileExistsError:
-                raise ValueError(
+                raise SafeError(
                     "Checkpoint already exists. Inspect next and reconcile claims."
                 ) from None
             try:
                 temp.unlink()
             except OSError:
-                raise ValueError(
-                    f"Checkpoint published. Check temporary link at {temp}"
+                raise SafeError(
+                    f"Checkpoint published. Inspect temporary link {temp.parent.name}/{temp.name} "
+                    "under the unattended checkpoint directory."
                 ) from None
 
     def save_private(self, data):
@@ -495,7 +573,7 @@ class Store:
             try:
                 marker_fd = os.open(marker_name, flags, 0o600, dir_fd=fd)
             except FileExistsError:
-                raise ValueError(PRIVATE_RECOVERY) from None
+                raise SafeError(PRIVATE_RECOVERY) from None
             marked = True
             try:
                 marker = os.fstat(marker_fd)
@@ -515,7 +593,7 @@ class Store:
             confirmed = True
         except (OSError, ValueError) as exc:
             if marked:
-                raise ValueError(PRIVATE_INTERRUPTED) from exc
+                raise SafeError(PRIVATE_INTERRUPTED) from exc
             raise
         finally:
             try:
@@ -529,7 +607,7 @@ class Store:
                     self.unchanged()
             except (OSError, ValueError):
                 if marked:
-                    raise ValueError(PRIVATE_INTERRUPTED) from None
+                    raise SafeError(PRIVATE_INTERRUPTED) from None
             finally:
                 os.close(fd)
 
@@ -554,7 +632,7 @@ class Store:
             try:
                 marker_fd = os.open(marker_path, flags, 0o600)
             except FileExistsError:
-                raise ValueError(PRIVATE_RECOVERY) from None
+                raise SafeError(PRIVATE_RECOVERY) from None
             marked = True
             try:
                 marker = os.fstat(marker_fd)
@@ -571,7 +649,7 @@ class Store:
             confirmed = True
         except (OSError, ValueError) as exc:
             if marked:
-                raise ValueError(PRIVATE_INTERRUPTED) from exc
+                raise SafeError(PRIVATE_INTERRUPTED) from exc
             raise
         finally:
             if staged and (not marked or confirmed):
@@ -587,7 +665,7 @@ class Store:
                         self.unchanged()
                 except (OSError, ValueError):
                     if marked:
-                        raise ValueError(PRIVATE_INTERRUPTED) from None
+                        raise SafeError(PRIVATE_INTERRUPTED) from None
 
 
 def inspect(heap, name, archived=False):
@@ -670,8 +748,8 @@ def tests(heap, folder):
     )
 
 
-def verified(heap, task, folder):
-    history, mode, source = tests(heap, folder)
+def verified(heap, task, folder, testing_data=None):
+    history, mode, source = testing_data if testing_data is not None else tests(heap, folder)
     last = history[-1] if history else None
     check(
         last
@@ -693,6 +771,66 @@ def verified(heap, task, folder):
             "Record fresh testing results after begin",
         )
     return mode + ":" + last["result"] + ":" + digest(history)
+
+
+def task_state(folder):
+    from common.task_store import task_mode
+
+    data = record(folder / "task.json")
+    check(isinstance(data, dict), "Invalid task.json. Repair it before continuing")
+    status = data.get("status")
+    check(status in ("planning", "in_progress", "completed"),
+          "Missing or invalid task status. Repair task.json before continuing")
+    try:
+        return status, task_mode(data)
+    except (ValueError, TypeError):
+        raise SafeError("Invalid task mode. Repair task.json before continuing") from None
+
+
+def require_phase(folder, step, archived=False):
+    status, mode = task_state(folder)
+    if archived:
+        check(status == "completed", "Archived task is not completed. Reconcile the move before continuing")
+    elif step == "plan":
+        check(status in ("planning", "in_progress"), "Task cannot be planned in its current status")
+    else:
+        check(status == "in_progress", "Task has not successfully started. Review and start it before " + step)
+    return mode
+
+
+def mode_outcome(folder, mode):
+    if mode == "development":
+        return "development"
+    from common.task_store import _validate_evidence
+
+    try:
+        text = read(folder / "MODE.md")
+        evidence = _validate_evidence(folder, mode, text=text)
+    except (ValueError, OSError):
+        raise SafeError("MODE.md is missing, unsafe or incomplete") from None
+    return hashlib.sha256(evidence.encode("utf-8")).hexdigest()
+
+
+def verification_revision(store):
+    try:
+        from common.unattended_inputs import revision
+        return revision_value(revision(store.root))
+    except (ImportError, ValueError, OSError, TypeError, RecursionError):
+        raise SafeError("Cannot determine the verification baseline. Check the Git state and matching Heap runtime") from None
+
+
+def inputs(store, folder, baseline, cache):
+    baseline = revision_value(baseline)
+    key = (folder, baseline)
+    if key not in cache:
+        try:
+            from common.unattended_inputs import snapshot
+            value = input_digest(snapshot(store.root, store.heap, folder, baseline=baseline))
+            check((baseline == "manual") == value.startswith("manual:"))
+        except (ImportError, ValueError, OSError, TypeError, RecursionError):
+            raise SafeError("Cannot safely compare verification inputs and commit history. Reconcile the project state") from None
+        cache[key] = value
+    return cache[key]
 
 
 def init(store, o):
@@ -739,7 +877,7 @@ def init(store, o):
     ownership = (dict(ownerProject=store.project.project_id, ownerCopy=store.project.copy_id)
                  if store.project else {})
     return dict(
-        version=1,
+        version=2,
         batch=str(uuid.uuid4()),
         host=socket.gethostname(),
         privateMode=bool(store.project or info(store.heap / ".private")),
@@ -781,44 +919,79 @@ def proof(t):
     return next((d for d in t["done"] if d["action"] == "verify"), None)
 
 
-def gate(heap, b, t, store=None):
+def stale_proof(store, t, folder, mode, cache):
+    prior = proof(t)
+    if not prior or not all(key in prior for key in
+                            ("testing", "input", "mode", "outcome", "revision", "testingSource")):
+        return "Legacy verification record lacks sealed evidence or a baseline"
+    if prior["mode"] != mode:
+        return "Task mode changed since verification"
+    testing_data = tests(store.heap, folder)
+    _, policy, source = testing_data
+    if prior["testing"].split(":", 1)[0] != policy or prior["testingSource"] != source:
+        return "Testing policy or its source changed since verification"
+    try:
+        current_testing = verified(store.heap, t, folder, testing_data)
+    except ValueError:
+        return "Testing evidence changed since verification"
+    if prior["testing"] != current_testing:
+        return "Testing evidence changed since verification"
+    try:
+        outcome = mode_outcome(folder, mode)
+    except ValueError:
+        return "Mode outcome is missing, unsafe or incomplete"
+    if prior["outcome"] != outcome:
+        return "Mode outcome changed since verification"
+    if prior["input"] != inputs(store, folder, prior["revision"], cache):
+        return "Verification inputs or committed content changed"
+    return None
+
+
+def gate(store, b, t, cache, *, check_delivery=True):
+    heap = store.heap
     step = expected(b, t)
     if not step:
-        return None
-    if store and store.project and step == "commit":
-        from common.identity_files import git_directory
-
-        if not git_directory(store.root):
-            return "No Git repository in this private copy. Commit is unavailable."
+        return None, None
     if t["failures"] > b["retries"]:
-        return "Retries exhausted. New approval required: " + t.get(
+        return None, "Retries exhausted. New approval required: " + t.get(
             "blocked", "undefined"
         )
     if t.get("blocked"):
-        return t["blocked"]
+        return None, t["blocked"]
     if any(
         not any(
             x["dir"] == dep and len(x["done"]) == len(b["allow"]) for x in b["tasks"]
         )
         for dep in t["dependencies"]
     ):
-        return "Waiting for prerequisites"
+        return None, "Waiting for prerequisites"
     try:
         if t.get("claim", {}).get("action") == "archive":
-            return "Check archive destination and finish confirmed move. Never repeat blindly"
+            return None, "Check archive destination and finish confirmed move. Never repeat blindly"
         folder = locate(heap, t)
         if "claim" in t:
-            return "Reconcile in-flight effects before finish or fail"
+            return None, "Reconcile in-flight effects before finish or fail"
+        mode = require_phase(folder, step)
         if step == "verify":
             tests(heap, folder)
-        if step in ("commit", "archive"):
-            prior = proof(t)
-            if not prior:
-                return "Verify not authorized. Renew scope before commit/archive"
-            if prior.get("testing") != verified(heap, t, folder):
-                return "Testing changed. Reverify under fresh approval"
-    except (ValueError, OSError, OverflowError):
-        return "Missing, archived or changed task or testing evidence. Reconcile before continuing"
+        if check_delivery and step in ("commit", "archive"):
+            stale = stale_proof(store, t, folder, mode, cache)
+            if stale:
+                if "verify" in b["allow"]:
+                    if any("claim" in item for item in b["tasks"]):
+                        return None, stale + ". Reconcile outstanding claims before reverifying"
+                    return "verify", stale
+                return None, stale + ". Verify is not authorized; renew scope before delivery"
+        if check_delivery and store.project and step == "commit":
+            from common.identity_files import git_directory
+
+            if not git_directory(store.root):
+                return None, "No Git repository in this private copy. Commit is unavailable."
+    except SafeError as exc:
+        return None, str(exc)
+    except (ValueError, OSError, OverflowError, RecursionError, ImportError, TypeError):
+        return None, "Cannot inspect task or verification inputs safely. Reconcile before continuing"
+    return step, None
 
 
 def busy(heap, t):
@@ -831,38 +1004,45 @@ def busy(heap, t):
         return False
 
 
-def report(store, b):
+def report(store, b, cache=None):
+    cache = {} if cache is None else cache
     stop = constraint(store, b)
-    blocked = [
-        dict(dir=t["dir"], reason=reason)
-        for t in b["tasks"]
-        if (reason := gate(store.heap, b, t, store))
-    ]
-    excluded = {x["dir"] for x in blocked}
+    active = not stop and any(busy(store.heap, t) for t in b["tasks"])
+    blocked = []
     recommendation = None
+    recommendation_reason = None
     if not stop:
-        if any(busy(store.heap, t) for t in b["tasks"]):
+        for task in b["tasks"]:
+            # Only the next candidate needs an input scan. Later tasks are
+            # checked when they reach the front of the approved queue.
+            step, reason = gate(store, b, task, cache,
+                                check_delivery=not active and recommendation is None)
+            if reason and not step:
+                blocked.append(dict(dir=task["dir"], reason=reason))
+            elif step and not active and recommendation is None:
+                recommendation = dict(dir=task["dir"], action=step)
+                recommendation_reason = reason
+        if active:
             stop = "Reconcile active claim"
-        else:
-            for t in b["tasks"]:
-                if expected(b, t) and t["dir"] not in excluded:
-                    recommendation = dict(dir=t["dir"], action=expected(b, t))
-                    break
-            else:
-                stop = "No eligible tasks"
+        elif not recommendation:
+            stop = "No eligible tasks"
     result = dict(state=b, private=bool(store.project or info(store.heap / ".private")), blocked=blocked)
     if stop:
         result["stop"] = stop
     result["next"] = recommendation
+    if recommendation_reason:
+        result["reason"] = recommendation_reason
     result["instructions"] = (
         "Context only. Check source, environment, scope, host permission, HANDOFF.md, ownership and actual effects. "
         "Check independence even without declared dependencies. Block conflicts and stop other work before isolating a claim. "
-        "Always use --no-commit for archive and journal. Never stage private/runtime files. Skipped is not passed."
+        "Always use --no-commit for archive and journal. Never stage private/runtime files. Skipped is not passed. "
+        "Reverify stale evidence only under the original approval without repeating completed effects. "
+        "Non-Git snapshots require manual review of business inputs and external changes."
     )
     return result
 
 
-def advance(store, b, o, change):
+def advance(store, b, o, change, cache):
     stop = constraint(store, b)
     check(not stop, stop)
     name = normalize(o.dir)
@@ -871,17 +1051,21 @@ def advance(store, b, o, change):
     check(t, "Outside approved tasks")
     step = expected(b, t)
     check(step, "Task complete")
-    check(getattr(o, "action", step) == step, "Unauthorized or out of sequence")
     heap = store.heap
     if o.operation == "begin":
-        candidate = report(store, b)["next"]
+        candidate = report(store, b, cache)["next"]
         check(
-            candidate and candidate["dir"] == name,
+            candidate and candidate["dir"] == name and candidate["action"] == o.action,
             "Not eligible. Inspect next and reconcile claims.",
         )
+        step = candidate["action"]
         folder = locate(heap, t)
+        mode = require_phase(folder, step)
         baseline = len(tests(heap, folder)[0]) if step == "verify" else 0
         t["claim"] = dict(action=step, time=change["time"], baseline=baseline)
+        if step == "verify":
+            revision = verification_revision(store)
+            t["claim"].update(input=inputs(store, folder, revision, cache), mode=mode, revision=revision)
     elif o.operation == "block":
         check("blocked" not in t, "Already blocked")
         t["blocked"] = note(o.reason)
@@ -900,39 +1084,76 @@ def advance(store, b, o, change):
         note(o.evidence)
         del t["blocked"]
     elif o.operation == "fail":
-        check("claim" in t, "No matching claim")
+        check("claim" in t and t["claim"]["action"] == o.action, "No matching claim")
         note(o.evidence)
         locate(heap, t)
         t["failures"] += 1
         t["blocked"] = note(o.reason)
         del t["claim"]
     elif o.operation == "finish":
-        check("claim" in t, "No matching claim")
+        check("claim" in t and t["claim"]["action"] == o.action, "No matching claim")
+        step = t["claim"]["action"]
         folder = locate(heap, t, step == "archive")
+        mode = require_phase(folder, step, step == "archive")
         extra = {}
         if step == "verify":
-            extra["testing"] = verified(heap, t, folder)
-        if step in ("commit", "archive"):
-            check(
-                verified(heap, t, folder) == (proof(t) or {}).get("testing"),
-                "Testing evidence changed",
+            active = t["claim"]
+            recovery = (
+                "Reconcile effects, then use "
+                f"`heap unattended fail {name} verify --reason <reason> --evidence <evidence>`; "
+                f"use `heap unattended resume {name} --evidence <evidence>` and begin verify again "
+                "only if retries and approval remain; otherwise renew approval"
             )
-        t["done"].append(
-            dict(action=step, time=change["time"], evidence=note(o.evidence), **extra)
-        )
+            check(active.get("input") and active.get("revision") and active.get("mode") == mode,
+                  "Verification inputs or mode changed during verify. " + recovery)
+            try:
+                current = inputs(store, folder, active["revision"], cache)
+            except ValueError:
+                raise SafeError("Cannot confirm verification inputs. " + recovery) from None
+            check(active["input"] == current,
+                  "Verification inputs or mode changed during verify. " + recovery)
+            testing_data = tests(heap, folder)
+            extra["testing"] = verified(heap, t, folder, testing_data)
+            extra.update(input=active["input"], mode=mode, outcome=mode_outcome(folder, mode),
+                         revision=active["revision"], testingSource=testing_data[2])
+        if step in ("commit", "archive"):
+            stale = stale_proof(store, t, folder, mode, cache)
+            check(not stale, (stale or "") + ". Reconcile claimed effects; never repeat commit or archive blindly")
+        finished = dict(action=step, time=change["time"], evidence=note(o.evidence), **extra)
+        previous = proof(t) if step == "verify" else None
+        if previous:
+            t.setdefault("previousVerify", []).append(previous)
+            t["done"][t["done"].index(previous)] = finished
+        else:
+            t["done"].append(finished)
         del t["claim"]
         t.pop("blocked", None)
-        t["failures"] = 0
+        if step != "verify":
+            t["failures"] = 0
+
+
+def upgrade_legacy(b):
+    if b["version"] != 1:
+        return
+    for task in b["tasks"]:
+        active = task.get("claim")
+        if active and active["action"] == "verify" and "revision" not in active:
+            active["legacy"] = True
+        for entry in task["done"] + task.get("previousVerify", []):
+            if entry["action"] == "verify" and "revision" not in entry:
+                entry["legacy"] = True
+    b["version"] = 2
 
 
 def run(o):
     if private.identity and private.identity.relocated and o.operation not in ("next", "revoke"):
-        raise ValueError("Project moved. Revoke any active batch in this verified copy, then run heap project relocate.")
+        raise SafeError("Project moved. Revoke any active batch in this verified copy, then run heap project relocate.")
     store = Store(o.operation == "init")
+    cache = {}
     b = store.current
     foreign = bool(store.project and b and b["ownerCopy"] != store.project.copy_id)
     if foreign and (o.operation != "init" or not (complete(b) or b.get("revoked"))):
-        raise ValueError("Private batch belongs to another copy. Inspect or revoke it in the original copy; preserve its state if that copy is unavailable.")
+        raise SafeError("Private batch belongs to another copy. Inspect or revoke it in the original copy; preserve its state if that copy is unavailable.")
     if o.operation == "init":
         check(
             not b or complete(b) or b.get("revoked"),
@@ -944,7 +1165,7 @@ def run(o):
     else:
         check(b, "No batch")
         if o.operation == "next":
-            result = report(store, b)
+            result = report(store, b, cache)
             store.unchanged()
             return result
         check(not b.get("revoked") and not complete(b), "Batch closed")
@@ -952,11 +1173,12 @@ def run(o):
         if o.operation == "revoke":
             b["revoked"] = note(o.reason)
         else:
-            advance(store, b, o, b["event"])
+            advance(store, b, o, b["event"], cache)
     if getattr(o, "evidence", None) is not None:
         b["event"]["evidence"] = o.evidence
+    upgrade_legacy(b)
     store.save(b)
-    return report(store, b)
+    return report(store, b, cache)
 
 
 class UnattendedGuardError(ValueError):
@@ -983,7 +1205,7 @@ def guard_lifecycle(project, *, whole_project=False):
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
-        raise ValueError("error: " + message)
+        raise SafeError("Invalid unattended arguments. See `heap unattended --help`.")
 
 
 def arguments(argv):
@@ -1076,12 +1298,14 @@ def main(argv: list[str]) -> int:
         return 0
     except SystemExit as exc:
         return int(exc.code or 0)
-    except (UnicodeError, OverflowError, RecursionError):
+    except (UnicodeError, OverflowError, RecursionError, ImportError, TypeError):
         print(INVALID, file=sys.stderr)
-    except OSError as exc:
-        print(exc.strerror or "Checkpoint failed", file=sys.stderr)
-    except ValueError as exc:
+    except OSError:
+        print("Cannot access project or checkpoint state. Preserve it and reconcile before retrying.", file=sys.stderr)
+    except SafeError as exc:
         print(exc, file=sys.stderr)
+    except ValueError:
+        print("Cannot validate project or checkpoint state. Preserve it and reconcile before retrying.", file=sys.stderr)
     return 1
 
 

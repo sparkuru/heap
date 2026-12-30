@@ -392,19 +392,24 @@ def _prepare_mode(task: Path, mode: str) -> None:
             raise OSError("Could not write MODE.md")
 
 
-def _validate_evidence(task: Path, mode: str) -> None:
-    text = re.sub(r"<!--.*?(?:-->|\Z)", "", _mode_text(task), flags=re.S)
+def _validate_evidence(task: Path, mode: str, *, text: str | None = None) -> str:
+    original = _mode_text(task) if text is None else text
+    text = re.sub(r"<!--.*?(?:-->|\Z)", "", original, flags=re.S)
     filled: set[str] = set()
     section = ""
     for line in text.splitlines():
         line = strip_blank(line)
         if line.startswith(("# ", "## ")):
             section = line[3:] if line.startswith("## ") else ""
-        elif line and not line.startswith("#") and line.lower() not in {"todo", "tbd", "...", "-", "- [ ]"}:
-            filled.add(section)
+        elif line and not line.startswith("#"):
+            content = re.sub(r"^(?:[-+*]|[0-9]+[.)])(?:[ \t]+|$)", "", line)
+            content = re.sub(r"^\[[ \t]*[xX]?[ \t]*\](?:[ \t]+|$)", "", content).strip()
+            if content.lower() not in {"", "todo", "tbd", "..."}:
+                filled.add(section)
     missing = [name for name in MODE_SECTIONS[mode] if name not in filled]
     if missing:
         raise ValueError(f"Missing MODE.md evidence: {', '.join(missing)}")
+    return original
 
 
 def cmd_mode(args: argparse.Namespace) -> int:

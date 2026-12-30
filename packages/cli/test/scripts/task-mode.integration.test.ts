@@ -96,6 +96,45 @@ it.each([
   },
 );
 
+it("rejects placeholder-only sections and accepts substantive lists", () => {
+  const dir = run([...create, "--mode", "discussion"]);
+  run(["start", dir], true, "");
+  const file = path.join(root, dir, "MODE.md");
+  const answers = [
+    "- A clear issue",
+    "1. Compare two options",
+    "- [ ] TODO: decide after comparing the options",
+    "- none",
+  ];
+  let index = 0;
+  const template = fs.readFileSync(file, "utf8");
+  const filled = template.replace(
+    /^## .+$/gm,
+    (heading) => heading + "\n" + answers[index++],
+  );
+  expect(index).toBe(answers.length);
+
+  fs.writeFileSync(file, template.replace(/^## .+$/gm, "$&\n- TBD"));
+  expect(run(["archive", dir, "--skip-branch-validation"], false)).toContain(
+    "Missing MODE.md evidence: Issue, Alternatives, Conclusion, Unresolved disagreements",
+  );
+
+  const placeholders = [
+    "TODO", "tbd", "...", "- TBD", "* todo", "+ ...", "1. TBD", "2) TODO",
+    "- [ ] TBD", "3. [ ] ...", "- [x] TODO", "-", "*", "+", "1.", "2)",
+    "[ ]", "- [ ]", "- [x]", "- TODO\n* TBD\n1. [ ] ...",
+  ];
+  for (const placeholder of placeholders) {
+    fs.writeFileSync(file, filled.replace("- A clear issue", placeholder));
+    expect(run(["archive", dir, "--skip-branch-validation"], false)).toContain(
+      "Missing MODE.md evidence: Issue",
+    );
+  }
+  expect(record(dir).status).toBe("in_progress");
+  fs.writeFileSync(file, filled);
+  expect(record(run(["archive", dir])).status).toBe("completed");
+});
+
 it("preserves planning notes, session isolation, testing and workflow binding", () => {
   fs.writeFileSync(config, "task_mode: learning\n");
   fs.mkdirSync(path.join(root, ".heap/workflows"));

@@ -13,7 +13,7 @@ In a Shared project, use the reviewed local launcher
 
 ## Start with a narrow approval
 
-Suppose the user approved verification of one existing task. Replace the
+Suppose the user approved verification of one existing, started task. Replace the
 task directory and approval reference with the actual ones. Keep secrets
 and conversation transcripts out of command arguments and evidence.
 
@@ -44,6 +44,46 @@ For several tasks, repeat `--task` in priority order and specify each
 `--depends task:prerequisite`. All tasks share the same allowed actions.
 Use separate batches if their approvals differ.
 
+## Check readiness before delivery
+
+Planning can proceed while a task is in `planning`. For later steps, confirm
+that `heap task start` succeeded and the task is `in_progress`. A batch
+does not start the task or bind it to your session. Resolve any missing
+planning material or approval before starting. Check `next` for other
+eligible tasks while one is blocked.
+
+For learning, discussion and creative tasks, use `heap task mode --task
+<directory>` to identify the required sections of `MODE.md`. Complete the
+evaluation before finishing verification. A test result cannot replace
+missing sections. Check the substance of the work yourself. For example,
+a discussion should explain the trade-offs behind its conclusion.
+Record the review you actually performed, even when no code tests apply.
+
+For Git projects, finish edits before claiming verification. Check both
+staged and unstaged content. If the verified inputs change before delivery,
+inspect the change and follow the current recommendation. When `next`
+recommends verification again, claim `verify` and record fresh evidence.
+Reuse the original approval only within its scope and validity period.
+Never repeat an earlier commit just to satisfy a new check.
+
+If files change during verification, reconcile the claim. For a confirmed
+failed check, record `fail` with the reason and evidence. Use `resume`
+and begin verification again only if approval and retries remain. If the
+change surfaced after a commit or archive, inspect the actual result
+before deciding how to close the claim.
+
+These checks read file contents across the project, including visible
+untracked files, project rules and the current task's requirements.
+An unrelated edit can require another check. Large repositories may
+take longer. Git submodules, partial clones and content conversions
+that Heap cannot compare safely can prevent unattended verification.
+Use the interactive workflow to review those cases.
+
+Content checks do not cover every dependency. Review ignored files,
+external services, tool versions and other relevant inputs separately.
+In a non-Git project, compare the actual business files manually. In all
+projects, check mandatory reviews, CI and unresolved failures yourself.
+
 ## Recover without repeating work
 
 Run `heap unattended next` from the originating copy. Compare any pending
@@ -65,6 +105,13 @@ Private checkpoints live under Heap Home in
 knowledge history. Session bindings remain specific to each copy.
 Shared and legacy project-local Private checkpoints stay in
 `.heap/.runtime/unattended/`. Never copy checkpoints between projects.
+
+Use a current runtime throughout the batch. For projects with a local
+launcher, check the project's runtime version before resuming. An installed
+CLI upgrade alone may leave the local scripts unchanged. Reading an older
+batch preserves its history. A pending delivery with no input baseline
+needs fresh verification. A completed batch stays closed. Older runtimes
+cannot continue a batch once the new checkpoint format has been written.
 
 ## When the project changes
 
