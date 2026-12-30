@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 43
+- **Total Sessions**: 44
 - **Last Active**: 2026-12-30
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1175 | Active |
+| `journal-1.md` | ~1201 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 44 | 2026-12-30 | P2.0 工程实践分类与策略设计 | `0343078b` | `docs/engineering-practices` |
 | 43 | 2026-12-30 | P1.2 修改和重置项目配置 | `085d151a` | `feat/config-edit` |
 | 42 | 2026-12-29 | P1.1 查询项目配置与任务覆盖 | `c62d059f` | `feat/config-inspect` |
 | 41 | 2026-12-29 | P1.0 项目默认行为盘点 | `f67cae73` | `docs/p1-defaults-inventory` |

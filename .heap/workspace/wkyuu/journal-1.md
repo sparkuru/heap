@@ -1173,3 +1173,29 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 44: P2.0 工程实践分类与策略设计
+<!-- heap-session: v=2 fp=811c90722f3d3ce8 -->
+
+**Date**: 2026-12-30
+**Task**: P2.0 工程实践分类与策略设计
+**Branch**: `docs/engineering-practices`
+
+### Summary
+
+梳理六类工程决策和权限边界，建议 P2.1 先解释测试范围与工作流要求的关系。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `0343078b` | docs: archive P2.0 engineering practice decisions |
+
+### Testing
+
+- [OK] 隔离 Shared 和 Private 验证 TDD 阶段指引、任务快照和测试继承，构建与开发入口核对通过。
+
+### Status
+
+[OK] **Completed**
