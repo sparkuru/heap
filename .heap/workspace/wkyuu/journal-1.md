@@ -1327,3 +1327,29 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 50: P3.1 个人偏好管理与差异解释
+<!-- heap-session: v=2 fp=d1039a4c76f5d84d -->
+
+**Date**: 2026-12-30
+**Task**: P3.1 个人偏好管理与差异解释
+**Branch**: `feat/user-preferences`
+
+### Summary
+
+安装版新增个人测试策略与任务模式管理，按需解释项目及显式任务的值和来源。个人候选不自动应用。修复存储位置重合、调试写入和解释器隔离。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c929e1ce` | feat: manage personal preferences and compare effective settings |
+
+### Testing
+
+- [OK] 3692 通过、1 跳过。lint、typecheck、根构建、隔离包升级、Shared 与 Private、真实 Codex 只读咨询通过。
+
+### Status
+
+[OK] **Completed**
