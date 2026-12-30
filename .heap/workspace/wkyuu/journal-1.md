@@ -1505,3 +1505,25 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 58: 子目录项目发现诊断与单次只读恢复
+<!-- heap-session: v=2 fp=dc35369773ecacbb -->
+
+**Date**: 2026-12-30
+**Task**: 子目录项目发现诊断与单次只读恢复
+**Branch**: `fix/subdir-recovery`
+
+### Summary
+
+安装版 startup 在未托管目录给出有条件的恢复指引。核验用户指定根、会话与副本，保留 Git 边界。真实 Codex 和两种项目模式复核通过。原自动发现任务继续阻塞。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `51d46e32ea7097c53aa92ac7d891e79d831a9cee` | fix: guide read-only startup recovery from unmanaged subdirectories |
+
+### Status
+
+[OK] **Completed**
