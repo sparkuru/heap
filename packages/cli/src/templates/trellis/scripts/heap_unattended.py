@@ -395,7 +395,10 @@ def verified(heap, task, folder):
         and last["task"] == task["dir"]
         and last["policy"] == mode
         and last["source"] == source
-        and last["result"] == ("skipped" if mode == "skip" else "passed")
+        and (
+            last["result"] == "passed"
+            or (mode == "skip" and last["result"] == "skipped")
+        )
         and timestamp(last["time"]) <= now(),
         "Need matching task.py testing evidence. Only explicit skip policy permits skipped.",
     )

@@ -489,7 +489,10 @@ def cmd_testing(args: argparse.Namespace) -> int:
     else:
         print("Last recorded evidence: unverified")
     if policy == "skip":
-        print("Skip automatic test generation and execution. Record skipped with --reason.")
+        print("Skip only optional automatic tests. Keep mandatory project and workflow checks, "
+              "including applicable TDD requirements, and explicit user requirements. "
+              "If a required check is forbidden, report the conflict and pause dependent actions. "
+              "Record omissions as skipped with --reason.")
     return 0
 
 

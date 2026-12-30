@@ -170,6 +170,29 @@ batch exactly, excluding later batches. Verify actual commits after hooks.
 for every strategy. Ancestry alone cannot prove delivery.
 Keep finish-work permissions independent and Private metadata out of business Git.
 
+Keep quality-gate guidance independently visible in 2.2, 3.4 and 3.5 in
+Shared and Private. Step 3.4 must state that skip omits only optional tests,
+retains mandatory project and workflow checks including applicable TDD, and
+reports an explicit prohibition of a required check as a conflict. Resolve
+checks from the task, user, workflow and project rules at each action's actual
+trigger. A pre-commit hook
+runs during the commit; a check triggered only after commit remains pending
+until then and blocks only later actions that require it. Explicit conflicting
+prerequisites are reported, not silently waived. Finish-work follows the same
+timing for archive prerequisites and keeps mandatory checks under `skip`.
+Failures, unavailable permissions and missing evidence pause only dependent
+actions. Evidence must cover final changes, environment, target and artifact;
+after changed inputs recheck only the affected scope. Report skipped, pending,
+failed and unverified outcomes without calling them passes.
+
+For an applicable deliverable, check build, package, installation and actual
+use separately under project requirements, including artifact identity or
+version, target and any required isolated use. A build does not prove install
+or publication or grant authority. Do not invent build or installation gates
+for tasks that do not need them. Review and trust commands before execution.
+Do not add gates to Q&A or non-development routes, or change startup reads
+or old snapshots.
+
 Main checks actual scope, final diff, verification results and gaps.
 A reviewer who edits a change cannot independently approve that edit.
 Missing required independence holds only affected acceptance. Label optional
@@ -243,6 +266,11 @@ Integration tests:
 - Real `marketplace/workflows/tdd/workflow.md` planning breadcrumbs include the
   TDD gates: observable behavior slices, public interface under test, and mock
   boundaries.
+- Isolated phase rendering exposes applicable gate timing and delivery guidance
+  for each built-in and supported dispatch mode, without losing the existing
+  TDD, Channel, independent review and Git authorization contracts. Exercise
+  snapshot preservation and finish-work's archive prerequisites without
+  asserting a verbatim copy of the prose.
 
 Runtime parsing validation:
 

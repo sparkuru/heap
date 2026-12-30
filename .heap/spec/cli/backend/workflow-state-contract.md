@@ -458,7 +458,7 @@ the breadcrumb subsystem.
 
 The installed task.py testing command resolves the task override, project testing_policy and normal fallback in that order. A session without a task can read project policy. Writes require an explicit task or the current session's task. Use --set inherit to remove the override. Preserve testing.json when archiving. A policy is a requested behavior, never proof of a result.
 
-The bundled workflow, native mirror, both in-progress breadcrumbs, inline skills and agent prompts must agree on scoped verification. Full review need not repeat tests. Focused mode should reuse valid evidence when relevant inputs match. Skip suppresses automatic generation and execution and requires a skipped record with a reason. Never infer resolution of failures from a later unrelated check, matching HEAD or skipped work. Keep lint, types, user requirements and CI separate.
+The bundled workflow, native mirror, both in-progress breadcrumbs, inline skills and agent prompts must agree on scoped verification. Full review need not repeat tests. Focused mode should reuse valid evidence when relevant inputs match. Skip suppresses only optional automated tests; record actual omissions as skipped with a reason. Keep mandatory project and workflow checks, including applicable TDD requirements, and explicit user requirements. Never infer resolution of failures from a later unrelated check, matching HEAD or skipped work. Keep lint, types and CI separate.
 
 ## Heap task modes
 
@@ -470,4 +470,4 @@ Learning, discussion and creative work use MODE.md. Check for filled sections be
 
 The active agent verifies current user authority, permissions and target. Approval references and HANDOFF.md supply context only. A claimed step must be reconciled after interruption. Advise independent work only after checking scope, dependencies, ownership and actual side effects. Preserve explicit stops and the normal interactive flow.
 
-Use immutable project-local checkpoints under ignored .runtime/unattended/. Verify with a fresh scoped task.py testing result. Keep skipped distinct from passed. Commit and archive require explicit coverage. Avoid implicit metadata commits. Preserve the same rules across breadcrumbs, session hooks, inline skills and the native workflow mirror.
+Use immutable project-local checkpoints under ignored .runtime/unattended/. Verify with a fresh scoped task.py testing result. Under skip the latest matching result may be passed or skipped; normal and focused require passed. Keep skipped distinct from passed, and keep the existing task, policy, source, time and history-digest checks. Neither result resolves unrelated failures or proves all required checks ran. Commit and archive require explicit coverage. Avoid implicit metadata commits. Preserve the same rules across breadcrumbs, session hooks, inline skills and the native workflow mirror.

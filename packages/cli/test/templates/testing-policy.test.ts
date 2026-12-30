@@ -38,6 +38,8 @@ describe("testing guidance in installed templates", () => {
           if (route === "finish-work") {
             expect(prompt, path).toContain("task.py mode --task");
             expect(prompt, path).toContain("MODE.md");
+            expect(prompt, path).toMatch(/skip.*optional.*mandatory/i);
+            expect(prompt, path).toMatch(/post-commit.*pending.*archive.*requir/i);
           }
           expect(prompt, path).toContain(".heap/scripts/task.py testing");
           expect(prompt, path).toContain("--task");
@@ -64,9 +66,7 @@ describe("testing guidance in installed templates", () => {
       const body = workflowMdTemplate
         .split(`#### ${step} `)[1]
         ?.split("\n#### ")[0];
-      expect(body).toContain(
-        step === "3.4" ? ".heap/scripts/task.py testing" : "heap task testing --task",
-      );
+      expect(body).toContain("heap task testing --task");
     }
   });
 });

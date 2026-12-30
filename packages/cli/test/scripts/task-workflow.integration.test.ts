@@ -81,6 +81,11 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
         expect(shared).toContain("--record");
         expect(shared).toMatch(step === "2.1" ? /owner/i : /independent review/i);
         if (step === "2.1") expect(shared).toMatch(/worktree.*HEAD.*untracked/i);
+        if (step === "2.2") {
+          expect(shared).toMatch(/required.*optional.*checks/i);
+          expect(shared).toMatch(/after commit.*pending/i);
+          expect(shared).toMatch(/evidence.*environment.*target.*artifact/i);
+        }
         for (const platform of ["codex-inline", "codex-sub-agent"]) {
           const filtered = run(repo, "worker", "get_context", "--mode", "phase",
             "--task", task.stdout.trim(), "--step", step, "--platform", platform);
@@ -100,11 +105,19 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
             "--task", task.stdout.trim(), "--step", step, "--platform", platform);
           expect(result.status, result.stderr).toBe(0);
           if (step === "3.4") {
+            expect(result.stdout).toMatch(/skip.*optional.*mandatory.*project.*workflow.*TDD/i);
+            expect(result.stdout).toMatch(/required check.*forbidden.*conflict.*pause/i);
+            expect(result.stdout).toMatch(/pre-commit.*during.*commit/i);
+            expect(result.stdout).toMatch(/CI.*after.*commit.*pending.*does not.*prevent/i);
+            expect(result.stdout).toMatch(/prerequisite.*conflict.*pause/i);
             expect(result.stdout).toMatch(/unrelated staged.*pause/i);
             expect(result.stdout).toMatch(/entire index.*exactly match.*current approved batch/i);
             expect(result.stdout).toMatch(/commit ID.*diff against.*hook effects/i);
             expect(result.stdout).not.toContain("#### 3.5");
           } else {
+            expect(result.stdout).toMatch(/post-commit CI.*only.*require/i);
+            expect(result.stdout).toMatch(/build.*packag.*install.*use/i);
+            expect(result.stdout).toMatch(/artifact.*version.*target.*isolated/i);
             expect(result.stdout).toMatch(/Private.*--no-commit/i);
             expect(result.stdout).toMatch(/every strategy.*target HEAD content.*ancestry alone is insufficient.*cleanup/i);
           }
@@ -112,6 +125,31 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
       }
     },
   );
+
+  it("keeps delivery guidance available after the native Private rendering", () => {
+    const source = path.join(TEMPLATES, "trellis/workflow.md");
+    const rendered = spawnSync("python3", ["-B", "-c", [
+      "import sys",
+      "from pathlib import Path",
+      "sys.path.insert(0, sys.argv[1])",
+      "from private_runtime_entry import render_workflow",
+      "print(render_workflow(Path(sys.argv[2]).read_text(encoding='utf-8')))"
+    ].join("\n"), SCRIPTS, source], { cwd: repo, encoding: "utf-8" });
+    expect(rendered.status, rendered.stderr).toBe(0);
+    fs.writeFileSync(path.join(repo, ".heap/workflow.md"), rendered.stdout);
+
+    for (const [step, gate] of [
+      ["2.2", /after commit.*pending/i],
+      ["3.4", /CI.*after.*commit.*pending.*does not.*prevent/i],
+      ["3.5", /build.*packag.*install.*use/i],
+    ] as const) {
+      const result = run(repo, null, "get_context", "--mode", "phase",
+        "--step", step, "--platform", "codex-sub-agent");
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toMatch(gate);
+      expect(result.stdout).not.toContain("./.heap/bin/heap");
+    }
+  });
 
   it("keeps each session on its task snapshot after source and project workflows change", () => {
     const a = create(repo, "session-a", "feature-task", "feature");

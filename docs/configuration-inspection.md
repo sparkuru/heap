@@ -104,6 +104,13 @@ Reuse a pass only when its scope covers the work and relevant inputs, including
 local edits, are unchanged. Review task `testing.json` for open failures.
 A reasoned skip leaves failures open. Missing evidence remains unverified.
 
+For an approved unattended verify step, the latest matching evidence must be
+recorded after the step begins. Under `skip` it may be a passed mandatory check
+or a skipped optional check; `normal` and `focused` require a pass. The
+checkpoint retains the actual result and later evidence changes require
+reverification. Neither result proves unrelated requirements or failures are
+resolved.
+
 In both modes, the main agent checks the final changes and supporting evidence.
 For example, if a reviewer fixes one file, their review can still count for
 unrelated edits by others. Their fix needs another qualified reviewer when
@@ -114,6 +121,27 @@ Send defects back to the original job with a reproduction, expected and actual
 results and checks already passed. After an interruption verify that work has
 stopped and inspect partial edits before assigning any remaining scope.
 Changing providers or taking over requires authorization.
+
+## Quality gates and delivery
+
+At each action, distinguish required checks from optional checks and use their
+actual trigger. A pre-commit hook runs as part of the commit. A CI check that
+starts only after a commit remains pending until then; it blocks a later action
+only when that action requires the result. If a stated prerequisite conflicts
+with its trigger, report the conflict and pause the affected action. A failure,
+missing permission or missing evidence does not stop independent work.
+
+Match evidence to the final changes, environment, target and artifact. If an
+input changes, recheck the affected scope and retain still-valid passes. Report
+skipped, pending, failed and unverified checks separately. Review and trust
+commands and hooks before executing them.
+
+For deliverables that need them, verify build, packaging, installation and
+actual use as separate stages under the project's requirements. Check the
+actual artifact, its version or identity, its target and any required isolated
+use. A successful build does not establish installation, publication or
+permission to publish. Tasks without a build need no invented installation or
+release checks. The same rules apply to Shared and External Private projects.
 
 ## Local delivery and workflow updates
 

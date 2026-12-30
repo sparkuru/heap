@@ -13,6 +13,9 @@ const script = fileURLToPath(
     import.meta.url,
   ),
 );
+const taskScript = fileURLToPath(
+  new URL("../../src/templates/trellis/scripts/task.py", import.meta.url),
+);
 const python = process.platform === "win32" ? "python" : "python3";
 let root: string;
 const file = (...parts: string[]) => path.join(root, ".heap", ...parts);
@@ -53,6 +56,15 @@ function refused(...args: string[]) {
   expect(p.stdout).toBe("");
   expect(p.stderr).not.toContain("Traceback");
   return p.stderr;
+}
+function taskTesting(...args: string[]) {
+  const p = spawnSync(python, ["-B", taskScript, "testing", "--task", "a", ...args], {
+    cwd: root,
+    encoding: "utf8",
+    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, PYTHONUTF8: "1" },
+  });
+  expect(p.status, p.stderr).toBe(0);
+  return p.stdout;
 }
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "heap-runtime-unattended-"));
@@ -143,6 +155,92 @@ it("requires fresh testing and the same moved directory, preserving JSON digests
   fs.renameSync(file("tasks", "a"), file("tasks", "archive", "2026-12", "a"));
   expect(ok("finish", "a", "archive", ...evidence)).toMatchObject({
     next: { dir: "b" },
+  });
+});
+
+it("describes optional skips without waiving required checks", () => {
+  const output = taskTesting("--set", "skip");
+  expect(output).toMatch(/skip only optional.*automatic tests/i);
+  expect(output).toMatch(/mandatory.*project.*workflow.*TDD/i);
+  expect(output).toMatch(/required check.*forbidden.*conflict.*pause/i);
+});
+
+it.each([
+  ["task", "passed"],
+  ["task", "skipped"],
+  ["project", "passed"],
+])("accepts fresh %s skip policy evidence as %s without changing its result", (source, result) => {
+  if (source === "task") taskTesting("--set", "skip");
+  else fs.writeFileSync(file("config.yaml"), "testing_policy: skip\n");
+  ok("init", "--task", "a", "--source", "approval", "--scope", "checks", "--allow", "verify,commit");
+  ok("begin", "a", "verify");
+  taskTesting("--record", "skipped", "--reason", "optional tests omitted");
+  if (result === "passed") {
+    taskTesting("--record", "passed", "--reason", "mandatory check passed");
+  }
+
+  expect(ok("finish", "a", "verify", ...evidence)).toMatchObject({
+    next: { dir: "a", action: "commit" },
+    state: { tasks: [{ done: [{ action: "verify", testing: expect.stringMatching(
+      new RegExp(`^skip:${result}:[a-f0-9]{64}$`),
+    ) }] }] },
+  });
+
+  if (result === "passed") {
+    const testing = file("tasks", "a", "testing.json");
+    const saved = JSON.parse(fs.readFileSync(testing, "utf8")) as {
+      history: { reason: string }[];
+    };
+    saved.history[0].reason = "optional tests changed";
+    fs.writeFileSync(testing, JSON.stringify(saved));
+    expect(ok("next")).toMatchObject({
+      next: null,
+      blocked: [{ dir: "a", reason: expect.stringMatching(/testing changed/i) }],
+    });
+  }
+});
+
+it.each([
+  ["skip", "failed"],
+  ["normal", "skipped"],
+  ["focused", "skipped"],
+])("rejects a latest %s/%s result despite an earlier pass", (policy, result) => {
+  taskTesting("--set", policy);
+  ok("init", "--task", "a", "--source", "approval", "--scope", "checks", "--allow", "verify");
+  ok("begin", "a", "verify");
+  taskTesting("--record", "passed", "--reason", "earlier check");
+  taskTesting("--record", result, "--reason", "latest check");
+  const generations = fs.readdirSync(ledger());
+  expect(refused("finish", "a", "verify", ...evidence)).toMatch(/matching.*testing evidence/i);
+  expect(fs.readdirSync(ledger())).toEqual(generations);
+});
+
+it("keeps freshness, task, policy, source and future-time guards under skip", () => {
+  taskTesting("--set", "skip");
+  taskTesting("--record", "passed", "--reason", "before verify");
+  ok("init", "--task", "a", "--source", "approval", "--scope", "checks", "--allow", "verify");
+  ok("begin", "a", "verify");
+  expect(refused("finish", "a", "verify", ...evidence)).toMatch(/fresh.*after begin/i);
+  taskTesting("--record", "passed", "--reason", "required check");
+
+  const testing = file("tasks", "a", "testing.json");
+  const valid = fs.readFileSync(testing, "utf8");
+  const generations = fs.readdirSync(ledger());
+  for (const change of [
+    { task: "b" },
+    { policy: "normal" },
+    { source: "project" },
+    { time: new Date(Date.now() + 60_000).toISOString() },
+  ]) {
+    const state = JSON.parse(valid) as { history: Record<string, unknown>[] };
+    Object.assign(state.history[state.history.length - 1], change);
+    fs.writeFileSync(testing, JSON.stringify(state));
+    expect(refused("finish", "a", "verify", ...evidence)).toMatch(/matching.*testing evidence/i);
+    expect(fs.readdirSync(ledger())).toEqual(generations);
+  }
+  fs.writeFileSync(testing, valid);
+  expect(ok("finish", "a", "verify", ...evidence)).toMatchObject({
+    state: { tasks: [{ done: [{ testing: expect.stringMatching(/^skip:passed:/) }] }] },
   });
 });
 
