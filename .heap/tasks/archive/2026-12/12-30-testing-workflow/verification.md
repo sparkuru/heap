@@ -1,0 +1,10 @@
+# P2.1 verification
+
+Work commit 40e0cc98. Catrice job 12-30-testing-workflow-impl implemented the guidance, tests and documentation. MA requested corrections to the Private documentation and to the TDD and Channel commands after observing local script references in External Private. Job 12-30-testing-workflow-check reviewed the corrected scope independently.
+
+- Compared the three bundled templates to their marketplace mirrors. Root lint, typecheck and build passed. The work commit hook ran the full suite with 347 core passes, one skip and 3262 CLI passes.
+- Extracted the Linux x64 release outside the source tree with isolated home directories. Initialized Native, TDD and Channel in both Shared and Private Git projects. All twelve individual 2.1 and 2.2 outputs included the task-specific portable testing command. Both TDD steps exposed red and green requirements. Private business trees remained clean.
+- Checked task overrides and inherit. Shared restored normal from project and Private restored normal from default. Startup file tracing in Shared found no config.yaml or testing.json reads with or without a binding.
+- A previous release fixture had a customized project workflow and a saved TDD task snapshot. After creating a new workflow review copy both originals retained their hashes. Private review copy creation left the business tree clean.
+- Two real ephemeral read-only Codex sessions queried the named task, evidence and requested step in separate Shared fixtures. TDD with skip retained mandatory red and green and stopped affected work when explicitly forbidden to test. Native with focused reused only an unchanged verified query and identified missing Journal coverage. These were decision checks, not live code implementation or a Channel worker run.
+- No changes to CLI policy resolution, startup code or project-managed workflow copies. Adoption by existing projects requires an explicit template update. Developer entry and current resolve to the same work build, version 0.6.17.

@@ -1,0 +1,40 @@
+{
+  "history": [
+    {
+      "time": "2026-12-30T01:21:31.072160+00:00",
+      "task": "12-30-testing-workflow",
+      "revision": "b5b0c74198be0971ca81fb422d2e573dbf77344c",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "P2.1 b5b0c741 + dirty workflow templates and regression: packages/cli vitest run test/scripts/task-workflow.integration.test.ts (sandbox stdin timeout, outside sandbox 34 passed) and test/templates/testing-policy.test.ts test/utils/workflow-resolver.test.ts (17 passed). Six isolated steps, mirror cmp and git diff --check passed."
+    },
+    {
+      "time": "2026-12-30T01:23:59.789135+00:00",
+      "task": "12-30-testing-workflow",
+      "revision": "b5b0c74198be0971ca81fb422d2e573dbf77344c",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "P2.1 portable command revision b5b0c741 + dirty templates/tests: Vitest testing-policy and workflow-resolver 17 passed, task-workflow -t isolated execution 3 passed (six steps), Native Private render_workflow both steps checked, mirror equality and git diff --check passed. No packaged init rerun."
+    },
+    {
+      "time": "2026-12-30T01:25:55.620247+00:00",
+      "task": "12-30-testing-workflow",
+      "revision": "b5b0c74198be0971ca81fb422d2e573dbf77344c",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "MA checked 12 isolated release steps across three workflows and two modes, inheritance, snapshots, startup trace, and two Codex read-only decision sessions. Root lint, typecheck and build passed."
+    },
+    {
+      "time": "2026-12-30T01:27:32.137342+00:00",
+      "task": "12-30-testing-workflow",
+      "revision": "40e0cc9815d011bab5d89bda4dfd2b2ad1ef997d",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Final pre-commit pnpm test: core 347 passed, 1 skipped; CLI 3262 passed. Private guidance, isolated release and read-only Codex decisions independently verified."
+    }
+  ]
+}
