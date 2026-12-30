@@ -1,0 +1,3 @@
+{"file":".heap/spec/cli/backend/workflow-state-contract.md","reason":"任务绑定、会话与授权"}
+{"file":".heap/spec/cli/backend/platform-integration.md","reason":"宿主适配与既有配置保护"}
+{"file":".heap/spec/cli/backend/index.md","reason":"CLI 后端规范入口"}

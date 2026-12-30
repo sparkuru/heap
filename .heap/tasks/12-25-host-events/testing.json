@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2026-12-30T07:49:42.544799+00:00",
+      "task": "12-25-host-events",
+      "revision": "713dcfa79a122792ca83e52e2938acd28727e16c",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "真实 Codex 压缩后读到新绑定，Codex 和 Claude Code 各两组原生子代理接收及父指针摘要通过，详见 verification.md"
+    }
+  ]
+}
