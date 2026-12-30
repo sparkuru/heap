@@ -1461,3 +1461,25 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 56: 旧卷离线与恢复实机验收
+<!-- heap-session: v=2 fp=79f1f779f81b916b -->
+
+**Date**: 2026-12-30
+**Task**: 旧卷离线与恢复实机验收
+**Branch**: `work/p11-acceptance`
+
+### Summary
+
+两块临时卷真实卸载及重挂，复制和移动拒绝误绑，两份指针独立，19 项摘要一致。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `fbfb7769` | test: verify private identity across offline volumes |
+
+### Status
+
+[OK] **Completed**

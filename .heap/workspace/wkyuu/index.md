@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 55
+- **Total Sessions**: 56
 - **Last Active**: 2026-12-30
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1463 | Active |
+| `journal-1.md` | ~1485 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 56 | 2026-12-30 | 旧卷离线与恢复实机验收 | `fbfb7769` | `work/p11-acceptance` |
 | 55 | 2026-12-30 | 双 Hook 共存与卸载验收 | `ce9d415f` | `work/p11-acceptance` |
 | 54 | 2026-12-30 | 原生压缩与子代理实机验收 | `10344319` | `work/p11-acceptance` |
 | 53 | 2026-12-30 | P3.4 无人值守阶段与验收核对 | `d840ae9a` | `feat/unattended-verification` |
