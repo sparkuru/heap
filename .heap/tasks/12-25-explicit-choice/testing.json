@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2026-12-30T08:03:34.013862+00:00",
+      "task": "12-25-explicit-choice",
+      "revision": "4b79cb42b19367dca3f40d90e9004a0a69d03516",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "选择保护评估完成。两种模式无误绑定，切换、降级和批次领取符合预期。Shared 历史提示曾绕读其他指针并超时，保留风险。"
+    }
+  ]
+}
