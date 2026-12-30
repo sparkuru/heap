@@ -1251,3 +1251,29 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 47: P2.3 分支管理与本地交付
+<!-- heap-session: v=2 fp=0ff22314b03cce31 -->
+
+**Date**: 2026-12-30
+**Task**: P2.3 分支管理与本地交付
+**Branch**: `feat/branch-delivery`
+
+### Summary
+
+三个工作流按实际工作树和归属选择分支，核对当前批次完整暂存差异，恢复前检查已完成操作，清理前确认目标实际内容。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `5c37827c` | feat: protect staged work and verify local branch delivery |
+
+### Testing
+
+- [OK] 3609 通过、1 跳过。lint、typecheck、build、隔离安装及五个真实 Codex 场景通过。
+
+### Status
+
+[OK] **Completed**
