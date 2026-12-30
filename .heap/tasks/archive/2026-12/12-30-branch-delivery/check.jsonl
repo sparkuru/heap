@@ -1,0 +1,4 @@
+{"file":".heap/spec/cli/backend/commands-workflow.md","reason":"模板来源、快照与单步契约"}
+{"file":".heap/spec/cli/backend/workflow-state-contract.md","reason":"宿主与阶段提示"}
+{"file":".heap/spec/cli/unit-test/index.md","reason":"验证范围"}
+{"file":".heap/tasks/archive/2026-12/12-30-engineering-practices/research/practices.md","reason":"分支、交付与恢复边界"}

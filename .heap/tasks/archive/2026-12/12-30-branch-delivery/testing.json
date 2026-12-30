@@ -1,0 +1,22 @@
+{
+  "history": [
+    {
+      "time": "2026-12-30T01:52:22.869309+00:00",
+      "task": "12-30-branch-delivery",
+      "revision": "6a63179b42bc41829726e5be0cbd1656e572ba24",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "Initial full run: DSH lost finish-work reference and help timeout. task-workflow all 34 passed. Review flagged batch and merge evidence gaps."
+    },
+    {
+      "time": "2026-12-30T01:55:55.422307+00:00",
+      "task": "12-30-branch-delivery",
+      "revision": "6a63179b42bc41829726e5be0cbd1656e572ba24",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Core 347 passed 1 skipped. CLI rerun with 6 workers all 3262 passed including help, DSH and task-workflow. lint/typecheck/build passed. Packaged Shared/Private and five Codex Git scenarios passed."
+    }
+  ]
+}
