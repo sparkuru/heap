@@ -22,9 +22,15 @@ to locate the knowledge and state directories. Logical `.heap/` references
 in tasks and specs are relative to `knowledge_root`. Session pointers and
 developer identity live under `state_root`. Journal and archive commits go
 to private history. Use `heap history status` to review pending changes.
-Fork, blueprint and unattended commands require a project-local installation.
+Use `heap unattended` for approved batches; state is private to this project
+and actions belong to the initiating copy. Fork and blueprint commands require
+a project-local installation.
 
 """ + content[end:]
+    content = content.replace(
+        "Keep one active batch under `.heap/.runtime/`.",
+        "Keep one active batch under `projects/<project-id>/state/unattended/` in Heap Home.",
+    )
     content = content.replace("./.heap/bin/heap", "heap")
     content = content.replace(".heap/.runtime/", "<state_root>/")
     content = content.replace(".heap/.developer", "<state_root>/.developer")

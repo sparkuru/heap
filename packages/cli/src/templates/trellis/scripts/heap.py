@@ -258,7 +258,7 @@ def main(argv: list[str]) -> int:
                 require(probe() == project)
                 sys.stdout.buffer.write(content)
                 return 0
-            if group not in (*LEGACY, "todo", "handoff", "continue"):
+            if group not in (*LEGACY, "todo", "handoff", "continue", "unattended"):
                 raise ValueError(f"{group} requires a project-local Heap workspace")
             with checked_write(project):
                 private.bind(project)

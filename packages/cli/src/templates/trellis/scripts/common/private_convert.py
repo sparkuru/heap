@@ -19,6 +19,40 @@ from .private_runtime import developer_name
 from .project_identity import Identity, checked_write, manage, probe
 
 
+def guard_local_unattended(local: Path) -> None:
+    """Read project-local checkpoints without importing or changing project code."""
+    import heap_unattended as unattended
+
+    folder = local / ".runtime" / "unattended"
+    try:
+        for path in (local, folder.parent, folder):
+            if not inspect_path(path):
+                return
+        names = sorted(path.name for path in folder.iterdir())
+        require(all(name == f"{index:012}.json" for index, name in enumerate(names, 1)))
+        state = None
+        for name in names:
+            path = folder / name
+            require(inspect_path(path, directory=False))
+            data = json.loads(unattended.read(path), object_pairs_hook=unique,
+                              parse_constant=lambda _: unattended.check(False))
+            record = unattended.fields(dict(state=unattended.validate, checksum=unattended.string))(data)
+            state = record["state"]
+            require(unattended.digest(state) == record["checksum"]
+                    and "ownerProject" not in state and "ownerCopy" not in state)
+        require(sorted(path.name for path in folder.iterdir()) == names)
+    except (OSError, ValueError, RecursionError) as exc:
+        raise ValueError("Cannot verify project-local unattended checkpoints; a write may be in progress "
+                         "or the state may be damaged. Stop other writers, preserve the state and "
+                         "inspect or restore .heap/.runtime/unattended before converting.") from exc
+    if state and (any("claim" in task for task in state["tasks"])
+                  or not (state.get("revoked") or unattended.complete(state))):
+        raise ValueError("Project-local unattended batch is active or has unreconciled claims. "
+                         "Inspect heap unattended next and reconcile effects; finish or revoke the batch. "
+                         "For revoked claims, initialize a replacement with --evidence after reconciliation, "
+                         "then finish or revoke it before converting.")
+
+
 def snapshot(root: Path, knowledge: bool = False) -> dict:
     """Include empty directories and modes. Never traverse a link or special file."""
     checked_directory(root)
@@ -132,6 +166,10 @@ def migrate(identity: Identity, tx: Path, plan: dict, rollback: bool) -> dict:
     assert root and state and identity.project_id and identity.copy_id
     key = [identity.project_id, identity.copy_id]
     original = tx / "original"
+    if not rollback:
+        for source in (original, state / "legacy-backup"):
+            if inspect_path(source):
+                guard_local_unattended(source)
     if "owner" not in plan:
         require(inspect_path(original) and not inspect_path(root.parent))
         plan["owner"] = key
@@ -195,6 +233,7 @@ def run(root: Path, gitdir: Path, action: str) -> dict:
         require(identity == Identity("legacy-private", root))
         require(root.stat().st_dev == gitdir.stat().st_dev == home().parent.stat().st_dev)
         protect(root)
+        guard_local_unattended(local)
         plan = dict(boundary=boundary, hash=digest(validate(local)))
         tx.mkdir(mode=0o700)
         save(plan_path, plan)
@@ -205,12 +244,15 @@ def run(root: Path, gitdir: Path, action: str) -> dict:
     if inspect_path(local):
         require(identity == Identity("legacy-private", root) and "owner" not in plan)
         require(not inspect_path(original) and not inspect_path(restore))
+        if not rollback:
+            guard_local_unattended(local)
         require(digest(validate(local)) == plan.get("hash"))
         if rollback:
             plan_path.unlink()
             tx.rmdir()
             return {"status": "legacy-private"}
         protect(root)
+        guard_local_unattended(local)
         local.rename(original)
         identity = probe(root)
     if inspect_path(restore):
@@ -221,6 +263,7 @@ def run(root: Path, gitdir: Path, action: str) -> dict:
         if rollback:
             original.rename(restore)
         else:
+            guard_local_unattended(original)
             identity = manage("register", cwd=root)
     result = {}
     if identity.status == "private":

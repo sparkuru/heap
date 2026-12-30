@@ -15,7 +15,7 @@ from . import private_history as history
 from . import private_history_git as git
 from .identity_files import (checked_directory, evidence, fingerprint, git_directory,
                              inspect_path, marker_id, require)
-from .private_convert import digest, read, save, snapshot
+from .private_convert import digest, guard_local_unattended, read, save, snapshot
 from .private_init_transaction import established
 from .project_identity import Identity, private, resolve
 
@@ -142,6 +142,9 @@ def apply(root: Path, projects: dict, tx: Path, plan: dict, rollback: bool,
     completed = current["phase"] == "applied"
     project_id, copy = plan["owner"]
     project = private(root, project_id, copy, False, "", "")
+    from heap_unattended import guard_lifecycle
+
+    guard_lifecycle(project, whole_project=True)
     require(evidence(root, git_directory(root)) == plan["boundary"])
     # Reattaching a copy never writes the common knowledge tree. A sibling may
     # have advanced its history while this checkout was detached.
@@ -157,6 +160,11 @@ def apply(root: Path, projects: dict, tx: Path, plan: dict, rollback: bool,
     record = dict(root=str(root), identity=plan["boundary"], marked=False)
     require(not matches or matches == [(project_id, copy, record)])
     want_private = (plan["target"] == "private") != rollback
+    if want_private:
+        # Recovery may find the Shared source in its transaction backup.
+        for source in (root / ".heap", tx / ("after" if rollback else "before") / ".heap"):
+            if inspect_path(source):
+                guard_local_unattended(source)
     if completed:
         require(bool(matches) != want_private)
     changes = plan["changes"]
@@ -198,6 +206,11 @@ def transaction(root: Path, projects: dict, templates: dict, options: argparse.N
     gitdir = git_directory(root)
     if not gitdir or marker_id(gitdir):
         raise ValueError("Expected an unmarked Git checkout root. Check heap probe.")
+    current_project = resolve(root, projects)
+    if current_project.status == "private":
+        from heap_unattended import guard_lifecycle
+
+        guard_lifecycle(current_project, whole_project=True)
     boundary = evidence(root, gitdir)
     base = registry.home() / "conversions"
     if registry.home().stat().st_dev != root.stat().st_dev:
@@ -235,6 +248,8 @@ def transaction(root: Path, projects: dict, templates: dict, options: argparse.N
             raise ValueError("Use heap private-convert for legacy private projects")
         if project.business_root != root or project.status not in ("shared", "private") or project.status == options.to:
             raise ValueError("Expected the opposite mode at this project root. Check heap probe.")
+        if project.status == "shared":
+            guard_local_unattended(root / ".heap")
         tx = base / str(uuid4())
         tx.mkdir()
         plan = prepare(root, project, tx, templates,

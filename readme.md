@@ -104,6 +104,8 @@ Heap
 See the [configuration inspection guide](docs/configuration-inspection.md) for
 supported keys, personal preferences, task comparisons, JSON output, and value sources.
 
+See [approved task batches](docs/unattended.md) for running and resuming work in Shared and External Private projects.
+
 Use the [Rust example](examples/extensions/heap-rust/) for the original five entry types and the [adapter example](examples/extensions/heap-tools/) for platform, detector, workspace, and offline registry entries.
 The [author guide](docs/creating-an-extension.md) explains how to combine and apply entries independently.
 

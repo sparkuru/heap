@@ -32,6 +32,15 @@ function success(action = "") {
   return JSON.parse(result.stdout) as Record<string, string>;
 }
 
+function unattended(...args: string[]) {
+  const result = spawnSync(
+    "python3",
+    ["-IS", path.join(scripts, "heap.py"), "--distribution", "unattended", ...args],
+    { cwd: root, env, encoding: "utf8" },
+  );
+  expect(result.status, result.stderr).toBe(0);
+}
+
 beforeEach(() => {
   home = fs.mkdtempSync("/tmp/heap-convert-");
   env = { HOME: home, PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: "1" };
@@ -52,6 +61,65 @@ beforeEach(() => {
 });
 
 afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+
+it("preserves legacy claims until their effects are reconciled and the batch closed", () => {
+  fs.writeFileSync(path.join(local, "tasks/one/task.json"), '{"id":"one"}');
+  const start = [
+    "init", "--task", "one", "--source", "approval", "--scope", "test",
+    "--allow", "plan",
+  ];
+  unattended(...start);
+  unattended("begin", "one", "plan");
+  unattended("revoke", "--reason", "stop");
+  const folder = path.join(local, ".runtime/unattended");
+  const before = fs.readdirSync(folder).map((name) => fs.readFileSync(path.join(folder, name), "utf8"));
+  const blocked = run();
+  expect(blocked.status).toBe(1);
+  expect(blocked.stderr).toContain("unreconciled claims");
+  expect(blocked.stderr).toContain("--evidence");
+  expect(fs.existsSync(path.join(root, ".git/heap-convert"))).toBe(false);
+  expect(fs.readdirSync(folder).map((name) => fs.readFileSync(path.join(folder, name), "utf8"))).toEqual(before);
+  unattended(...start, "--evidence", "effects checked");
+  unattended("revoke", "--reason", "closed");
+  const closed = fs.readdirSync(folder).map((name) => fs.readFileSync(path.join(folder, name), "utf8"));
+  const { backup } = success();
+  expect(fs.readdirSync(path.join(backup, ".runtime/unattended"))
+    .map((name) => fs.readFileSync(path.join(backup, ".runtime/unattended", name), "utf8"))).toEqual(closed);
+  expect(success("rollback").status).toBe("legacy-private");
+});
+
+it("refuses damaged legacy checkpoints without moving the source", () => {
+  fs.writeFileSync(path.join(local, "tasks/one/task.json"), '{"id":"one"}');
+  unattended("init", "--task", "one", "--source", "approval", "--scope", "test", "--allow", "plan");
+  unattended("revoke", "--reason", "closed");
+  const checkpoint = path.join(local, ".runtime/unattended/000000000001.json");
+  const original = fs.readFileSync(checkpoint, "utf8");
+  fs.writeFileSync(checkpoint, "damaged");
+  const blocked = run();
+  expect(blocked.status).toBe(1);
+  expect(blocked.stderr).toContain("Cannot verify");
+  expect(fs.readFileSync(checkpoint, "utf8")).toBe("damaged");
+  fs.writeFileSync(checkpoint, original);
+  expect(success().status).toBe("private");
+});
+
+it("blocks legacy resume over an unfinished batch while allowing rollback", () => {
+  fs.writeFileSync(path.join(local, "tasks/one/task.json"), '{"id":"one"}');
+  unattended("init", "--task", "one", "--source", "approval", "--scope", "test", "--allow", "plan");
+  unattended("begin", "one", "plan");
+  const checkpoint = path.join(local, ".runtime/unattended/000000000002.json");
+  const before = fs.readFileSync(checkpoint, "utf8");
+  // Simulate an older converter interrupted before registration.
+  const fault = `import os, common.private_convert as c
+c.guard_local_unattended = lambda source: None
+c.manage = lambda *args, **kwargs: os._exit(72)`;
+  expect(run("", fault).status).toBe(72);
+  const blocked = run("resume");
+  expect(blocked.status).toBe(1);
+  expect(blocked.stderr).toContain("unreconciled claims");
+  expect(success("rollback").status).toBe("legacy-private");
+  expect(fs.readFileSync(checkpoint, "utf8")).toBe(before);
+});
 
 it("isolates knowledge, retains the original and refuses rollback over edits", () => {
   fs.mkdirSync(path.join(local, "context"));

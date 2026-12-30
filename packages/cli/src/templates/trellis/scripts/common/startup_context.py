@@ -194,6 +194,7 @@ def render_startup() -> str:
         )
     if runtime.identity:
         try:
+            lines.append("Installed `heap unattended` supports External Private. Its project-local restriction in older bundled workflows is obsolete; preserve custom rules.")
             remaining = _LIMIT - len("\n".join(lines).encode("utf-8")) - 2
             lines.append(_private_rules(root, remaining))
             _check_root(root)

@@ -214,6 +214,10 @@ def manage(action: str, project_id: str | None = None, *, git_marker: bool = Fal
             copies = projects[found.project_id]
             record = copies[found.copy_id]
             require(resolve(current(cwd), projects) == found)
+            if action in ("detach", "relocate") or found.relocated:
+                from heap_unattended import guard_lifecycle
+
+                guard_lifecycle(found)
             if action == "detach":
                 del copies[found.copy_id]
                 if record["marked"]:

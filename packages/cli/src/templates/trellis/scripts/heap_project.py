@@ -8,6 +8,7 @@ import sys
 
 from common import identity_registry
 from common.project_identity import ERRORS, manage
+from heap_unattended import UnattendedGuardError
 
 
 def main(argv: list[str]) -> int:
@@ -33,6 +34,9 @@ def main(argv: list[str]) -> int:
                             git_marker=getattr(args, "git_marker", False))
             print(json.dumps(result.public()))
             return 0 if result.status in ("private", "detached") else 1
+    except UnattendedGuardError as error:
+        print(f"heap: {error}", file=sys.stderr)
+        return 1
     except ERRORS:
         print("heap: cannot confirm project identity. Check permissions, registry and "
               "local markers. Use project attach only after verifying ownership.", file=sys.stderr)

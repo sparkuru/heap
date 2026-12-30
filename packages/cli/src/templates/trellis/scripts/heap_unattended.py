@@ -18,8 +18,21 @@ import unicodedata
 import uuid
 from datetime import datetime
 
+# `python -IS heap_unattended.py` remains a supported standalone Shared entry.
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common import private_runtime as private
+
 ACTIONS = ("plan", "implement", "verify", "commit", "archive")
 INVALID = "Invalid input or unsafe state. Use short, non-secret single-line values."
+PRIVATE_RECOVERY = (
+    "Private checkpoint or publication marker is missing or unsafe. "
+    "Preserve the state and restore or reconcile the records before retrying."
+)
+PRIVATE_INTERRUPTED = (
+    "Private checkpoint publication was interrupted or may have succeeded. "
+    "Preserve markers, records and staged files; restore or reconcile before retrying."
+)
 SECRET = re.compile(
     r"""(?:password|passwd|token|secret|pwd|passphrase|api[_-]?key|authorization|cookie|credential|private[_ -]?key)\s*["']?\s*[:=]"""
     r"|(?:bearer|basic)\s|://[^/\s]*@|glpat-|xox[baprs]-|gh[pousr]_|github_pat_"
@@ -177,12 +190,15 @@ batch = fields(
         "tasks": array(item),
         "revoked?": note,
         "event": event,
+        "ownerProject?": string,
+        "ownerCopy?": string,
     }
 )
 
 
 def validate(value):
     state = batch(value)
+    check(("ownerProject" in state) == ("ownerCopy" in state))
     check(
         state["version"] == 1
         and state["allow"]
@@ -215,6 +231,11 @@ def directory(path):
     return f"{meta.st_dev}-{meta.st_ino}"
 
 
+def file_identity(meta):
+    return (meta.st_dev, meta.st_ino, meta.st_mode, meta.st_nlink, meta.st_size,
+            meta.st_mtime_ns, meta.st_ctime_ns)
+
+
 def read(path):
     meta = info(path)
     check(
@@ -242,8 +263,17 @@ def record(path):
 
 
 class Store:
-    def __init__(self, create):
+    def __init__(self, create, project=None, *, verify_binding=True):
+        self.project = project or private.identity
+        self.verify_binding = verify_binding
         self.root = Path.cwd()
+        self.parents = {}
+        self.current = None
+        self.previous = None
+        self.markers = {}
+        if self.project:
+            self.private_store(create)
+            return
         self.legacy = self.root / ".trellis"
         check(
             not info(self.legacy),
@@ -252,7 +282,6 @@ class Store:
         self.heap = self.root / ".heap"
         runtime = self.heap / ".runtime"
         self.folder = runtime / "unattended"
-        self.parents = {}
         for path in (self.heap, runtime, self.folder):
             if create and path != self.heap and not info(path):
                 try:
@@ -268,7 +297,6 @@ class Store:
             "Missing or unexpected checkpoint",
         )
         self.target = self.folder / f"{len(files) + 1:012}.json"
-        self.current = None
         if files:
             last = fields(dict(state=validate, checksum=string))(
                 record(self.folder / files[-1])
@@ -276,7 +304,142 @@ class Store:
             check(digest(last["state"]) == last["checksum"], "Damaged checkpoint")
             self.current = last["state"]
 
+    def private_store(self, create):
+        from common.identity_files import inspect_path
+        from common.identity_registry import home, valid_id
+
+        project = self.project
+        check(project.status == "private" and valid_id(project.project_id)
+              and valid_id(project.copy_id), "Invalid private project identity")
+        self.root = project.business_root
+        self.heap = project.knowledge_root
+        base = home()
+        state = project.state_root.parent
+        self.folder = state / "unattended"
+        check(project.state_root.name != self.folder.name, "Invalid private state")
+        # A registered but uninitialized copy can be detached without creating state.
+        for path in (base, base / "projects", state.parent, state):
+            meta = inspect_path(path, private=True)
+            if not meta:
+                check(not create, "Private project is not initialized")
+                return
+            self.parents[path] = directory(path)
+        if create and not info(self.folder):
+            self.unchanged()
+            if os.name == "posix" and os.mkdir in os.supports_dir_fd:
+                fd = self.open_directory(state)
+                try:
+                    try:
+                        os.mkdir(self.folder.name, 0o700, dir_fd=fd)
+                    except FileExistsError:
+                        pass
+                finally:
+                    os.close(fd)
+            else:
+                try:
+                    self.folder.mkdir(mode=0o700)
+                except FileExistsError:
+                    pass
+        try:
+            meta = inspect_path(self.folder, private=True)
+        except (OSError, ValueError):
+            raise ValueError(PRIVATE_RECOVERY) from None
+        if not meta:
+            return
+        self.parents[self.folder] = directory(self.folder)
+        self.unchanged()
+        if os.name == "posix" and os.open in os.supports_dir_fd:
+            fd = self.open_directory(self.folder)
+            try:
+                self.load_private(os.listdir(fd), fd)
+            finally:
+                os.close(fd)
+        else:
+            self.load_private([p.name for p in self.folder.iterdir()], None)
+        self.unchanged()
+
+    def open_directory(self, path):
+        flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(path, flags)
+        actual = os.fstat(fd)
+        if not stat.S_ISDIR(actual.st_mode) or f"{actual.st_dev}-{actual.st_ino}" != self.parents[path]:
+            os.close(fd)
+            raise ValueError("Private state changed. Preserve it and inspect the original copy.")
+        return fd
+
+    def load_private(self, names, fd):
+        from common.identity_files import inspect_path
+
+        files = sorted(name for name in names if name.endswith(".json"))
+        markers = sorted(name for name in names if name.endswith(".marker"))
+        check(all(name == f"{i:012}.json" for i, name in enumerate(files, 1))
+              and markers == [f"{i:012}.marker" for i in range(1, len(files) + 1)],
+              PRIVATE_RECOVERY)
+        for name in markers:
+            try:
+                meta = inspect_path(self.folder / name, directory=False, private=True)
+                check(meta and meta.st_size == 0, PRIVATE_RECOVERY)
+                if fd is not None:
+                    check(file_identity(meta) == file_identity(os.stat(name, dir_fd=fd, follow_symlinks=False)),
+                          PRIVATE_RECOVERY)
+                self.markers[name] = file_identity(meta)
+            except (OSError, ValueError):
+                raise ValueError(PRIVATE_RECOVERY) from None
+        self.target = self.folder / f"{len(files) + 1:012}.json"
+        if not files:
+            return
+        from common.identity_registry import unique, valid_id
+
+        name = files[-1]
+        try:
+            meta = inspect_path(self.folder / name, directory=False, private=True)
+            check(meta, PRIVATE_RECOVERY)
+            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+            opened = os.open(name if fd is not None else self.folder / name, flags, **({"dir_fd": fd} if fd is not None else {}))
+            with os.fdopen(opened, "rb") as stream:
+                actual = os.fstat(stream.fileno())
+                check(os.path.samestat(meta, actual) and actual.st_nlink == 1, PRIVATE_RECOVERY)
+                raw = stream.read().decode("utf8")
+                check(file_identity(actual) == file_identity(os.fstat(stream.fileno())), PRIVATE_RECOVERY)
+        except (OSError, ValueError):
+            raise ValueError(PRIVATE_RECOVERY) from None
+        try:
+            last = fields(dict(state=validate, checksum=string))(
+                json.loads(raw, object_pairs_hook=unique, parse_constant=lambda _: check(False))
+            )
+        except (ValueError, RecursionError):
+            raise ValueError("Invalid private checkpoint. Preserve it for recovery.") from None
+        state = last["state"]
+        try:
+            owner_valid = valid_id(state.get("ownerCopy"))
+        except ValueError:
+            raise ValueError(PRIVATE_RECOVERY) from None
+        check(digest(state) == last["checksum"] and state.get("privateMode")
+              and state.get("ownerProject") == self.project.project_id
+              and owner_valid, PRIVATE_RECOVERY)
+        self.current = state
+        self.previous = (name, file_identity(actual))
+
     def unchanged(self):
+        if self.project:
+            from common.identity_files import inspect_path
+            from common.project_identity import probe
+
+            check(all(inspect_path(p, private=True) and directory(p) == identity
+                      for p, identity in self.parents.items()), "Private state changed")
+            try:
+                for name, expected in self.markers.items():
+                    meta = inspect_path(self.folder / name, directory=False, private=True)
+                    check(meta and file_identity(meta) == expected, PRIVATE_RECOVERY)
+                if self.previous:
+                    name, expected = self.previous
+                    meta = inspect_path(self.folder / name, directory=False, private=True)
+                    check(meta and file_identity(meta) == expected, PRIVATE_RECOVERY)
+            except (OSError, ValueError):
+                raise ValueError(PRIVATE_RECOVERY) from None
+            if self.verify_binding:
+                check(probe(self.root) == self.project, "Private project binding changed")
+            return
         check(
             all(directory(p) == identity for p, identity in self.parents.items())
             and not info(self.legacy),
@@ -287,6 +450,12 @@ class Store:
         state = validate(value)
         data = (encode(dict(state=state, checksum=digest(state))) + "\n").encode()
         self.unchanged()
+        if self.project:
+            if os.name == "posix" and os.open in os.supports_dir_fd and os.link in os.supports_dir_fd:
+                self.save_private(data)
+            else:
+                self.save_private_portable(data)
+            return
         # A generation is the lock. A stale writer cannot replace a winner.
         with tempfile.TemporaryDirectory(dir=self.folder) as staging:
             temp = Path(staging) / "checkpoint"
@@ -305,6 +474,120 @@ class Store:
                 raise ValueError(
                     f"Checkpoint published. Check temporary link at {temp}"
                 ) from None
+
+    def save_private(self, data):
+        fd = self.open_directory(self.folder)
+        name = ".checkpoint-" + uuid.uuid4().hex
+        marker_name = self.target.stem + ".marker"
+        staged = None
+        marked = False
+        confirmed = False
+        try:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+            with os.fdopen(os.open(name, flags, 0o600, dir_fd=fd), "wb") as out:
+                out.write(data)
+                out.flush()
+                staged = os.fstat(out.fileno())
+            self.unchanged()
+            check(staged.st_nlink == 1 and staged.st_size == len(data)
+                  and file_identity(staged) == file_identity(os.stat(name, dir_fd=fd, follow_symlinks=False)),
+                  "Private checkpoint staging changed")
+            try:
+                marker_fd = os.open(marker_name, flags, 0o600, dir_fd=fd)
+            except FileExistsError:
+                raise ValueError(PRIVATE_RECOVERY) from None
+            marked = True
+            try:
+                marker = os.fstat(marker_fd)
+                check(stat.S_ISREG(marker.st_mode) and marker.st_nlink == 1
+                      and marker.st_size == 0, PRIVATE_RECOVERY)
+            finally:
+                os.close(marker_fd)
+            self.unchanged()
+            check(file_identity(marker) == file_identity(os.stat(marker_name, dir_fd=fd, follow_symlinks=False)),
+                  PRIVATE_RECOVERY)
+            os.link(name, self.target.name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+            check(os.path.samestat(staged, os.stat(self.target.name, dir_fd=fd, follow_symlinks=False)),
+                  "Checkpoint publication changed. Preserve state for recovery.")
+            check(file_identity(marker) == file_identity(os.stat(marker_name, dir_fd=fd, follow_symlinks=False)),
+                  PRIVATE_RECOVERY)
+            self.unchanged()
+            confirmed = True
+        except (OSError, ValueError) as exc:
+            if marked:
+                raise ValueError(PRIVATE_INTERRUPTED) from exc
+            raise
+        finally:
+            try:
+                if staged and (not marked or confirmed) and os.path.samestat(staged, os.stat(name, dir_fd=fd, follow_symlinks=False)):
+                    os.unlink(name, dir_fd=fd)
+                if confirmed:
+                    target = os.stat(self.target.name, dir_fd=fd, follow_symlinks=False)
+                    check(os.path.samestat(staged, target) and target.st_nlink == 1, PRIVATE_RECOVERY)
+                    check(file_identity(marker) == file_identity(os.stat(marker_name, dir_fd=fd, follow_symlinks=False)),
+                          PRIVATE_RECOVERY)
+                    self.unchanged()
+            except (OSError, ValueError):
+                if marked:
+                    raise ValueError(PRIVATE_INTERRUPTED) from None
+            finally:
+                os.close(fd)
+
+    def save_private_portable(self, data):
+        # On systems without directory-relative operations, never recursively
+        # clean a staging directory reached through a possibly replaced path.
+        temp = self.folder / (".checkpoint-" + uuid.uuid4().hex)
+        marker_path = self.target.with_suffix(".marker")
+        staged = None
+        marked = False
+        confirmed = False
+        try:
+            with temp.open("xb") as out:
+                out.write(data)
+                out.flush()
+                staged = os.fstat(out.fileno())
+            self.unchanged()
+            check(staged.st_nlink == 1 and staged.st_size == len(data)
+                  and file_identity(staged) == file_identity(temp.lstat()),
+                  "Private checkpoint staging changed")
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+            try:
+                marker_fd = os.open(marker_path, flags, 0o600)
+            except FileExistsError:
+                raise ValueError(PRIVATE_RECOVERY) from None
+            marked = True
+            try:
+                marker = os.fstat(marker_fd)
+                check(stat.S_ISREG(marker.st_mode) and marker.st_nlink == 1
+                      and marker.st_size == 0, PRIVATE_RECOVERY)
+            finally:
+                os.close(marker_fd)
+            self.unchanged()
+            check(file_identity(marker) == file_identity(marker_path.lstat()), PRIVATE_RECOVERY)
+            os.link(temp, self.target)
+            check(os.path.samestat(staged, self.target.lstat()), "Checkpoint publication changed")
+            check(file_identity(marker) == file_identity(marker_path.lstat()), PRIVATE_RECOVERY)
+            self.unchanged()
+            confirmed = True
+        except (OSError, ValueError) as exc:
+            if marked:
+                raise ValueError(PRIVATE_INTERRUPTED) from exc
+            raise
+        finally:
+            if staged and (not marked or confirmed):
+                try:
+                    self.unchanged()
+                    meta = info(temp)
+                    if meta and os.path.samestat(staged, meta):
+                        temp.unlink()
+                    if confirmed:
+                        target = self.target.lstat()
+                        check(os.path.samestat(staged, target) and target.st_nlink == 1, PRIVATE_RECOVERY)
+                        check(file_identity(marker) == file_identity(marker_path.lstat()), PRIVATE_RECOVERY)
+                        self.unchanged()
+                except (OSError, ValueError):
+                    if marked:
+                        raise ValueError(PRIVATE_INTERRUPTED) from None
 
 
 def inspect(heap, name, archived=False):
@@ -453,11 +736,13 @@ def init(store, o):
         optional["expires"] = timestamp(o.expires)
         check(optional["expires"] > now(), "Approval expired")
     check(re.fullmatch("[0-9]|10", o.retries), "Expected 0-10 retries")
+    ownership = (dict(ownerProject=store.project.project_id, ownerCopy=store.project.copy_id)
+                 if store.project else {})
     return dict(
         version=1,
         batch=str(uuid.uuid4()),
         host=socket.gethostname(),
-        privateMode=bool(info(store.heap / ".private")),
+        privateMode=bool(store.project or info(store.heap / ".private")),
         root=str(store.root),
         scope=note(o.scope),
         source=note(o.source),
@@ -466,6 +751,7 @@ def init(store, o):
         allow=allow,
         tasks=tasks,
         event=dict(operation="init", time=now()),
+        **ownership,
     )
 
 
@@ -476,7 +762,7 @@ def complete(b):
 def constraint(store, b):
     if b.get("revoked"):
         return "Revoked"
-    if b["privateMode"] != bool(info(store.heap / ".private")):
+    if b["privateMode"] != bool(store.project or info(store.heap / ".private")):
         return "Private mode changed"
     if str(store.root) != b["root"] or socket.gethostname() != b["host"]:
         return "Host or project changed"
@@ -495,10 +781,15 @@ def proof(t):
     return next((d for d in t["done"] if d["action"] == "verify"), None)
 
 
-def gate(heap, b, t):
+def gate(heap, b, t, store=None):
     step = expected(b, t)
     if not step:
         return None
+    if store and store.project and step == "commit":
+        from common.identity_files import git_directory
+
+        if not git_directory(store.root):
+            return "No Git repository in this private copy. Commit is unavailable."
     if t["failures"] > b["retries"]:
         return "Retries exhausted. New approval required: " + t.get(
             "blocked", "undefined"
@@ -545,7 +836,7 @@ def report(store, b):
     blocked = [
         dict(dir=t["dir"], reason=reason)
         for t in b["tasks"]
-        if (reason := gate(store.heap, b, t))
+        if (reason := gate(store.heap, b, t, store))
     ]
     excluded = {x["dir"] for x in blocked}
     recommendation = None
@@ -559,7 +850,7 @@ def report(store, b):
                     break
             else:
                 stop = "No eligible tasks"
-    result = dict(state=b, private=bool(info(store.heap / ".private")), blocked=blocked)
+    result = dict(state=b, private=bool(store.project or info(store.heap / ".private")), blocked=blocked)
     if stop:
         result["stop"] = stop
     result["next"] = recommendation
@@ -635,8 +926,13 @@ def advance(store, b, o, change):
 
 
 def run(o):
+    if private.identity and private.identity.relocated and o.operation not in ("next", "revoke"):
+        raise ValueError("Project moved. Revoke any active batch in this verified copy, then run heap project relocate.")
     store = Store(o.operation == "init")
     b = store.current
+    foreign = bool(store.project and b and b["ownerCopy"] != store.project.copy_id)
+    if foreign and (o.operation != "init" or not (complete(b) or b.get("revoked"))):
+        raise ValueError("Private batch belongs to another copy. Inspect or revoke it in the original copy; preserve its state if that copy is unavailable.")
     if o.operation == "init":
         check(
             not b or complete(b) or b.get("revoked"),
@@ -648,7 +944,9 @@ def run(o):
     else:
         check(b, "No batch")
         if o.operation == "next":
-            return report(store, b)
+            result = report(store, b)
+            store.unchanged()
+            return result
         check(not b.get("revoked") and not complete(b), "Batch closed")
         b["event"] = dict(operation=o.operation, time=now())
         if o.operation == "revoke":
@@ -661,6 +959,28 @@ def run(o):
     return report(store, b)
 
 
+class UnattendedGuardError(ValueError):
+    """A private lifecycle change needs explicit batch recovery."""
+
+
+def guard_lifecycle(project, *, whole_project=False):
+    """Called under the identity lock before a private copy can be changed."""
+    try:
+        store = Store(False, project, verify_binding=False)
+    except (OSError, ValueError, RecursionError) as exc:
+        raise UnattendedGuardError(
+            "Cannot verify private batch state. Preserve it and inspect the original copy before continuing."
+        ) from exc
+    state = store.current
+    if state and not (state.get("revoked") or complete(state)):
+        if whole_project or state["ownerCopy"] == project.copy_id:
+            raise UnattendedGuardError(
+                "An active private batch must be reconciled and revoked in its original copy first. "
+                "If the copy moved, verify its identity and revoke there. "
+                "If it is unavailable, preserve the state for manual recovery."
+            )
+
+
 class Parser(argparse.ArgumentParser):
     def error(self, message):
         raise ValueError("error: " + message)
@@ -670,7 +990,7 @@ def arguments(argv):
     parser = Parser(
         prog="heap unattended",
         allow_abbrev=False,
-        description="Inspect and checkpoint an approved local batch. Never executes actions. Use only non-secret references.",
+        description="Inspect and checkpoint an approved batch. External Private uses project-level state owned by the initiating copy. Never executes actions. Use only non-secret references.",
     )
     parser.add_argument(
         "--brief",

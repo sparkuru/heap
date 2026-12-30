@@ -65,6 +65,97 @@ function refused(...args: string[]) {
   return result.stderr;
 }
 
+function startLocalBatch() {
+  fs.mkdirSync(file(".heap/tasks/example"), { recursive: true });
+  fs.writeFileSync(file(".heap/tasks/example/task.json"), '{"id":"example"}');
+  const start = [
+    "init", "--task", "example", "--source", "approval", "--scope", "test",
+    "--allow", "plan",
+  ];
+  success("unattended", ...start);
+  return start;
+}
+
+function checkpoints() {
+  const directory = file(".heap/.runtime/unattended");
+  return fs.readdirSync(directory).map((name) => [
+    name,
+    fs.readFileSync(path.join(directory, name), "utf8"),
+  ]);
+}
+
+it("protects Shared claims, including revoked claims, until reconciled", async () => {
+  await init({ yes: true, codex: true, user: "demo" });
+  const start = startLocalBatch();
+  expect(refused("--to", "private")).toContain("unattended batch");
+  success("unattended", "begin", "example", "plan");
+  const claimed = checkpoints();
+  expect(refused("--to", "private")).toContain("unreconciled claims");
+  expect(checkpoints()).toEqual(claimed);
+  success("unattended", "revoke", "--reason", "stop");
+  const revoked = checkpoints();
+  expect(refused("--to", "private")).toContain("--evidence");
+  expect(checkpoints()).toEqual(revoked);
+  expect(success("probe").status).toBe("shared");
+
+  success("unattended", ...start, "--evidence", "effects checked");
+  success("unattended", "revoke", "--reason", "closed");
+  const closed = checkpoints();
+  fs.writeFileSync(file(".heap/scripts/heap_unattended.py"), "raise SystemExit(79)");
+  const converted = success("convert", "--to", "private");
+  for (const [name, data] of closed) {
+    expect(fs.readFileSync(path.join(converted.backup, ".heap/.runtime/unattended", name), "utf8")).toBe(data);
+  }
+});
+
+it("converts completed Shared batches but refuses damaged or in-flight checkpoints", async () => {
+  await init({ yes: true, codex: true, user: "demo" });
+  startLocalBatch();
+  success("unattended", "begin", "example", "plan");
+  success("unattended", "finish", "example", "plan", "--evidence", "done");
+  const directory = file(".heap/.runtime/unattended");
+  const first = path.join(directory, "000000000001.json");
+  const original = fs.readFileSync(first, "utf8");
+  fs.writeFileSync(first, original.replace('"scope":"test"', '"scope":"damaged"'));
+  expect(refused("--to", "private")).toContain("damaged");
+  fs.writeFileSync(first, original);
+  const second = path.join(directory, "000000000002.json");
+  const missing = path.join(directory, "000000000004.json");
+  fs.renameSync(second, missing);
+  expect(refused("--to", "private")).toContain("Cannot verify");
+  fs.renameSync(missing, second);
+  const staging = path.join(directory, "tmp-pending");
+  fs.mkdirSync(staging);
+  expect(refused("--to", "private")).toContain("in progress");
+  fs.rmdirSync(staging);
+  success("convert", "--to", "private");
+});
+
+it("blocks resume from an interrupted older conversion and preserves rollback", async () => {
+  await init({ yes: true, codex: true, user: "demo" });
+  startLocalBatch();
+  success("unattended", "begin", "example", "plan");
+  const before = checkpoints();
+  // Simulate an older converter interrupted before registry publication.
+  const fault = `import sys
+sys.path.insert(0, sys.argv[1])
+import heap
+from common import conversion, identity_registry
+conversion.guard_local_unattended = lambda source: None
+def fail(projects):
+    raise OSError("simulated publication failure")
+identity_registry.save = fail
+heap.main(["--distribution", "convert", "--to", "private"])`;
+  const failure = spawnSync("python3", ["-ISB", "-c", fault, scripts], {
+    cwd: root, encoding: "utf8", input: conversionTemplates(),
+  });
+  expect(failure.stderr).toContain("simulated publication failure");
+  expect(refused("--resume")).toContain("unreconciled claims");
+  success("convert", "--rollback", "--yes");
+  expect(success("probe").status).toBe("shared");
+  expect(checkpoints()).toEqual(before);
+});
+
 function sparse(name: string) {
   fs.mkdirSync(file("docs"));
   fs.mkdirSync(path.dirname(file(name)), { recursive: true });

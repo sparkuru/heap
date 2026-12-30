@@ -314,6 +314,63 @@ Run the identity, runtime-private, private-history, private-convert and user-int
 
 Joining a logical task path directly to cwd writes into the business tree. Use private_runtime.reference for persisted paths and private_runtime.logical for their inverse.
 
+## External Private batches
+
+### Scope
+
+The installed runtime resolves the nearest initialized private project. Keep
+Shared and legacy project-local checkpoints readable without migration.
+
+### Signatures
+
+Use `heap unattended init|next|begin|finish|fail|block|resume|revoke` with
+the same action names, arguments and testing evidence as Shared.
+
+### Contracts
+
+Resolve business root, project ID, copy ID and knowledge root from the
+verified private binding. Check task identity, configuration, testing and
+archive destinations in knowledge. Keep immutable generations in
+`projects/<project-id>/state/unattended/` under Heap Home, outside copy
+state and private Git. Serialize mutations with the registry guard and
+retain the generation check. A project has one active batch owned by one
+copy. No session pointer, environment variable or approval reference can
+transfer ownership. External checkpoints carry `ownerProject`, `ownerCopy`
+and `privateMode: true`. Use a zero-length exclusive `.marker` paired with
+each numbered `.json` generation. A missing member of a pair must not make
+an earlier claim eligible again. The marker cannot detect removal of the
+entire pair or rollback of the whole directory.
+
+### Validation and errors
+
+| Condition | Result |
+| --- | --- |
+| No batch | A read never initializes a checkpoint directory. |
+| Another attached copy owns the active batch | Refuse competing initialization and claims. Keep owner paths, references and task data private. |
+| Damaged generation or unsafe path | Fail closed without replacing records or falling back to the checkout. |
+| Revoked with pending claims | Require reconciliation evidence before a new batch. |
+| Active owner detaching or converting | Stop before registration or knowledge changes. A verified moved owner may revoke before relocation. |
+| Active or unreconciled project-local source | Refuse conversion to External Private before moving the source. Never execute checkout code to inspect checkpoints. |
+
+### Cases
+
+Good: resume from a new session in the original copy after verifying effects.
+Base: an attached copy starts a separately approved batch after completion.
+Bad: reuse the original authorization after changing the business root.
+
+### Tests
+
+Compare the working tree, index and private history before and after batch
+operations. Check independent projects, competing copies, interrupted claims,
+unsafe directories and lifecycle transitions. Verify startup never reads
+generations and that a package upgrade preserves ownership and pending work.
+
+### Common mistake
+
+Using `state_root / "unattended"` gives every attached copy its own queue
+for the same tasks. Resolve the project state directory and validate the
+originating copy before reporting or advancing a batch.
+
 ## Installed mode conversion
 
 Use the installed `heap convert --to private` or `heap convert --to shared --yes`
