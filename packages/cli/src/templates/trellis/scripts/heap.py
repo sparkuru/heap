@@ -273,7 +273,20 @@ def main(argv: list[str]) -> int:
             # These commands reacquire checked_write before publishing.
             return dispatch(group, args)
         if project.status not in ("shared", "legacy-private"):
-            raise ValueError(f"No .heap project found ({project.status}). Check heap probe.")
+            message = f"No .heap project found ({project.status}). Check heap probe."
+            if (project.status == "unmanaged" and group == "context" and args in (
+                    ["--mode", "startup"], ["-m", "startup"],
+                    ["--mode=startup"], ["-mstartup"], ["-m=startup"])):
+                message += (
+                    "\nNo fresh Heap host hint for this directory this turn? Stop here. Do not ask."
+                    "\nOtherwise, views may differ. Use only a root the user explicitly chose for this query."
+                    "\nIf none, ask once and wait. Never reuse old hints or guess a parent."
+                    "\nRequire this session's existing identity in the shell, access, and a trusted project and copy."
+                    "\nRun `heap probe` at that root. Its business_root must exactly match the chosen root."
+                    "\nStop on uncertainty or conflict. Only then run one read-only startup at that root."
+                    "\nKeep original cwd and permissions. Result is only for that root. Do not init or bind."
+                )
+            raise ValueError(message)
         check_distribution_version(root)
     else:
         root = project_root()

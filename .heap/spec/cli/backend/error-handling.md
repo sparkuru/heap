@@ -44,6 +44,30 @@ program
 
 ## Error Patterns
 
+### Startup from an unmanaged directory
+
+The installed `heap context --mode startup` command can see a different
+filesystem from a host Hook. On `unmanaged`, keep exit code 1, empty stdout
+and a path-free stderr diagnostic. Make recovery advice conditional on a
+fresh host hint for this directory. The CLI cannot tell whether a Hook ran.
+
+Without a fresh hint for this directory this turn, stop without asking.
+Otherwise use only the root the user explicitly selected for this query.
+If missing, ask once and wait. Require an existing session identity in the
+shell, a trusted project and copy, sufficient access and an exact match
+between the selected root and the `business_root` returned by `heap probe`.
+Discovery can walk up from a subdirectory. Without a session identity,
+startup can fall back to shell tickets and clean up expired entries.
+Run one read-only startup check at the verified target and keep the original
+working directory and permissions. A successful lookup there establishes
+nothing about the original directory's membership.
+
+Keep probe, minimal and JSON output, other commands, conflicts and unavailable
+identities on their existing paths. Never enumerate registered parents or
+skip a Git boundary based on permissions, mount metadata or an old hint.
+Check an ordinary subdirectory and the same path after an empty read-only
+`.git` appears. Both can look identical inside a writable sandbox.
+
 ### Pattern 1: Top-Level Command Catch
 
 Used at the CLI command level to catch all errors:

@@ -53,6 +53,133 @@ it("probes read-only and distinguishes local modes without loading project code"
   expect(run(root, "project", "register").status).toBe(1);
 });
 
+it("offers conditional, read-only recovery for unmanaged startup", () => {
+  const canonical = run(root, "context", "--mode", "startup");
+  expect(canonical.status).toBe(1);
+  expect(canonical.stdout).toBe("");
+  expect(canonical.stderr).toMatch(
+    /^heap: No \.heap project found \(unmanaged\)\. Check heap probe\./,
+  );
+  expect(canonical.stderr).not.toContain(root);
+  const lines = canonical.stderr.trimEnd().split("\n");
+  expect(lines[1]).toMatch(
+    /no fresh.*host hint.*this directory.*this turn.*stop.*do not ask/i,
+  );
+  expect(lines[2]).toMatch(/^otherwise\b.*user.*this query/i);
+  expect(lines.slice(2).join(" ")).toMatch(/ask once and wait/i);
+  expect(Math.max(...lines.map((line) => line.length))).toBeLessThanOrEqual(
+    100,
+  );
+  for (const args of [
+    ["-m", "startup"],
+    ["--mode=startup"],
+    ["-mstartup"],
+    ["-m=startup"],
+  ]) {
+    const result = run(root, "context", ...args);
+    expect(result.status).toBe(canonical.status);
+    expect(result.stdout).toBe(canonical.stdout);
+    expect(result.stderr).toBe(canonical.stderr);
+  }
+  expect(fs.readdirSync(root)).toEqual([]);
+  expect(fs.readdirSync(home)).toEqual([path.basename(root)]);
+});
+
+it("keeps non-startup and machine-readable unmanaged results unchanged", () => {
+  for (const args of [
+    ["context"],
+    ["context", "--mode", "phase"],
+    ["context", "--mode", "startup", "--json"],
+    ["context", "-j", "-m", "startup"],
+    ["context", "-m=startup", "--json"],
+    ["context", "add", "project", "--mode", "startup"],
+    ["context", "edit", "project", "--mode", "startup"],
+    ["context", "--mode", "startup", "--mode", "default"],
+    ["task", "list"],
+  ]) {
+    const result = run(root, ...args);
+    expect(result.status, args.join(" ")).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toBe(
+      "heap: No .heap project found (unmanaged). Check heap probe.\n",
+    );
+  }
+  const minimal = run(
+    root,
+    "context",
+    "--minimal",
+    "--json",
+    "--host",
+    "codex",
+    "--session",
+    "other",
+  );
+  expect(minimal.status).toBe(0);
+  expect(minimal.stderr).toBe("");
+  expect(JSON.parse(minimal.stdout)).toEqual({
+    status: "unmanaged",
+    bound: false,
+    phase: "no_task",
+  });
+  expect(fs.readdirSync(root)).toEqual([]);
+  expect(fs.readdirSync(home)).toEqual([path.basename(root)]);
+});
+
+it("keeps conflicting and unavailable identities on their existing error paths", () => {
+  const marker = path.join(root, ".git/heap/project-id");
+  fs.mkdirSync(path.dirname(marker), { recursive: true });
+  fs.writeFileSync(marker, "unregistered-private-identity");
+  const conflict = run(root, "context", "--mode", "startup");
+  expect(conflict.status).toBe(1);
+  expect(conflict.stderr).toBe(
+    "heap: No .heap project found (conflict). Check heap probe.\n",
+  );
+
+  const registry = path.join(home, ".heap/registry.json");
+  fs.mkdirSync(path.dirname(registry), { mode: 0o700 });
+  fs.writeFileSync(registry, "invalid registry", { mode: 0o600 });
+  const unavailable = run(root, "context", "--mode", "startup");
+  expect(unavailable.status).toBe(1);
+  expect(unavailable.stderr).toBe(
+    "heap: No .heap project found (unavailable). Check heap probe.\n",
+  );
+  expect(fs.readFileSync(registry, "utf8")).toBe("invalid registry");
+});
+
+it("does not infer a parent across empty or real Git boundaries or a copied identity", () => {
+  git(root, "init", "-q");
+  json(root, "project", "register", "--git-marker");
+  const registry = path.join(home, ".heap/registry.json");
+  const marker = path.join(root, ".git/heap/project-id");
+  const beforeRegistry = fs.readFileSync(registry);
+  const beforeMarker = fs.readFileSync(marker);
+  const nested = path.join(root, "nested");
+  fs.mkdirSync(nested);
+  env.HEAP_CONTEXT_ID = "older-session";
+  expect(json(nested, "probe").status).toBe("private");
+  fs.mkdirSync(path.join(nested, ".git"), { mode: 0o555 });
+  const emptyMarker = run(nested, "context", "--mode", "startup");
+  fs.chmodSync(path.join(nested, ".git"), 0o755);
+  git(nested, "init", "-q");
+  env.HEAP_CONTEXT_ID = "different-session";
+  const nestedRepo = run(nested, "context", "--mode", "startup");
+  for (const result of [emptyMarker, nestedRepo]) {
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("(unmanaged)");
+    expect(result.stderr).not.toContain(root);
+    expect(result.stderr).not.toContain(beforeMarker.toString("utf8").trim());
+  }
+  const copy = path.join(home, "copy");
+  fs.cpSync(root, copy, { recursive: true });
+  const conflict = run(copy, "context", "--mode", "startup");
+  expect(conflict.status).toBe(1);
+  expect(conflict.stderr).toBe(
+    "heap: No .heap project found (conflict). Check heap probe.\n",
+  );
+  expect(fs.readFileSync(registry)).toEqual(beforeRegistry);
+  expect(fs.readFileSync(marker)).toEqual(beforeMarker);
+});
+
 it("relocates a read-only directory, rejects recreation and preserves detached knowledge", () => {
   fs.chmodSync(root, 0o555);
   const first = json(root, "project", "register");
@@ -313,7 +440,10 @@ it("recognizes scriptless Shared HOME only outside private storage", () => {
   fs.writeFileSync(path.join(base, "workflow.md"), "offline");
   expect(json(home, "probe").status).toBe("unmanaged");
   fs.mkdirSync(path.join(base, "spec"));
-  expect(json(home, "probe")).toEqual({ status: "shared", business_root: home });
+  expect(json(home, "probe")).toEqual({
+    status: "shared",
+    business_root: home,
+  });
 
   const registry = path.join(base, "registry.json");
   fs.writeFileSync(registry, '{"schema":1,"projects":{}}', { mode: 0o600 });

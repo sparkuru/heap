@@ -101,6 +101,8 @@ Heap
     └── `heap uninstall --global`          Remove the installed CLI and keep user data
 ```
 
+See [startup troubleshooting](docs/startup-troubleshooting.md).
+
 See the [configuration inspection guide](docs/configuration-inspection.md) for
 supported keys, personal preferences, task comparisons, JSON output, and value sources.
 
