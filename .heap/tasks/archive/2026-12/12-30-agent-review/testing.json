@@ -1,0 +1,31 @@
+{
+  "history": [
+    {
+      "time": "2026-12-30T01:35:27.560523+00:00",
+      "task": "12-30-agent-review",
+      "revision": "10663ed1c88ab8212c717537d16c9819e612ee1c",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "Review found unconditional edit instructions in shipped check roles and injected prompts, plus missing Active task guard in isolated TDD check. Rework required."
+    },
+    {
+      "time": "2026-12-30T01:39:44.580952+00:00",
+      "task": "12-30-agent-review",
+      "revision": "10663ed1c88ab8212c717537d16c9819e612ee1c",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "First full run 2 failures: stale Copilot template hash after review wording change and nested CLI help timeout. Rerun independently."
+    },
+    {
+      "time": "2026-12-30T01:43:19.048158+00:00",
+      "task": "12-30-agent-review",
+      "revision": "10663ed1c88ab8212c717537d16c9819e612ee1c",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Resolved both failures. Help alone 8/8. Copilot reviewed hash corrected. Full pnpm test 3609 passed, 1 skipped. Root lint, typecheck, build passed. Packaged matrix and real Codex decisions passed."
+    }
+  ]
+}
