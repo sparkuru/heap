@@ -1199,3 +1199,29 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 45: P2.1 测试策略与工作流协调
+<!-- heap-session: v=2 fp=e6e6f357b67e4e31 -->
+
+**Date**: 2026-12-30
+**Task**: P2.1 测试策略与工作流协调
+**Branch**: `feat/testing-workflow`
+
+### Summary
+
+在三个内置工作流的实施与验收步骤中说明测试范围、必要验证、冲突和证据复用。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `40e0cc98` | feat: clarify task testing policy and evidence in built-in workflows |
+
+### Testing
+
+- [OK] 3609 项通过，1 项跳过。12 个发行包阶段输出和两个 Codex 只读决策会话通过。
+
+### Status
+
+[OK] **Completed**
