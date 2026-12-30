@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2026-12-30T03:57:43.073520+00:00",
+      "task": "12-30-preference-unattended-design",
+      "revision": "7aee01dd30ed5271bb1dffe58626f5c546d4e462",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Discussion R1–R4 reviewed. Verified isolated init, policy provenance, batch boundaries, real agent inquiry and recovery, local Git effects and documented product gaps. No product code changes."
+    }
+  ]
+}

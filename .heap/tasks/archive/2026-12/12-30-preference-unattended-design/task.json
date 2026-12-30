@@ -1,0 +1,28 @@
+{
+  "id": "preference-unattended-design",
+  "name": "preference-unattended-design",
+  "title": "P3.2 个人偏好与无人值守统一设计",
+  "description": "审查现有偏好、项目约束、任务授权和无人值守执行的边界，通过实机验证提出复用、兼容和后续取舍建议。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P3",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-30",
+  "completedAt": "2026-12-30",
+  "branch": "research/p32-preference-unattended",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "heap_mode": "discussion"
+  }
+}

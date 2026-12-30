@@ -1,0 +1,2 @@
+{"file": ".heap/spec/cli/backend/workflow-state-contract.md", "reason": "独立核对恢复和验收边界"}
+{"file": ".heap/spec/cli/backend/filesystem-safety.md", "reason": "复核隔离与个人数据边界"}

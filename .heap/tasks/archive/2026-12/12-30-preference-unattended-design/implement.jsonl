@@ -1,0 +1,2 @@
+{"file": ".heap/spec/cli/backend/commands-config.md", "reason": "区分个人候选与项目实际来源"}
+{"file": ".heap/spec/cli/backend/workflow-state-contract.md", "reason": "追踪授权和批次状态"}
