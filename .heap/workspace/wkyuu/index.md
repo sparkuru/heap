@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 50
+- **Total Sessions**: 51
 - **Last Active**: 2026-12-30
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1355 | Active |
+| `journal-1.md` | ~1375 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 51 | 2026-12-30 | P3.2 个人偏好与无人值守统一设计 | - | `research/p32-preference-unattended` |
 | 50 | 2026-12-30 | P3.1 个人偏好管理与差异解释 | `c929e1ce` | `feat/user-preferences` |
 | 49 | 2026-12-30 | P3.0 个人偏好与跨项目复用设计 | - | `docs/preference-design` |
 | 48 | 2026-12-30 | P2.4 质量门禁与交付验证 | `4a3dec01` | `feat/quality-gates` |

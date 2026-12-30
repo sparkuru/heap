@@ -1353,3 +1353,23 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 51: P3.2 个人偏好与无人值守统一设计
+<!-- heap-session: v=2 fp=724df941178a3a27 -->
+
+**Date**: 2026-12-30
+**Task**: P3.2 个人偏好与无人值守统一设计
+**Branch**: `research/p32-preference-unattended`
+
+### Summary
+
+完成四场景研究和独立复核。保留个人候选与明确授权的边界。确认 External Private 批次入口、阶段与验收证据、过期归档及本地交付缺口。下一阶段建议先评估 Private 与验收衔接，暂缓新增个人键。
+
+### Git Commits
+
+(No commits - planning session)
+
+### Status
+
+[OK] **Completed**
