@@ -1225,3 +1225,29 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 46: P2.2 Agent 协作与独立验收
+<!-- heap-session: v=2 fp=067f236045d1cc1c -->
+
+**Date**: 2026-12-30
+**Task**: P2.2 Agent 协作与独立验收
+**Branch**: `feat/agent-review`
+
+### Summary
+
+三个内置工作流明确委派权限、独立复核与中断返工。同步宿主只读审查指引，保留已有工作流与任务快照。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `a2c918b2` | feat: clarify agent ownership, independent review and recovery |
+
+### Testing
+
+- [OK] 全套 3609 通过、1 跳过。lint、typecheck、build、发行包 24 份阶段输出和 3 次真实 Codex 决策验证通过。
+
+### Status
+
+[OK] **Completed**
