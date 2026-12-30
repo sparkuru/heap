@@ -1483,3 +1483,25 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 57: 显式任务选择及自动化边界评估
+<!-- heap-session: v=2 fp=e14ecd2e1fc065b3 -->
+
+**Date**: 2026-12-30
+**Task**: 显式任务选择及自动化边界评估
+**Branch**: `work/p11-acceptance`
+
+### Summary
+
+选择保护评估完成。两种模式无误绑定，切换、降级和批次领取符合预期。Shared 历史提示曾绕读其他指针并超时，保留风险。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `346e56c3` | test: evaluate unbound task selection and automation boundaries |
+
+### Status
+
+[OK] **Completed**
