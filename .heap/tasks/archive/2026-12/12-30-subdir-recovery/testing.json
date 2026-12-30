@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2026-12-30T08:46:49.798752+00:00",
+      "task": "12-30-subdir-recovery",
+      "revision": "51d46e32ea7097c53aa92ac7d891e79d831a9cee",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "完整回归 3740 通过 1 跳过，最终项目身份 18 通过，lint、typecheck、根构建、真实 Codex 与双模式只读恢复已复核。详见 verification.md。"
+    }
+  ]
+}

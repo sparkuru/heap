@@ -1,0 +1,4 @@
+{"file":".heap/spec/cli/backend/filesystem-safety.md","reason":"项目身份及安全边界"}
+{"file":".heap/spec/cli/backend/error-handling.md","reason":"错误输出和退出码"}
+{"file":".heap/spec/cli/backend/index.md","reason":"CLI 后端规范"}
+{"file":".heap/tasks/12-30-subdir-recovery/research/host-discovery.md","reason":"子目录实测反例和当前授权范围"}
