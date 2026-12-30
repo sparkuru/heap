@@ -1303,3 +1303,27 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 49: P3.0 个人偏好与跨项目复用设计
+<!-- heap-session: v=2 fp=5124bf84f6131005 -->
+
+**Date**: 2026-12-30
+**Task**: P3.0 个人偏好与跨项目复用设计
+**Branch**: `docs/preference-design`
+
+### Summary
+
+核实六项配置来源与老项目兼容，建议按需对照并明确选用具体值。独立评审后补充目录重合、证据往返和复用收益限制。未实施个人配置。
+
+### Git Commits
+
+(No commits - planning session)
+
+### Testing
+
+- [OK] 临时双模式仓库、第二用户本地克隆、策略往返及构建核对通过。仅讨论资料，无代码回归。
+
+### Status
+
+[OK] **Completed**
