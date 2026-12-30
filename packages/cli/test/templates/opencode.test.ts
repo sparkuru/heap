@@ -919,7 +919,7 @@ describe("opencode inject-subagent-context (issue #264)", () => {
     const output: TaskToolOutput = {
       args: {
         subagent_type: "trellis-check",
-        prompt: "Active task: .heap/tasks/demo-task\n\nplease check",
+        prompt: "Active task: .heap/tasks/demo-task\n\nRead-only audit",
       },
     };
 
@@ -930,6 +930,9 @@ describe("opencode inject-subagent-context (issue #264)", () => {
 
     expect(output.args.prompt).toContain("<!-- heap-hook-injected -->");
     expect(output.args.prompt).toContain("# Check Agent Task");
+    expect(output.args.prompt).toContain("Read-only audit");
+    expect(output.args.prompt).toMatch(/explicit edit authority/i);
+    expect(output.args.prompt).not.toMatch(/fix issues (directly|yourself)/i);
     expect(output.args.prompt).toContain("Demo PRD");
   });
 

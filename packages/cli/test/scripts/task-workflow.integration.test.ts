@@ -66,7 +66,7 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
   afterEach(() => fs.rmSync(repo, { recursive: true, force: true }));
 
   it.each(["workflow.md", "workflows/tdd.md", "workflows/channel-driven-subagent-dispatch.md"])(
-    "exposes task-scoped testing in each isolated execution step of %s",
+    "preserves shared testing and review guidance across dispatch modes in each isolated execution step of %s",
     (file) => {
       fs.copyFileSync(path.join(TEMPLATES, "trellis", file), path.join(definitions, "feature.md"));
       const task = create(repo, "main", "policy", "feature");
@@ -79,6 +79,18 @@ describe.skipIf(!hasPython())("task-specific workflows", () => {
         expect(shared).toContain("heap task testing --task <task-directory-name>");
         expect(shared).not.toContain("task.py testing");
         expect(shared).toContain("--record");
+        expect(shared).toMatch(step === "2.1" ? /owner/i : /independent review/i);
+        for (const platform of ["codex-inline", "codex-sub-agent"]) {
+          const filtered = run(repo, "worker", "get_context", "--mode", "phase",
+            "--task", task.stdout.trim(), "--step", step, "--platform", platform);
+          expect(filtered.status, filtered.stderr).toBe(0);
+          expect(filtered.stdout).toContain(shared.trim());
+          if (platform === "codex-sub-agent") {
+            expect(filtered.stdout).toContain("Active task: <task path>");
+          }
+          expect(filtered.stdout.includes("Agent type") || filtered.stdout.includes("heap channel spawn"))
+            .toBe(platform === "codex-sub-agent");
+        }
         if (file === "workflows/tdd.md") expect(shared).toMatch(/skip.*red.*green/i);
       }
     },

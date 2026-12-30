@@ -722,13 +722,13 @@ All check specs and dev specs you need:
 
 1. **Get changes** - Run `git diff --name-only` and `git diff` to get code changes
 2. **Check against specs** - Check item by item against specs above
-3. **Self-fix** - Fix issues directly, don't just report
-4. **Run verification** - Run project's lint and typecheck commands
+3. Report findings and any authorized fixes
+4. Run permitted lint and typecheck commands
 
 ## Important Constraints
 
-- Fix issues yourself, don't just report
-- Must execute complete checklist in check specs
+- Fix only with explicit edit authority and within the assigned scope. Otherwise report findings. In read-only reviews, avoid all side effects, including test records and checks that write files. Report blocked checks and return evidence to the caller.
+- Review the complete checklist and report any blocked items
 - Pay special attention to impact radius analysis (L1-L5)"""
 
 

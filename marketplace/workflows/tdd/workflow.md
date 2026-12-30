@@ -369,6 +369,7 @@ Research can happen at any time during requirement exploration. It isn't limited
 Spawn the research sub-agent:
 
 - **Agent type**: `heap-research`
+- Start the dispatch prompt with `Active task: <task path>`.
 - **Task description**: Research <specific question>
 - **Key requirement**: Research output MUST be persisted to `{TASK_DIR}/research/`
 
@@ -488,6 +489,8 @@ Main and worker each run `heap task testing --task <task-directory-name>` for po
 `normal` checks relevant behavior. `focused` narrows by risk. `skip` omits only optional automated tests. Keep explicit requirements, workflow and project checks, review, lint, type-check and external CI. If forbidden, report the conflict and pause only the affected work.
 Reuse passes only for covered scope with unchanged inputs (including dirty files). Check task `testing.json` for unresolved failures. Record new outcomes with the same command plus `--record passed|failed|skipped --reason "<scope, command, reason>"`. Missing evidence stays unverified. Skips never clear failures. Even under `skip`, require red then green for each behavior slice. Include this requirement in dispatch.
 
+Follow user constraints, host capabilities and workflow defaults. Where permitted, keep coupled edits inline and delegate separable work. Respect the chosen executor and provider. Identify each owner, allowed files, forbidden actions and expected evidence in the brief. Serialize overlapping writes. Report actual changes, checks, results and gaps with available references. For interruptions follow 2.2.
+
 Run one behavior slice at a time. Do not write all tests first and do not implement multiple behaviors before seeing a failing test.
 
 For each behavior:
@@ -513,7 +516,7 @@ Spawn the implement sub-agent:
 
 - **Agent type**: `heap-implement`
 - **Task description**: Implement the reviewed task artifacts using one behavior slice at a time: red test through a public interface, green implementation, refactor only while green; finish by running focused tests plus project lint and type-check
-- **Dispatch prompt guard**: Tell the spawned agent it is already the `heap-implement` sub-agent and must implement directly, not spawn another `heap-implement` / `heap-check`.
+- **Dispatch prompt guard**: The prompt MUST start with `Active task: <task path>`, then tell the spawned agent it is already the `heap-implement` sub-agent and must implement directly, not spawn another `heap-implement` / `heap-check`.
 
 The platform hook/plugin auto-handles:
 - Reads `implement.jsonl` and injects referenced spec/research files into the agent prompt
@@ -552,13 +555,19 @@ Main and worker each run `heap task testing --task <task-directory-name>` for po
 `normal` checks relevant behavior. `focused` narrows by risk. `skip` omits only optional automated tests. Keep explicit requirements, workflow and project checks, review, lint, type-check and external CI. If forbidden, report the conflict and pause only the affected work.
 Reuse passes only for covered scope with unchanged inputs (including dirty files). Check task `testing.json` for unresolved failures. Record new outcomes with the same command plus `--record passed|failed|skipped --reason "<scope, command, reason>"`. Missing evidence stays unverified. Skips never clear failures. Even under `skip`, verify red then green evidence for each behavior slice. Report missing stages as gaps.
 
+Use an authorized, available review route. Read-only reviewers avoid side effects and return evidence to main for authorized recording. Specify scope, prohibited actions, edit rights and expected evidence. Serialize overlapping writes. Main verifies the final diff and evidence against acceptance criteria before acceptance, even after a completion message.
+
+Identify self-review and independent review by scope. Each independent reviewer must be qualified and uninvolved in authoring the changes reviewed. Their own fixes need another such reviewer to count as independent. If unavailable, hold only acceptance requiring independence. When independence is optional, label the permitted fallback used.
+
+Prefer resuming the original job with reproduction steps, expected and actual results and prior passes. After interruption confirm the worker stopped and inspect partial changes before resuming or reassigning. If resume fails, limit replacement to unfinished work. Switching providers or taking over requires authorization. Recheck affected changes and report open findings.
+
 [Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
 
 Spawn the check sub-agent:
 
 - **Agent type**: `heap-check`
 - **Task description**: Review all code changes against specs and task artifacts; report findings and fix only within explicit edit authority. Verify lint and type-check
-- **Dispatch prompt guard**: Tell the spawned agent it is already the `heap-check` sub-agent and must review directly, not spawn another `heap-check` / `heap-implement`.
+- **Dispatch prompt guard**: The prompt MUST start with `Active task: <task path>`, then tell the spawned agent it is already the `heap-check` sub-agent and must review directly, not spawn another `heap-check` / `heap-implement`.
 
 The check agent's job:
 - Review code changes against specs

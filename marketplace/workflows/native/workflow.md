@@ -452,6 +452,7 @@ Research can happen at any time during requirement exploration. It isn't limited
 Spawn the research sub-agent:
 
 - **Agent type**: `heap-research`
+- Start the dispatch prompt with `Active task: <task path>`.
 - **Task description**: Research <specific question>
 - **Key requirement**: Research output MUST be persisted to `{TASK_DIR}/research/`
 
@@ -574,6 +575,8 @@ Main and worker each run `heap task testing --task <task-directory-name>` for po
 `normal` checks relevant behavior. `focused` narrows by risk. `skip` omits only optional automated tests. Keep explicit requirements, workflow and project checks, review, lint, type-check and external CI. If forbidden, report the conflict and pause only the affected work.
 Reuse passes only for covered scope with unchanged inputs (including dirty files). Check task `testing.json` for unresolved failures. Record new outcomes with the same command plus `--record passed|failed|skipped --reason "<scope, command, reason>"`. Missing evidence stays unverified. Skips never clear failures. Read **Testing policy** for details.
 
+Follow user constraints, host capabilities and workflow defaults. Where permitted, keep coupled edits inline and delegate separable work. Respect the chosen executor and provider. Identify each owner, allowed files, forbidden actions and expected evidence in the brief. Serialize overlapping writes. Report actual changes, checks, results and gaps with available references. For interruptions follow 2.2.
+
 [Claude Code, OpenCode, codex-sub-agent, Oh My Pi]
 
 Spawn the implement sub-agent:
@@ -620,18 +623,24 @@ Main and worker each run `heap task testing --task <task-directory-name>` for po
 `normal` checks relevant behavior. `focused` narrows by risk. `skip` omits only optional automated tests. Keep explicit requirements, workflow and project checks, review, lint, type-check and external CI. If forbidden, report the conflict and pause only the affected work.
 Reuse passes only for covered scope with unchanged inputs (including dirty files). Check task `testing.json` for unresolved failures. Record new outcomes with the same command plus `--record passed|failed|skipped --reason "<scope, command, reason>"`. Missing evidence stays unverified. Skips never clear failures. Read **Testing policy** for details. Review the entire diff and check remaining gaps.
 
+Use an authorized, available review route. Read-only reviewers avoid side effects and return evidence to main for authorized recording. Specify scope, prohibited actions, edit rights and expected evidence. Serialize overlapping writes. Main verifies the final diff and evidence against acceptance criteria before acceptance, even after a completion message.
+
+Identify self-review and independent review by scope. Each independent reviewer must be qualified and uninvolved in authoring the changes reviewed. Their own fixes need another such reviewer to count as independent. If unavailable, hold only acceptance requiring independence. When independence is optional, label the permitted fallback used.
+
+Prefer resuming the original job with reproduction steps, expected and actual results and prior passes. After interruption confirm the worker stopped and inspect partial changes before resuming or reassigning. If resume fails, limit replacement to unfinished work. Switching providers or taking over requires authorization. Recheck affected changes and report open findings.
+
 [Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
 
 Spawn the check sub-agent:
 
 - **Agent type**: `heap-check`
-- **Task description**: Review all code changes against specs and task artifacts; fix any findings directly; ensure lint and type-check pass
-- **Dispatch prompt guard**: The prompt MUST start with `Active task: <task path>`, then tell the spawned agent it is already the `heap-check` sub-agent and must review/fix directly, not spawn another `heap-check` / `heap-implement`.
+- **Task description**: Review all code changes against specs and task artifacts; report findings and fix only within explicit edit authority; ensure lint and type-check pass
+- **Dispatch prompt guard**: The prompt MUST start with `Active task: <task path>`, then tell the spawned agent it is already the `heap-check` sub-agent and must review directly, not spawn another `heap-check` / `heap-implement`.
 
 The check agent's job:
 - Review code changes against specs
 - Review code changes against `prd.md`, `design.md` if present, and `implement.md` if present
-- Auto-fix issues it finds
+- Respect read-only reviews. Report findings outside the authorized edit scope
 - Run lint and typecheck to verify
 
 [/Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
@@ -643,7 +652,7 @@ Load the `heap-check` skill and verify the code per its guidance:
 - lint / type-check / tests per policy
 - Cross-layer consistency (when changes span layers)
 
-After fixes, re-check affected inputs under the same policy and report unresolved issues.
+Fix only within explicit edit authority.
 
 [/codex-inline, DeepSeek Harness]
 
@@ -652,7 +661,7 @@ After fixes, re-check affected inputs under the same policy and report unresolve
 #### 2.3 Rollback `[on demand]`
 
 - `check` reveals a prd defect → return to Phase 1, fix `prd.md`, then redo 2.1
-- Implementation went wrong → revert code, redo 2.1
+- Implementation went wrong → resume 2.1. Revert only authorized, owned edits after checking for active writers.
 - Need more research → research (same as Phase 1.2), write findings into `research/`
 
 ---

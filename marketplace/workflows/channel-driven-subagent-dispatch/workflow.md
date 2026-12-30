@@ -268,7 +268,10 @@ Goal: the main session turns reviewed planning artifacts into checked code throu
 
 Main and worker each run `heap task testing --task <task-directory-name>` for policy, source and recent evidence. Shared may invoke `./.heap/bin/heap` from the project root. Private uses global `heap`. Pass the same directory name, applicable results and gaps in the brief. Never rebind.
 `normal` checks relevant behavior. `focused` narrows by risk. `skip` omits only optional automated tests. Keep explicit requirements, workflow and project checks, review, lint, type-check and external CI. If forbidden, report the conflict and pause only the affected work.
-Reuse passes only for covered scope with unchanged inputs (including dirty files). Check task `testing.json` for unresolved failures. Record new outcomes with the same command plus `--record passed|failed|skipped --reason "<scope, command, reason>"`. Missing evidence stays unverified. Skips never clear failures. Return concise evidence references and remaining gaps via the channel. Main verifies them before accepting completion.
+Reuse passes only for covered scope with unchanged inputs (including dirty files). Check task `testing.json` for unresolved failures. Record new outcomes with the same command plus `--record passed|failed|skipped --reason "<scope, command, reason>"`. Missing evidence stays unverified. Skips never clear failures. Channel workers return concise evidence references and remaining gaps via the channel. Main verifies them before accepting completion.
+
+Follow user constraints, host capabilities and workflow defaults. Where permitted, keep coupled edits inline and delegate separable work. Respect the chosen executor and provider. Identify each owner, allowed files, forbidden actions and expected evidence in the brief. Serialize overlapping writes. Report actual changes, checks, results and gaps with available references. For interruptions follow 2.2.
+Use native sub-agents only on explicit user request or when host-only capabilities are required. Start native dispatch prompts with `Active task: <task path>`.
 
 [Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
 
@@ -293,8 +296,6 @@ heap channel messages impl-<topic> --raw --from implement --last 20
 
 Omit the `design.md` or `implement.md` `--file` when the file does not exist. The brief must state the worker goal, forbidden actions, validation commands, and expected completion summary.
 
-Native sub-agent fallback is allowed only when the user explicitly asks for it or a host-only capability is required.
-
 [/Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
 
 [codex-inline, DeepSeek Harness]
@@ -311,7 +312,14 @@ Native sub-agent fallback is allowed only when the user explicitly asks for it o
 
 Main and worker each run `heap task testing --task <task-directory-name>` for policy, source and recent evidence. Shared may invoke `./.heap/bin/heap` from the project root. Private uses global `heap`. Pass the same directory name, applicable results and gaps in the brief. Never rebind.
 `normal` checks relevant behavior. `focused` narrows by risk. `skip` omits only optional automated tests. Keep explicit requirements, workflow and project checks, review, lint, type-check and external CI. If forbidden, report the conflict and pause only the affected work.
-Reuse passes only for covered scope with unchanged inputs (including dirty files). Check task `testing.json` for unresolved failures. Record new outcomes with the same command plus `--record passed|failed|skipped --reason "<scope, command, reason>"`. Missing evidence stays unverified. Skips never clear failures. Return concise evidence references and remaining gaps via the channel. Main verifies them before accepting completion.
+Reuse passes only for covered scope with unchanged inputs (including dirty files). Check task `testing.json` for unresolved failures. Record new outcomes with the same command plus `--record passed|failed|skipped --reason "<scope, command, reason>"`. Missing evidence stays unverified. Skips never clear failures. Channel workers return concise evidence references and remaining gaps via the channel. Main verifies them before accepting completion.
+
+Use an authorized, available review route. Read-only reviewers avoid side effects and return evidence to main for authorized recording. Specify scope, prohibited actions, edit rights and expected evidence. Serialize overlapping writes. Main verifies the final diff and evidence against acceptance criteria before acceptance, even after a completion message.
+
+Identify self-review and independent review by scope. Each independent reviewer must be qualified and uninvolved in authoring the changes reviewed. Their own fixes need another such reviewer to count as independent. If unavailable, hold only acceptance requiring independence. When independence is optional, label the permitted fallback used.
+
+Prefer resuming the original job with reproduction steps, expected and actual results and prior passes. After interruption confirm the worker stopped and inspect partial changes before resuming or reassigning. If resume fails, limit replacement to unfinished work. Switching providers or taking over requires authorization. Recheck affected changes and report open findings.
+Use native sub-agents only on explicit user request or when host-only capabilities are required. Start native dispatch prompts with `Active task: <task path>`.
 
 [Claude Code, OpenCode, codex-sub-agent, Copilot, Oh My Pi]
 
@@ -334,15 +342,7 @@ heap channel wait cr-<topic> --as main --kind done --from check --timeout 30m
 heap channel messages cr-<topic> --raw --from check --last 40
 ```
 
-For independent cross-provider review, spawn `check-cc` and `check-cx` in the same channel:
-
-```bash
-heap channel spawn cr-<topic> --agent check --provider claude --as check-cc --cwd "$PWD" --timeout 30m
-heap channel spawn cr-<topic> --agent check --provider codex --as check-cx --cwd "$PWD" --timeout 30m
-heap channel send cr-<topic> --as main --to check-cc --text-file /tmp/check-brief.md
-heap channel send cr-<topic> --as main --to check-cx --text-file /tmp/check-brief.md
-heap channel wait cr-<topic> --as main --kind done --from check-cc,check-cx --all --timeout 30m
-```
+For authorized cross-provider review, repeat the check dispatch with distinct handles and approved providers. Give parallel reviewers read-only briefs and verify each raw result.
 
 Check workers may fix issues only within explicit edit authority in their brief. Report all other findings without edits. The main session reads raw events and makes the final judgment.
 
@@ -359,8 +359,8 @@ Load `heap-check` or use a channel-driven check worker. Report findings. Fix and
 Verify authorization before changing artifacts, reverting owned edits or resuming execution. Preserve other contributors’ work.
 
 - If check finds a PRD defect -> return to Phase 1, fix artifacts, then execute again.
-- If an implement worker goes off-track -> narrow the brief, redispatch, or revert that work.
-- If more research is needed -> write to `{TASK_DIR}/research/`, then redispatch.
+- If an implement worker goes off-track -> narrow the brief and follow the recovery rules in 2.2.
+- If more research is needed -> write to `{TASK_DIR}/research/`, then follow 2.2 to resume.
 
 ---
 

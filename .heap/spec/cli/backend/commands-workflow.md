@@ -155,6 +155,20 @@ may use `./.heap/bin/heap`. Native Private rendering rewrites that launcher
 to `heap`, so keep the primary command portable across all variants.
 TDD requires red then green per slice. Channel briefs and results carry task identity, relevant evidence and
 gaps. Keep these rules out of startup logic and user-owned snapshots.
+Keep ownership and evidence guidance (2.1) and acceptance and recovery
+rules (2.2) outside platform blocks. Render each step from a task snapshot
+with both `--platform codex-inline` and `--platform codex-sub-agent`.
+Both must retain the common guidance while only the latter shows dispatch
+instructions for the delegated branch. Preserve Channel native fallback
+limits. No new startup reads, permissions or evidence format.
+
+Main checks actual scope, final diff, verification results and gaps.
+A reviewer who edits a change cannot independently approve that edit.
+Missing required independence holds only affected acceptance. Label optional
+fallbacks. Resume the original job with reproduction and prior evidence.
+After interruption verify stoppage and residual edits before recovery.
+Limit authorized replacements to remaining scope and recheck affected inputs.
+
 Compare each marketplace entry with its bundled Markdown under
 `packages/cli/src/templates/trellis/` (variants in `workflows/<id>.md`).
 The CLI reads these files directly. Building copies templates without

@@ -10,6 +10,8 @@ Comprehensive quality verification for recently written code. Combines spec comp
 
 Check `task.py mode` first. For non-development work review the result and evaluation in task-local MODE.md against the reported criteria. Preserve failures, pauses and explicit checks. Apply the code checklist below only to actual code changes.
 
+Fix only with explicit edit authority and within the assigned scope. Otherwise report findings. In read-only reviews, avoid all side effects, including test records and checks that write files. Report blocked checks and return evidence to the caller.
+
 ## Step 1: Identify What Changed
 
 ```bash
@@ -35,7 +37,7 @@ Read the specific guideline files referenced — the index is a pointer, not the
 
 ## Step 3: Run Project Checks
 
-Run project lint and type-check. Resolve or report failures.
+Run project lint and type-check. Report failures.
 
 ### Testing policy
 
@@ -43,9 +45,9 @@ Before writing or running tests, use `python3 .heap/scripts/task.py testing` for
 
 - `normal` checks relevant behavior. `focused` minimizes test generation and execution by risk. Avoid mirror tests for reversible low-impact edits. Broaden only for shared changes, changed inputs, failures or new risks.
 - Reuse passed evidence across agents only for covered scope with unchanged relevant inputs, including dirty files. Matching HEAD alone is insufficient.
-- `skip` suppresses automatic test generation and execution. Record intentional omissions as `skipped` with a reason. Check task `testing.json` history for unresolved failures across scopes. Never mask a failure with a skip or treat missing evidence as success.
+- `skip` suppresses automatic test generation and execution. When authorized, record intentional omissions as `skipped` with a reason. Check task `testing.json` history for unresolved failures across scopes. Never mask a failure with a skip or treat missing evidence as success.
 
-For new outcomes on a known task use `task.py testing --record passed|failed|skipped --reason "scope, command and reason"`. Report actual results, reused evidence and unverified gaps to the main session. Without a task or on older installs lacking this command, report manually. For a missing command use normal project checks. Surface resolver errors and never infer skip.
+When authorized to write evidence for a known task, use `task.py testing --record passed|failed|skipped --reason "scope, command and reason"`. Report actual results, reused evidence and unverified gaps to the main session. Without a task or on older installs lacking this command, report manually. For a missing command use normal project checks. Surface resolver errors and never infer skip.
 
 ## Step 4: Review Against Checklist
 
@@ -66,7 +68,7 @@ For new outcomes on a known task use `task.py testing --record passed|failed|ski
 
 - [ ] Does `.heap/spec/` need updates? (new patterns, conventions, lessons learned)
 
-> "If I fixed a bug or discovered something non-obvious, should I document it so future me won't hit the same issue?" → If YES, update the relevant spec doc.
+> "If I fixed a bug or discovered something non-obvious, should I document it so future me won't hit the same issue?" → If YES, report the gap or update the spec if authorized.
 
 ### Scope Discipline
 
@@ -111,7 +113,7 @@ Skip this step if your change is confined to a single layer.
 
 Report every violation you find. Then:
 
-- Mechanical and local (lint nit, missing type, wrong import, dead branch, failing assertion) → fix in place, then re-check affected inputs under the same policy.
+- Mechanical and local (lint nit, missing type, wrong import, dead branch, failing assertion) → fix only if explicitly authorized, then re-check affected inputs under the same policy.
 - Design or judgment (naming a shared concept, moving a module boundary, changing a public interface, reassigning where behavior lives) → record the evidence and your recommendation, and stop. Do not rewrite it silently.
 
 If a fix would touch files outside the current task's scope, say so and stop instead of widening the change.

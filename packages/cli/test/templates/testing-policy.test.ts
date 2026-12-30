@@ -31,6 +31,10 @@ describe("testing guidance in installed templates", () => {
           route === "check" && host !== "dsh" ? 1 : 0,
         );
         for (const [path, prompt] of prompts) {
+          if (route === "check") {
+            expect(prompt, path).toMatch(/explicit edit authority/i);
+            expect(prompt, path).toMatch(/read-only.*side effects/i);
+          }
           if (route === "finish-work") {
             expect(prompt, path).toContain("task.py mode --task");
             expect(prompt, path).toContain("MODE.md");

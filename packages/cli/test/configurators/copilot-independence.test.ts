@@ -34,7 +34,7 @@ import {
 // Retain only the existing identity and retired-platform wording normalization.
 const reviewedAgentHashes: Record<string, string> = {
   ".github/agents/heap-check.agent.md":
-    "db9b6eb8c7588bc026103536b52850a87b0880ec45efd096cd7d0e35b5a26d47",
+    "7385e4dd1e6cb1f5f6d912c422c4dbc5f2656349f068e8b8741a7e419b1b4a18",
   ".github/agents/heap-implement.agent.md":
     "4ac1792cdb499482cc6646ba9fe77f7bfba7a59aa70db1c174c7eb6f37215715",
   ".github/agents/heap-research.agent.md":

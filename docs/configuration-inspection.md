@@ -104,6 +104,17 @@ Reuse a pass only when its scope covers the work and relevant inputs, including
 local edits, are unchanged. Review task `testing.json` for open failures.
 A reasoned skip leaves failures open. Missing evidence remains unverified.
 
+In both modes, the main agent checks the final changes and supporting evidence.
+For example, if a reviewer fixes one file, their review can still count for
+unrelated edits by others. Their fix needs another qualified reviewer when
+independence is required. Keep that part pending if none is available.
+Where self-review is allowed, identify it and report remaining gaps.
+
+Send defects back to the original job with a reproduction, expected and actual
+results and checks already passed. After an interruption verify that work has
+stopped and inspect partial edits before assigning any remaining scope.
+Changing providers or taking over requires authorization.
+
 After upgrading the global CLI, run `heap workflow --template tdd --create-new`
 from the project root in either mode. Substitute `native` or
 `channel-driven-subagent-dispatch` as needed. This writes a review copy beside
