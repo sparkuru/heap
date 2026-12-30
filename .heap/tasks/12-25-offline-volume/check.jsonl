@@ -1,0 +1,3 @@
+{"file":".heap/spec/cli/backend/filesystem-safety.md","reason":"副本身份、写入边界和隔离"}
+{"file":".heap/spec/cli/backend/workflow-state-contract.md","reason":"任务绑定、会话与授权"}
+{"file":".heap/spec/cli/backend/quality-guidelines.md","reason":"验收证据和回归范围"}

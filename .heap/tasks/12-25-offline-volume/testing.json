@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2026-12-30T07:57:45.689413+00:00",
+      "task": "12-25-offline-volume",
+      "revision": "870baf9b952ad87136dd232b6c8eea74ee042aa6",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "两块临时卷真实卸载及重挂，复制和移动拒绝误绑，两份指针独立，19 项摘要一致。"
+    }
+  ]
+}
