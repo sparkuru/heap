@@ -1277,3 +1277,29 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 48: P2.4 质量门禁与交付验证
+<!-- heap-session: v=2 fp=cadda3737a5628ac -->
+
+**Date**: 2026-12-30
+**Task**: P2.4 质量门禁与交付验证
+**Branch**: `feat/quality-gates`
+
+### Summary
+
+三工作流区分各阶段强制检查、提交后 CI 和产物实际使用证据。修正 skip 下的强制检查提示和无人值守验证判定，保留通过与跳过的区别。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `4a3dec01` | feat: verify delivery gates and retain mandatory checks under skip |
+
+### Testing
+
+- [OK] 去重后 3618 通过、1 跳过。静态检查、构建、隔离发行包升级恢复、三次真实 Codex 场景通过。
+
+### Status
+
+[OK] **Completed**
