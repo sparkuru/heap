@@ -1439,3 +1439,25 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 55: 双 Hook 共存与卸载验收
+<!-- heap-session: v=2 fp=e56755e538d90617 -->
+
+**Date**: 2026-12-30
+**Task**: 双 Hook 共存与卸载验收
+**Branch**: `work/p11-acceptance`
+
+### Summary
+
+原版 Trellis 和 Heap 在 Claude Code 四组实测通过，核对业务索引、两侧指针、独立历史和卸载恢复。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ce9d415f` | test: verify Trellis and Heap hook coexistence |
+
+### Status
+
+[OK] **Completed**
