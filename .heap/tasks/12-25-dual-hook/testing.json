@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2026-12-30T07:53:55.557270+00:00",
+      "task": "12-25-dual-hook",
+      "revision": "9f4993b3fec77607e75d8e63c909964e798136fe",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "原版 Trellis 和 Heap 在 Claude Code 四组实测通过，核对业务索引、两侧指针、独立历史和卸载恢复。"
+    }
+  ]
+}
