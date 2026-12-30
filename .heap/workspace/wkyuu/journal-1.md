@@ -1373,3 +1373,25 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 52: P3.3 External Private 无人值守批次
+<!-- heap-session: v=2 fp=f3022d9de8cd9a71 -->
+
+**Date**: 2026-12-30
+**Task**: P3.3 External Private 无人值守批次
+**Branch**: `feat/private-unattended`
+
+### Summary
+
+复用现有批次机制，按私有项目隔离检查点并限定发起副本。保护转换、搬迁和未结领取。完成全量回归、正式包升级与接管、真实 Agent 接续及归档验证。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ffa826e5` | feat: support approved unattended batches in External Private projects |
+
+### Status
+
+[OK] **Completed**

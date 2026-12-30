@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 51
+- **Total Sessions**: 52
 - **Last Active**: 2026-12-30
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1375 | Active |
+| `journal-1.md` | ~1397 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 52 | 2026-12-30 | P3.3 External Private 无人值守批次 | `ffa826e5` | `feat/private-unattended` |
 | 51 | 2026-12-30 | P3.2 个人偏好与无人值守统一设计 | - | `research/p32-preference-unattended` |
 | 50 | 2026-12-30 | P3.1 个人偏好管理与差异解释 | `c929e1ce` | `feat/user-preferences` |
 | 49 | 2026-12-30 | P3.0 个人偏好与跨项目复用设计 | - | `docs/preference-design` |
