@@ -1,0 +1,31 @@
+{
+  "history": [
+    {
+      "time": "2026-12-30T02:14:30.602551+00:00",
+      "task": "12-30-quality-gates",
+      "revision": "e22f26d6cbc1613fe6e5b488a1205a5d0e7235c1",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Core 347 passed 1 skipped, CLI 3263 passed at six workers including all 35 task-workflow tests after targeted timeout. lint, typecheck, root build, packaged Shared/Private matrix and three real Codex decisions passed."
+    },
+    {
+      "time": "2026-12-30T02:19:06.231376+00:00",
+      "task": "12-30-quality-gates",
+      "revision": "e22f26d6cbc1613fe6e5b488a1205a5d0e7235c1",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "Isolated skip policy: skipped optional then passed mandatory rejected by unattended finish verify. Step 3.4 omits mandatory exception."
+    },
+    {
+      "time": "2026-12-30T02:27:36.367426+00:00",
+      "task": "12-30-quality-gates",
+      "revision": "e22f26d6cbc1613fe6e5b488a1205a5d0e7235c1",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Resolved skip timing and evidence failure. Original Shared verification resumed after update with identical testing history. CLI full run 3272 passes including one moved case twice, final affected files 53 passes instead of 54. Unique CLI 3271, core 347 passed 1 skipped. lint/typecheck/build, packaged workflows, real Codex and independent review passed."
+    }
+  ]
+}
