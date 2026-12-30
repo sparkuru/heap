@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -51,6 +52,47 @@ it("keeps recording opt-in and excludes debug itself", () => {
   exit("task", "list");
   expect(report().events).toEqual([]);
   expect(fs.existsSync(dir)).toBe(false);
+});
+
+it("does not write debug events for personal commands, comparisons or their help", () => {
+  const git = spawnSync(
+    "git",
+    ["-c", `core.hooksPath=${os.devNull}`, "init", "-q"],
+    {
+      cwd: home,
+      env: {
+        ...process.env,
+        GIT_CONFIG_GLOBAL: os.devNull,
+        GIT_CONFIG_NOSYSTEM: "1",
+      },
+      encoding: "utf8",
+    },
+  );
+  expect(git.status, git.stderr).toBe(0);
+  for (const args of [
+    ["config", "--user", "get", "testing_policy", "--json"],
+    ["config", "--user", "--help"],
+    ["config", "explain", "testing_policy", "--compare-user", "--help"],
+    ["help", "config", "--user"],
+    ["help", "config", "explain", "task_mode", "--compare-user"],
+    ["--help", "--user"],
+    ["--user", "--help"],
+    ["help", "--user"],
+  ])
+    exit(...args);
+  expect(fs.existsSync(path.join(home, ".heap"))).toBe(false);
+
+  exit("init", "--user", "alice");
+  exit("config", "get", "testing_policy");
+  exit("config", "set", "session_commit_message", "--", "--user");
+  exit("config", "--task", "--user", "list");
+  expect(fs.readdirSync(dir)).toHaveLength(4);
+  expect(report().events).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ command: "init" }),
+      expect.objectContaining({ command: "config" }),
+    ]),
+  );
 });
 
 it("restricts command pairs, bounds storage and clears only its own records", () => {

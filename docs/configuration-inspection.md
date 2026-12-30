@@ -79,6 +79,62 @@ as defaults. JSON errors contain one object with an error code and message.
 For a project-local runtime that predates `heap config`, update the project
 runtime with `heap update`, then run the command again.
 
+## Personal preferences
+
+The installed CLI can manage personal candidates outside a project and compare
+one candidate with a project's actual setting:
+
+```text
+heap config --user [list] [--json]
+heap config --user get <key> [--json]
+heap config --user explain <key> [--json]
+heap config --user set <key> <value> [--json]
+heap config --user reset <key> [--json]
+heap config explain <key> --compare-user [--task <directory-name>] [--json]
+```
+
+The personal keys are `testing_policy` (`normal` or `focused`) and `task_mode`
+(`development`, `learning`, `discussion`, or `creative`). A missing preference
+is distinct from explicitly saving a value equal to the project's default. The
+user store does not accept `skip`; a project or task may still use `skip` and
+the comparison reports it faithfully. Repeating a set or resetting an absent
+key leaves the preference file unchanged.
+
+Personal commands do not need a project and do not accept `--task`. Comparison
+requires a valid project, accepts one key, and only inspects a task explicitly
+named with `--task`. It reports the project and effective values and sources,
+the selected personal candidate, and `unset`, `same`, or `different` relative
+to the effective value. Equal values do not imply inheritance. JSON adds
+`userPreference: {set, value}` and `comparison` to the selected item; personal
+queries return `scope: "user"` with the same `set` and nullable `value` fields.
+Writes report `before`, `after`, and `changed`.
+
+Preferences are saved under the Heap user directory in `preferences.json`.
+Changes require Linux on an ext-family filesystem or tmpfs; the atomic-write
+implementation has been exercised on ext4 and tmpfs. Changes require a trusted
+system Python 3.9 or newer from a fixed system location; Heap runs it with
+`-IS` and does not use `PATH` for personal-store metadata. If it is unavailable,
+the change is refused before creating or changing store data. The `.heap` user
+directory and preference file must be owned by the user and inaccessible to
+group and other users (normally `0700` and `0600`); changes also require owner
+write access. Reads can work on other Unix filesystems when their safety checks
+pass. On Windows, personal operations that
+need the store are refused because ownership cannot currently be verified.
+An abandoned preference lock is never taken over automatically; inspect it
+before recovery.
+
+Preferences are candidates and never apply automatically to a project or task. An
+authorized manual choice uses the existing task commands. Task modes are saved
+when tasks are created; testing policy may be selected as a task override.
+Neither a saved preference nor a comparison changes required checks or grants
+permission to change project settings. Ordinary config queries and project
+startup do not read the preference file. Unsafe or invalid stores produce a
+generic `preference_store_error` without revealing their contents or location.
+
+Personal commands and comparisons are available through the installed CLI.
+The project-local launcher supports the existing project configuration commands
+and does not read personal preferences.
+
 ## Testing during implementation and review
 
 From the project root, query the effective policy, its source and recent

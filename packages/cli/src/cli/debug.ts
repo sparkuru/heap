@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { VERSION } from "../constants/version.js";
-import { isRuntimeCommand } from "./runtime.js";
+import { hasPreferenceOption, isRuntimeCommand } from "./runtime.js";
+import { isHelpFlag } from "./help.js";
 
 const commands = new Set(
   "init update upgrade uninstall migrate ablate restore mem workflow platforms channel help version".split(
@@ -90,10 +91,24 @@ function remove(file: string): void {
   fs.unlinkSync(file);
 }
 
-export function recordOnExit([first, second]: string[]): void {
+function isPersonalInvocation(args: string[]): boolean {
+  if (args[0] === "config") return hasPreferenceOption(args.slice(1));
+  if (args[0] === "help" && args[1] === "config") {
+    return hasPreferenceOption(args.slice(2));
+  }
+  return (
+    args.length === 2 &&
+    args.includes("--user") &&
+    args.some((arg) => arg === "help" || isHelpFlag(arg))
+  );
+}
+
+export function recordOnExit(args: string[]): void {
+  const [first, second] = args;
   if (
     process.env.HEAP_DEBUG !== "1" ||
     !first ||
+    isPersonalInvocation(args) ||
     ["debug", "status", "doctor", "setup"].includes(first)
   )
     return;

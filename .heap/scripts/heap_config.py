@@ -88,7 +88,9 @@ def _parser() -> ConfigArgumentParser:
             "Supported keys: " + ", ".join(KEYS) + ".\n"
             "Use `set <key> <value>` to change one project default and `reset <key>` "
             "to remove its explicit override. Writes reject --task. Risky changes "
-            "need an interactive confirmation or --yes."
+            "need an interactive confirmation or --yes.\n"
+            "Personal preferences and comparisons require the installed CLI: "
+            "`heap config --user` or `heap config explain <key> --compare-user`."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

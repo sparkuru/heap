@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { constants } from "node:os";
+import os, { constants } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Command } from "commander";
@@ -29,7 +29,7 @@ const groups = new Map([
   ["fork", "Manage upstream changes in a fork"],
   ["unattended", "Manage unattended task execution"],
   ["blueprint", "Manage project blueprints"],
-  ["config", "Inspect, set, and reset supported project defaults"],
+  ["config", "Inspect project defaults and manage personal preferences"],
 ]);
 
 export function isRuntimeCommand(name: string): boolean {
@@ -41,14 +41,31 @@ const entry = fileURLToPath(
 );
 
 // Never search the working directory implicitly (including on Windows).
-function findPython(): string | undefined {
+function findPython(forbiddenRoot?: string): string | undefined {
   const exe = process.platform === "win32" ? "python3.exe" : "python3";
   for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
     if (!path.isAbsolute(dir) || path.resolve(dir) === process.cwd()) continue;
     const candidate = path.join(dir, exe);
     try {
       fs.accessSync(candidate, fs.constants.X_OK);
-      if (fs.statSync(candidate).isFile()) return candidate;
+      if (!fs.statSync(candidate).isFile()) continue;
+      if (forbiddenRoot) {
+        const inside = (target: string): boolean => {
+          const relative = path.relative(forbiddenRoot, target);
+          return (
+            relative === "" ||
+            (!relative.startsWith(`..${path.sep}`) &&
+              relative !== ".." &&
+              !path.isAbsolute(relative))
+          );
+        };
+        if (
+          inside(fs.realpathSync.native(dir)) ||
+          inside(fs.realpathSync.native(candidate))
+        )
+          continue;
+      }
+      return candidate;
     } catch {
       // Continue searching the user's executable path.
     }
@@ -345,6 +362,132 @@ export function runRuntime(group: string, args: string[]): number {
   return result.status ?? 1;
 }
 
+// Only recognize options, never a task argument or a literal after `--`.
+// Ordinary config arguments must continue to reach the distribution unchanged.
+export function hasPreferenceOption(args: string[]): boolean {
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index];
+    if (arg === "--") break;
+    if (arg === "--task") {
+      index++;
+      continue;
+    }
+    if (arg === "--user" || arg === "--compare-user") return true;
+  }
+  return false;
+}
+
+export interface ProjectPreferenceQuery {
+  ok: boolean;
+  payload?: unknown;
+  code?: string;
+}
+
+function projectBoundary(cwd: string): string {
+  const origin = fs.realpathSync.native(cwd);
+  const home = fs.realpathSync.native(os.homedir());
+  let heapRoot: string | undefined;
+  let common = origin;
+  for (;;) {
+    const relative = path.relative(common, home);
+    if (
+      relative === "" ||
+      (!relative.startsWith(`..${path.sep}`) &&
+        relative !== ".." &&
+        !path.isAbsolute(relative))
+    )
+      break;
+    const parent = path.dirname(common);
+    if (parent === common) break;
+    common = parent;
+  }
+  // External Private may have neither .git nor .heap. The first branch away
+  // from HOME is a conservative boundary that still permits ~/.pyenv.
+  const branch = path.relative(common, origin).split(path.sep)[0];
+  const fallback = branch ? path.join(common, branch) : origin;
+  for (let current = origin; ; current = path.dirname(current)) {
+    const git = path.join(current, ".git");
+    const marker = fs.lstatSync(git, { throwIfNoEntry: false });
+    if (marker) {
+      // Some sandboxes mount an empty read-only .git placeholder in /tmp.
+      const placeholder =
+        (fs.lstatSync(current).mode & 0o1000) !== 0 &&
+        marker.isDirectory() &&
+        !marker.isSymbolicLink() &&
+        (marker.mode & 0o222) === 0 &&
+        fs.readdirSync(git).length === 0;
+      if (!placeholder) return current;
+    }
+    const heap = path.join(current, ".heap");
+    if (!heapRoot && fs.lstatSync(heap, { throwIfNoEntry: false })) {
+      const projectHome =
+        current !== home ||
+        [
+          "config.yaml",
+          "workflow.md",
+          "scripts",
+          "spec",
+          "tasks",
+          "workspace",
+          ".private",
+        ].some((name) =>
+          fs.lstatSync(path.join(heap, name), { throwIfNoEntry: false }),
+        );
+      if (projectHome) heapRoot = current;
+    }
+    if (current === path.dirname(current)) return heapRoot ?? fallback;
+  }
+}
+
+// This executes the installed distribution's isolated, read-only query. It
+// never calls the project-local launcher or passes personal preferences to it.
+export function queryProjectPreference(
+  key: string,
+  task?: string,
+  cwd = process.cwd(),
+): ProjectPreferenceQuery {
+  if (!fs.statSync(entry, { throwIfNoEntry: false })?.isFile()) {
+    return { ok: false, code: "inspection_failed" };
+  }
+  const python = findPython(projectBoundary(cwd));
+  if (!python) return { ok: false, code: "python_unavailable" };
+  const args = [
+    "-IS",
+    entry,
+    "--distribution",
+    "config",
+    "explain",
+    key,
+    "--json",
+  ];
+  if (task !== undefined) args.push(`--task=${task}`);
+  const result = spawnSync(python, args, {
+    cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    maxBuffer: 1024 * 1024,
+    shell: false,
+  });
+  try {
+    const payload: unknown = JSON.parse(result.stdout);
+    if (result.status === 0 && !result.error) return { ok: true, payload };
+    if (
+      payload &&
+      typeof payload === "object" &&
+      "error" in payload &&
+      payload.error &&
+      typeof payload.error === "object" &&
+      "code" in payload.error &&
+      typeof payload.error.code === "string"
+    ) {
+      return { ok: false, code: payload.error.code };
+    }
+  } catch {
+    // Never forward subprocess diagnostics or untrusted output.
+  }
+  return { ok: false, code: "inspection_failed" };
+}
+
 export function registerRuntimeCommands(
   program: Command,
   argv: string[],
@@ -357,10 +500,19 @@ export function registerRuntimeCommands(
       .allowUnknownOption()
       .passThroughOptions()
       .argument("[args...]")
-      .action(() => {
+      .action(async () => {
         // Commander consumes a leading "--". Forward the original tokens.
         const args = argv.slice(argv.indexOf(name) + 1);
-        process.exitCode = runRuntime(name, args);
+        if (name === "config" && hasPreferenceOption(args)) {
+          const { runUserPreferences } =
+            await import("../commands/user-preferences.js");
+          process.exitCode = await runUserPreferences(
+            args,
+            queryProjectPreference,
+          );
+        } else {
+          process.exitCode = runRuntime(name, args);
+        }
         if (
           process.exitCode === 0 &&
           args.length === 1 &&

@@ -56,7 +56,9 @@ Heap
 │   ├── `heap context doctor`              Find missing, duplicate or unreadable files
 │   └── `heap context remember --help`     See how to save an archived task conclusion
 ├── Project settings
-│   └── `heap config explain <key>`        Inspect a supported setting and its scope
+│   ├── `heap config explain <key>`        Inspect a supported setting and its scope
+│   ├── `heap config --user list`          List personal preference candidates
+│   └── `heap config explain <key> --compare-user`  Compare a candidate with the project
 ├── Tasks and sessions
 │   ├── `heap todo add "<idea>"`           Save an idea without switching tasks
 │   ├── `heap todo list`                   List pending ideas
@@ -100,7 +102,7 @@ Heap
 ```
 
 See the [configuration inspection guide](docs/configuration-inspection.md) for
-supported keys, task comparisons, JSON output, and value sources.
+supported keys, personal preferences, task comparisons, JSON output, and value sources.
 
 Use the [Rust example](examples/extensions/heap-rust/) for the original five entry types and the [adapter example](examples/extensions/heap-tools/) for platform, detector, workspace, and offline registry entries.
 The [author guide](docs/creating-an-extension.md) explains how to combine and apply entries independently.

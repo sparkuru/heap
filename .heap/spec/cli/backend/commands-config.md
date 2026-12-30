@@ -314,3 +314,52 @@ publish_document(path, candidate, validate=lambda: recheck(snapshot, project))
 
 Use the existing atomic document publisher and Private checked-write/history
 boundary; validate the exact affected path before and after publication.
+
+## Scenario: personal preference candidates and comparison
+
+The installed CLI provides `heap config --user [list|get|explain|set|reset]`
+and `heap config explain <key> --compare-user [--task <dir>]`. Personal keys
+are `testing_policy` (`normal|focused`) and `task_mode`
+(`development|learning|discussion|creative`). Personal commands work outside a
+project; comparison requires a valid project and reads at most one explicitly
+selected task. The local project launcher retains project-only semantics.
+
+Route only exact options before `--`, without interpreting an option's value as
+another option. Validate action, scope, key and value before loading the
+personal store. Ordinary `config`, root help and `init --user` retain their
+existing routes. Comparison invokes only the installed distribution's isolated
+Python `config explain --json`; validate its schema, selected key, values and
+sources before combining it with the selected personal candidate. Never send
+personal data to a project-local entry or execute repository code to compare.
+When selecting Python for a non-Git External Private project, do not treat the
+user's `.heap` library as the project root; exclude interpreters in the project
+or reached through links into it. Suppress debug event writes for personal and
+comparison invocations, including help, while leaving ordinary commands intact.
+
+The versioned personal file contains only explicitly saved values. Unset is
+distinct from an explicit default; repeated sets and resets of missing keys are
+no-ops. The store validates its own inputs and file, while the CLI converts all
+store exceptions to a generic `preference_store_error`. Do not expose store
+paths, raw errors or unrelated personal values. User-only JSON reports
+`scope: "user"`, `items` containing `key`, `set` and nullable `value`, and
+write results containing the key, before/after and `changed`. Comparison keeps
+the existing project result and adds `userPreference` and `comparison` with a
+relation of `unset`, `same` or `different`. Same value is not inheritance.
+
+Changing personal values requires Linux on ext-family filesystems or tmpfs;
+ext4 and tmpfs have been exercised. Check for a trusted system Python 3.9 or
+newer before changing the store. The atomic-write helper invokes it from a
+fixed system location with `-IS`, without using `PATH` for personal metadata.
+The user `.heap` directory and preference file must be user-owned and private
+from group and other users; changing values requires owner write access. Reads
+may succeed on other Unix filesystems when safety checks pass. Windows store
+operations fail closed when ownership cannot be verified. Never automatically
+take over an abandoned preference lock. Local `config --help` points to the
+installed CLI for personal management and comparison without reading the store.
+
+Candidates do not automatically affect task creation, testing, project config,
+startup, hooks, authorization or evidence. Explain the effective time and
+manual adjustment path. Read-only operations do not change task binding,
+project files or Private history. Normal commands do not load the personal
+store. Verify routing, scope mixing, option terminators, enum and error privacy,
+selected-task sources and unchanged ordinary entry behavior in isolated homes.

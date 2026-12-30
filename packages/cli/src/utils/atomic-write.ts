@@ -1,3 +1,4 @@
+// prettier-ignore
 import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -13,6 +14,7 @@ const XATTR_HELPER = fileURLToPath(
 
 export interface FileAccessSnapshot {
   fingerprint: string;
+  // prettier-ignore
   identity: { dev: bigint; ino: bigint; size: bigint; mtimeNs: bigint; ctimeNs: bigint };
 }
 
@@ -21,6 +23,76 @@ interface AtomicWriteOptions {
   requireMissing?: boolean;
   expectedIdentity?: FileAccessSnapshot["identity"];
   expectedAccessFingerprint?: string;
+  trustedSystemPython?: boolean;
+}
+
+/** Find a system-owned interpreter without consulting PATH or user directories. */
+function trustedSystemPython(): string | null {
+  if (process.platform !== "linux") return null;
+  try {
+    const systemOwner = fs.lstatSync("/").uid;
+    for (const candidate of ["/usr/bin/python3", "/bin/python3"]) {
+      try {
+        const directory = path.dirname(candidate);
+        let parent = "/";
+        let trusted = true;
+        for (const component of ["", ...directory.split("/").filter(Boolean)]) {
+          if (component) parent = path.join(parent, component);
+          const stat = fs.lstatSync(parent);
+          if (
+            !stat.isDirectory() ||
+            stat.uid !== systemOwner ||
+            (stat.mode & 0o022) !== 0
+          ) {
+            trusted = false;
+            break;
+          }
+        }
+        if (!trusted) continue;
+
+        let executable = candidate;
+        for (let depth = 0; depth < 8; depth += 1) {
+          const stat = fs.lstatSync(executable);
+          if (stat.uid !== systemOwner) break;
+          if (stat.isSymbolicLink()) {
+            const target = fs.readlinkSync(executable);
+            if (
+              target === "." ||
+              target === ".." ||
+              path.basename(target) !== target
+            )
+              break;
+            executable = path.join(directory, target);
+            continue;
+          }
+          if (
+            !stat.isFile() ||
+            (stat.mode & 0o022) !== 0 ||
+            (stat.mode & 0o111) === 0
+          )
+            break;
+          fs.accessSync(executable, fs.constants.X_OK);
+          const probe = spawnSync(
+            executable,
+            ["-IS", "-c", "import sys; sys.exit(sys.version_info < (3, 9))"],
+            { cwd: "/", env: {}, stdio: "ignore", timeout: 5000 },
+          );
+          if (!probe.error && probe.status === 0) return executable;
+          break;
+        }
+      } catch {
+        // Try the next fixed system location, never an inherited search path.
+      }
+    }
+  } catch {
+    // An uninspectable system root is not a trustworthy execution boundary.
+  }
+  return null;
+}
+
+/** The preference store checks this before its first persistent mutation. */
+export function canUseTrustedMetadataHelper(): boolean {
+  return trustedSystemPython() !== null;
 }
 
 function isSupportedFilesystem(directory: string): boolean {
@@ -60,6 +132,7 @@ interface PrivateDirectory {
   fd?: number;
 }
 
+// prettier-ignore
 function openPrivateDirectory(directory: string): PrivateDirectory {
   const stat = fs.lstatSync(directory);
   if (!stat.isDirectory()) {
@@ -211,14 +284,29 @@ function runMetadataHelper(
   sourceFd: number,
   targetFd: number | undefined,
   args: string[],
+  trustedSystem = false,
 ): string {
   const spawnOptions: SpawnSyncOptionsWithStringEncoding = {
     encoding: "utf-8",
+    // prettier-ignore
     stdio: ["ignore", "pipe", "pipe", sourceFd, ...(targetFd === undefined ? [] : [targetFd])],
   };
-  let result = spawnSync("python3", [XATTR_HELPER, ...args], spawnOptions);
-  if ((result.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") {
-    result = spawnSync("python", [XATTR_HELPER, ...args], spawnOptions);
+  let result;
+  if (trustedSystem) {
+    const python = trustedSystemPython();
+    if (!python) throw new Error("Trusted system Python 3 is unavailable");
+    result = spawnSync(python, ["-IS", XATTR_HELPER, ...args], {
+      ...spawnOptions,
+      cwd: "/",
+      env: {},
+    });
+  } else {
+    result = spawnSync("python3", [XATTR_HELPER, ...args], spawnOptions);
+    if (
+      (result.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT"
+    ) {
+      result = spawnSync("python", [XATTR_HELPER, ...args], spawnOptions);
+    }
   }
   if (result.error || result.status !== 0) {
     const reason = result.error?.message ?? result.stderr.trim();
@@ -233,11 +321,13 @@ function copyExtendedAttributes(
   sourceFd: number,
   targetFd: number,
   expectedFingerprint: string | undefined,
+  trustedSystem = false,
 ): void {
   runMetadataHelper(
     sourceFd,
     targetFd,
     expectedFingerprint === undefined ? [] : ["--expect", expectedFingerprint],
+    trustedSystem,
   );
 }
 
@@ -251,7 +341,11 @@ function closeQuietly(fd: number | undefined): void {
 }
 
 /** Capture a stable, opaque fingerprint of an existing file's access metadata. */
-export function captureFileAccessSnapshot(filePath: string): FileAccessSnapshot {
+// prettier-ignore
+export function captureFileAccessSnapshot(
+  filePath: string,
+  options: { trustedSystemPython?: boolean } = {},
+): FileAccessSnapshot {
   assertSupportedFilesystem(path.dirname(filePath));
   const before = readTarget(filePath);
   if (!before) throw new Error(`Cannot safely inspect missing file: ${filePath}`);
@@ -262,7 +356,7 @@ export function captureFileAccessSnapshot(filePath: string): FileAccessSnapshot 
       throw new Error(`File changed before its access metadata could be captured: ${filePath}`);
     }
     const identity = fs.fstatSync(fd, { bigint: true });
-    const fingerprint = runMetadataHelper(fd, undefined, ["--fingerprint"]);
+    const fingerprint = runMetadataHelper(fd, undefined, ["--fingerprint"], options.trustedSystemPython);
     const after = fs.lstatSync(filePath, { bigint: true });
     if (
       !/^[a-f0-9]{64}$/.test(fingerprint) ||
@@ -315,6 +409,7 @@ function performAtomicWrite(
     // platforms where the replacement contract has not been verified.
     assertSupportedFilesystem(directory);
   }
+  // prettier-ignore
   if (!before && (options.requireExisting || options.expectedIdentity || options.expectedAccessFingerprint !== undefined)) {
     throw new Error(`Cannot safely replace missing file: ${filePath}`);
   }
@@ -362,6 +457,7 @@ function performAtomicWrite(
           identity.mtimeNs !== options.expectedIdentity.mtimeNs ||
           identity.ctimeNs !== options.expectedIdentity.ctimeNs
         ) {
+          // prettier-ignore
           throw new Error(`File changed before it could be safely replaced: ${filePath}`);
         }
       }
@@ -411,7 +507,12 @@ function performAtomicWrite(
         fs.fchownSync(targetFd, before.uid, before.gid);
       }
       fs.fchmodSync(targetFd, before.mode & 0o7777);
-      copyExtendedAttributes(sourceFd, targetFd, options.expectedAccessFingerprint);
+      copyExtendedAttributes(
+        sourceFd,
+        targetFd,
+        options.expectedAccessFingerprint,
+        options.trustedSystemPython,
+      );
       const preserved = fs.fstatSync(targetFd);
       if (
         preserved.uid !== before.uid ||

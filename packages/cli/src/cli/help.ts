@@ -25,6 +25,10 @@ const sections: Section[] = [
       "Conversation history": {
         mem: "Search local AI sessions (current project by default)",
       },
+      Preferences: {
+        "config --user":
+          "Manage personal preferences; compare them with a project on request",
+      },
       Packs: {
         "pack register, list, unregister":
           "Manage personal pack snapshots in Heap home",
@@ -110,6 +114,10 @@ for (const { scope, legacy, groups } of sections) {
 scopes.set("uninstall", "Project by default, User with --global");
 scopes.set("project", "Project (user registry of private projects)");
 scopes.set("mem", "User (current project by default, --global for all)");
+scopes.set(
+  "config",
+  "Project by default; User with --user; comparison on request",
+);
 scopes.set("pack", "User (register/list/unregister), Project (add/status)");
 scopes.set(
   "extension",
