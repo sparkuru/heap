@@ -1,0 +1,29 @@
+{
+  "id": "host-startup",
+  "name": "host-startup",
+  "title": "宿主侧只读 startup 与真实 Codex 验证",
+  "description": "隔离验证真实 Hook 获取会话上下文的可靠性和开销，比较轻量提示与完整查询，提出集成建议。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2026-12-30",
+  "completedAt": "2027-01-01",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "related_task": "12-25-codex-subdir",
+    "heap_mode": "discussion"
+  }
+}

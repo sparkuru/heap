@@ -1,0 +1,3 @@
+{"file": ".heap/spec/cli/backend/filesystem-safety.md", "reason": "核对宿主信任、会话及身份边界"}
+{"file": ".heap/spec/cli/backend/platform-integration.md", "reason": "核对宿主信任、会话及身份边界"}
+{"file": ".heap/spec/cli/backend/workflow-state-contract.md", "reason": "核对宿主信任、会话及身份边界"}
