@@ -153,9 +153,11 @@ Phase 3: Finish  → verify, update spec, commit, and wrap up
 ### Request Triage
 
 - Answer questions, discuss options and inspect progress or tasks without asking to create a task, writing files or advancing phases. Use startup and read supporting evidence on demand. No full workflow is needed. `no_task` describes only the session binding.
+- Interpret intent from the conversation and the last question: inquiry, hypotheticals and agreement with an idea can remain discussion; recording, planning and implementation are distinct. Clarify once in natural language only when ambiguity changes the next action. Do not reconfirm clear implementation intent. If the user wants only to discuss, wait for them to change intent. Brief assent authorizes only what was clearly asked.
 - Before formal planning, resume, execution or state changes, even mid-turn, recheck trusted rules, session identity and binding, selected workflow, phase, artifacts and authority. Stay within delegation and approved batch scope. Reuse valid approvals. Ambiguous assent adds no permission.
 - For unbound resume without an explicit target, ask which task even with one candidate. Never infer from history. Report missing identity, stale pointers or conflicting rules and pause affected work without automatic repair.
-- For a new small change, ask only whether to create a Heap task. If declined, skip task creation for that change. For complex work, request creation and planning consent. If declined, explain or narrow scope without broad inline implementation.
+- For a new small change, ask only whether to create a Heap task when consent is missing. If declined, skip creation and do not ask again for that change. For complex work, briefly recap the intended experience and key unresolved decisions; explain that a task saves conclusions and acceptance criteria, then seek creation and planning consent when missing. If declined, continue discussion or narrow scope without broad inline implementation.
+- For record-only requests, create a task if authorized and needed, save the known requirements in `prd.md`, and stop in `planning` without design questions or `task.py start`.
 - User approval to create a task is not approval to start implementation. Planning still happens first.
 
 ### Planning Artifacts
@@ -177,9 +179,10 @@ Create new children with `task.py create "<title>" --slug <name> --parent <paren
 <!-- Per-turn breadcrumb: shown when there is no active task (before Phase 1) -->
 
 [workflow-state:no_task]
-Read-only: answer without asking to create tasks or changing state.
-Resume: ask which task if unclear, even with one candidate. Verify any approved batch scope.
-Small change: ask only about creation. Complex work requires consent to create and plan.
+Read-only: answer without asking for tasks; no writes. Work: read Request Triage.
+Small change: ask for task-creation consent if undecided; honor refusal.
+Resume unclear: ask which, even with one.
+Approved batch: check scope; `./.heap/bin/heap unattended next`.
 [/workflow-state:no_task]
 
 [workflow-state:task_error]
@@ -197,7 +200,8 @@ Report the unreadable task record and pause affected work. Do not clear the poin
 <!-- Per-turn breadcrumb: shown throughout Phase 1 (status='planning') -->
 
 [workflow-state:planning]
-Answer questions without changes. For authorized planning, load `heap-brainstorm` and stay in planning.
+Answer questions without changes. Record-only: save known requirements in `prd.md` and stop in planning.
+For authorized exploration, load `heap-brainstorm` and stay in planning.
 Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
 TDD planning gate: record observable behavior slices, the public interface under test, and mock boundaries before `task.py start`.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
@@ -211,7 +215,8 @@ Sub-agent mode: curate `implement.jsonl` and `check.jsonl` as spec/research mani
      into a sub-agent. -->
 
 [workflow-state:planning-inline]
-Answer questions without changes. For authorized planning, load `heap-brainstorm` and stay in planning.
+Answer questions without changes. Record-only: save known requirements in `prd.md` and stop in planning.
+For authorized exploration, load `heap-brainstorm` and stay in planning.
 Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
 TDD planning gate: record observable behavior slices, the public interface under test, and mock boundaries before `task.py start`.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
@@ -321,10 +326,12 @@ Goal: classify the request, get task-creation consent when a task is needed, and
 
 #### 1.0 Create task `[required · once]`
 
+For a record-only request, after creation save the known requirements in `prd.md` and stop in planning. Do not ask design questions or start the task.
+
 Create the task directory only after task-creation consent. The command sets status to `planning`, writes `task.json`, creates a default `prd.md`, and auto-targets the new task when session identity is available:
 
 ```bash
-python3 ./.heap/scripts/task.py create "<task title>" --slug <name>
+python3 ./.heap/scripts/task.py create "<task title>" --description "<one-line summary>" --slug <name>
 ```
 
 `--slug` is the human-readable name only. Do **not** include the `MM-DD-` date prefix; `task.py create` adds that prefix automatically.
@@ -340,6 +347,8 @@ Skip when `python3 ./.heap/scripts/task.py current --source` already points to a
 #### 1.1 Requirement exploration `[required · repeatable]`
 
 Load the `heap-brainstorm` skill and explore requirements interactively with the user per the skill's guidance. For this TDD workflow, requirements exploration must produce observable behaviors before implementation starts.
+
+Carry forward the conversation, distinguishing confirmed decisions from suggestions. Check project facts before asking about unresolved user-owned decisions.
 
 The brainstorm skill will guide you to:
 - Ask one question at a time

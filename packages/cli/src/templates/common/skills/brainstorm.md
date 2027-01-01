@@ -8,7 +8,7 @@ In interactive work on a non-trivial task, the user must respond at least once a
 
 For an approved batch follow Unattended execution in the workflow and `./.heap/bin/heap unattended next`. Verify the original user authorization covers implementation of the reviewed scope. Record the final summary and follow 1.4 without waiting for a new reply when covered. If a decision or permission is missing, block this task and continue independent work. The interactive question and reply rules below apply outside batches.
 
-In interactive work, while any user-owned product, scope, UX, compatibility, risk, or acceptance decision remains unresolved, end the turn with exactly one highest-value question. Do not edit product code, dispatch implementation, or run `task.py start`.
+During interactive exploration, while any user-owned product, scope, UX, compatibility, risk, or acceptance decision remains unresolved, end the turn with exactly one highest-value question. Do not edit product code, dispatch implementation, or run `task.py start`.
 
 ## Non-Negotiable Evidence Rule
 
@@ -18,13 +18,15 @@ This is mandatory. Before asking the user a question, first check whether the an
 
 Do not ask the user to confirm facts that the repository can answer. Ask only for product intent, preference, scope, risk tolerance, acceptance behavior, or decisions that remain ambiguous after inspection.
 
-Repository evidence establishes current behavior and technical constraints. The user's intended behavior, feature scope boundaries, and UX preferences are never answerable by repository evidence alone, even when an existing pattern exists; existing patterns are options and recommendation evidence, not decisions.
+Repository evidence establishes current behavior and technical constraints. Carry forward the user's stated intent and decisions from the conversation; distinguish those from suggestions and unresolved assumptions. Do not ask the user to repeat what is already settled. Intended behavior, scope boundaries, and UX preferences are never established by repository evidence alone; existing patterns are options and recommendation evidence, not decisions.
 
 ---
 
 Use this skill during Phase 1 planning to turn the user's request into clear requirements and planning artifacts.
 
 ## Preconditions
+
+If the user authorizes only a task record, create it if needed, capture the known requirements and decisions in `prd.md`, leave unknowns open, and stop in planning. Do not ask design questions or start implementation. Resume exploration only when authorized.
 
 Use this skill only after task-creation consent has been given and the user is ready to enter Heap planning.
 
@@ -42,7 +44,7 @@ If the user selects a reusable workflow in `.heap/workflows/<name>.md`, add `--w
 
 ## Planning Flow
 
-1. Capture the user's request and initial known facts in `prd.md`.
+1. Carry forward the conversation in `prd.md`: capture the user's request and agreed facts and decisions, distinguish suggestions, and keep unresolved questions open.
 2. Inspect available evidence before asking questions:
    - code, tests, fixtures, and configs
    - README files, docs, existing specs, and domain notes

@@ -80,9 +80,11 @@ Phase 3: Finish  -> verify, update spec, commit, and wrap up
 ### Request Triage
 
 - Answer questions, discuss options and inspect progress or tasks without asking to create a task, writing files or advancing phases. Use startup and read supporting evidence on demand. No full workflow is needed. `no_task` describes only the session binding.
+- Interpret intent from the conversation and the last question: inquiry, hypotheticals and agreement with an idea can remain discussion; recording, planning and implementation are distinct. Clarify once in natural language only when ambiguity changes the next action. Do not reconfirm clear implementation intent. If the user wants only to discuss, wait for them to change intent. Brief assent authorizes only what was clearly asked.
 - Before formal planning, resume, execution or state changes, even mid-turn, recheck trusted rules, session identity and binding, selected workflow, phase, artifacts and authority. Stay within delegation and approved batch scope. Reuse valid approvals. Ambiguous assent adds no permission.
 - For unbound resume without an explicit target, ask which task even with one candidate. Never infer from history. Report missing identity, stale pointers or conflicting rules and pause affected work without automatic repair.
-- For a new small change, ask only whether to create a Heap task. If declined, skip task creation for that change. For complex work, request creation and planning consent. If declined, explain or narrow scope without broad inline implementation.
+- For a new small change, ask only whether to create a Heap task when consent is missing. If declined, skip creation and do not ask again for that change. For complex work, briefly recap the intended experience and key unresolved decisions; explain that a task saves conclusions and acceptance criteria, then seek creation and planning consent when missing. If declined, continue discussion or narrow scope without broad inline implementation.
+- For record-only requests, create a task if authorized and needed, save the known requirements in `prd.md`, and stop in `planning` without design questions or `task.py start`.
 - User approval to create a task is not approval to start implementation. Implementation waits until artifacts are reviewed and `task.py start` has run.
 
 ### Planning Artifacts
@@ -99,9 +101,10 @@ Lightweight tasks may be PRD-only. Complex tasks must have `prd.md`, `design.md`
 Use a parent task when one request contains several independently verifiable deliverables. Child tasks own deliverables that can be planned, implemented, checked, and archived independently. Parent/child structure is not a dependency system; dependencies must be written in the child `prd.md` / `implement.md`.
 
 [workflow-state:no_task]
-Read-only: answer without asking to create tasks or changing state.
-Resume: ask which task if unclear, even with one candidate. Verify any approved batch scope.
-Small change: ask only about creation. Complex work requires consent to create and plan.
+Read-only: answer without asking for tasks; no writes. Work: read Request Triage.
+Small change: ask for task-creation consent if undecided; honor refusal.
+Resume unclear: ask which, even with one.
+Approved batch: check scope; `./.heap/bin/heap unattended next`.
 [/workflow-state:no_task]
 
 [workflow-state:task_error]
@@ -118,14 +121,16 @@ Report the unreadable task record and pause affected work. Do not clear the poin
 - 1.5 Completion criteria
 
 [workflow-state:planning]
-Answer questions without changes. For authorized planning, load `heap-brainstorm` and stay in planning.
+Answer questions without changes. Record-only: save known requirements in `prd.md` and stop in planning.
+For authorized exploration, load `heap-brainstorm` and stay in planning.
 Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
 Channel-worker mode: curate `implement.jsonl` and `check.jsonl` as spec/research manifests before start.
 [/workflow-state:planning]
 
 [workflow-state:planning-inline]
-Answer questions without changes. For authorized planning, load `heap-brainstorm` and stay in planning.
+Answer questions without changes. Record-only: save known requirements in `prd.md` and stop in planning.
+For authorized exploration, load `heap-brainstorm` and stay in planning.
 Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
 Inline mode: skip jsonl curation; Phase 2 reads artifacts/specs via `heap-before-dev`.
@@ -204,10 +209,12 @@ Goal: clarify requirements, get task-creation consent, and produce planning arti
 
 #### 1.0 Create task `[required · once]`
 
+For a record-only request, after creation save the known requirements in `prd.md` and stop in planning. Do not ask design questions or start the task.
+
 Create the task directory only after task-creation consent:
 
 ```bash
-python3 ./.heap/scripts/task.py create "<task title>" --slug <name>
+python3 ./.heap/scripts/task.py create "<task title>" --description "<one-line summary>" --slug <name>
 ```
 
 Run only `create` here. Do not also run `start`. `start` switches status to `in_progress`, which moves the breadcrumb into execution.
@@ -215,6 +222,8 @@ Run only `create` here. Do not also run `start`. `start` switches status to `in_
 #### 1.1 Requirement exploration `[required · repeatable]`
 
 Load `heap-brainstorm` and write user requirements into `prd.md`. Complex tasks also need `design.md` and `implement.md`.
+
+Carry forward the conversation, distinguishing confirmed decisions from suggestions. Check project facts before asking about unresolved user-owned decisions.
 
 Requirements:
 
