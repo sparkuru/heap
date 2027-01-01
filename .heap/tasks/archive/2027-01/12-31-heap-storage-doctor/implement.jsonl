@@ -1,0 +1,8 @@
+{"file":".heap/spec/cli/backend/index.md","reason":"CLI backend entry points and required quality checks."}
+{"file":".heap/spec/cli/backend/project-context.md","reason":"Per-copy WORKSPACE location, Shared Git protection, and private context boundaries."}
+{"file":".heap/spec/cli/backend/filesystem-safety.md","reason":"External and Legacy Private identity, path/link rules, and installed script parity."}
+{"file":".heap/spec/cli/backend/script-conventions.md","reason":"Python runtime conventions and source-template versus development-tree ownership."}
+{"file":".heap/spec/cli/backend/quality-guidelines.md","reason":"CLI compatibility, terminal output, and type and safety conventions."}
+{"file":".heap/spec/cli/backend/error-handling.md","reason":"Report actionable failures without disclosing private metadata."}
+{"file":".heap/spec/cli/unit-test/conventions.md","reason":"Isolated regression fixtures and meaningful side-effect assertions."}
+{"file":".heap/spec/cli/unit-test/integration-patterns.md","reason":"Exercise real command paths and compare complete snapshots."}

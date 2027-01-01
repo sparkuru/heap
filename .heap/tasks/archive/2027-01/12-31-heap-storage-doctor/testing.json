@@ -1,0 +1,391 @@
+{
+  "history": [
+    {
+      "time": "2026-12-31T04:07:03.255818+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Focused storage doctor integration: pnpm --filter @sparkuru/heap exec vitest run test/commands/storage-doctor.integration.test.ts; 8/8 passed against final build."
+    },
+    {
+      "time": "2026-12-31T04:07:07.685618+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "Full pnpm test after final build: core 347/347 passed; CLI 3382 passed, 20 failed across user-preferences-store.test.ts, user-preferences.test.ts, and platforms/project.test.ts. Failures are outside this task; focused storage-doctor tests pass."
+    },
+    {
+      "time": "2026-12-31T04:14:30.766192+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Final focused storage doctor integration after Legacy Private .heap/ prefix fix: pnpm --filter @sparkuru/heap exec vitest run test/commands/storage-doctor.integration.test.ts; 9/9 passed against rebuilt CLI."
+    },
+    {
+      "time": "2026-12-31T04:18:12.564615+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Final focused storage doctor integration: pnpm --filter @sparkuru/heap exec vitest run test/commands/storage-doctor.integration.test.ts; 10/10 passed, including final Legacy Private and boundary-scope fixtures."
+    },
+    {
+      "time": "2026-12-31T04:23:17.011758+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "OA focused storage-doctor suite: 0/10 passed in restricted sandbox; system ownership remapped to 65534 caused trusted-runtime unavailability; loopback listen EPERM caused timeout. Four independent in-memory checker reproductions also found scope, missing-ignore, masked-violation, and config-include defects."
+    },
+    {
+      "time": "2026-12-31T04:25:21.440118+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "OA targeted prior-failure suites: user-preferences-store and user-preferences 65/65 passed; platforms/project 0/21 passed due to sandbox spawnSync /usr/bin/python3 EPERM. Independent checker fixtures also demonstrated global-ignore false FAIL and unsupported old-version false classification."
+    },
+    {
+      "time": "2026-12-31T04:55:52.202595+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "Focused storage-doctor integration command: 15/16 passed; uses-the-same-evaluator assertion matched a healthy index subfinding on the wrong copy after findings were split by evidence."
+    },
+    {
+      "time": "2026-12-31T04:56:17.895646+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Focused storage-doctor integration: pnpm --filter @sparkuru/heap exec vitest run test/commands/storage-doctor.integration.test.ts; 16/16 passed after fixing the per-copy comparison."
+    },
+    {
+      "time": "2026-12-31T05:03:06.038303+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "Out-of-scope baseline recheck: pnpm --filter @sparkuru/heap exec vitest run test/commands/user-preferences-store.test.ts test/commands/user-preferences.test.ts; 19/65 failed with Invalid or unsafe preference store/preference_store_error, including under a temporary isolated parent HOME. No files in these suites or their implementation changed."
+    },
+    {
+      "time": "2026-12-31T05:03:06.135041+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Focused directly affected regressions: pnpm --filter @sparkuru/heap exec vitest run test/commands/storage-doctor.integration.test.ts test/commands/environment.test.ts test/scripts/project-identity.integration.test.ts test/scripts/context-files.integration.test.ts; 4 files, 49/49 passed, including packed CLI isolated init and snapshots."
+    },
+    {
+      "time": "2026-12-31T05:03:06.233294+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Out-of-scope platform baseline recheck: sh -c 'umask 022 && pnpm --filter @sparkuru/heap exec vitest run test/platforms/project.test.ts'; 21/21 passed under normal umask 022. No platform implementation changed."
+    },
+    {
+      "time": "2026-12-31T05:06:53.314750+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "Root pnpm build in restricted sandbox: debug/pack.mjs failed at spawnSync git EPERM after package compilation; existing debug/dist/current remained pointed at the prior working target."
+    },
+    {
+      "time": "2026-12-31T05:06:53.408670+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Root pnpm build rerun with child-process permission completed; debug/dist/current now targets 2ed6d2aeb4f0-hPSkTp, ~/.local/bin/heap resolves through current and prints 0.6.17; packaged heap_doctor.py contains registry/config/global-ignore fixes."
+    },
+    {
+      "time": "2026-12-31T05:06:53.504729+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "pnpm lint and pnpm typecheck both completed successfully after the storage-doctor changes."
+    },
+    {
+      "time": "2026-12-31T05:06:53.605113+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Network isolation regression: pnpm --filter @sparkuru/heap exec vitest run test/commands/storage-doctor.integration.test.ts -t 'does not expose contents, execute target code or hooks, persist output or contact a configured remote' --silent=false; 1/1 passed, loopback listener bound and no connections were observed."
+    },
+    {
+      "time": "2026-12-31T05:06:53.706096+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Post-build real CLI regression: pnpm --filter @sparkuru/heap exec vitest run test/commands/storage-doctor.integration.test.ts -t 'initializes isolated Shared and External Private projects'; 1/1 passed against the rebuilt packed CLI, with isolated heap init child cwd, project/HOME snapshots and Git status unchanged."
+    },
+    {
+      "time": "2026-12-31T05:09:55.677703+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Final source state after removing unused Python import: pnpm --filter @sparkuru/heap exec vitest run test/commands/storage-doctor.integration.test.ts; 16/16 passed; pnpm lint passed; pnpm typecheck passed."
+    },
+    {
+      "time": "2026-12-31T05:09:55.772476+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Final root pnpm build passed; debug/dist/current -> 2ed6d2aeb4f0-QAICLM, ~/.local/bin/heap resolves through current and prints 0.6.17; post-build isolated heap init/doctor regression 1/1 passed with before/after snapshots."
+    },
+    {
+      "time": "2026-12-31T05:19:32.200828+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "OA recheck: focused suite 1/16 passed in restricted sandbox (system ownership remap and Node subprocess EPERM; loopback EPERM); the passing isolation case did not assert the checker ran. Independent /tmp fixtures reproduced out-of-scope .heap/scripts receipt lookup, Private knowledge mode 0777 falsely PASS, and missing Git objects mislabeled missing business root WARN."
+    },
+    {
+      "time": "2026-12-31T05:51:32.189780+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Focused storage-doctor regression: pnpm --filter @sparkuru/heap exec vitest run test/commands/storage-doctor.integration.test.ts; 18 passed, 1 skipped of 19. The UID-0 wrong-owner chown case is skipped at UID 1000; all other regressions passed, including linked runtime parent, selected Private permission roots, missing Git objects, split-index visibility and config safety."
+    },
+    {
+      "time": "2026-12-31T05:51:32.291580+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Isolation regression: pnpm --filter @sparkuru/heap exec vitest run test/commands/storage-doctor.integration.test.ts -t 'does not expose contents, execute target code or hooks, persist output or contact a configured remote' --silent=false; 1 passed. Checker identified one Shared project and workspace.shared UNKNOWN, no coverage.runtime substitute, listener bound, zero connections, no effects or snapshot changes."
+    },
+    {
+      "time": "2026-12-31T05:51:32.386159+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Quality checks: pnpm lint and pnpm typecheck both passed after the final source and test changes."
+    },
+    {
+      "time": "2026-12-31T05:51:32.485918+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Local CLI: root pnpm build passed; debug/dist/current -> 2ed6d2aeb4f0-855wD7; ~/.local/bin/heap resolves through current and prints 0.6.17. The packed-CLI isolated heap init/doctor snapshot test passed 1/1."
+    },
+    {
+      "time": "2026-12-31T05:51:32.585730+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Prior preference-suite comparison: unchanged user-preferences-store and user-preferences tests passed 65/65 twice with UID 1000, umask 022, identical isolated HOME and TMPDIR; a third run with TMPDIR=/tmp passed 65/65. Historical 19/65 failure remains recorded and unexplained because its filesystem/umask snapshot was absent."
+    },
+    {
+      "time": "2026-12-31T05:51:32.686724+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Prior platform baseline: test/platforms/project.test.ts passed 21/21 under umask 022, isolated HOME/TMPDIR and permitted child processes; the earlier restricted EPERM run remains recorded."
+    },
+    {
+      "time": "2026-12-31T05:56:34.326440+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Final storage-doctor suite after strengthening owner coverage: pnpm --filter @sparkuru/heap exec vitest run test/commands/storage-doctor.integration.test.ts; 18 passed, 1 skipped of 19. The checker-level _private_checks regression with controlled euid mismatch returns identity.private UNKNOWN; only real chown fixture skipped at UID 1000."
+    },
+    {
+      "time": "2026-12-31T05:56:34.417475+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Existing command compatibility: pnpm --filter @sparkuru/heap exec vitest run test/commands/environment.test.ts; 10/10 passed, preserving status and doctor command behavior."
+    },
+    {
+      "time": "2026-12-31T05:56:34.512355+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Final lint/typecheck after the latest test changes: pnpm lint passed; pnpm typecheck passed."
+    },
+    {
+      "time": "2026-12-31T06:03:57.571854+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "OA isolated recheck: previous link-parent, Private permissions and missing Git metadata defects fixed. Remaining: registered root with missing ancestor yields UNKNOWN instead of WARN; directly selecting an absent registered root gives no project/UNKNOWN while recursive parent reports WARN, violating missing-registration classification and single/tree consistency."
+    },
+    {
+      "time": "2026-12-31T06:08:52.329461+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "New registration-classification regression reproduced before fix: pnpm --filter @sparkuru/heap exec vitest run test/commands/storage-doctor.integration.test.ts -t 'classifies missing registered roots consistently without trusting unsafe parents'; 1 failed as expected because direct missing registered root returned projects=[] while recursive parent returned one identity.private WARN. New test also covers missing ancestor, unregistered path, corrupt registry, linked parent and unreadable parent."
+    },
+    {
+      "time": "2026-12-31T06:14:52.832024+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "Deterministic race-test harness first run failed before asserting product behavior: its os.stat wrapper was not included in Python's supports_dir_fd set, so the injected mutation did not run. The test was corrected to mark the wrapper as dir_fd-capable; no product regression was inferred from this harness-only failure."
+    },
+    {
+      "time": "2026-12-31T06:14:52.925276+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Missing-registration regression: pnpm --filter @sparkuru/heap exec vitest run test/commands/storage-doctor.integration.test.ts -t 'classifies missing registered roots consistently without trusting unsafe parents'; 1 passed. Direct and recursive reports match for the same missing registration; missing ancestor is WARN; unregistered, damaged-registry, symlink-parent and mode-000 parent cases remain UNKNOWN."
+    },
+    {
+      "time": "2026-12-31T06:14:53.017880+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Race regression: pnpm --filter @sparkuru/heap exec vitest run test/commands/storage-doctor.integration.test.ts -t 'keeps a registration path race UNKNOWN instead of reporting WARN'; 1 passed. A deterministic parent-directory mutation during missing-leaf verification yields UNKNOWN with no registered project or WARN."
+    },
+    {
+      "time": "2026-12-31T06:18:44.290910+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Final storage-doctor suite: pnpm --filter @sparkuru/heap exec vitest run test/commands/storage-doctor.integration.test.ts; 20 passed, 1 skipped of 21. Includes direct/recursive missing registration agreement, missing ancestor WARN, unsafe and damaged scope UNKNOWN, deterministic race UNKNOWN, prior link/Private permission/Git-index/safety regressions. Real wrong-owner chown remains skipped at UID 1000; checker-level euid mismatch and mode roots pass."
+    },
+    {
+      "time": "2026-12-31T06:18:44.386514+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Post-build packed CLI verification: root pnpm build passed, debug/dist/current -> 2ed6d2aeb4f0-4axJxE, ~/.local/bin/heap resolves through current and prints 0.6.17. Real /tmp PRD + child-cwd heap init test passed 1/1 and checked packed direct missing-root vs recursive-parent reports for identical WARN findings and unchanged snapshots."
+    },
+    {
+      "time": "2026-12-31T06:18:44.477185+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Existing command behavior: pnpm --filter @sparkuru/heap exec vitest run test/commands/environment.test.ts; 10/10 passed."
+    },
+    {
+      "time": "2026-12-31T06:18:44.569339+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Final quality checks after missing-registration source and test edits: pnpm lint passed; pnpm typecheck passed."
+    },
+    {
+      "time": "2026-12-31T06:20:02.629605+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Final focused suite after registration fixes: pnpm --filter @sparkuru/heap exec vitest run test/commands/storage-doctor.integration.test.ts; 20 passed, 1 skipped of 21. New direct/recursive and missing-ancestor cases pass; unsafe, unreadable, damaged and raced paths remain UNKNOWN; prior security and Git regressions remain passing."
+    },
+    {
+      "time": "2026-12-31T06:20:02.720567+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Final isolation test after registration fixes: pnpm --filter @sparkuru/heap exec vitest run test/commands/storage-doctor.integration.test.ts -t 'does not expose contents, execute target code or hooks, persist output or contact a configured remote' --silent=false; 1 passed. The expected Shared rule was observed, listener bound, zero connections, and no effects/report/snapshot changes."
+    },
+    {
+      "time": "2026-12-31T06:20:02.812432+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Rebuilt packed CLI check: root pnpm build passed; current target 2ed6d2aeb4f0-4axJxE, local heap version 0.6.17. The real /tmp PRD, child-cwd heap init, and packed missing-registration direct/recursive consistency test passed 1/1 with unchanged snapshots."
+    },
+    {
+      "time": "2026-12-31T06:20:02.906246+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "2ed6d2aeb4f053cbfdbab3c4814567dae147785a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Final environment compatibility and quality: test/commands/environment.test.ts 10/10 passed, pnpm lint passed and pnpm typecheck passed."
+    },
+    {
+      "time": "2027-01-01T16:23:28.911107+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "223f29b826b6c2ad7bb491f14f6da64e291827bd",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "复查此前提交钩子的 20 项失败。/tmp/.git 为可写边界，HOME 下有 .heap。umask 077 下 /tmp 的 doctor 通过而 pyenv 仍失败。使用 /var/tmp 新建私有 TMPDIR 和 umask 077 后，storage-doctor.integration、user-preferences-store、user-preferences 三组共 85 passed，1 skipped (chown 需 root)。未改代码或放松检查。"
+    },
+    {
+      "time": "2027-01-01T16:34:44.232718+00:00",
+      "task": "12-31-heap-storage-doctor",
+      "revision": "7d033f182ade20333959d330370b81ca40192b33",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "7d033f18 normal hook passed 3761 tests, 2 skipped. Private tmpfs TMPDIR, UTC, umask 022. See verification.md for prior failures and limits."
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{"file":".heap/spec/cli/backend/project-context.md","reason":"Review WORKSPACE storage and ignored-versus-indexed evidence."}
+{"file":".heap/spec/cli/backend/filesystem-safety.md","reason":"Review Private identity, links, generated runtime parity, and scope boundaries."}
+{"file":".heap/spec/cli/backend/script-conventions.md","reason":"Verify installed templates do not overwrite the checkout's own Heap runtime."}
+{"file":".heap/spec/cli/backend/quality-guidelines.md","reason":"Review CLI output, compatibility, error handling, and project checks."}
+{"file":".heap/spec/cli/unit-test/conventions.md","reason":"Assess real fixture isolation and non-tautological tests."}
+{"file":".heap/spec/cli/unit-test/integration-patterns.md","reason":"Assess integration evidence and before/after state comparisons."}
