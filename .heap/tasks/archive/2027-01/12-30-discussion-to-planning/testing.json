@@ -1,0 +1,85 @@
+{
+  "history": [
+    {
+      "time": "2027-01-01T16:52:39.211482+00:00",
+      "task": "12-30-discussion-to-planning",
+      "revision": "f9809fae91aaab43b6291bc3e9c549bfb2004a54",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Workflow guidance: pnpm lint, both package typechecks and workflow-continuity.test.ts passed on current edits."
+    },
+    {
+      "time": "2027-01-01T16:52:42.189012+00:00",
+      "task": "12-30-discussion-to-planning",
+      "revision": "f9809fae91aaab43b6291bc3e9c549bfb2004a54",
+      "policy": "normal",
+      "source": "project",
+      "result": "skipped",
+      "reason": "codex-start.integration.test.ts not run: it invokes init and a hook, which were explicitly excluded."
+    },
+    {
+      "time": "2027-01-01T17:01:24.832365+00:00",
+      "task": "12-30-discussion-to-planning",
+      "revision": "f9809fae91aaab43b6291bc3e9c549bfb2004a54",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "No-task breadcrumb follow-up: two selected Vitest cases passed; static phase-index, mirror and Codex payload-size checks passed without hooks."
+    },
+    {
+      "time": "2027-01-01T17:11:12.099456+00:00",
+      "task": "12-30-discussion-to-planning",
+      "revision": "f9809fae91aaab43b6291bc3e9c549bfb2004a54",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Heap-check: pnpm lint; pnpm --filter @sparkuru/heap-core typecheck; pnpm --filter @sparkuru/heap typecheck; pnpm --filter @sparkuru/heap exec vitest run test/commands/workflow-continuity.test.ts -t 'keeps batch guidance available in independently injected states' passed (1 selected, 1 skipped). Static workflow mirrors, create examples and reconstructed Codex payloads passed. Build, init, hooks and live dialogue were not run."
+    },
+    {
+      "time": "2027-01-01T17:13:13.043077+00:00",
+      "task": "12-30-discussion-to-planning",
+      "revision": "f9809fae91aaab43b6291bc3e9c549bfb2004a54",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Heap-check after no-task wording fix: git diff --check; pnpm --filter @sparkuru/heap exec vitest run test/commands/workflow-continuity.test.ts -t 'keeps batch guidance available in independently injected states' passed (1 selected, 1 skipped). Static mirror, create example and reconstructed Codex payload checks passed. Seven workflow files aggregate sha256 fdb62644651e7c9885476386c32729c5233d19948008aae853b116e67fa3a0e4; order: project, bundled native, tdd, channel, then marketplace native, tdd, channel."
+    },
+    {
+      "time": "2027-01-01T17:26:05.131295+00:00",
+      "task": "12-30-discussion-to-planning",
+      "revision": "f9809fae91aaab43b6291bc3e9c549bfb2004a54",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Compact no-task breadcrumb: static AST reconstruction of the Codex auto hook gives 991 context bytes and 1093 complete JSON stdout bytes including newline, below 1100, for native, TDD and channel; all marketplace mirrors match. pnpm --filter @sparkuru/heap exec vitest run test/commands/workflow-continuity.test.ts -t 'keeps batch guidance available in independently injected states' passed (1 selected, 1 skipped); git diff --check passed. Seven workflow aggregate sha256 2af9b7579be558783692f0e166e291d4d3fcd7c7c74fee8cccd71b7ccbbb9ca0, ordered project, bundled native, TDD, channel, marketplace native, TDD, channel. Hook, init and build were not run."
+    },
+    {
+      "time": "2027-01-01T17:28:50.089839+00:00",
+      "task": "12-30-discussion-to-planning",
+      "revision": "f9809fae91aaab43b6291bc3e9c549bfb2004a54",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "Before correction: pnpm --filter @sparkuru/heap exec vitest run test/templates/trellis.test.ts -t 'keeps read-only turns separate from small changes and resume' exited 1; 1 failed, 26 skipped. The first assertion /read-only.*without asking/i failed at test/templates/trellis.test.ts:317. Seven workflow aggregate sha256 2af9b7579be558783692f0e166e291d4d3fcd7c7c74fee8cccd71b7ccbbb9ca0; prior workflow-continuity pass did not cover this assertion."
+    },
+    {
+      "time": "2027-01-01T17:32:41.297829+00:00",
+      "task": "12-30-discussion-to-planning",
+      "revision": "f9809fae91aaab43b6291bc3e9c549bfb2004a54",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Resolved focused trellis failure: pnpm --filter @sparkuru/heap exec vitest run test/templates/trellis.test.ts -t 'keeps read-only turns separate from small changes and resume' passed (1 passed, 26 skipped), covering the previously failing scope. pnpm --filter @sparkuru/heap exec vitest run test/commands/workflow-continuity.test.ts -t 'keeps batch guidance available in independently injected states' passed (1 passed, 1 skipped). Static AST reconstruction gives 993 context bytes and 1095 JSON stdout bytes including newline (<1100); all three regexes match the actual breadcrumb and workflow mirrors match. Seven workflow aggregate sha256 47fad1316caedbf837d20d4125e9d984537148413e0be9b8be659216ab94cf23, ordered project, bundled native, TDD, channel, marketplace native, TDD, channel. No init, hooks or build."
+    },
+    {
+      "time": "2027-01-01T17:38:50.757354+00:00",
+      "task": "12-30-discussion-to-planning",
+      "revision": "5daf7c5d5ae1a2032bc14b35dd033a3a23d00f9c",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "5daf7c5d: 3 focused checks passed, full hook 3761 passed 2 skipped. Build and five-host init passed. Seven dialogue role-play cases, actual record-only task creation. See verification.md."
+    }
+  ]
+}
