@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 60
+- **Total Sessions**: 61
 - **Last Active**: 2027-01-02
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1571 | Active |
+| `journal-1.md` | ~1591 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 61 | 2027-01-02 | 关闭 Codex 可写子目录自动发现任务 | - | `main` |
 | 60 | 2027-01-02 | Storage Doctor 验收和归档 | `7d033f18` | `main` |
 | 59 | 2027-01-01 | 宿主启动研究与任务复核 | - | `main` |
 | 58 | 2026-12-30 | 子目录项目发现诊断与单次只读恢复 | `51d46e32ea7097c53aa92ac7d891e79d831a9cee` | `fix/subdir-recovery` |

@@ -1569,3 +1569,23 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 61: 关闭 Codex 可写子目录自动发现任务
+<!-- heap-session: v=2 fp=16448ea6134e8ec5 -->
+
+**Date**: 2027-01-02
+**Task**: 关闭 Codex 可写子目录自动发现任务
+**Branch**: `main`
+
+### Summary
+
+按设计取舍关闭旧批次最后一项。保留最近 Git 边界和失败证据。可写会话从注册根启动，只读查询使用显式根恢复。未变更产品。
+
+### Git Commits
+
+(No commits - planning session)
+
+### Status
+
+[OK] **Completed**
