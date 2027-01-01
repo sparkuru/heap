@@ -1547,3 +1547,25 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 60: Storage Doctor 验收和归档
+<!-- heap-session: v=2 fp=40fab6ce23995717 -->
+
+**Date**: 2027-01-02
+**Task**: Storage Doctor 验收和归档
+**Branch**: `main`
+
+### Summary
+
+完成只读存储与 Git 跟踪检查，修正私有目录测试权限。独立 tmpfs、UTC、umask 022 下提交钩子通过 3761 项，跳过 2 项。Windows 返回 UNKNOWN。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7d033f18` | feat: inspect Heap storage and Git tracking with doctor storage |
+
+### Status
+
+[OK] **Completed**
