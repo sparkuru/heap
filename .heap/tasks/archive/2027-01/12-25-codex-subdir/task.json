@@ -3,7 +3,7 @@
   "name": "codex-subdir",
   "title": "Codex 可写子目录发现",
   "description": "在不越过嵌套 Git 和身份边界的前提下，使工作目录为子目录的 Codex 可写沙箱与宿主得到一致的 Heap 状态。",
-  "status": "planning",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,8 +11,8 @@
   "creator": "wkyuu",
   "assignee": "wkyuu",
   "createdAt": "2026-12-25",
-  "completedAt": null,
-  "branch": null,
+  "completedAt": "2027-01-02",
+  "branch": "work/p11-acceptance",
   "base_branch": "main",
   "worktree_path": null,
   "commit": null,
@@ -21,6 +21,6 @@
   "children": [],
   "parent": null,
   "relatedFiles": [],
-  "notes": "",
+  "notes": "Won’t Fix · 保留最近 Git 边界，原自动发现验收未通过。详见 prd.md。",
   "meta": {}
 }

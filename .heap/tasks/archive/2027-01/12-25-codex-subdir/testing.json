@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2026-12-30T07:40:01.927218+00:00",
+      "task": "12-25-codex-subdir",
+      "revision": "713dcfa79a122792ca83e52e2938acd28727e16c",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "真实可写子目录 startup 退出 1，见 ma-evidence.md。待能可信区分宿主合成标记与真实 Git 边界再恢复"
+    }
+  ]
+}
