@@ -1527,3 +1527,23 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 59: 宿主启动研究与任务复核
+<!-- heap-session: v=2 fp=56fed49d1c2213f8 -->
+
+**Date**: 2027-01-01
+**Task**: 宿主启动研究与任务复核
+**Branch**: `main`
+
+### Summary
+
+宿主事件可送达，但旧绑定可能被复述。保留显式根恢复，不接入实验 Hook。可写子目录原任务仍受阻。Storage Doctor 提交钩子 20 项失败，隔离后仍有失败，未提交。
+
+### Git Commits
+
+(No commits - planning session)
+
+### Status
+
+[OK] **Completed**
