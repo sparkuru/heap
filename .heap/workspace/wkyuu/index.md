@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 63
+- **Total Sessions**: 64
 - **Last Active**: 2027-01-02
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1635 | Active |
+| `journal-1.md` | ~1658 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 64 | 2027-01-02 | 跨会话工作约定与入口引导 | `c57966f5`, `ab2d8403` | `main` |
 | 63 | 2027-01-02 | Convert mixed Trellis installations to External Private | `42592172` | `main` |
 | 62 | 2027-01-02 | 自然讨论与需求探索 | `5daf7c5d` | `main` |
 | 61 | 2027-01-02 | 关闭 Codex 可写子目录自动发现任务 | - | `main` |

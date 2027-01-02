@@ -1633,3 +1633,26 @@ Catrice Director verified both hosts, legacy receipts and tracked guidance. Live
 ### Status
 
 [OK] **Completed**
+
+
+## Session 64: 跨会话工作约定与入口引导
+<!-- heap-session: v=2 fp=3b51e8d742241f55 -->
+
+**Date**: 2027-01-02
+**Task**: 跨会话工作约定与入口引导
+**Branch**: `main`
+
+### Summary
+
+提交工作区约定管理及宿主引导。完整回归 3832 通过，2 跳过。Codex 跨会话复用和 OpenCode 修正后保存已实测。按用户要求归档，Claude Code 审批与完整 R5 矩阵仍未验证。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c57966f5` | fix(cli): direct agreement commands to the installed Heap CLI |
+| `ab2d8403` | feat(cli): store and check scoped working agreements across sessions |
+
+### Status
+
+[OK] **Completed**
