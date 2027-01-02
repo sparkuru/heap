@@ -1,0 +1,94 @@
+{
+  "history": [
+    {
+      "time": "2027-01-01T19:41:54.504366+00:00",
+      "task": "12-31-persistent-working-agreements",
+      "revision": "e2d88e83811b0c2d042377372785f3b87da5b10a",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "阶段验证未满足完整需求。远程目标和 local-only 返回 unavailable，R5 真实宿主行为未验证。修正后 pnpm test 3779 passed 2 skipped，Python 23 passed，参见 verification.md。"
+    },
+    {
+      "time": "2027-01-02T03:01:55.990012+00:00",
+      "task": "12-31-persistent-working-agreements",
+      "revision": "e2d88e83811b0c2d042377372785f3b87da5b10a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Scoped remote pins and local terminal values: vitest agreements integration 5 passed, Python regression cases passed, scoped ESLint, CLI typecheck and basedpyright passed; previous task-wide failure and real-host validation remain unresolved."
+    },
+    {
+      "time": "2027-01-02T03:03:49.684391+00:00",
+      "task": "12-31-persistent-working-agreements",
+      "revision": "e2d88e83811b0c2d042377372785f3b87da5b10a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "After remote deny alias hardening: vitest agreements integration 5 passed, covering 23 existing and 7 new synthetic Python cases; scoped basedpyright passed. Prior scoped ESLint and CLI typecheck passed; task-wide prior failure and real-host validation remain unresolved."
+    },
+    {
+      "time": "2027-01-02T03:14:50.141043+00:00",
+      "task": "12-31-persistent-working-agreements",
+      "revision": "e2d88e83811b0c2d042377372785f3b87da5b10a",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "Local-only correction incomplete: PTY disclosure is disabled and 17 focused vitest checks pass, but no authenticated human-only adapter is available for positive entry and resolution verification. Scoped ESLint, CLI typecheck and basedpyright pass; prior task-wide failure and R5 remain unresolved."
+    },
+    {
+      "time": "2027-01-02T03:32:05.386554+00:00",
+      "task": "12-31-persistent-working-agreements",
+      "revision": "e2d88e83811b0c2d042377372785f3b87da5b10a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "Scoped file-mediated local-only target and alias decisions: 18 focused vitest checks passed, including 15 new synthetic Python cases and prior local/remote regressions; scoped ESLint, CLI typecheck and basedpyright passed. Earlier task-wide failure and R5 real-host validation remain unresolved."
+    },
+    {
+      "time": "2027-01-02T03:38:59.031323+00:00",
+      "task": "12-31-persistent-working-agreements",
+      "revision": "e2d88e83811b0c2d042377372785f3b87da5b10a",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "远程声明比对和 local-only 离线样例通过，详见 verification.md。全套 3781 通过、2 跳过、1 个日期碰撞用例在另一时区单独通过。R5 真实宿主矩阵和最终复核未完成。"
+    },
+    {
+      "time": "2027-01-02T07:19:01.182298+00:00",
+      "task": "12-31-persistent-working-agreements",
+      "revision": "e2d88e83811b0c2d042377372785f3b87da5b10a",
+      "policy": "normal",
+      "source": "project",
+      "result": "failed",
+      "reason": "在线 Shared 主动声明试验：Codex 新会话复用成功，OpenCode 误选入口，Claude Code 审批受阻超时。详见 verification.md，标准矩阵未完成。"
+    },
+    {
+      "time": "2027-01-02T08:05:24.853026+00:00",
+      "task": "12-31-persistent-working-agreements",
+      "revision": "e2d88e83811b0c2d042377372785f3b87da5b10a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "仅入口引导 heap-entry-r5-0102：新 Shared 项目真实 OpenCode 使用项目 startup 和 PATH 中候选 heap agreement summary/add，核实一条记录无构建。宿主复测 startup 9 和 codex-start 1 通过。执行端报告较大范围 91 项失败未查清，R5 仍未完成。"
+    },
+    {
+      "time": "2027-01-02T09:45:06.474644+00:00",
+      "task": "12-31-persistent-working-agreements",
+      "revision": "c57966f55c3a0c727e17df6908a7de4c454eda24",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "c57966f5 入口引导。宿主工作区 Husky pnpm test 3832 passed 2 skipped，含未提交改动。先前 UID 65534 拒绝，/tmp/.git 导致偏好测试失败，另有摘要拆分、dist 漂移与超时。恢复摘要并构建 CLI，用户运行时临时目录、6 核、umask 022、Pacific/Honolulu 下通过。原 91 项日志不全，R5 未完成。"
+    },
+    {
+      "time": "2027-01-02T09:51:21.072769+00:00",
+      "task": "12-31-persistent-working-agreements",
+      "revision": "ab2d84037ba66c4d29907e1a556aef2ea40f2cad",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "ab2d8403 正常提交钩子 Core 347、CLI 3485 通过，各跳过 1 项。按用户要求归档当前成果，R5 缺口保留在 verification.md。"
+    }
+  ]
+}

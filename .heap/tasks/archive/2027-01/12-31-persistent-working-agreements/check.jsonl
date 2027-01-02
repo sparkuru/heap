@@ -1,0 +1,5 @@
+{"file":".heap/spec/cli/backend/workflow-state-contract.md","reason":"核对启动、绑定、任务阶段和授权边界。"}
+{"file":".heap/spec/cli/backend/filesystem-safety.md","reason":"验证私有存储、目录身份和并发更新。"}
+{"file":".heap/spec/cli/backend/project-context.md","reason":"区分工作区摘要与授权记录，避免私有数据传播。"}
+{"file":".heap/spec/cli/backend/platform-integration.md","reason":"核对多宿主适配与模板交付。"}
+{"file":".heap/spec/cli/unit-test/integration-patterns.md","reason":"隔离跨会话实测并核对真实副作用。"}
