@@ -20,7 +20,8 @@ from .private_init_transaction import established
 from .project_identity import Identity, private, resolve
 
 
-def protect(root: Path, names: list[str], attributes_hash: str | None) -> None:
+def protect(root: Path, names: list[str], attributes_hash: str | None,
+            agents_baseline: dict | None) -> None:
     """Reject tracked, staged, sparse and file/directory collisions without refreshing Git."""
     def run(*args: str) -> bytes:
         return git.execute(root, list(args), business=True)
@@ -31,6 +32,12 @@ def protect(root: Path, names: list[str], attributes_hash: str | None) -> None:
         if base is None or files.sha(base) != attributes_hash:
             raise ValueError("Changed .gitattributes HEAD or index. Restore the recorded Git baseline.")
         names = [name for name in names if name != ".gitattributes"]
+    if agents_baseline is not None:
+        require("AGENTS.md" in names and isinstance(agents_baseline, dict))
+        base = files.git_baseline(root, "AGENTS.md")
+        if base is None or base[0] != agents_baseline:
+            raise ValueError("Changed AGENTS.md HEAD or index. Restore the recorded Git baseline.")
+        names = [name for name in names if name != "AGENTS.md"]
     paths = sorted({name.split("/")[0] for name in names})
     indexed = run("ls-files", "-z", "--", *paths)
     head = run("rev-parse", "--revs-only", "HEAD").strip()
@@ -72,13 +79,29 @@ def prepare(root: Path, project: Identity, tx: Path, templates: dict,
     original = files.fingerprint(local)
     inputs = {}
     attributes_hash = None
+    agents_baseline = None
     if project.status == "shared":
         require(original)
         inputs = files.scrub(root, templates, after)
         names = list(inputs)
         if inspect_path(after / ".gitattributes", directory=False):
             attributes_hash = files.sha((after / ".gitattributes").read_bytes())
-        protect(root, [".heap", *names], attributes_hash)
+        if "AGENTS.md" in names:
+            base = files.git_baseline(root, "AGENTS.md")
+            if base is not None:
+                agents_baseline, blob = base
+                # A Shared re-export writes a new receipt. Trust it only while
+                # both outputs still match the prior checksummed conversion plan.
+                prior_agents = old.get("changes", {}).get("AGENTS.md")
+                restored = bool(previous and old.get("target") == "shared"
+                                and old.get("agents_baseline") == agents_baseline
+                                and isinstance(prior_agents, list) and len(prior_agents) == 2
+                                and files.fingerprint(local) == old["changes"][".heap"][1]
+                                and files.fingerprint(root / "AGENTS.md") == prior_agents[1])
+                files.prove_tracked_agents(root, blob, (root / "AGENTS.md").read_bytes(),
+                                           templates["integrations"]["AGENTS.md"],
+                                           (local / files.RECEIPT).read_bytes(), restored)
+        protect(root, [".heap", *names], attributes_hash, agents_baseline)
         project = private(root, str(uuid4()), str(uuid4()), False, "", "")
         assert project.knowledge_root
         require(not inspect_path(project.knowledge_root.parent))
@@ -100,6 +123,7 @@ def prepare(root: Path, project: Identity, tx: Path, templates: dict,
         if previous and old["target"] == "private" and old["owner"] == [project.project_id, project.copy_id]:
             restore = previous / "before"
             attributes_hash = old.get("attributes_hash")
+            agents_baseline = old.get("agents_baseline")
             if files.fingerprint(restore / ".heap") != old["changes"][".heap"][0]:
                 raise ValueError("Changed Shared backup. Restore the recorded .heap files first.")
             for name, (source, result) in old["changes"].items():
@@ -113,8 +137,8 @@ def prepare(root: Path, project: Identity, tx: Path, templates: dict,
         elif not inspect_path(root / "AGENTS.md", directory=False):
             inputs["AGENTS.md"] = None
             names.append("AGENTS.md")
-        protect(root, [".heap", *names], attributes_hash)
-        files.shared(after, project.knowledge_root, project.state_root, templates, restore, names, confirmed)
+        protect(root, [".heap", *names], attributes_hash, agents_baseline)
+        files.shared(after, project.knowledge_root, project.state_root, templates, restore, names, confirmed, root)
         require(initial == guard(project))
         target = "shared"
     changes = {name: [files.fingerprint(checked(root, name)),
@@ -125,6 +149,7 @@ def prepare(root: Path, project: Identity, tx: Path, templates: dict,
     return dict(owner=[project.project_id, project.copy_id], changes=changes,
                 knowledge_id=fingerprint(project.knowledge_root),
                 target=target, exported_context=confirmed, private_hash=guard(project), attributes_hash=attributes_hash,
+                agents_baseline=agents_baseline,
                 state_hash=files.fingerprint(project.state_root))
 
 
@@ -149,8 +174,11 @@ def apply(root: Path, projects: dict, tx: Path, plan: dict, rollback: bool,
     # Reattaching a copy never writes the common knowledge tree. A sibling may
     # have advanced its history while this checkout was detached.
     if rollback and plan["target"] == "shared":
-        require(project.knowledge_root and fingerprint(project.knowledge_root) == plan["knowledge_id"])
-        require(established(project.knowledge_root))
+        knowledge_root = project.knowledge_root
+        if knowledge_root is None:
+            raise ValueError("Invalid or unsafe project metadata")
+        require(fingerprint(knowledge_root) == plan["knowledge_id"])
+        require(established(knowledge_root))
         require(project.state_root and files.fingerprint(project.state_root) == plan["state_hash"])
     elif guard(project) != plan["private_hash"]:
         raise ValueError("Private knowledge, history or state changed. Preserve changes before recovery.")
@@ -168,7 +196,7 @@ def apply(root: Path, projects: dict, tx: Path, plan: dict, rollback: bool,
     if completed:
         require(bool(matches) != want_private)
     changes = plan["changes"]
-    protect(root, list(changes), plan.get("attributes_hash"))
+    protect(root, list(changes), plan.get("attributes_hash"), plan.get("agents_baseline"))
     for name, expected in changes.items():
         _, _, _, actual = slot(root, tx, name, expected)
         if completed:
@@ -192,6 +220,7 @@ def apply(root: Path, projects: dict, tx: Path, plan: dict, rollback: bool,
             incoming.rename(local)
     for name, expected in changes.items():
         require(slot(root, tx, name, expected)[3][1] == expected[0 if rollback else 1])
+    protect(root, list(changes), plan.get("attributes_hash"), plan.get("agents_baseline"))
     require(evidence(root, git_directory(root)) == plan["boundary"])
     if want_private and not matches:
         projects.setdefault(project_id, {})[copy] = record
@@ -223,8 +252,10 @@ def transaction(root: Path, projects: dict, templates: dict, options: argparse.N
     current = {}
     if inspect_path(pointer, directory=False, private=True):
         current = read(pointer)
-        require(registry.valid_id(current.get("id")))
-        previous = base / current["id"]
+        identifier = current.get("id")
+        if not isinstance(identifier, str) or not registry.valid_id(identifier):
+            raise ValueError("Invalid or unsafe project metadata")
+        previous = base / identifier
         require(inspect_path(previous, private=True))
         for area in ("before", "after"):
             require(inspect_path(previous / area, private=True))
@@ -232,7 +263,7 @@ def transaction(root: Path, projects: dict, templates: dict, options: argparse.N
         require(digest(old) == current["hash"] and old["boundary"] == boundary)
         require(old["target"] in ("private", "shared") and ".heap" in old["changes"])
         require(all(registry.valid_id(key) for key in old["owner"]))
-        require(set(old["changes"]) <= {".heap", *templates["integrations"]})
+        require(set(old["changes"]) <= {".heap", *templates["integrations"], *templates["historical"]})
     if options.resume or options.rollback:
         if not previous:
             raise ValueError("No conversion transaction for this checkout")
@@ -285,12 +316,14 @@ def main(args: list[str]) -> int:
     from heap import VERSION
 
     templates = json.load(sys.stdin, object_pairs_hook=registry.unique)
-    require(isinstance(templates, dict) and set(templates) == {"core", "integrations"})
+    require(isinstance(templates, dict) and set(templates) == {"core", "integrations", "historical"})
     for group in templates.values():
         require(isinstance(group, dict))
         for name, body in group.items():
             require(isinstance(body, str) and not any(c in name for c in "\\:\0\r\n")
                     and all(part not in ("", ".", "..", ".git", ".heap") for part in name.split("/")))
+    require(all(len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+                for value in templates["historical"].values()))
     templates["version"] = VERSION
     parser = argparse.ArgumentParser(prog="heap convert", allow_abbrev=False,
         description="Convert at a Git project root. No business files are staged or committed.",

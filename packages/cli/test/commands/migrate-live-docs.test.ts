@@ -353,7 +353,7 @@ describe("legacy managed block recognition", () => {
     vi.restoreAllMocks();
   });
 
-  it("upgrades an exact legacy block beside custom instructions with a stale document hash", () => {
+  it("upgrades an exact legacy block when outside edits make its whole-document receipt stale", () => {
     expect(computeHash(legacyAgents)).toBe(
       "c1f511b1cfc1902f2147da159f09cc51f380b0c9e341cdb3ac5dea5233f3e307",
     );
@@ -362,13 +362,14 @@ describe("legacy managed block recognition", () => {
     );
     const text =
       "Prefix rule\n" + legacyAgents + "\n\nSuffix custom instructions";
+    const earlier = "Previous prefix\n" + legacyAgents + "\n\nEarlier user instructions";
     const { changes, warn } = planAgents(
       text,
-      computeHash("stale whole-document hash"),
+      computeHash(earlier),
     );
     const next = changes.get("AGENTS.md") ?? "";
     expect(next).toMatch(
-      /^Prefix rule\n<!-- HEAP:START -->[\s\S]*<!-- HEAP:END -->\n\nSuffix custom instructions$/,
+      /^Prefix rule\n<!-- HEAP:START -->[\s\S]*<!-- HEAP:END -->\n\n\nSuffix custom instructions$/,
     );
     expect(next).toContain(".heap/workspace/");
     expect(next).not.toContain("TRELLIS:START");
@@ -376,22 +377,32 @@ describe("legacy managed block recognition", () => {
       expect.stringContaining("Preserved customized block"),
     );
     const hashes = JSON.parse(changes.get(receipt) ?? "{}").hashes;
-    expect(hashes["AGENTS.md"]).toBe(computeHash(next));
+    const start = next.indexOf("<!-- HEAP:START -->");
+    const end = next.indexOf("<!-- HEAP:END -->") + "<!-- HEAP:END -->\n".length;
+    expect(hashes["AGENTS.md"]).toBe(computeHash(next.slice(start, end)));
   });
 
-  it("preserves markers and custom text when the legacy block is modified", () => {
+  it("rejects a stale receipt for a nonlegacy managed block", () => {
+    const previous = fs.readFileSync(
+      path.resolve("test/fixtures/migrate-private/agents-2027-01-02.md"), "utf8",
+    );
+    expect(() => planAgents(previous + "\nuser suffix", computeHash("unrelated")))
+      .toThrow("Unverified template receipt for AGENTS.md");
+  });
+
+  it("rejects a modified block even when a forged receipt matches it", () => {
     const modified = legacyAgents.replace(
       "# Trellis Instructions",
       "# Custom Instructions",
     );
     const text = modified + "\nSuffix custom instructions";
-    const { changes, warn } = planAgents(
-      text,
-      computeHash("stale whole-document hash"),
-    );
-    expect(changes.has("AGENTS.md")).toBe(false);
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining("Preserved customized block"),
-    );
+    expect(() => planAgents(text, computeHash(text)))
+      .toThrow("Modified or unverified managed block in AGENTS.md");
+  });
+
+  it("rejects an unknown legacy block even when its receipt matches", () => {
+    const text = "<!-- TRELLIS:START -->\nunknown\n<!-- TRELLIS:END -->\nuser suffix";
+    expect(() => planAgents(text, computeHash(text)))
+      .toThrow("Modified or unverified managed block in AGENTS.md");
   });
 });

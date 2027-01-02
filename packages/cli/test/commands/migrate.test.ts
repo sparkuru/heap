@@ -142,7 +142,13 @@ describe.skipIf(process.platform !== "linux")("explicit migration", () => {
     put("AGENTS.md", "prefix\r\n" + legacy + "suffix");
     const before = fingerprintPath(root);
     migrate();
-    expect(read("AGENTS.md")).toMatch(/^prefix\r\n<!-- HEAP:START -->[\s\S]*\/heap:continue[\s\S]*<!-- HEAP:END -->\nsuffix$/);
+    const migrated = read("AGENTS.md");
+    expect(migrated).toMatch(/^prefix\r\n<!-- HEAP:START -->[\s\S]*\/heap:continue[\s\S]*<!-- HEAP:END -->\n\nsuffix$/);
+    const start = migrated.indexOf("<!-- HEAP:START -->");
+    const end = migrated.indexOf("<!-- HEAP:END -->") + "<!-- HEAP:END -->\n".length;
+    const written = JSON.parse(read(".heap/.template-hashes.json"));
+    expect(written.hashes["AGENTS.md"]).toBe(computeHash(migrated.slice(start, end)));
+    expect(written.hashes["AGENTS.md"]).not.toBe(computeHash(migrated));
     migrate({ rollback: true });
     expect(fingerprintPath(root)).toEqual(before);
   });

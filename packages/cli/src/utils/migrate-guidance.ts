@@ -1,5 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
+import { replacePythonCommandLiterals } from "../configurators/shared.js";
+import { runtimeTemplates } from "../templates/trellis/index.js";
 
 const guidance = [
   "AGENTS.md",
@@ -130,6 +132,7 @@ const historicalHeading =
 export function reportLegacyPaths(root: string): void {
   let historical = 0;
   let historicalNotes = 0;
+  let runtime: Map<string, string> | null | undefined;
   function visit(name: string, pattern?: RegExp, depth = 0): void {
     try {
       const stat = inspect(root, name);
@@ -169,7 +172,21 @@ export function reportLegacyPaths(root: string): void {
           opened.ino !== stat.ino
         )
           return;
-        const text = fs.readFileSync(fd, "utf8");
+        const bytes = fs.readFileSync(fd);
+        if (name.startsWith(".heap/scripts/")) {
+          if (runtime === undefined) {
+            try {
+              runtime = runtimeTemplates(replacePythonCommandLiterals);
+            } catch {
+              // Without the packaged catalog, scan the file as user content.
+              runtime = null;
+            }
+          }
+          const template = runtime?.get(name.slice(".heap/".length));
+          if (template !== undefined && bytes.equals(Buffer.from(template)))
+            return;
+        }
+        const text = bytes.toString("utf8");
         if (text.includes("\0")) return;
         let matches = 0;
         let exampleLevel = 0;

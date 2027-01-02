@@ -85,6 +85,8 @@ const blocks = new Map([
 const legacyTrellisAgentsHashes = new Set([
   "c1f511b1cfc1902f2147da159f09cc51f380b0c9e341cdb3ac5dea5233f3e307",
   "6cacfe99748b435d0660c2463c697bc323d53798aecf3492283ca8eac1b29682",
+  "9dec40778abf8343aa40e3e7197cf8d0e310b500e02647b3e2412edbbfccab1b",
+  "2f561e9815f6ab9a8a0190f272f08971aad291c9fd125d9453dc31f2fae44a41",
 ]);
 
 function exactLegacyBlock(name: string, span: string, text: string): boolean {
@@ -342,17 +344,42 @@ export function planMigration(
       const input = hasLegacy ? legacy : markers;
       const [a, b] = block(old, input[0], input[1], name);
       const [x, y] = block(next, markers[0], markers[1], name);
+      const knownLegacy =
+        hasLegacy && exactLegacyBlock(name, old.slice(a, b), old);
+      if (name === "AGENTS.md") {
+        const installed = old.slice(a, b);
+        const trusted = hasLegacy
+          ? knownLegacy
+          : installed === next.slice(x, y) ||
+            computeHash(installed) ===
+              "f4cd0cd9318d1a66ec614e820d916f056c25ff183e179e1da7200cabf9aed100";
+        if (!trusted)
+          throw new Error("Modified or unverified managed block in " + name);
+        // A known legacy block remains independently verifiable after users
+        // edit text outside it and make a whole-document receipt stale.
+        if (
+          !knownLegacy &&
+          ![old, installed, installed + "\n"].some(
+            (value) => computeHash(value) === hashes[name],
+          )
+        )
+          throw new Error("Unverified template receipt for " + name);
+      }
       if (
         computeHash(old) !== hashes[name] &&
         ![old.slice(a, b), old.slice(a, b) + "\n"].some(
           (v) => computeHash(v) === hashes[name],
         ) &&
-        !(hasLegacy && exactLegacyBlock(name, old.slice(a, b), old))
+        !knownLegacy
       ) {
         console.warn("Preserved customized block, review " + name);
         continue;
       }
-      next = old.slice(0, a) + next.slice(x, y) + old.slice(b);
+      // Include the template's own final newline, leaving every byte after the
+      // old closing marker in the user's suffix untouched for conversion.
+      const ending =
+        name === "AGENTS.md" ? (/^\r?\n/.exec(next.slice(y))?.[0] ?? "") : "";
+      next = old.slice(0, a) + next.slice(x, y) + ending + old.slice(b);
     } else if (computeHash(old) !== hashes[name]) {
       if (!ids && (script || /\.(py|js|ts|sh)$/.test(name)))
         throw new Error("Customized runtime file " + name);
@@ -360,7 +387,11 @@ export function planMigration(
       continue;
     }
     if (old !== next) changes.set(name, next);
-    hashes[name] = computeHash(next);
+    // AGENTS is a mixed document. Update and conversion need the installed
+    // managed-template baseline, not a hash that claims the user's suffix.
+    hashes[name] = computeHash(
+      name === "AGENTS.md" ? replacePythonCommandLiterals(template) : next,
+    );
   }
   for (const name of names) {
     if (operational(name)) {

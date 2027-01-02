@@ -1,6 +1,11 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { replacePythonCommandLiterals } from "../../src/configurators/shared.js";
+import { VERSION } from "../../src/constants/version.js";
+import * as templates from "../../src/templates/trellis/index.js";
 import { reportLegacyPaths } from "../../src/utils/migrate-guidance.js";
 
 describe("post-migration guidance", () => {
@@ -13,9 +18,17 @@ describe("post-migration guidance", () => {
     fs.mkdirSync(path.dirname(file(name)), { recursive: true });
     fs.writeFileSync(file(name), text);
   };
+  const runtimeName = ".heap/scripts/common/conversion_files.py";
+  const runtimeScript = (): string => {
+    const script = templates
+      .runtimeTemplates(replacePythonCommandLiterals)
+      .get("scripts/common/conversion_files.py");
+    if (script === undefined) throw new Error("Missing packaged runtime script");
+    return script;
+  };
   const warn = vi.fn();
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(process.cwd(), "guidance-"));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "guidance-"));
     fs.mkdirSync(file(".heap"));
     warn.mockClear();
     vi.spyOn(console, "warn").mockImplementation(warn);
@@ -53,6 +66,95 @@ describe("post-migration guidance", () => {
       expect(message).toContain(".heap/");
       expect(message).not.toContain("SECRET");
     }
+  });
+
+  it("excludes only a byte-identical shipped runtime with legacy references", () => {
+    const source = runtimeScript();
+    expect(source).toContain(".trellis/");
+    put(runtimeName, source);
+    reportLegacyPaths(root);
+    expect(warn).not.toHaveBeenCalled();
+    expect(fs.readFileSync(file(runtimeName), "utf8")).toBe(source);
+    fs.appendFileSync(file(runtimeName), "\n");
+    reportLegacyPaths(root);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(runtimeName + ":"));
+    expect(fs.readFileSync(file(runtimeName), "utf8")).toBe(source + "\n");
+  });
+
+  it("reports a changed runtime even when its receipt claims the modified bytes", () => {
+    const userLines = Array.from(
+      { length: 7 },
+      (_, index) =>
+        `# SECRET_USER_LINE_${index} run .trellis/scripts/user-${index}.py`,
+    );
+    const source = userLines.join("\n") + "\n" + runtimeScript();
+    put(runtimeName, source);
+    put(
+      ".heap/scripts/runtime.json",
+      JSON.stringify({
+        schema: 1,
+        version: VERSION,
+        files: {
+          "common/conversion_files.py": createHash("sha256")
+            .update(source)
+            .digest("hex"),
+        },
+      }),
+    );
+    reportLegacyPaths(root);
+    const messages = warn.mock.calls.map(([message]) => String(message));
+    const fileMessages = messages.filter((message) =>
+      message.startsWith(runtimeName),
+    );
+    expect(fileMessages).toHaveLength(6);
+    expect(messages.slice(0, 5)).toEqual(
+      Array.from({ length: 5 }, (_, index) =>
+        expect.stringContaining(`${runtimeName}:${index + 1} Needs review:`),
+      ),
+    );
+    const summary =
+      /has (\d+) current legacy path lines\. Showing the first 5, omitted (\d+)\./.exec(
+        fileMessages[5],
+      );
+    expect(messages[5]).toBe(fileMessages[5]);
+    expect(summary).not.toBeNull();
+    expect(Number(summary?.[1])).toBeGreaterThanOrEqual(userLines.length);
+    expect(Number(summary?.[2])).toBe(Number(summary?.[1]) - 5);
+    expect(messages.join("\n")).not.toContain("SECRET_USER_LINE_");
+    expect(messages.join("\n")).not.toContain(".trellis/scripts/user-");
+    expect(fs.readFileSync(file(runtimeName), "utf8")).toBe(source);
+  });
+
+  it("reports a custom script even if its contents match a packaged script", () => {
+    const custom = ".heap/scripts/custom.py";
+    put(custom, runtimeScript());
+    put("README.md", "SECRET .trellis/spec/custom.md");
+    reportLegacyPaths(root);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("README.md:1"));
+    const customMessages = warn.mock.calls.filter(([message]) =>
+      message.startsWith(custom),
+    );
+    expect(customMessages.length).toBeGreaterThan(0);
+    expect(customMessages[0][0]).toContain(custom + ":");
+    expect(customMessages.length).toBeLessThanOrEqual(6);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("SECRET");
+  });
+
+  it("scans normally if the packaged runtime cannot be verified", () => {
+    put(runtimeName, runtimeScript());
+    const catalog = vi
+      .spyOn(templates, "runtimeTemplates")
+      .mockImplementation(() => {
+        throw new Error("SECRET catalog error");
+      });
+    reportLegacyPaths(root);
+    expect(catalog).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(runtimeName + ":"));
+    expect(
+      warn.mock.calls.filter(([message]) => message.startsWith(runtimeName))
+        .length,
+    ).toBeLessThanOrEqual(6);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("SECRET");
   });
 
   it("only counts missing mapped targets in archived context, tolerating damaged rows", () => {
@@ -133,6 +235,9 @@ describe("post-migration guidance", () => {
       put(name);
     fs.symlinkSync(file("other.md"), file("AGENTS.md"));
     fs.linkSync(file("other.md"), file(".heap/spec/hard.md"));
+    fs.mkdirSync(file(".heap/scripts/common"), { recursive: true });
+    fs.symlinkSync(file("other.md"), file(runtimeName));
+    fs.linkSync(file("other.md"), file(".heap/scripts/hard.py"));
     fs.symlinkSync(file(".heap/workspace"), file(".heap/spec/link"), "dir");
     fs.symlinkSync(file(".heap/workspace"), file(".heap/agents"), "dir");
     const open = vi.spyOn(fs, "openSync");
