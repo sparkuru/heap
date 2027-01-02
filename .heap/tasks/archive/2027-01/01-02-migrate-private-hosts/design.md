@@ -1,0 +1,1 @@
+Use trusted installed templates for host ownership and managed-block verification. Keep exact checks, transactional backup and rollback. Account for legacy receipts and avoid exporting custom guidance. Never rewrite user content to satisfy checks.

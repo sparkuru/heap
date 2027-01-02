@@ -1,0 +1,22 @@
+{
+  "history": [
+    {
+      "time": "2027-01-02T09:09:59.037203+00:00",
+      "task": "01-02-migrate-private-hosts",
+      "revision": "e2d88e83811b0c2d042377372785f3b87da5b10a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "pnpm build, live private conversion (46 tasks), temporary release migration and conversion, 99 Vitest cases. Catrice migrate-private-hosts reports 28 additional Vitest and 15 Python cases, lint, typechecks and scoped Basedpyright."
+    },
+    {
+      "time": "2027-01-02T09:47:00.023382+00:00",
+      "task": "01-02-migrate-private-hosts",
+      "revision": "42592172061d507f2ea7c2df1c8ae91943da75e4",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "42592172 precommit pnpm test core 347 passed 1 skipped, CLI 3485 passed 1 skipped including migration distribution and date fixture. Focused Python and live conversions recorded in implement.md."
+    }
+  ]
+}
