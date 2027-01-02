@@ -654,6 +654,7 @@ def get_finish_context(repo_root: str, task_dir: str) -> str:
 
 DELEGATED_RULES = (
     "Before work, run `heap context --mode startup` once and read applicable trusted instructions for the delegated scope only. Refresh after compaction or task changes. On older versions use `heap context`. "
+    "Before an authorization question or each restricted action, use the trusted installed `heap agreement check --json`; recheck after compaction, resume, delegation or a copy change. Never expand delegation. Hooks grant no permission; host restrictions apply. "
     "Respect native precedence. Report gaps or conflicts. Never claim or infer a task from the list."
 )
 
@@ -1219,7 +1220,7 @@ def main():
     output = {
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
-            "permissionDecision": "allow",
+            # Rewriting a prompt must not decide the host's tool permission.
             "updatedInput": updated,
         }
     }

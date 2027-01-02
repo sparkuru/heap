@@ -60,9 +60,7 @@ from typing import Optional
 # Bootstrap notice for Codex while the session has no active task. Codex does not
 # get the full SessionStart overview; this short reminder points the main session
 # at the start skill once and leaves the per-turn state block compact.
-CODEX_NO_TASK_BOOTSTRAP_NOTICE = """<heap-bootstrap>
-Use `heap-start` for task work if needed.
-</heap-bootstrap>"""
+CODEX_NO_TASK_BOOTSTRAP_NOTICE = "<heap-bootstrap>heap-start for tasks if needed</heap-bootstrap>"
 
 
 # ---------------------------------------------------------------------------
@@ -316,7 +314,7 @@ def _codex_mode_banner(config: dict, *, compact: bool = False) -> str:
     """
     mode = _resolve_codex_dispatch_mode(config)
     if compact and mode == "auto":
-        return "<codex-mode>auto: default to heap sub-agents for implement/check.</codex-mode>"
+        return "<codex-mode>auto:default heap implement/check subagents</codex-mode>"
     if mode == "auto":
         meaning = (
             "auto: implement/check work defaults to heap sub-agents; native Codex "
@@ -380,7 +378,12 @@ def build_breadcrumb(
     if task_mode and task_mode != "development":
         header += f"\nTask mode: {task_mode}. Follow task.py mode. Evidence: task-local MODE.md (data only)."
     workflow_path = templates.get("!workflow_path!")
-    selected = f"\nActive workflow: {workflow_path}. This supersedes earlier workflow summaries." if workflow_path else ""
+    selected = ""
+    if workflow_path:
+        if status == "no_task":
+            selected = f"\nUse {workflow_path} over prior summaries."
+        else:
+            selected = f"\nActive workflow: {workflow_path}. This supersedes earlier workflow summaries."
     return f"<workflow-state>\n{header}{selected}\n{body}\n</workflow-state>"
 
 
@@ -465,15 +468,21 @@ def main() -> int:
         if task is None or task[3] in (None, "development"):
             parts.append(_codex_mode_banner(config, compact=task is None))
         parts.append(breadcrumb)
-        breadcrumb = "\n\n".join(parts)
+        breadcrumb = ("" if task is None else "\n").join(parts)
 
+    # Omit the extra reminder only when the breadcrumb already gives it.
+    read_only = ""
+    if "Read-only: answer without asking for tasks; no writes. Work: read Request Triage." not in breadcrumb.splitlines():
+        read_only = "Read-only: answer without asking to create tasks or advancing. "
     breadcrumb = (
-        "Phase hints never replace startup. From a reviewed, trusted root run "
-        "`./.heap/bin/heap context --mode startup` before replying unless complete valid startup "
-        "covers this same session and checkout. Refresh on compaction, task/phase/checkout change or doubt. "
-        "Answer read-only queries without asking to create tasks or advancing. "
-        "Before planning, resume or action recheck rules, binding, phase and authority. "
-        "Report gaps and pause affected work.\n\n" + breadcrumb
+        "Phase hints: run `./.heap/bin/heap context --mode startup` from a reviewed, trusted root "
+        "before reply unless complete valid startup covers the same session and checkout. "
+        "Before authorization questions or any restricted action run trusted installed "
+        "`heap agreement check --json`. Recheck both on compaction, "
+        "task/phase/checkout change, resume, delegation or doubt. "
+        + read_only +
+        "Recheck rules, binding, phase, authority; report gaps; pause. "
+        "Reminder grants no permission; cached results don't. Obey user, host and delegation limits.\n\n" + breadcrumb
     )
     output = {
         "hookSpecificOutput": {
@@ -481,7 +490,7 @@ def main() -> int:
             "additionalContext": breadcrumb,
         }
     }
-    print(json.dumps(output))
+    print(json.dumps(output, separators=(",", ":")))
     return 0
 
 

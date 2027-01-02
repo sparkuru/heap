@@ -19,6 +19,7 @@ const groups = new Map([
   ["private-convert", "Convert a legacy private project"],
   ["integration", "Manage user-level host integrations"],
   ["context", "Read session context and manage project notes"],
+  ["agreement", "Manage and check private working agreements"],
   ["developer", "Initialize a developer identity"],
   ["session", "Record a session"],
   ["journal", "Record a session"],
@@ -340,7 +341,15 @@ export function runRuntime(group: string, args: string[]): number {
     console.error(`Missing installed runtime ${entry}. Reinstall Heap.`);
     return 1;
   }
-  const python = findPython();
+  let python: string | undefined;
+  try {
+    python = findPython(
+      group === "agreement" ? projectBoundary(process.cwd()) : undefined,
+    );
+  } catch {
+    console.error("Cannot confirm the project boundary for agreement storage.");
+    return 1;
+  }
   if (!python) {
     console.error("Heap requires Python 3.9+ (python3 on PATH).");
     return 1;

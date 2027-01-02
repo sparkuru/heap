@@ -63,6 +63,7 @@ const sections: Section[] = [
       },
       "Tasks and sessions": {
         context: "Read session context and manage project notes",
+        agreement: "Manage and check private working agreements",
         developer: "Set your identity for this project",
         task: "Manage tasks",
         todo: "Review project ideas",
@@ -113,6 +114,7 @@ for (const { scope, legacy, groups } of sections) {
 }
 scopes.set("uninstall", "Project by default, User with --global");
 scopes.set("project", "Project (user registry of private projects)");
+scopes.set("agreement", "User-private, scoped to a workspace or local user");
 scopes.set("mem", "User (current project by default, --global for all)");
 scopes.set(
   "config",

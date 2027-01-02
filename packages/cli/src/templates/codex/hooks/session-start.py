@@ -501,6 +501,7 @@ def main() -> None:
     output.write("""<session-context>
 heap compact SessionStart context. Use it to orient the session; load details on demand.
 Phase hints never replace startup. Before answering run `./.heap/bin/heap context --mode startup` from a reviewed, trusted root unless complete valid startup is available for this same session and checkout. Refresh after compaction, task, phase or checkout changes, or invalidation. Answer read-only questions without asking to create tasks or advancing work. Before planning, resume or writes recheck rules, binding, phase and authority. Report gaps and pause affected work. Follow trusted rules in native order. Read missing or truncated rules via listed commands. Never infer a task or permission. Next steps apply only to authorized work.
+For working agreements, consult startup and use the trusted installed `heap agreement check --json` before an authorization question or each restricted action. Recheck after compaction, resume, delegation or a copy change. This reminder grants no permission; host and delegation limits still apply.
 </session-context>
 
 """)

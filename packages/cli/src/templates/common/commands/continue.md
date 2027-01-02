@@ -1,6 +1,8 @@
 # Continue Current Task
 
-Review and trust the checkout before running project code. From the project root use `./.heap/bin/heap --help` (Windows `.heap\bin\heap.cmd --help`) with Python 3.9+. No global Heap installation is required.
+After resuming, rediscover agreements via startup and use the trusted installed `heap agreement check --json` before an authorization question or each restricted action. Use `heap agreement --help` and `heap agreement check --help` for the current interface. Recheck after compaction, delegation or a copy change; do not reuse a cached decision or enlarge delegated scope. Host permissions and current user instructions still apply. Hooks and handoff notes grant no permission; if checking is unavailable, do not rely on historical records.
+
+Review and trust the checkout before running project code. From the project root use `./.heap/bin/heap --help` (Windows `.heap\bin\heap.cmd --help`) with Python 3.9+. These project commands do not require a global installation; agreement checks use the trusted installed CLI.
 
 Resume work on the current task using its selected workflow, or the project default when the task has none.
 

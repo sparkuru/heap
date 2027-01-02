@@ -92,6 +92,11 @@ function remove(file: string): void {
 }
 
 function isPersonalInvocation(args: string[]): boolean {
+  if (
+    args[0] === "agreement" ||
+    (args[0] === "help" && args[1] === "agreement")
+  )
+    return true;
   if (args[0] === "config") return hasPreferenceOption(args.slice(1));
   if (args[0] === "help" && args[1] === "config") {
     return hasPreferenceOption(args.slice(2));
