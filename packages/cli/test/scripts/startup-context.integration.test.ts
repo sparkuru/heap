@@ -323,20 +323,33 @@ it("refuses invalid and externally writable Private instructions", () => {
 
 it("shows a compact pack hint only when an installed shared pack exists", () => {
   put(root, ".heap/workflow.md", "workflow");
-  const before = startup();
-  expect(before).not.toContain("Packs installed");
-  expect(before).toContain("in place of the `heap` prefix throughout");
+  const local = (): string =>
+    run("child", "-B", path.join(scripts, "get_context.py"), "-m", "startup");
+  const renderers = [startup, local];
+  const agreementException = "All `heap agreement` subcommands use the trusted installed CLI, never the project-local launcher.";
+  for (const render of renderers) {
+    const before = render();
+    expect(before).not.toContain("Packs installed");
+    expect(before).toContain("in place of the `heap` prefix for project runtime operations");
+    expect(before).toContain(agreementException);
+    expect(before).not.toContain("in place of the `heap` prefix throughout");
+    expect(Buffer.byteLength(before)).toBeLessThanOrEqual(6144);
+  }
 
   put(root, ".heap/packs/frontend-design/pack.yaml", "schema: 1\n");
-  const shared = startup();
-  expect(shared).toContain(
-    "Packs installed. Before relevant implementation, use the exact global `heap pack status` command (never local launcher) to locate guidance (read on demand); not for Q&A.",
-  );
-  expect(shared).toContain(
-    "exception: use the exact global `heap pack status` command (never local launcher) for pack status",
-  );
-  expect(shared).not.toContain("in place of the `heap` prefix throughout");
-  expect(shared).not.toContain("frontend-design");
+  for (const render of renderers) {
+    const shared = render();
+    expect(shared).toContain(
+      "Packs installed. Before relevant implementation, use the exact global `heap pack status` command (never local launcher) to locate guidance (read on demand); not for Q&A.",
+    );
+    expect(shared).toContain(
+      "exception: use the exact global `heap pack status` command (never local launcher) for pack status",
+    );
+    expect(shared).toContain(agreementException);
+    expect(shared).not.toContain("in place of the `heap` prefix throughout");
+    expect(shared).not.toContain("frontend-design");
+    expect(Buffer.byteLength(shared)).toBeLessThanOrEqual(6144);
+  }
 });
 
 it("shows pack hint for private knowledge_root packs without loading bodies", () => {

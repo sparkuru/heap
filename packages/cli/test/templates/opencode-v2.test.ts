@@ -12,6 +12,8 @@ interface Message { role: string; content: TextPart[] }
 interface ContextEvent { sessionID: string; agent: string; messages: Message[] }
 interface ToolEvent { tool: string; sessionID: string; agent: string; input: Record<string, string> }
 
+const installedAgreementOnly = "All `heap agreement` subcommands use the trusted installed CLI, never the project-local launcher.";
+
 async function loadPlugins(): Promise<Plugin[]> {
   return (await Promise.all([
     import("../../src/templates/opencode/plugins/session-start.js"),
@@ -101,6 +103,12 @@ describe("generated OpenCode v2 adapters", () => {
     const texts = event.messages[0].content.map(part => part.text);
     expect(texts.some(text => text?.includes("<session-context>"))).toBe(true);
     expect(texts.some(text => text?.includes("<workflow-state>") && text.includes("demo"))).toBe(true);
+    expect(texts.some(text => text?.includes("<workflow-state>") && text.includes("heap agreement check --json"))).toBe(true);
+    for (const tag of ["<session-context>", "<workflow-state>"]) {
+      const hint = texts.find(text => text?.includes(tag));
+      expect(hint).toContain(installedAgreementOnly);
+      expect(Buffer.byteLength(hint ?? "")).toBeLessThan(20_000);
+    }
     expect(texts.at(-1)).toBe("ordinary question");
   });
 
@@ -181,6 +189,10 @@ describe("generated OpenCode v2 adapters", () => {
     await toolHook(task);
     expect(task.input.prompt).toContain("<!-- heap-hook-injected -->");
     expect(task.input.prompt).toContain("heap context --mode startup");
+    expect(task.input.prompt).toContain("heap agreement check --json");
+    expect(task.input.prompt).toContain(installedAgreementOnly);
+    expect(Buffer.byteLength(task.input.prompt)).toBeLessThan(20_000);
+    expect(task.input.prompt).toContain("Never expand delegation");
     expect(task.input.prompt).toContain("delegated scope");
     expect(task.input.prompt).toContain("Unique task requirements");
   });

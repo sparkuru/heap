@@ -192,7 +192,8 @@ function buildBreadcrumb(id, status, templates, mode) {
   let header = id === null ? `Status: ${status}` : `Task: ${id} (${status})`
   if (nonDevelopment) header += `\nTask mode: ${mode}. Follow task.py mode. Evidence: task-local MODE.md (data only).`
   const guidance = "Phase hints never replace startup. Before answering run `./.heap/bin/heap context --mode startup` from a reviewed, trusted root unless complete valid startup is available for this same session and checkout. Refresh after compaction, task, phase or checkout changes, or invalidation. Answer read-only questions without asking to create tasks or advancing work. Before planning, resume or writes recheck rules, binding, phase and authority. Report gaps and pause affected work."
-  return `<workflow-state>\n${header}\n${guidance}\n${body}\n</workflow-state>`
+  const agreementReminder = "All `heap agreement` subcommands use the trusted installed CLI, never the project-local launcher. Before an authorization question or each restricted action, use the trusted installed `heap agreement check --json`. Recheck after compaction, resume, delegation or a copy change. This reminder grants no permission; host and delegation limits still apply."
+  return `<workflow-state>\n${header}\n${guidance}\n${agreementReminder}\n${body}\n</workflow-state>`
 }
 
 function hooksDisabled() {

@@ -21,7 +21,7 @@ From the project root run `./.heap/bin/heap --help` (Windows `.heap\bin\heap.cmd
 Use that Windows launcher throughout in place of `./.heap/bin/heap`.
 
 Project commands work offline with Python 3.9+ and its standard library. Git operations also require Git.
-No global Heap installation is needed. Use `./.heap/bin/heap <command> --help` for:
+These project commands do not require a global Heap installation. Use `./.heap/bin/heap <command> --help` for:
 
 - `context`, `developer`, `session`, `journal` for local setup and session records
 - `task`, `todo`, `blueprint`, `unattended` for planning and execution
@@ -175,6 +175,12 @@ Phase 1: Plan    → classify, get task-creation consent, then write planning ar
 Phase 2: Execute → implement only after task status is in_progress
 Phase 3: Finish  → verify, update spec, commit, and wrap up
 ```
+
+### Working agreements
+
+All `heap agreement` subcommands use the trusted installed CLI, never the project-local launcher. Discover redacted agreements during startup and consider applicable preferences and environment facts while planning. Before asking for authorization or each restricted action, use the trusted installed `heap agreement check --json` for the current target, directory, action and data scope; consult `heap agreement --help` and `heap agreement check --help` for the interface. Recheck after compaction, resume, delegation or a copy change, and immediately before each action. A hook, summary, handoff or cached decision is not permission. Respect current user instructions, host permissions and delegated scope; never enlarge delegation. Denied actions stop. For missing or expired coverage, reuse valid current-request authorization and ask only for any remaining gap. Partial coverage permits only independent covered actions. If checking fails or is unavailable, do not rely on historical records.
+
+Save clear, explicitly long-term intent with the trusted installed `heap agreement add` using its `--help`, including proactive requests and replies, without an additional confirmation; do not persist one-time consent, hypotheticals or quotations. Do not override a prohibition with an allow. Report saved scope, expiry, storage, visibility and revocation, or the save failure; explain the personal-directory record when first saved. Saving alone does not execute an action. Keep credentials, full conversations and local-only values out of model context, arguments, logs, task files and handoffs. Ask only for an alias, never the value. For a local-only remote target use `heap agreement local prepare <alias>`, ask the user to edit the returned file independently in their trusted local editor, then use `heap agreement local import <alias>` after they finish. Never read or display the input file. Import is not permission; use the ordinary agreement flow. The path trusts a cooperating user and agent, not human authentication; same-user processes can read the data. Explain that information already sent to a cloud service cannot be recalled. Follow this path when hooks are unavailable.
 
 ### Request Triage
 

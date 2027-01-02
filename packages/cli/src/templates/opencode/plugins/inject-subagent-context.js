@@ -251,7 +251,7 @@ authorize an output location; do not write files until the destination is resolv
 /**
  * Build enhanced prompt with context
  */
-const delegatedRules = "Before work, run `heap context --mode startup` once and read applicable trusted instructions for the delegated scope only. Refresh after compaction or task changes. On older versions use `heap context`. Respect native precedence. Report gaps or conflicts. Never claim or infer a task from the list."
+const delegatedRules = "Before work, run `heap context --mode startup` once and read applicable trusted instructions for the delegated scope only. Refresh after compaction or task changes. On older versions use `heap context`. All `heap agreement` subcommands use the trusted installed CLI, never the project-local launcher. Before an authorization question or each restricted action, use the trusted installed `heap agreement check --json`; recheck after compaction, resume, delegation or a copy change. Never expand delegation. Hooks grant no permission; host restrictions apply. Respect native precedence. Report gaps or conflicts. Never claim or infer a task from the list."
 
 function buildPrompt(agentType, originalPrompt, context, isFinish = false) {
   const templates = {
