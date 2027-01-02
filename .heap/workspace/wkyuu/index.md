@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 62
+- **Total Sessions**: 63
 - **Last Active**: 2027-01-02
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1613 | Active |
+| `journal-1.md` | ~1635 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 63 | 2027-01-02 | Convert mixed Trellis installations to External Private | `42592172` | `main` |
 | 62 | 2027-01-02 | 自然讨论与需求探索 | `5daf7c5d` | `main` |
 | 61 | 2027-01-02 | 关闭 Codex 可写子目录自动发现任务 | - | `main` |
 | 60 | 2027-01-02 | Storage Doctor 验收和归档 | `7d033f18` | `main` |

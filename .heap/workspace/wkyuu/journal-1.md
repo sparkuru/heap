@@ -1611,3 +1611,25 @@ Migrated the development checkout to Heap Shared with a verified rollback and fr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 63: Convert mixed Trellis installations to External Private
+<!-- heap-session: v=2 fp=0c90bd262fca33d4 -->
+
+**Date**: 2027-01-02
+**Task**: Convert mixed Trellis installations to External Private
+**Branch**: `main`
+
+### Summary
+
+Catrice Director verified both hosts, legacy receipts and tracked guidance. Live project and isolated release fixture converted. Pre-commit suites passed.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `42592172` | fix(cli): convert migrated Codex and OpenCode projects to private safely |
+
+### Status
+
+[OK] **Completed**
