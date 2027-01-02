@@ -1,0 +1,29 @@
+{
+  "id": "cli-interface-design",
+  "name": "cli-interface-design",
+  "title": "设计 Heap CLI 命令分组、命名与帮助体系",
+  "description": "先制定面向开发者和 Agent 的 CLI 设计规范，梳理命令归属、发现方式和预发布阶段的迁移策略。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "wkyuu",
+  "assignee": "wkyuu",
+  "createdAt": "2027-01-02",
+  "completedAt": null,
+  "branch": "main",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "01-02-cli-command-map",
+    "01-02-cli-design-contract"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

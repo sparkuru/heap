@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2027-01-02T12:53:09.285880+00:00",
+      "task": "01-02-cli-interface-design",
+      "revision": "402bd770a1b139a599ddcba6e74070ea33378e4a",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "7 项 PRD 设计验收，2 个归档双向关联及完成状态、索引目标核对通过，复用两项归档只读检查"
+    }
+  ]
+}
