@@ -1,0 +1,13 @@
+{
+  "history": [
+    {
+      "time": "2027-01-02T12:11:08.520476+00:00",
+      "task": "01-02-cli-command-map",
+      "revision": "b3dba0a7f8a67ffddfd7304195d61f1e73f40a53",
+      "policy": "normal",
+      "source": "project",
+      "result": "passed",
+      "reason": "coverage-ledger.md 只读验算 283 行、61 子树记录、1419 引用、0 问题；Windows、编译一致性及 convert 帮助超时原因未实测"
+    }
+  ]
+}
